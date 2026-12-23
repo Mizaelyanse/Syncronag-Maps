@@ -5,7 +5,18 @@ Mapa da fazenda com talhões numerados e coloridos por cultura, sobre imagem de 
 - **Desktop:** desenha, edita e divide talhões, preenche a ficha por safra, importa KML/GeoJSON, exporta KML e backup.
 - **Celular:** consulta e navegação.
 
-Protótipo: os dados ficam salvos só no navegador em que foram criados. Login e sincronização ainda não existem.
+## Acessos
+
+Entrada com empresa, usuário e senha. O nome da empresa vale com ou sem acento e maiúsculas.
+
+| Papel | O que faz |
+|---|---|
+| Suporte | Libera e bloqueia empresas, cria administradores, gera senha nova |
+| Administrador | Desenha os mapas, preenche as fichas, libera técnicos e visitantes da própria empresa |
+| Técnico / visitante | Só consulta e navega |
+
+As permissões são aplicadas no banco (`supabase/schema.sql`) e na função `supabase/functions/acessos`, não só na tela.
+Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
 
 ## Rodar
 
@@ -19,7 +30,9 @@ npm run dev
 ## Código
 
 - `src/types.ts`: modelo de dados. A cultura pertence ao par talhão + safra.
-- `src/store.ts`: salvamento local, desfazer e refazer.
+- `src/store.ts`: salvamento local, desfazer, refazer e sincronização.
+- `src/session.ts`: login e papel. `src/Access.tsx`: telas de entrada, suporte e usuários.
+- `src/items.ts`, `src/cloud.ts`: sincronização.
 - `src/geo.ts`: área, divisão, KML e GeoJSON.
 - `src/MapView.tsx`: mapa (MapLibre) e desenho (Terra Draw).
 - `src/App.tsx`, `src/FieldForm.tsx`: interface.

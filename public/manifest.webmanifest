@@ -1,0 +1,10 @@
+{
+  "name": "Syncronag Maps",
+  "short_name": "Syncronag Maps",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#2a2420",
+  "theme_color": "#1f1a17",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

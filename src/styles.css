@@ -112,3 +112,44 @@ dialog p { margin-top: 8px; color: var(--soft); }
   .field fieldset { padding-block: 12px; }
   .toast { max-width: calc(100% - 24px); }
 }
+
+.status { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.status i { width: 10px; height: 10px; border-radius: 50%; background: #8b8178; }
+.status .ok { background: #7fc241; }
+.status .busy { background: var(--accent); }
+.status .error { background: #ff5b3a; }
+.menu-list p { padding: 8px 10px; color: var(--soft); overflow-wrap: anywhere; }
+.link { background: none; border: 0; padding: 12px 0 0; color: #ffae57; }
+header > .primary { flex: none; }
+.reader .desk { display: none !important; }
+.who { margin-left: auto; color: var(--soft); }
+.login { height: 100dvh; display: grid; place-items: center; padding: 20px; overflow: auto; background: linear-gradient(#2a242099, #2a2420dd), url(https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-55.80,-12.72,-55.70,-12.64&bboxSR=4326&size=1250,1000&format=jpg&f=image) center / cover var(--bg); }
+.login form { width: 340px; max-width: 100%; display: grid; gap: 14px; padding: 28px; background: var(--bg); border-radius: 12px; }
+.login h1 { font-size: 26px; }
+.login label { display: grid; gap: 4px; }
+.login .primary { padding: 11px; }
+.login .link { padding: 0; }
+.login .warn { margin: 0; }
+.support { height: 100dvh; overflow: auto; }
+.support main { overflow: visible; max-width: 860px; margin: 0 auto; padding: 24px 16px; }
+.bar { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+.bar h2 { font-size: 26px; flex: 1; }
+.bar input { width: 220px; }
+.sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; margin: 12px 0; background: var(--raise); border-radius: 8px; }
+.sheet label { display: grid; gap: 4px; margin: 0; align-content: start; }
+.sheet .row { grid-column: 1 / -1; margin: 0; }
+.companies > li { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.company { display: flex; gap: 10px; align-items: center; }
+.company .name { flex: 1; text-align: left; background: none; border-color: transparent; display: grid; }
+.company .name b { font-size: 17px; }
+.company span, .users span { color: var(--soft); }
+.users { padding: 8px 12px 14px; }
+.users li { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.users li > div { flex: 1; display: grid; }
+.users > button { margin-top: 8px; }
+.blocked b { text-decoration: line-through; color: var(--soft); }
+dialog:has(.users) { width: 560px; }
+dialog .users { padding: 8px 0 0; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; background: var(--bar); padding: 12px; border-radius: 6px; font: inherit; }
+@media (max-width: 760px) { .support header h1 { display: block; flex: 1 1 100%; } .bar { flex-wrap: wrap; } .bar h2 { flex: 1 1 100%; } .bar input { flex: 1; } .sheet { grid-template-columns: 1fr; } .company, .users li { flex-wrap: wrap; } }
+@media (max-width: 760px) { header .search { flex: 1 1 50%; width: auto; order: 3; } header > .menu, header > .primary { order: 4; } .pick { flex: 1 1 40%; } }

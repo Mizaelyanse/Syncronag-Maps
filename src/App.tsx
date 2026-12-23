@@ -3,6 +3,10 @@ import type { LineString, Polygon } from 'geojson';
 import { MapView, type MapField, type MapHandle } from './MapView';
 import { FieldForm } from './FieldForm';
 import { Icon } from './Icon';
+import { Account } from './Account';
+import { LoginScreen, PasswordDialog, SupportScreen, TeamDialog } from './Access';
+import { useSession, type User } from './session';
+import { cloud } from './cloud';
 import { cleanPolygon, formatHa, hectares, parseGeoJson, parseKml, splitPolygon, toKml, type Imported } from './geo';
 import { isData, useStore } from './store';
 import { NO_CROP, NO_CROP_COLOR, plantingKey, uid, type Data, type Field, type Planting, type Tool } from './types';
@@ -20,8 +24,29 @@ const HELP: Record<Exclude<Tool, 'pan'>, string> = {
 };
 
 export function App() {
-  const store = useStore();
-  const { data, change } = store;
+  const session = useSession();
+  const { user } = session;
+  const [demo, setDemo] = useState(!cloud);
+  const [password, setPassword] = useState(false);
+
+  let screen;
+  if (user?.papel === 'SUPORTE') screen = <SupportScreen key={user.id} me={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} />;
+  else if (user) screen = <MapApp key={user.id + user.papel} user={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onLogin={() => {}} />;
+  else if (demo) screen = <MapApp key="demo" user={null} onSignOut={session.signOut} onPassword={() => {}} onLogin={() => setDemo(false)} />;
+  else screen = <LoginScreen notice={session.notice} onDemo={() => setDemo(true)} />;
+
+  const done = () => { setPassword(false); session.refresh(); };
+  return <>
+    {screen}
+    {user && (user.trocarSenha || password) && <PasswordDialog key={String(user.trocarSenha)} forced={user.trocarSenha} onDone={done} onClose={() => setPassword(false)} />}
+  </>;
+}
+
+type MapAppProps = { user: User | null; onSignOut: () => Promise<void>; onPassword: () => void; onLogin: () => void };
+
+function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
+  const store = useStore(user);
+  const { data, change, reader } = store;
   const map = useRef<MapHandle>(null);
   const file = useRef<HTMLInputElement>(null);
   const [tool, setTool] = useState<Tool>('pan');
@@ -33,6 +58,7 @@ export function App() {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
+  const [team, setTeam] = useState(false);
   const [searching, setSearching] = useState(false);
 
   const farm = data.farms.find((f) => f.id === data.farmId)!;
@@ -73,9 +99,17 @@ export function App() {
   // o talhão em edição pode sumir ao desfazer ou trocar de fazenda
   useEffect(() => { if (!selected && (tool === 'edit' || tool === 'split')) setTool('pan'); }, [selected, tool]);
 
+  // os talhões da empresa podem chegar depois de o mapa abrir
+  const empty = !fields.length;
+  const wasEmpty = useRef(empty);
+  useEffect(() => {
+    if (wasEmpty.current && !empty && !selectedId) map.current?.fit(fields);
+    wasEmpty.current = empty;
+  }, [empty, data.farmId]);
+
   const keys = useRef((_: KeyboardEvent) => {});
   keys.current = (e) => {
-    if (dialog) return;
+    if (dialog || document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') {
       if (menu) setMenu(false);
       else if (tool !== 'pan') setTool('pan');
@@ -87,7 +121,7 @@ export function App() {
     if (e.ctrlKey || e.metaKey) {
       if (k === 'z' && tool === 'pan') { e.preventDefault(); e.shiftKey ? store.redo() : store.undo(); }
       if (k === 'y' && tool === 'pan') { e.preventDefault(); store.redo(); }
-    } else if (e.key === 'Delete' && selected && tool === 'pan') removeField(selected);
+    } else if (e.key === 'Delete' && selected && tool === 'pan' && !reader) removeField(selected);
   };
   useEffect(() => {
     const on = (e: KeyboardEvent) => keys.current(e);
@@ -156,7 +190,7 @@ export function App() {
     setSelectedId(null);
     setOnly(null);
     setTool('pan');
-    map.current?.fit(d.fields.filter((f) => f.farmId === id));
+    if (id === data.farmId) map.current?.fit(d.fields.filter((f) => f.farmId === id));
   }
 
   const newFarm = () => setDialog({
@@ -259,20 +293,20 @@ export function App() {
   );
 
   return (
-    <div className="app">
+    <div className={reader ? 'app reader' : 'app'}>
       <header>
         <img src="./icon.svg" alt="" width="30" height="30" />
         <h1>Syncronag Maps</h1>
         <label className="pick"><span>Fazenda</span>
           <select value={data.farmId} onChange={(e) => (e.target.value === '+' ? newFarm() : openFarm(e.target.value))}>
             {data.farms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-            <option value="+">+ Nova fazenda</option>
+            {!reader && <option value="+">+ Nova fazenda</option>}
           </select>
         </label>
         <label className="pick"><span>Safra</span>
           <select value={data.seasonId} onChange={(e) => (e.target.value === '+' ? newSeason() : store.view({ seasonId: e.target.value }))}>
             {data.seasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            <option value="+">+ Nova safra</option>
+            {!reader && <option value="+">+ Nova safra</option>}
           </select>
         </label>
         <form className="search" onSubmit={search}>
@@ -294,6 +328,7 @@ export function App() {
           </>}
           <input ref={file} type="file" accept=".kml,.json,.geojson" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importFile(f); }} />
         </div>
+        <Account user={user} sync={store.sync} dirty={store.dirty} onSync={store.syncNow} onSignOut={onSignOut} onLogin={onLogin} onTeam={() => setTeam(true)} onPassword={onPassword} notify={(text) => setToast({ text })} />
       </header>
 
       <main>
@@ -338,6 +373,7 @@ export function App() {
               const crop = data.crops.find((c) => c.id === p?.cropId);
               return crop ? [{ season: s.name, crop, yield: p.yield }] : [];
             })}
+            locked={reader}
             duplicate={fields.some((f) => f.id !== selected.id && f.number === selected.number)}
             onField={(p, tag) => patchField(selected.id, p, tag)}
             onPlanting={(p, tag) => patchPlanting(selected.id, p, tag)}
@@ -351,7 +387,7 @@ export function App() {
               {legend.map((c) => (
                 <li key={c.id} className={(only && only !== c.id ? 'off ' : '') + (c.n ? '' : 'unused')}>
                   {c.id === NO_CROP ? <i style={{ background: c.color }} /> : (
-                    <input type="color" aria-label={`Cor de ${c.name}`} title="Trocar a cor" value={c.color} onChange={(e) => { const color = e.target.value; change((d) => ({ ...d, crops: d.crops.map((x) => (x.id === c.id ? { ...x, color } : x)) }), 'color' + c.id); }} />
+                    <input type="color" aria-label={`Cor de ${c.name}`} title={reader ? undefined : 'Trocar a cor'} disabled={reader} value={c.color} onChange={(e) => { const color = e.target.value; change((d) => ({ ...d, crops: d.crops.map((x) => (x.id === c.id ? { ...x, color } : x)) }), 'color' + c.id); }} />
                   )}
                   <button aria-pressed={only === c.id} disabled={!c.n} title="Destacar no mapa" onClick={() => setOnly(only === c.id ? null : c.id)}>
                     <span>{c.name}</span><span>{c.n ? formatHa(c.ha) : ''}</span>
@@ -379,11 +415,13 @@ export function App() {
                   </button></li>
                 ))}
               </ul>
-            ) : <p className="empty">Nenhum talhão ainda. Use Desenhar ou importe um KML em Arquivo.</p>}
+            ) : <p className="empty">{reader ? 'O administrador ainda não desenhou os talhões.' : 'Nenhum talhão ainda. Use Desenhar ou importe um KML em Arquivo.'}</p>}
           </section>
         </>}
       </aside>
 
+      {team && user && <TeamDialog me={user} onClose={() => setTeam(false)} />}
+      {store.guest && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Há ${store.guest.fields.length} talhões desenhados na demonstração deste navegador. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}
       {dialog && <AskDialog {...dialog} onClose={() => setDialog(null)} />}
     </div>
   );
@@ -395,7 +433,7 @@ function AskDialog({ title, label, value = '', text, ok, run, onClose }: Dialog 
   useEffect(() => { ref.current?.showModal(); }, []);
   return (
     <dialog ref={ref} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); if (label && !v.trim()) return; onClose(); run(v.trim()); }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (label && !v.trim()) return; run(v.trim()); onClose(); }}>
         <h2>{title}</h2>
         {text && <p>{text}</p>}
         {label && <label>{label}<input autoFocus required maxLength={60} value={v} onChange={(e) => setV(e.target.value)} /></label>}

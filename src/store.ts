@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Data } from './types';
-import { demoData } from './demo';
+import type { User } from './session';
+import { CROPS, demoData } from './demo';
+import { applyItems, merge, normalize, pending, toItems, withoutDemo } from './items';
+import { cloud, pull, push } from './cloud';
+import { drop, GUEST, keyOf, read, write } from './storage';
 
-const KEY = 'syncronag-maps:v1';
+export type SyncState = 'off' | 'busy' | 'ok' | 'offline' | 'error';
+/** `base` guarda a impressão digital de cada registro na última sincronização; `cursor`, a hora dela no servidor. */
+type Box = { data: Data; base: Record<string, string>; cursor: string | null };
 
 export function isData(d: any): d is Data {
   return !!d && d.version === 1
@@ -12,63 +18,187 @@ export function isData(d: any): d is Data {
     && d.farms.some((f: any) => f.id === d.farmId) && d.seasons.some((s: any) => s.id === d.seasonId);
 }
 
-function load(): Data {
-  try {
-    const d = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (isData(d)) return d;
-  } catch { /* sem armazenamento: começa pelo exemplo */ }
-  return demoData();
+/** Ponto de partida de uma empresa. Ids fixos: dois aparelhos começando juntos não duplicam nada. */
+const blank = (user: User): Data => ({
+  version: 1, farms: [{ id: 'principal', name: user.empresaNome }], seasons: [{ id: 's1', name: 'Safra 2026/27' }],
+  crops: CROPS, fields: [], plantings: {}, farmId: 'principal', seasonId: 's1',
+});
+
+function open(user: User | null): Box {
+  if (!user) {
+    const d = read(GUEST);
+    return { data: isData(d) ? d : demoData(), base: {}, cursor: null };
+  }
+  const b = read(keyOf(user.id));
+  return b && isData(b.data) && b.base ? b : { data: blank(user), base: {}, cursor: null };
 }
 
-/** Dados do app com salvamento automático e desfazer/refazer. */
-export function useStore() {
-  const [data, setData] = useState(load);
+/** Desenhos próprios feitos na demonstração, sem a fazenda de exemplo intacta. */
+function guestDrawings(): Data | null {
+  const d = read(GUEST);
+  if (!isData(d)) return null;
+  const mine = withoutDemo(d, demoData());
+  return mine.fields.length ? mine : null;
+}
+
+/** Dados do app: salvamento local, desfazer/refazer e sincronização com a empresa. `user` nulo é a demonstração. */
+export function useStore(user: User | null) {
+  const reader = user?.papel === 'TECNICO';
+  const box = useRef<Box>(null as unknown as Box);
+  if (!box.current) box.current = open(user);
+  const [data, setData] = useState(box.current.data);
   const [saved, setSaved] = useState(true);
+  const [sync, setSync] = useState<SyncState>('off');
+  const [dirty, setDirty] = useState(false);
+  const [guest, setGuest] = useState(() => (user?.papel === 'ADM' ? guestDrawings() : null));
   const past = useRef<Data[]>([]);
   const future = useRef<Data[]>([]);
-  const current = useRef(data);
   const last = useRef({ tag: '', at: 0 });
+  const running = useRef<Promise<boolean> | null>(null);
+  const timer = useRef(0);
+  const alive = useRef(true);
 
-  const show = (d: Data) => { current.current = d; setData(d); };
+  const persist = () => setSaved(user ? write(keyOf(user.id), box.current) : write(GUEST, box.current.data));
+  const show = (d: Data) => {
+    box.current = { ...box.current, data: d };
+    persist();
+    setData(d);
+  };
+  const later = () => {
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(syncNow, 1200);
+  };
+  const edit = (d: Data) => {
+    show(d);
+    if (!user) return;
+    setDirty(true);
+    later();
+  };
 
   /** `tag` agrupa digitação contínua no mesmo campo em um único passo do desfazer. */
   const change = useCallback((fn: (d: Data) => Data, tag = '') => {
+    if (reader) return;
     const now = Date.now();
     if (!tag || tag !== last.current.tag || now - last.current.at > 1500) {
-      past.current = [...past.current.slice(-99), current.current];
+      past.current = [...past.current.slice(-99), box.current.data];
     }
     last.current = { tag, at: now };
     future.current = [];
-    show(fn(current.current));
+    edit(fn(box.current.data));
   }, []);
 
-  /** Trocar de fazenda ou safra não entra no histórico. */
-  const view = useCallback((patch: Partial<Pick<Data, 'farmId' | 'seasonId'>>) => show({ ...current.current, ...patch }), []);
+  /** Trocar de fazenda ou safra é só deste aparelho: não entra no histórico nem sincroniza. */
+  const view = useCallback((patch: Partial<Pick<Data, 'farmId' | 'seasonId'>>) => show({ ...box.current.data, ...patch }), []);
 
   const step = (from: typeof past, to: typeof past) => {
     const d = from.current.pop();
     if (!d) return;
-    to.current.push(current.current);
+    const { farmId, seasonId } = box.current.data;
+    to.current.push(box.current.data);
     last.current.tag = '';
-    const { farmId, seasonId } = current.current;
-    show({
+    edit({
       ...d,
       farmId: d.farms.some((f) => f.id === farmId) ? farmId : d.farmId,
       seasonId: d.seasons.some((s) => s.id === seasonId) ? seasonId : d.seasonId,
     });
   };
 
-  useEffect(() => {
+  async function run(u: User): Promise<boolean> {
+    setSync('busy');
     try {
-      localStorage.setItem(KEY, JSON.stringify(data));
-      setSaved(true);
-    } catch {
-      setSaved(false);
+      const { data: auth } = await cloud!.auth.getSession();
+      if (!auth.session) throw new TypeError('sem sessão');
+      const { cursor } = box.current;
+      // um minuto de sobreposição cobre gravações que terminaram fora de ordem
+      const rows = await pull(cursor && new Date(Date.parse(cursor) - 60000).toISOString());
+      if (!alive.current) return false;
+      const m = merge(box.current.data, box.current.base, rows, !cursor || reader);
+      // quem só consulta fica exatamente com o que está no servidor
+      if (reader) for (const k of toItems(box.current.data).keys()) if (!m.base[k]) m.changes.set(k, null);
+      // o desfazer não pode reverter o que veio de outro aparelho
+      past.current = past.current.map((d) => applyItems(d, m.changes));
+      future.current = future.current.map((d) => applyItems(d, m.changes));
+      const top = rows.reduce((t, r) => (Date.parse(r.updated_at) > Date.parse(t) ? r.updated_at : t), cursor ?? '1970-01-01T00:00:00Z');
+      box.current = { ...box.current, base: m.base, cursor: top };
+      show(m.changes.size ? normalize(applyItems(box.current.data, m.changes)) : box.current.data);
+      // no primeiro acesso, abre uma fazenda que já tenha talhões
+      const now = box.current.data;
+      if (!cursor && now.fields.length && !now.fields.some((f) => f.farmId === now.farmId)) view({ farmId: now.fields[0].farmId });
+      if (reader) {
+        setSync('ok');
+        return true;
+      }
+
+      const out = pending(box.current.data, box.current.base);
+      for (let i = 0; i < out.length; i += 100) {
+        const part = out.slice(i, i + 100);
+        await push(u.empresa, part);
+        if (!alive.current) return false;
+        box.current = { ...box.current, base: { ...box.current.base, ...Object.fromEntries(part.map((p) => [p.key, p.hash])) } };
+        persist();
+      }
+      const left = pending(box.current.data, box.current.base).length > 0;
+      setDirty(left);
+      if (left) later();
+      setSync('ok');
+      return !left;
+    } catch (e: any) {
+      if (alive.current) setSync(!navigator.onLine || e instanceof TypeError || /fetch|network/i.test(e?.message ?? '') ? 'offline' : 'error');
+      if (alive.current && navigator.onLine) timer.current = window.setTimeout(syncNow, 10000);
+      return false;
     }
-  }, [data]);
+  }
+
+  /** Verdadeiro quando não resta nada para enviar. */
+  function syncNow(): Promise<boolean> {
+    if (!user || !cloud || !alive.current) return Promise.resolve(true);
+    clearTimeout(timer.current);
+    running.current ??= run(user).finally(() => { running.current = null; });
+    return running.current;
+  }
+
+  useEffect(() => {
+    alive.current = true;
+    if (!cloud || !user) return;
+    syncNow();
+    const wake = () => { if (document.visibilityState === 'visible') syncNow(); };
+    const every = setInterval(wake, 60000);
+    addEventListener('online', wake);
+    document.addEventListener('visibilitychange', wake);
+    // aviso imediato de mudanças feitas em outro aparelho
+    let t = 0;
+    const channel = cloud.channel(`mapa-${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'maps_items', filter: `empresa=eq.${user.empresa}` }, () => {
+        clearTimeout(t);
+        t = window.setTimeout(syncNow, 400);
+      })
+      // ao reconectar, busca o que mudou enquanto o canal estava fora
+      .subscribe((status) => { if (status === 'SUBSCRIBED') syncNow(); });
+    return () => {
+      alive.current = false;
+      clearTimeout(t);
+      clearTimeout(timer.current);
+      clearInterval(every);
+      removeEventListener('online', wake);
+      document.removeEventListener('visibilitychange', wake);
+      cloud!.removeChannel(channel);
+    };
+  }, []);
+
+  /** Leva para a empresa os desenhos feitos na demonstração deste navegador. */
+  function adoptGuest() {
+    if (!guest) return;
+    const add = <T extends { id: string }>(a: T[], b: T[]) => [...a, ...b.filter((x) => !a.some((y) => y.id === x.id))];
+    change((d) => ({
+      ...d, farms: add(d.farms, guest.farms), fields: add(d.fields, guest.fields), crops: add(d.crops, guest.crops), seasons: add(d.seasons, guest.seasons),
+      plantings: { ...guest.plantings, ...d.plantings }, farmId: guest.fields[0].farmId,
+    }));
+    if (isData(read(keyOf(user!.id))?.data)) drop(GUEST);
+    setGuest(null);
+  }
 
   return {
-    data, saved, change, view,
+    data, saved, reader, change, view, sync, dirty, syncNow, guest, adoptGuest, skipGuest: () => setGuest(null),
     undo: () => step(past, future), redo: () => step(future, past),
     canUndo: past.current.length > 0, canRedo: future.current.length > 0,
   };

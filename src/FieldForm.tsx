@@ -10,15 +10,16 @@ type Props = {
   season: string;
   history: { season: string; crop: Crop; yield?: string }[];
   duplicate: boolean;
+  locked: boolean;
   onField: (p: Partial<Field>, tag: string) => void;
   onPlanting: (p: Partial<Planting>, tag: string) => void;
   onClose: () => void;
   onDelete: () => void;
 };
 
-export function FieldForm({ field, planting, crops, season, history, duplicate, onField, onPlanting, onClose, onDelete }: Props) {
+export function FieldForm({ field, planting, crops, season, history, duplicate, locked, onField, onPlanting, onClose, onDelete }: Props) {
   // celular é só consulta: o preenchimento é no desktop
-  const readOnly = matchMedia('(max-width: 760px)').matches;
+  const readOnly = locked || matchMedia('(max-width: 760px)').matches;
   const crop = crops.find((c) => c.id === planting.cropId);
   const ha = hectares(field.geometry);
   const perHa = parseFloat((planting.yield ?? '').replace(',', '.'));
