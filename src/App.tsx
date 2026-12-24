@@ -28,6 +28,7 @@ import { FieldFolders, OrdersPage, SoilFolder } from './os/Folders';
 import { OperatorAccount, OperatorButton } from './os/Operator';
 import { OrderForm } from './os/OrderForm';
 import { useOrders } from './os/store';
+import { isHere, setPresent, splitHere, startHere } from './presence';
 import { RecoverForm } from './Recover';
 import { TvDialog } from './tv/TvDialog';
 import { TvScreen } from './tv/TvScreen';
@@ -44,7 +45,7 @@ import { COMPACT, isApp, isMobile } from './native';
 import { patched, plantingAt } from './planting';
 import { cleanPolygon, formatHa, hectares, geoJsonLines, parseGeoJson, parseKml, parseLines, splitPolygon, toKml, type Imported, labelPoint } from './geo';
 import { isData, useStore } from './store';
-import { NO_CROP, NO_CROP_COLOR, plantingKey, uid, type Data, type Field, type Path, type Place, type Planting, type Tool } from './types';
+import { NO_CROP, NO_CROP_COLOR, uid, type Data, type Field, type Path, type Place, type Planting, type Tool } from './types';
 
 type Dialog = { title: string; label?: string; value?: string; text?: string; ok: string; run: (value: string) => void; alt?: { label: string; run: () => void }; /** Chave para não mostrar de novo. */ mute?: string };
 type Toast = { text: string; undo?: boolean };
@@ -159,7 +160,10 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [folded, setFolded] = useState(() => read(FOLDED) === true);
   const [finding, setFinding] = useState(false);
   const farm = data.farms.find((f) => f.id === data.farmId)!;
-  const fields = useMemo(() => data.fields.filter((f) => f.farmId === data.farmId).sort(byNumber), [data.fields, data.farmId]);
+  /** Todos os talhões da fazenda, inclusive os desativados na safra aberta. */
+  const everyField = useMemo(() => data.fields.filter((f) => f.farmId === data.farmId).sort(byNumber), [data.fields, data.farmId]);
+  const fields = useMemo(() => everyField.filter((f) => isHere(data, f.id, data.seasonId)), [everyField, data.plantings, data.seasons, data.seasonId]);
+  const away = useMemo(() => everyField.filter((f) => !fields.includes(f)), [everyField, fields]);
   const route = farm.route ?? NO_ROUTE;
   /** Há um desenho em andamento: nada na tela pode descartá-lo sem querer. */
   const busy = tool !== 'pan' && tool !== 'erase' && points.length > 0;
@@ -171,7 +175,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const place = places.find((p) => p.id === selectedId) ?? null;
   const plantingOf = (f: Field, seasonId = data.seasonId) => plantingAt(data, f.id, seasonId);
   const cropOf = (f: Field, seasonId = data.seasonId) => data.crops.find((c) => c.id === plantingOf(f, seasonId).cropId);
-  const itemsOf = (seasonId: string): MapField[] => fields.map((field) => {
+  const itemsOf = (seasonId: string): MapField[] => (seasonId === data.seasonId ? fields : everyField.filter((f) => isHere(data, f.id, seasonId))).map((field) => {
     const crop = cropOf(field, seasonId);
     return {
       field,
@@ -184,7 +188,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const items = useMemo(() => itemsOf(data.seasonId), [fields, data.plantings, data.crops, data.seasons, data.seasonId, only]);
   const nameOf = (seasonId: string) => data.seasons.find((x) => x.id === seasonId)?.name ?? '';
   const other = versus && versus !== data.seasonId && nameOf(versus) ? versus : null;
-  const compare = useMemo(() => (other ? { items: itemsOf(other), left: nameOf(data.seasonId), right: nameOf(other) } : null), [other, fields, data.plantings, data.crops, data.seasons, data.seasonId, only]);
+  const compare = useMemo(() => (other ? { items: itemsOf(other), left: nameOf(data.seasonId), right: nameOf(other) } : null), [other, everyField, fields, data.plantings, data.crops, data.seasons, data.seasonId, only]);
   function startCompare() {
     const at = data.seasons.findIndex((x) => x.id === data.seasonId);
     setSelectedId(null);
@@ -239,7 +243,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       if (k === 'z' && (tool === 'pan' || tool === 'erase')) { e.preventDefault(); e.shiftKey ? store.redo() : store.undo(); }
       if (k === 'y' && (tool === 'pan' || tool === 'erase')) { e.preventDefault(); store.redo(); }
     } else if (e.key === 'Delete' && tool === 'pan' && !viewOnly) {
-      if (selected) removeField(selected);
+      if (selected) askRemove(selected);
       if (place) removePlace(place);
     }
   };
@@ -265,7 +269,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     if (tool === 'edit' && selected) patchField(selected.id, { geometry });
     else {
       const id = uid();
-      change((d) => ({ ...d, fields: [...d.fields, { id, farmId: d.farmId, number: nextNumber(fields), name: '', soil: '', geometry }] }));
+      change((d) => ({ ...startHere({ ...d, fields: [...d.fields, { id, farmId: d.farmId, number: nextNumber(everyField), name: '', soil: '', geometry }] }, [id], d.seasonId) }));
       setOnly(null);
       fresh.current = id;
       setSheet(narrow);
@@ -310,15 +314,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     setTool('pan');
     const base = selected;
     const made = parts.map((geometry, i): Field => ({ ...base, id: uid(), number: base.number + String.fromCharCode(65 + i), geometry }));
-    change((d) => {
-      const plantings = { ...d.plantings };
-      for (const s of d.seasons) {
-        const p = plantings[plantingKey(base.id, s.id)];
-        if (p) for (const f of made) plantings[plantingKey(f.id, s.id)] = { ...p };
-        delete plantings[plantingKey(base.id, s.id)];
-      }
-      return { ...d, plantings, fields: [...d.fields.filter((f) => f.id !== base.id), ...made] };
-    });
+    change((d) => splitHere(d, base, made));
     setSelectedId(made[0].id);
     setToast({ text: `Talhão ${base.number} dividido em ${made.length}.`, undo: true });
   }
@@ -331,6 +327,17 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     change((d) => patched(d, id, patch), tag);
   }
 
+  /** Desativar é o caminho normal: o histórico das outras safras fica. Excluir de vez é outra pergunta. */
+  function askRemove(f: Field) {
+    const name = season.name;
+    setDialog({
+      title: `Tirar o talhão ${f.number} da ${/^safr/i.test(name) ? name : `safra ${name}`}?`,
+      text: 'Ele sai só desta safra. Nas outras continua igual, com as culturas, as análises e as ordens de serviço. Dá para ativar de novo quando quiser.',
+      ok: 'Desativar nesta safra',
+      run: () => { change((d) => setPresent(d, f.id, d.seasonId, false)); setSelectedId(null); setToast({ text: `Talhão ${f.number} desativado nesta safra.`, undo: true }); },
+      alt: { label: 'Excluir de todas', run: () => setDialog({ title: `Excluir o talhão ${f.number} de todas as safras?`, text: `O desenho e as culturas dele somem ${data.seasons.length > 1 ? `das ${data.seasons.length} safras` : 'da fazenda'}, também das que já passaram. Use só se ele foi desenhado por engano.`, ok: 'Excluir de todas as safras', run: () => removeField(f) }) },
+    });
+  }
   function removeField(f: Field) {
     change((d) => ({ ...d, fields: d.fields.filter((x) => x.id !== f.id), plantings: Object.fromEntries(Object.entries(d.plantings).filter(([k]) => !k.startsWith(f.id + '|'))) }));
     setSelectedId(null);
@@ -486,12 +493,12 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         lines = geoJsonLines(json);
       }
       if (!found.length && !lines.length) return setToast({ text: 'Nenhum talhão ou trajeto encontrado no arquivo.' });
-      let n = Number(nextNumber(fields));
+      let n = Number(nextNumber(everyField));
       const made = found.map((x): Field => ({ id: uid(), farmId: data.farmId, ...(x.name && x.name.length <= 8 ? { number: x.name, name: '' } : { number: String(n++), name: x.name }), soil: '', geometry: x.geometry }));
       const own = data.farmId;
       const apply = (imported: Path[] | null) => {
         const withRoute = !!imported;
-        change((d) => ({ ...d, fields: [...d.fields, ...made], farms: withRoute ? d.farms.map((x) => (x.id === own ? { ...x, route: imported ?? x.route } : x)) : d.farms }));
+        change((d) => ({ ...startHere({ ...d, fields: [...d.fields, ...made] }, made.map((f) => f.id), d.seasonId), farms: withRoute ? d.farms.map((x) => (x.id === own ? { ...x, route: imported ?? x.route } : x)) : d.farms }));
         map.current?.fit(made, imported ?? []);
         const parts = [made.length && `${made.length} ${made.length === 1 ? 'talhão' : 'talhões'}`, imported && `trajeto de ${formatMeters(routeLength(imported))}`].filter(Boolean);
         setToast({ text: `Importado: ${parts.join(' e ')}.`, undo: true });
@@ -587,7 +594,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   useEffect(() => { setEditing(!!selectedId && sheet && fresh.current === selectedId); fresh.current = null; }, [selectedId, sheet]);
   const drawing = tool !== 'pan';
   const canNavigate = route.length > 0 && !rec;
-  const history = !selected ? [] : data.seasons.filter((s) => s.id !== data.seasonId).flatMap((s) => {
+  const history = !selected ? [] : data.seasons.filter((s) => s.id !== data.seasonId && isHere(data, selected.id, s.id)).flatMap((s) => {
               const p = plantingAt(data, selected.id, s.id);
               const crop = data.crops.find((c) => c.id === p.cropId);
               return crop ? [{ season: s.name, crop, yield: p.yield }] : [];
@@ -766,7 +773,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
             onField={(p, tag) => patchField(selected.id, p, tag)}
             onPlanting={(p, tag) => patchPlanting(selected.id, p, tag)}
             onNavigate={canNavigate ? () => navigateTo(selected.id) : undefined}
-            onClose={() => setSelectedId(null)} onDelete={() => removeField(selected)}
+            onClose={() => setSelectedId(null)} onDelete={() => askRemove(selected)}
           />
         ) : <>
           {user?.venceEm && <p className="visit-until">Visita liberada até {until(user.venceEm)}</p>}
@@ -826,7 +833,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
                   </button></li>
                 ))}
               </ul>
-            ) : <p className="empty">{adm && !isApp && store.reader ? 'Nenhum talhão ainda. Quem desenha é o Editor. Você libera um em Usuários da empresa.' : reader ? 'Os talhões ainda não foram desenhados.' : 'Nenhum talhão ainda. Use Desenhar ou importe um KML em Arquivo.'}</p>}
+            ) : <p className="empty">{adm && !isApp && store.reader ? 'Nenhum talhão ainda. Quem desenha é o Editor. Você libera um em Usuários da empresa.' : reader ? 'Os talhões ainda não foram desenhados.' : away.length ? 'Nenhum talhão ativo nesta safra.' : 'Nenhum talhão ainda. Use Desenhar ou importe um KML em Arquivo.'}</p>}
+            {!reader && away.length > 0 && <><h3 className="away">Fora desta safra</h3><ul className="list away-list">{away.map((f) => <li key={f.id}><b>{f.number}</b><span>{f.name || formatHa(hectares(f.geometry))}</span><button aria-label={`Ativar o talhão ${f.number}`} onClick={() => { change((d) => setPresent(d, f.id, d.seasonId, true)); setToast({ text: `Talhão ${f.number} ativado nesta safra.`, undo: true }); }}>Ativar</button></li>)}</ul></>}
           </section>
         </>}
       </aside>
@@ -845,7 +853,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {adm && hasPlugin(user, 'tv') && panel === 'tv' && <TvDialog user={user!} data={data} code={new URLSearchParams(location.search).get('ligartv') ?? undefined} onClose={() => { setPanel(null); if (LINK_TV) window.history.replaceState(null, '', location.pathname); }} />}
       {soil.on && !adm && panel === 'solo-ver' && soilField && <SoilFolder rows={soil.rows} campo={soilField} title={`Talhão ${data.fields.find((f) => f.id === soilField)?.number ?? ''}`} onBack={() => setPanel(null)} />}
       {user && orders.on && panel === 'os' && <OrdersPage data={data} me={user} orders={orders} field={orderField} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
-      {user && panel === 'os-nova' && <OrderForm data={data} orders={orders} field={selected?.id} onDone={(text) => setToast({ text })} onClose={() => setPanel(null)} />}
+      {user && panel === 'os-nova' && <OrderForm data={{ ...data, fields: data.fields.filter((f) => isHere(data, f.id, data.seasonId)) }} orders={orders} field={selected?.id} onDone={(text) => setToast({ text })} onClose={() => setPanel(null)} />}
       {user && panel === 'operador' && <OperatorAccount user={user} data={data} orders={orders} onProfile={() => setPanel('account')} onPassword={() => { setPanel(null); onPassword(); }} onForgot={() => { setPanel(null); setForgot(true); }} onExit={() => { setPanel(null); signOut(); }} onClose={() => setPanel(null)} />}
       {user && forgot && <div className="over-app"><RecoverForm company={user.empresaNome} known={user} onBack={() => setForgot(false)} /></div>}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}

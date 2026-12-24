@@ -34,6 +34,8 @@ A entrada passa pela função `acessos`, que conta as senhas erradas: no 5º err
 
 **Análise de solo** (`src/solo/`) é o único plugin do administrador. O PDF do laudo é lido no aparelho (`parse.ts`, que não depende do laboratório) e interpretado com as faixas do Sistema IAC (`interpret.ts`). Nenhuma amostra é salva sem um talhão. O laudo e o PDF (`solo_laudos`, `solo_arquivos`) só o administrador lê; o resultado (`solo_amostras`) aparece para a empresa na ficha do talhão.
 
+**Talhão por safra** (`src/presence.ts`): o contorno é um só, e `fora` em `plantings` diz em quais safras o talhão não está. Vale a última marca até a safra aberta, como a cultura perene. Ler sempre por `isHere`; desativar, desenhar, dividir e excluir safra passam por ali para não mexer no passado.
+
 **Ordens de serviço** (`src/os/`, tabela `solo_tratos`): registradas pelo administrador e pelo operador, com número aleatório que não se repete na empresa. Não dependem de plugin. Sem internet, ficam no aparelho e vão depois com o mesmo `id`, para não duplicar. O Editor só vê; o visitante nem isso. O operador não tem menu: `src/os/Operator.tsx`.
 
 **TV da fazenda** (`src/tv/`, endereço `?tv`): a TV recebe um código e um segredo (`tv_pedir`), o administrador aprova (`tv_ligar`) e ela pergunta a cada 10 segundos o que mudou (`tv_dados`, que responde só "igual" quando nada mudou). O banco guarda apenas o resumo do segredo, e a chave só lê.

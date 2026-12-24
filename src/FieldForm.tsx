@@ -77,7 +77,7 @@ export function FieldForm({ field, planting, crops, season, history, duplicate, 
           <ul className="history">{history.map((h) => <li key={h.season}><i style={{ background: h.crop.color }} /><span>{h.season}</span><span>{h.crop.name}{h.yield ? `, ${h.yield} ${h.crop.unit}` : ''}</span></li>)}</ul>
         </section>
       )}
-      <div className="row foot"><span>Salvo automaticamente</span><button className="danger" onClick={onDelete}>Excluir talhão</button></div>
+      <div className="row foot"><span>Salvo automaticamente</span><button className="danger" onClick={onDelete}>Desativar ou excluir</button></div>
     </div>
   );
 }

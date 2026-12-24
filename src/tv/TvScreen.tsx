@@ -1,3 +1,4 @@
+import { isHere } from '../presence';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapView, type MapField, type MapHandle } from '../MapView';
 import { formatHa, hectares } from '../geo';
@@ -108,7 +109,7 @@ function Show({ screen, offline }: { screen: Screen; offline: Date | null }) {
   }, [screen]);
   const set = { ...defaults(data), ...screen.ajustes }, tempo = Math.min(120, Math.max(8, Number(set.tempo) || 20));
   const farm = data.farms.find((f) => f.id === data.farmId)!, season = data.seasons.find((s) => s.id === data.seasonId)!;
-  const fields = useMemo(() => data.fields.filter((f) => f.farmId === data.farmId).sort((a, b) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true })), [data]);
+  const fields = useMemo(() => data.fields.filter((f) => f.farmId === data.farmId && isHere(data, f.id, data.seasonId)).sort((a, b) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true })), [data]);
   const places = useMemo(() => data.places.filter((p) => p.farmId === data.farmId), [data]);
   const route = useMemo(() => farm.route ?? [], [data]);
   const plantingOf = (f: Field) => plantingAt(data, f.id, data.seasonId);

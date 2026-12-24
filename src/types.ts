@@ -19,6 +19,8 @@ export type Planting = {
   yield?: string;
   status?: string;
   notes?: string;
+  /** O talhão não faz parte desta safra. Ler sempre por src/presence.ts. */
+  fora?: boolean;
 };
 
 export type Data = {

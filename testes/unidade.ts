@@ -6,6 +6,7 @@ import { docProblem, formatDoc, formatPhone } from '../src/doc';
 import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { isPerennial, patched, plantingAt } from '../src/planting';
+import { isHere, setPresent, splitHere, startHere, withoutSeason } from '../src/presence';
 import { mergeRoute } from '../src/mergeRoute';
 import { addPath, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from '../src/route';
 import { advice, lime, readings, status } from '../src/solo/interpret';
@@ -216,4 +217,33 @@ test('o nome diz se é perene, e a marca do cadastro manda', () => {
   assert.deepEqual(['Café', 'Laranja', 'Abacate', 'Citros', 'Cana-de-açúcar'].map((n) => crop(n)), [true, true, true, true, true]);
   assert.deepEqual(['Soja', 'Milho', 'Sorgo', 'Batata', 'Feijão', 'Canola', 'Trigo'].map((n) => crop(n)), [false, false, false, false, false, false, false]);
   assert.deepEqual([crop('Café', false), crop('Soja', true)], [false, true]);
+});
+
+test('talhão desativado numa safra continua nas outras, e a safra criada depois segue a última', () => {
+  const d = three(), see = (x: Data, id = 'x') => x.seasons.map((s) => (isHere(x, id, s.id) ? 1 : 0)).join('');
+  assert.equal(see(d), '111');
+  assert.equal(see(setPresent(d, 'x', 'b', false)), '101');
+  assert.equal(setPresent(d, 'x', 'a', false).plantings['x|a'].cropId, 'cafe', 'a cultura não se perde');
+  const last = setPresent(d, 'x', 'c', false), more = { ...last, seasons: [...last.seasons, { id: 'd', name: 'Safra d' }] };
+  assert.equal(see(more), '1100');
+  assert.equal(see(setPresent(more, 'x', 'd', true)), '1101');
+  assert.equal(see(setPresent(setPresent(d, 'x', 'b', false), 'x', 'b', true)), '111');
+});
+test('talhão novo não aparece no passado, e excluir uma safra não mexe nas outras', () => {
+  const d = { ...three(), fields: [{ ...demoData().fields[0], id: 'n' }] }, see = (x: Data, id = 'n') => x.seasons.map((s) => (isHere(x, id, s.id) ? 1 : 0)).join('');
+  const born = startHere(d, ['n'], 'b');
+  assert.equal(see(born), '011');
+  assert.equal(see(withoutSeason(born, 'b')), '01');
+  assert.equal(see(withoutSeason(born, 'a')), '11');
+  assert.deepEqual(startHere(d, ['n'], 'a'), d);
+});
+test('dividir numa safra deixa o talhão inteiro nas anteriores e leva a cultura perene', () => {
+  const base = { ...demoData().fields[0], id: 'x' }, made = ['p', 'q'].map((id) => ({ ...base, id }));
+  const d = { ...three(), fields: [base] }, see = (x: Data, id: string) => x.seasons.map((s) => (isHere(x, id, s.id) ? 1 : 0)).join('');
+  const cut = splitHere(d, base, made);
+  assert.deepEqual(['x', 'p', 'q'].map((id) => see(cut, id)), ['100', '011', '011']);
+  assert.equal(cut.plantings['x|a'].cropId, 'cafe');
+  assert.deepEqual(['b', 'c'].map((s) => plantingAt(cut, 'p', s).cropId), ['cafe', 'cafe']);
+  const first = splitHere({ ...d, seasonId: 'a' }, base, made);
+  assert.deepEqual([first.fields.map((f) => f.id), see(first, 'p'), first.plantings['x|a'], first.plantings['p|a'].yield], [['p', 'q'], '111', undefined, '40']);
 });

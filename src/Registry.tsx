@@ -1,3 +1,4 @@
+import { withoutSeason } from './presence';
 import { useState } from 'react';
 import { Modal } from './Access';
 import { formatHa, hectares } from './geo';
@@ -23,10 +24,7 @@ export function Registry({ data, change, onNewFarm, onOpenFarm, onDeleteFarm, on
 
   function removeSeason(id: string) {
     if (used((_, s) => s === id)) return setNote('Esta safra tem talhões preenchidos e não pode ser excluída.');
-    change((d) => {
-      const seasons = d.seasons.filter((s) => s.id !== id);
-      return { ...d, seasons, seasonId: d.seasonId === id ? seasons[0].id : d.seasonId, plantings: Object.fromEntries(Object.entries(d.plantings).filter(([k]) => k.split('|')[1] !== id)) };
-    });
+    change((d) => withoutSeason(d, id));
   }
   function removeCrop(id: string) {
     if (used((c) => c === id)) return setNote('Esta cultura está em uso em algum talhão e não pode ser excluída.');

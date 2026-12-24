@@ -22,6 +22,7 @@ export function detail(e: Entry): string {
   if (e.tipo === 'excluiu') return '';
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).map((k) => {
     if (k === 'contorno') return !e.antes ? '' : e.alvo.startsWith('Local') ? 'mudou no mapa' : 'contorno redesenhado';
+    if (k === 'fora') return b[k] ? 'fora desta safra' : 'dentro desta safra';
     if (k === 'trajeto') return !a[k] ? 'trajeto criado' : !b[k] ? 'trajeto apagado' : 'trajeto alterado';
     if (!e.antes && !b[k]) return '';
     return e.antes ? `${LABEL[k] ?? k}: ${show(a[k], k)} → ${show(b[k], k)}` : `${LABEL[k] ?? k}: ${show(b[k], k)}`;
