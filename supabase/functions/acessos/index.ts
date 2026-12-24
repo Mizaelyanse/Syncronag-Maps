@@ -70,8 +70,8 @@ function conferirPessoa(u: any) {
 // ---------- Entrar ----------
 /** O login usa por trás um e-mail interno aleatório: sem conhecê-lo, não dá para tentar senhas direto no Supabase, sem passar pelo limite daqui. */
 const emailInterno = () => [...crypto.getRandomValues(new Uint8Array(12))].map((n) => n.toString(16).padStart(2, '0')).join('') + '@u.syncronag.app';
-/** Enquanto houver gente em versão anterior à 1.11, que entra direto pelo Supabase, o e-mail segue previsível. */
-const TRANSICAO = true;
+/** Ligar só para voltar a aceitar entrada por versões anteriores à 1.11, que usavam um e-mail previsível. */
+const TRANSICAO = false;
 const emailDe = (login: string, empresa: string) => (TRANSICAO ? `${login}@${empresa}.syncronag.app` : emailInterno());
 const ERRADO = 'Empresa, usuário ou senha incorretos.';
 const zerarFalhas = async (id: string) => { certo(await db.from('tentativas').update({ falhas: 0, espera_ate: null }).eq('usuario', id)); };

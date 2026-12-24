@@ -32,6 +32,7 @@ async function lockout(sup, adm, admB, A) {
   check('quatro erros não travam', said.slice(0, 4).every((m) => m === 'Empresa, usuário ou senha incorretos.'), said);
   check('no quinto erro, espera', /Espere 5 minutos/.test(said[4]), said[4]);
   check('durante a espera, nem a senha certa entra', /Muitas tentativas/.test((await enter(A, 'erra', S)).j.erro));
+  check('não dá para pular o limite indo direto ao Supabase', (await req('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: `erra@${A}.syncronag.app`, password: S } })).s === 400);
   check('quem não existe recebe a mesma resposta', (await enter(A, 'ninguem', 'x')).j.erro === said[0] && (await enter('zz-nada', 'x', 'x')).j.erro === said[0]);
   check('ADM vê quem travou, o de outra empresa não', (await rpc('travados', adm)).j.length === 1 && (await rpc('travados', admB)).j.length === 0);
   check('ADM de outra empresa não libera', (await fn(admB, { acao: 'liberar_acesso', id: who })).s >= 400);
