@@ -4,6 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { FeatureCollection, Position } from 'geojson';
 import type { Field, Path, Tool } from './types';
 import { boundsOf, labelPoint } from './geo';
+import { COMPACT } from './native';
 import { blocked, nearest } from './route';
 import { Sketch } from './sketch';
 
@@ -14,6 +15,8 @@ export type MapHandle = {
   fit: (fields: Field[], route?: Path[]) => void;
   goTo: (center: [number, number], zoom: number) => void;
   undoPoint: () => void;
+  /** Move o mapa se o talhão ficar atrás do painel de informações. */
+  reveal: (field: Field) => void;
   /** Liga a bolinha azul e passa a acompanhar a posição. */
   locate: () => void;
 };
@@ -100,11 +103,28 @@ export function MapView(props: Props) {
   const live = useRef(props);
   live.current = props;
 
+  /** Parte do mapa coberta pelo painel do celular: embaixo com a tela em pé, à direita com ela deitada. */
+  function covered() {
+    const panel = document.querySelector('aside.open'), size = box.current!.getBoundingClientRect();
+    if (!panel || !matchMedia(COMPACT).matches) return { bottom: 0, right: 0 };
+    const p = panel.getBoundingClientRect();
+    return p.width > size.width * 0.9 ? { bottom: Math.min(p.height, size.height * 0.7), right: 0 } : { bottom: 0, right: p.width };
+  }
+  // espera a tela atualizar para medir o painel já aberto ou fechado
+  const soon = (fn: () => void) => { setTimeout(() => { if (map.current) fn(); }, 60); };
+
   useImperativeHandle(props.ref, () => ({
-    fit: (fields, route = []) => {
-      const b = boundsOf(fields, route);
-      if (b) map.current?.fitBounds(b, { padding: 56, maxZoom: 16, duration: 900 });
-    },
+    fit: (fields, route = []) => soon(() => {
+      const b = boundsOf(fields, route), c = covered();
+      const edge = matchMedia(COMPACT).matches ? 34 : 56;
+      if (b) map.current!.fitBounds(b, { padding: { top: edge, left: edge, bottom: edge + c.bottom, right: edge + c.right }, maxZoom: 16, duration: 900 });
+    }),
+    reveal: (field) => soon(() => {
+      const m = map.current!, c = covered(), size = box.current!.getBoundingClientRect();
+      const p = m.project(labelPoint(field.geometry) as [number, number]);
+      const w = size.width - c.right, h = size.height - c.bottom;
+      if (p.x > w - 40 || p.y > h - 40) m.panBy([c.right ? p.x - w / 2 : 0, c.bottom ? p.y - h / 2 : 0], { duration: 400 });
+    }),
     goTo: (center, zoom) => map.current?.flyTo({ center, zoom }),
     undoPoint: () => sketch.current?.undo(),
     // acionar de novo com o acompanhamento ligado o desligaria
@@ -176,7 +196,7 @@ export function MapView(props: Props) {
   useEffect(() => {
     const { items, route } = live.current;
     const m = new maplibregl.Map({
-      container: box.current!, style: STYLE, maxZoom: 20, maxPitch: 70, attributionControl: { compact: true },
+      container: box.current!, style: STYLE, maxZoom: 20, maxPitch: 70, attributionControl: false,
       bounds: boundsOf(items.map((i) => i.field), route) ?? [-61, -28, -44, -8], fitBoundsOptions: { padding: 56 },
     });
     map.current = m;
@@ -188,6 +208,9 @@ export function MapView(props: Props) {
     g.on('trackuserlocationend', () => { following.current = false; });
     g.on('geolocate', (e: any) => live.current.onPosition([e.coords.longitude, e.coords.latitude]));
     g.on('error', (e: any) => live.current.onNotice(e.code === 1 ? 'Permita o acesso à localização para navegar.' : 'Sem sinal de GPS. Tente em local aberto.'));
+    // no celular o crédito fica por extenso: um segundo "i" confundiria com o botão de informações
+    const small = matchMedia(COMPACT).matches;
+    m.addControl(new maplibregl.AttributionControl({ compact: !small }), small ? 'bottom-left' : 'bottom-right');
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
     m.once('style.load', () => {

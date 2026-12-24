@@ -10,6 +10,9 @@ export const isApp = Capacitor.isNativePlatform();
 /** Endereço do app para enviar às pessoas. Dentro do Android a página tem um endereço interno. */
 export const SITE = isApp ? 'https://mizaelyanse.github.io/Syncronag-Maps/' : location.origin + location.pathname;
 
+/** Tela de celular, em pé ou deitado. A mesma condição está em styles.css. */
+export const COMPACT = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)';
+
 /** Celular ou tablet, no navegador ou no aplicativo. */
 export const isMobile = isApp || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 

@@ -154,27 +154,6 @@ dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
   .print-sheet tr { break-inside: avoid; }
 }
 
-/* celular: visualização e navegação, sem ferramentas de desenho */
-@media (max-width: 760px) {
-  .desk { display: none !important; }
-  .app { grid: auto minmax(0, 1fr) 42dvh / minmax(0, 1fr); }
-  header { flex-wrap: wrap; gap: 8px; }
-  header h1, header img { display: none; }
-  .pick { flex: 1; }
-  .pick select { width: 100%; max-width: none; }
-  .search { width: 100%; margin: 0; }
-  input, select, textarea { font-size: 16px; }
-  .rec { flex-wrap: wrap; }
-  .maplibregl-ctrl-bottom-left { left: 0; }
-  .status { padding: 12px; }
-  .status span { display: none; }
-  .status i { width: 14px; height: 14px; }
-  header .bell, header .status { order: 4; }
-  .app.going { grid-template-rows: auto minmax(0, 1fr) 16dvh; }
-  .nav { left: 8px; right: 8px; translate: none; width: auto; max-width: none; justify-content: space-between; }
-  .toast { max-width: calc(100% - 24px); }
-}
-
 .status { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .status i { width: 10px; height: 10px; border-radius: 50%; background: #8b8178; }
 .status .ok { background: #7fc241; }
@@ -240,4 +219,48 @@ dialog:has(.users) { width: 560px; }
 dialog .users { padding: 8px 0 0; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; background: var(--bar); padding: 12px; border-radius: 6px; font: inherit; }
 @media (max-width: 760px) { .support header h1 { display: block; flex: 1 1 100%; } .bar { flex-wrap: wrap; } .bar h2 { flex: 1 1 100%; } .bar input { flex: 1; } .sheet { grid-template-columns: 1fr; } .users li, .log li { flex-wrap: wrap; } .log time { flex-basis: 100%; } .log li { gap: 2px; } }
-@media (max-width: 760px) { header .search { flex: 1 1 55%; width: auto; order: 3; } header > .menu, header > .primary { order: 4; } .pick { flex: 1 1 30%; } }
+
+@media (max-width: 760px) { input, select, textarea { font-size: 16px; } }
+
+/* celular, em pé ou deitado (mesma condição de COMPACT em native.ts): o mapa ocupa tudo e as informações abrem pelo "i" */
+.info, .chip, .find, .sheet-bar { display: none; }
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .app .desk { display: none !important; }
+  .app { position: relative; grid: auto minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; }
+  .app header { gap: 8px; padding: 7px 8px; z-index: 7; }
+  .app header h1, .app header img, .app header .bell, .app header .status, .pick span { display: none; }
+  .pick { flex: 1; }
+  .pick select { width: 100%; max-width: none; padding-inline: 8px; }
+  .find { display: grid; place-items: center; flex: none; padding: 7px 9px; }
+  .search { display: none; position: absolute; left: 8px; right: 8px; top: calc(100% + 8px); width: auto; margin: 0; box-shadow: 0 4px 18px #0009; }
+  .search.open { display: flex; }
+  .search.open input { padding: 11px 12px; }
+  .burger { position: relative; }
+  .burger i { position: absolute; right: 3px; top: 3px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--raise); box-sizing: content-box; background: #8b8178; }
+  .burger .ok { background: #7fc241; }
+  .burger .busy { background: var(--accent); }
+  .burger .error { background: #ff5b3a; }
+
+  .info { display: grid; place-items: center; position: absolute; right: 12px; bottom: 14px; z-index: 4; width: 54px; height: 54px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); font: italic 700 30px/1 Georgia, 'Times New Roman', serif; box-shadow: 0 4px 16px #000a; }
+  .maplibregl-ctrl-bottom-right { bottom: 74px; right: 2px; }
+  .maplibregl-ctrl-bottom-left { left: 0; }
+  .maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out, .maplibregl-ctrl-scale { display: none !important; }
+  .maplibregl-ctrl-group button { width: 40px; height: 40px; }
+  .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib { font-size: 10px; background: #ffffff99; }
+  .record { left: 12px; bottom: 26px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; position: absolute; left: 12px; top: 12px; z-index: 3; box-shadow: 0 4px 16px #0009; }
+  .chip svg { width: 17px; height: 17px; }
+
+  .app > aside { display: none; position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; height: 50%; border-radius: 16px 16px 0 0; box-shadow: 0 -6px 26px #000a; }
+  .app > aside.open { display: block; }
+  .sheet-bar { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 2; padding: 8px 10px 8px 16px; background: var(--bar); }
+  .sheet-bar button { display: inline-flex; align-items: center; gap: 6px; }
+  .sheet-bar button:first-child:not(:last-child) { margin-left: -6px; padding-left: 6px; }
+
+  .nav { top: 8px; bottom: auto; left: 8px; right: 8px; translate: none; width: auto; max-width: none; justify-content: space-between; }
+  .rec { flex-wrap: wrap; }
+  .toast { top: auto; bottom: 82px; z-index: 8; max-width: calc(100% - 24px); }
+}
+@media (max-height: 500px) and (pointer: coarse) and (min-width: 561px) {
+  .app > aside { top: 0; left: auto; width: min(360px, 50%); height: auto; border-radius: 0; z-index: 8; }
+}

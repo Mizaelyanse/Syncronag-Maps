@@ -3,7 +3,7 @@ import { NO_CROP_COLOR } from './types';
 import { formatHa, hectares, labelPoint } from './geo';
 import { Icon } from './Icon';
 
-type Props = { field: Field; planting: Planting; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose: () => void; onNavigate?: () => void };
+type Props = { field: Field; planting: Planting; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose?: () => void; onNavigate?: () => void };
 
 const date = (v?: string) => v?.split('-').reverse().join('/');
 
@@ -21,7 +21,7 @@ export function FieldInfo({ field, planting: p, crop, season, history, onClose, 
   return (
     <div className="field">
       <div className="field-head" style={{ borderColor: crop?.color ?? NO_CROP_COLOR }}>
-        <button onClick={onClose}><Icon name="back" /> Voltar</button>
+        {onClose && <button onClick={onClose}><Icon name="back" /> Voltar</button>}
         <h2>Talhão {field.number}</h2>
         <p>{field.name ? `${field.name} · ` : ''}{formatHa(ha)} · {season}</p>
         <div className="row">

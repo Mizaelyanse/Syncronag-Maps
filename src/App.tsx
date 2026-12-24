@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import type { Position } from 'geojson';
 import { MapView, type MapField, type MapHandle } from './MapView';
 import { FieldForm } from './FieldForm';
@@ -16,7 +16,7 @@ import { useRecorder } from './recorder';
 import { read, write } from './storage';
 import { useSession, type User } from './session';
 import { cloud } from './cloud';
-import { isApp } from './native';
+import { COMPACT, isApp } from './native';
 import { cleanPolygon, formatHa, hectares, geoJsonLines, parseGeoJson, parseKml, parseLines, splitPolygon, toKml, type Imported } from './geo';
 import { isData, useStore } from './store';
 import { NO_CROP, NO_CROP_COLOR, plantingKey, uid, type Data, type Field, type Path, type Planting, type Tool } from './types';
@@ -81,7 +81,10 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [goal, setGoal] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
 
-  const narrow = matchMedia('(max-width: 760px)').matches;
+  // no celular o mapa ocupa a tela toda e as informações abrem pelo botão "i"
+  const narrow = useSyncExternalStore((on) => { const q = matchMedia(COMPACT); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, () => matchMedia(COMPACT).matches);
+  const [sheet, setSheet] = useState(false);
+  const [finding, setFinding] = useState(false);
   const farm = data.farms.find((f) => f.id === data.farmId)!;
   const fields = useMemo(() => data.fields.filter((f) => f.farmId === data.farmId).sort(byNumber), [data.fields, data.farmId]);
   const route = farm.route ?? NO_ROUTE;
@@ -232,6 +235,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   function navigateTo(f: Field) {
     setGoal(f.id);
     setSelectedId(null);
+    setSheet(false);
     map.current?.locate();
   }
   // a tela não apaga durante a navegação
@@ -250,6 +254,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   function record() {
     setGoal(null);
     setSelectedId(null);
+    setSheet(false);
     map.current?.locate();
     startRec(rec?.farmId ?? data.farmId);
   }
@@ -416,6 +421,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     ...(adm && !reader && !narrow ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
     ...(adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
+    ...(narrow ? [{ icon: 'sync', label: 'Sincronizar agora', run: () => { store.syncNow().then((ok) => setToast({ text: ok ? 'Tudo sincronizado.' : 'Não consegui sincronizar. Verifique a internet.' })); } } as const] : []),
     { icon: 'plugin', label: 'Plugins', run: () => setPanel('plugins') },
     'line',
     { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
@@ -446,7 +452,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   return (
     <div className={`app${reader ? ' reader' : ''}${rec || goalField ? ' going' : ''}`}>
       <header>
-        {user && <button className="burger" aria-label="Abrir menu" disabled={busy} onClick={() => setPanel('menu')}><Icon name="menu" /></button>}
+        {user && <button className="burger" aria-label="Abrir menu" disabled={busy} onClick={() => setPanel('menu')}><Icon name="menu" />{narrow && <i className={store.sync === 'ok' && store.dirty ? 'busy' : store.sync} />}</button>}
         <img src="./icon.svg" alt="" width="30" height="30" />
         <h1>Syncronag Maps</h1>
         <label className="pick"><span>Fazenda</span>
@@ -461,7 +467,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
             {!reader && <option value="+">+ Nova safra</option>}
           </select>
         </label>
-        <form className="search" onSubmit={search}>
+        {narrow && <button className="find" aria-label="Buscar local" aria-expanded={finding} onClick={() => setFinding(!finding)}><Icon name="search" /></button>}
+        <form className={finding ? 'search open' : 'search'} onSubmit={(e) => { setFinding(false); search(e); }}>
           <input aria-label="Buscar local" placeholder="Município ou coordenadas" value={query} onChange={(e) => setQuery(e.target.value)} />
           <button aria-label="Buscar" disabled={searching}><Icon name="search" /></button>
         </form>
@@ -484,7 +491,11 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       </header>
 
       <main>
-        <MapView ref={map} items={items} route={route} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} places={places} onSelect={setSelectedId} onPoints={setPoints} onErase={(line, seg) => setRoute(removeSegment(route, line, seg))} onPosition={setHere} onNotice={(text) => { if (!rec || !text.startsWith('Sem sinal')) setToast({ text }); }} />
+        <MapView ref={map} items={items} route={route} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} places={places} onSelect={(id) => {
+          setSelectedId(id);
+          setSheet(!!id);
+          if (id && narrow) map.current?.reveal(fields.find((f) => f.id === id)!);
+        }} onPoints={setPoints} onErase={(line, seg) => setRoute(removeSegment(route, line, seg))} onPosition={setHere} onNotice={(text) => { if (!rec || !text.startsWith('Sem sinal')) setToast({ text }); }} />
 
         <nav className="tools desk" aria-label="Ferramentas">
           {toolButton('pan', <Icon name="cursor" />, 'Navegar')}
@@ -522,6 +533,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
             <button onClick={() => setGoal(null)}>Encerrar</button>
           </div>
         )}
+        {narrow && only && !sheet && <button className="chip" onClick={() => setOnly(null)}>Só {legend.find((c) => c.id === only)?.name}<Icon name="close" /></button>}
         {canRecord && !rec && !goalField && <button className="primary record" onClick={record}><Icon name="route" />Gravar trajeto</button>}
         {rec && (
           <div className="help nav rec" role="status">
@@ -544,10 +556,17 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         )}
       </main>
 
-      <aside inert={busy}>
+      {narrow && !sheet && <button className="info" aria-label={selected ? `Informações do talhão ${selected.number}` : 'Informações da fazenda'} onClick={() => setSheet(true)}>i</button>}
+      <aside inert={busy} className={sheet ? 'open' : ''}>
+        {narrow && (
+          <div className="sheet-bar">
+            {selected ? <button onClick={() => setSelectedId(null)}><Icon name="back" />Culturas</button> : <b>Informações</b>}
+            <button onClick={() => setSheet(false)}><Icon name="down" />Minimizar</button>
+          </div>
+        )}
         {!store.saved && <p className="warn">O navegador não está salvando. Baixe um backup em Arquivo antes de fechar.</p>}
         {selected && viewOnly ? (
-          <FieldInfo field={selected} planting={plantingOf(selected)} crop={cropOf(selected)} season={season.name} history={history} onClose={() => setSelectedId(null)} onNavigate={canNavigate ? () => navigateTo(selected) : undefined} />
+          <FieldInfo field={selected} planting={plantingOf(selected)} crop={cropOf(selected)} season={season.name} history={history} onClose={narrow ? undefined : () => setSelectedId(null)} onNavigate={canNavigate ? () => navigateTo(selected) : undefined} />
         ) : selected ? (
           <FieldForm
             key={selected.id + data.seasonId}
