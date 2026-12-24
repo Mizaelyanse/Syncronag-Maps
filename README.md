@@ -57,6 +57,8 @@ A cada versão nova, aumente `versionCode` e `versionName` em `android/app/build
 
 O APK é publicado na branch `gh-pages` como `syncronag-maps.apk`, endereço fixo para os clientes. Não o coloque em `public/`: ele entraria dentro do próprio aplicativo.
 
+O aplicativo compara a própria versão com `versao.json` do site e avisa quando há uma nova (`src/Update.tsx`). Tirar esse aviso ao publicar na Play Store.
+
 ## Logo
 
 Em `logo/`: SVG e PNG de 4096 px, com fundo escuro e transparente. `node logo/gerar.cjs` refaz tudo, inclusive os ícones do Android.

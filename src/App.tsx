@@ -6,6 +6,7 @@ import { Icon } from './Icon';
 import { SyncStatus } from './SyncStatus';
 import { MyAccount, Plugins, SideMenu, type MenuItem } from './Menu';
 import { Registry } from './Registry';
+import { UpdateNotice } from './Update';
 import { LoginScreen, Modal, PasswordDialog, TeamDialog } from './Access';
 import { Audit } from './Audit';
 import { FieldInfo } from './FieldInfo';
@@ -54,6 +55,7 @@ export function App() {
   const done = () => { setPassword(false); session.refresh(); };
   return <>
     {screen}
+    <UpdateNotice />
     {user && (user.trocarSenha || password) && <PasswordDialog key={String(user.trocarSenha)} forced={user.trocarSenha} onDone={done} onClose={() => setPassword(false)} />}
   </>;
 }
