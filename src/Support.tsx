@@ -9,6 +9,7 @@ import { Copies } from './Copies';
 import { ErrorsDialog } from './Errors';
 import { Icon } from './Icon';
 import { fetchLogo, LogoField } from './logo';
+import { Recoveries, useRecoveries } from './Recover';
 import { Inbox, requestTitle, type Request, useRequests } from './Inbox';
 import { MyAccount, SideMenu } from './Menu';
 import { CompanyFields, NewCompany } from './NewCompany';
@@ -47,6 +48,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   const [panel, setPanel] = useState<'menu' | 'account' | 'phones' | 'errors' | 'terms' | 'exit' | null>(null);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const { list: requests, load: loadRequests } = useRequests();
+  const { list: recoveries, load: loadRecoveries } = useRecoveries();
   const { phones, load: loadPhones } = usePhones();
 
   const loadAll = useCallback(async () => {
@@ -57,8 +59,9 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
     setFailed(!!(c.error || p.error || g.error));
     if (c.data && p.data) { setCompanies(c.data as Company[]); setProfiles(p.data as unknown as Profile[]); }
   }, []);
-  const reload = useCallback(async () => { await Promise.all([loadAll(), loadRequests()]); }, []);
-  const openCount = requests?.filter((r) => r.status === 'aberto').length ?? 0;
+  const reload = useCallback(async () => { await Promise.all([loadAll(), loadRequests(), loadRecoveries()]); }, []);
+  const lost = recoveries.filter((r) => r.status === 'aberto');
+  const openCount = (requests?.filter((r) => r.status === 'aberto').length ?? 0) + lost.length;
   // um pedido novo costuma mudar plugins e perfis
   useEffect(() => { loadAll(); }, [openCount]);
   useEffect(() => { document.title = openCount ? `(${openCount}) Syncronag Maps` : 'Syncronag Maps'; return () => { document.title = 'Syncronag Maps'; }; }, [openCount]);
@@ -106,7 +109,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
               <li key={label}><button onClick={() => { if (f) { setFilter(f); setQuery(''); } document.querySelector(f ? '.lookup' : '.inbox')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}><b>{n}</b><span>{label}</span></button></li>
             ))}
           </ul>
-          {requests && <Inbox list={requests} names={names} reload={reload} onOpen={(codigo) => go({ codigo })} />}
+          {requests && <Inbox extra={{ open: lost.length, done: recoveries.length - lost.length, show: (history) => <Recoveries list={history ? recoveries.filter((r) => r.status !== 'aberto') : lost} companies={all.filter((c) => !c.excluida)} profiles={profiles} entryName={(codigo) => { const c = all.find((x) => x.codigo === codigo); return c ? entryName(c) : codigo; }} reload={reload} onOpen={(codigo) => go({ codigo })} /> }} list={requests} names={names} reload={reload} onOpen={(codigo) => go({ codigo })} />}
           <section aria-label="Empresas">
             <div className="bar"><h2>Empresas</h2><button className="primary" onClick={() => go('new')}>Nova empresa</button></div>
             <div className="lookup">

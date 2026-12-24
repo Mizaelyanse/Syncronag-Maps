@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { cloud } from './cloud';
 import { access } from './session';
 import { Confirm, Reason, useAction } from './Access';
@@ -41,7 +41,7 @@ export function useRequests() {
 }
 
 /** Caixa do suporte: o que os clientes pediram, com a resposta ali mesmo. */
-export function Inbox({ list, names, reload, onOpen }: { list: Request[]; names: Record<string, string>; reload: () => Promise<void>; onOpen: (empresa: string) => void }) {
+export function Inbox({ list, extra, names, reload, onOpen }: { list: Request[]; /** Pedidos de recuperação de acesso, que têm uma resposta própria. */ extra: { open: number; done: number; show: (history: boolean) => ReactNode }; names: Record<string, string>; reload: () => Promise<void>; onOpen: (empresa: string) => void }) {
   const [history, setHistory] = useState(false);
   const [all, setAll] = useState(false);
   const [refusing, setRefusing] = useState<Request | null>(null);
@@ -61,8 +61,9 @@ export function Inbox({ list, names, reload, onOpen }: { list: Request[]; names:
 
   return (
     <section className="inbox" aria-label="Pedidos dos clientes">
-      <div className="bar"><h2>Notificações{open.length > 0 && <i>{open.length}</i>}</h2>{done.length > 0 && <button onClick={() => setHistory(!history)}>{history ? 'Ver abertas' : 'Ver respondidas'}</button>}</div>
+      <div className="bar"><h2>Notificações{open.length + extra.open > 0 && <i>{open.length + extra.open}</i>}</h2>{done.length + extra.done > 0 && <button onClick={() => setHistory(!history)}>{history ? 'Ver abertas' : 'Ver respondidas'}</button>}</div>
       {error && <p className="warn" role="alert">{error}</p>}
+      {extra.show(history)}
       {shown.length ? <>
         <ul>
           {shown.map((r) => (
@@ -80,7 +81,7 @@ export function Inbox({ list, names, reload, onOpen }: { list: Request[]; names:
           ))}
         </ul>
         {!history && open.length > 3 && <button className="more" onClick={() => setAll(!all)}>{all ? 'Mostrar menos' : `Ver as ${open.length} notificações`}</button>}
-      </> : <p className="empty">{history ? 'Nenhum pedido respondido.' : 'Nenhum pedido aberto. Quando um cliente pedir um plugin, uma exclusão ou uma auditoria, aparece aqui.'}</p>}
+      </> : !(history ? extra.done : extra.open) && <p className="empty">{history ? 'Nenhum pedido respondido.' : 'Nenhum pedido aberto. Quando um cliente pedir um plugin, uma exclusão, uma auditoria ou um acesso novo, aparece aqui.'}</p>}
       {refusing && <Reason title="Recusar o pedido?" text={`${names[refusing.empresa] ?? refusing.empresa}: ${requestTitle(refusing).toLowerCase()}.`} label="Motivo, que o cliente vai receber" ok="Recusar pedido" required onClose={() => setRefusing(null)} onSend={async (resposta) => { await access({ acao: 'recusar_pedido', id: refusing.id, resposta }); await reload(); }} />}
       {confirming && <Confirm title={confirming.tipo === 'excluir_perfil' ? `Excluir ${confirming.perfil_nome}?` : `Excluir ${names[confirming.empresa]}?`} ok={label[confirming.tipo]}
         text={confirming.tipo === 'excluir_perfil' ? 'A pessoa perde o acesso agora, e os dados dela saem do sistema em 30 dias. Até lá você pode desfazer na pasta da empresa.' : 'Todos os usuários perdem o acesso agora. Mapas, usuários e auditoria saem do sistema em 30 dias. Até lá você pode restaurar a empresa.'}

@@ -7,15 +7,23 @@ const env = Object.fromEntries(readFileSync(new URL('../.env.production', import
 const URL_ = env.VITE_SUPABASE_URL, KEY = env.VITE_SUPABASE_KEY, REF = URL_.match(/\/\/([^.]+)/)[1];
 const API = `https://api.supabase.com/v1/projects/${REF}`;
 const json = async (r) => { const t = await r.text(); try { return JSON.parse(t); } catch { return t; } };
-export const sql = async (query) => { const r = await fetch(`${API}/database/query`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) }); const j = await json(r); if (!r.ok) throw new Error(JSON.stringify(j)); return j; };
+export const sql = async (query) => {
+  // a API de administração às vezes cai por instantes: sem insistir, a limpeza do fim não rodaria
+  for (let i = 0; ; i++) {
+    const r = await fetch(`${API}/database/query`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) }), j = await json(r);
+    if (r.ok) return j;
+    if (r.status < 500 || i === 5) throw new Error(`${r.status} ${JSON.stringify(j).slice(0, 300)}`);
+    await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));
+  }
+};
 export const req = async (path, { t = KEY, method = 'GET', body, headers = {} } = {}) => { const r = await fetch(URL_ + path, { method, headers: { apikey: KEY, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json', Prefer: 'return=representation', ...headers }, body: body && JSON.stringify(body) }); return { s: r.status, j: await json(r) }; };
 const fn = (t, body) => req('/functions/v1/acessos', { t, method: 'POST', body });
 let bad = 0, n = 0;
 const check = (name, ok, extra) => { n++; if (!ok) { bad++; console.log('FALHOU', name, JSON.stringify(extra ?? '').slice(0, 260)); } };
 
 const clean = () => sql(`${['pedidos', 'auditoria_selos', 'auditoria', 'avisos', 'maps_items', 'maps_plugin_items', 'plugins'].map((t) => `delete from public.${t} where empresa like 'zz-%';`).join('')}
-  delete from public.auditoria where por_nome = 'Teste automático'; delete from auth.users where id in (select id from public.perfis where empresa like 'zz-%' or login = 'zzauto');
-  delete from public.empresas where codigo like 'zz-%'; select 1`);
+  delete from public.auditoria where por_nome = 'Teste automático'; delete from auth.users where id in (select id from public.perfis where empresa like 'zz-%' or login = 'zzauto') or email = 'zzauto@syncronag.syncronag.app';
+  delete from public.empresas where codigo like 'zz-%'; delete from public.recuperacoes where email like '%@zz-teste.com'; select 1`);
 
 /** Entra como o aplicativo entra. */
 const enter = (empresa, usuario, senha) => fn(KEY, { acao: 'entrar', empresa, usuario, senha });
@@ -69,6 +77,29 @@ async function staff(adm, A) {
   check('ADM desfaz a exclusão', (await fn(adm, { acao: 'restaurar_usuario', id })).s === 200 && (await edits()) === true);
 }
 
+/** Recuperar acesso, por quem não está logado. */
+async function recovery(sup, adm, A, name) {
+  const person = await newcomer(adm, A, 'perdido', 'EDITOR');
+  const before = await signIn(A, 'perdido', S);
+  const ask = (x) => fn(KEY, { acao: 'recuperar_acesso', empresa: name, nome: 'Pessoa Perdida', cargo: 'Gerente', usuario: 'perdido', whatsapp: '(19) 98888-0001', email: 'p@zz-teste.com', ...x });
+  const real = await ask(), fake = await ask({ empresa: 'Fazenda que não existe', whatsapp: '19988880002' });
+  check('a resposta não diz se a empresa existe', real.s === 200 && fake.s === 200 && JSON.stringify(real.j) === JSON.stringify(fake.j), [real, fake]);
+  for (const [why, x] of Object.entries({ 'só o primeiro nome': { nome: 'Ana' }, 'sem cargo': { cargo: '' }, 'telefone curto': { whatsapp: '12345' }, 'e-mail errado': { email: 'x' } })) check(`recusa ${why}`, (await ask(x)).s === 400);
+  await ask();
+  const rows = async (t) => (await req('/rest/v1/recuperacoes?email=eq.p@zz-teste.com&select=id,empresa,perfil,vezes,status,empresa_digitada', { t })).j;
+  const list = await rows(sup), mine = list.find((r) => r.empresa === A);
+  check('suporte vê os dois, com a pessoa reconhecida e sem repetir', list.length === 2 && mine?.perfil === person && mine.vezes === 2, list);
+  check('ADM e quem não entrou não veem os pedidos', (await rows(adm)).length === 0 && (await req('/rest/v1/recuperacoes?select=id')).s >= 400);
+  check('pedir não muda a senha', !!(await signIn(A, 'perdido', S)));
+  check('ADM não atende', (await fn(adm, { acao: 'atender_recuperacao', id: mine.id, perfil: person, senha: 'Nova-gerada-1' })).s >= 400);
+  check('suporte gera a senha nova', (await fn(sup, { acao: 'atender_recuperacao', id: mine.id, perfil: person, senha: 'Nova-gerada-1' })).j.login === 'perdido');
+  const t = await signIn(A, 'perdido', 'Nova-gerada-1');
+  check('a antiga deixa de valer, a nova vale e pede troca', !(await signIn(A, 'perdido', S)) && (await rpc('meu_perfil', t)).j.trocarSenha === true);
+  check('sessões antigas caem', (await rpc('meu_perfil', before)).j === null);
+  check('pedido não é atendido duas vezes', (await fn(sup, { acao: 'atender_recuperacao', id: mine.id, perfil: person, senha: 'Nova-gerada-2' })).s >= 400);
+  check('ADM fica sabendo', (await req('/rest/v1/avisos?titulo=eq.Acesso recuperado', { t: adm })).j.length === 1);
+}
+
 /** Empresa anterior ao Editor: o ADM edita até a primeira pessoa virar Editor. */
 async function older(sup, B, admB) {
   await sql(`delete from auth.users where id = (select id from public.perfis where empresa = '${B}' and papel = 'EDITOR'); update public.empresas set adm_edita = true where codigo = '${B}'; select 1`);
@@ -110,6 +141,11 @@ async function billing(sup, adm, B) {
 async function reports(sup, adm) {
   await rpc('registrar_erro', adm, { p_mensagem: 'zz erro de teste', p_onde: 'x', p_versao: '1.0.0', p_aplicativo: false, p_agente: 'teste' });
   check('erro chega ao suporte, e só a ele', (await req('/rest/v1/erros?mensagem=eq.zz erro de teste', { t: sup })).j.length === 1 && (await req('/rest/v1/erros', { t: adm })).j.length === 0);
+  await rpc('registrar_aceite', adm, { versao: '2026-01-01' });
+  await rpc('registrar_entrada', adm, { aplicativo: false });
+  const log = (await req('/rest/v1/auditoria?por_nome=eq.ADM&select=tipo,alvo', { t: sup })).j;
+  check('aceite dos termos fica na auditoria', log.some((a) => a.alvo.endsWith('versão 2026-01-01')), log);
+  check('entrada pelo site fica como site', log.some((a) => a.tipo === 'entrou' && a.alvo === 'Site') && !log.some((a) => a.alvo === 'Aplicativo Android'), log);
   await rpc('registrar_uso', adm, { p_versao: '1.0.0', p_aplicativo: true });
   check('versão em uso', (await req('/rest/v1/perfis?versao=eq.1.0.0&aplicativo=eq.true&select=login', { t: sup })).j.length === 1);
 }
@@ -176,7 +212,7 @@ async function main() {
   await sql(`update public.auditoria set alvo = 'mexido' where id = (select id from public.auditoria where empresa = '${A}' order by em limit 1); select 1`);
   check('selo acusa adulteração', (await req('/rest/v1/rpc/verificar_selo', { method: 'POST', body: { p_codigo: seal.j.codigo } })).j?.integro === false);
 
-  await Promise.all([lockout(sup, adm, admB, A), passwords(A, sup), copies(sup, adm, ed, A), staff(adm, A), older(sup, B, admB), billing(sup, adm, B), reports(sup, adm)]);
+  await Promise.all([lockout(sup, adm, admB, A), passwords(A, sup), copies(sup, adm, ed, A), staff(adm, A), older(sup, B, admB), recovery(sup, adm, A, `Zz Auto A ${tag}`), billing(sup, adm, B), reports(sup, adm)]);
 
   // bloqueio vale na hora, mesmo com a sessão aberta
   await fn(sup, { acao: 'ativar_usuario', id: id('tecnico'), ativo: false });

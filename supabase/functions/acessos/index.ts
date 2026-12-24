@@ -117,6 +117,38 @@ async function entrar(b: any, agente: string) {
   return { access_token: sessao.access_token, refresh_token: sessao.refresh_token };
 }
 
+// ---------- Recuperar acesso ----------
+/** Pedido feito na tela de entrada, por quem não está logado. A resposta é sempre a mesma: não diz se a empresa ou a pessoa existem. */
+async function recuperar(b: any, ip: string) {
+  const d = { empresa_digitada: texto(b.empresa, 80), nome: texto(b.nome, 80), cargo: texto(b.cargo, 60), usuario: texto(b.usuario, 40), whatsapp: String(b.whatsapp ?? '').replace(/\D/g, '').replace(/^0+/, ''), email: texto(b.email, 120).toLowerCase() };
+  exige(d.empresa_digitada && d.nome && d.cargo, 'Informe a empresa, o seu nome completo e o cargo.');
+  exige(d.nome.split(/\s+/).length >= 2, 'Escreva o nome completo, com sobrenome.');
+  exige(/^[1-9]\d{9,12}$/.test(d.whatsapp), 'WhatsApp inválido. Informe com o DDD.');
+  exige(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email), 'E-mail inválido.');
+
+  const origem = await resumo(`${ip.replace(/[.:]/g, 'Z')}|recuperar`), desde = (h: number) => new Date(Date.now() - h * 36e5).toISOString();
+  const quantos = async (q: any) => (await q).count ?? 0;
+  const base = () => db.from('recuperacoes').select('id', { count: 'exact', head: true });
+  const [daOrigem, abertos] = await Promise.all([quantos(base().eq('origem', origem).gte('em', desde(1))), quantos(base().eq('status', 'aberto'))]);
+  exige(daOrigem < 5 && abertos < 300, 'Muitos pedidos agora. Espere uma hora ou fale com o suporte.');
+
+  const cod = codigo(d.empresa_digitada).replace(/^syncronag-?maps$/, 'syncronag');
+  let { data: e } = await db.from('empresas').select('codigo').eq('codigo', cod).maybeSingle();
+  // depois de renomeada, a empresa continua com o código antigo
+  if (!e) e = (certo(await db.from('empresas').select('codigo,nome')) ?? []).find((x: any) => codigo(x.nome) === cod) ?? null;
+  let perfil: string | null = null;
+  if (e) {
+    const gente = certo(await db.from('perfis').select('id,login,nome').eq('empresa', e.codigo)) ?? [];
+    const iguais = gente.filter((p: any) => (d.usuario ? p.login === codigo(d.usuario, '.') : codigo(p.nome) === codigo(d.nome)));
+    if (iguais.length === 1) perfil = iguais[0].id;
+  }
+  // pedir de novo atualiza o pedido aberto, em vez de encher a caixa
+  const { data: igual } = await db.from('recuperacoes').select('id,vezes').match({ status: 'aberto', whatsapp: d.whatsapp, empresa_digitada: d.empresa_digitada }).limit(1);
+  if (igual?.length) certo(await db.from('recuperacoes').update({ ...d, empresa: e?.codigo ?? null, perfil, em: new Date().toISOString(), vezes: igual[0].vezes + 1 }).eq('id', igual[0].id));
+  else certo(await db.from('recuperacoes').insert({ ...d, empresa: e?.codigo ?? null, perfil, origem }));
+  return {};
+}
+
 /** Troca a própria senha. No primeiro acesso a provisória acabou de ser digitada; depois, a atual é pedida. Os outros aparelhos saem. */
 async function trocarMinhaSenha(eu: Perfil, b: any, token: string, agente: string) {
   const nova = senhaValida(b.nova);
@@ -334,6 +366,25 @@ async function doSuporte(eu: Perfil, b: any) {
     return {};
   }
 
+  if (b.acao === 'atender_recuperacao') {
+    const { data: r } = await db.from('recuperacoes').select('*').eq('id', String(b.id)).eq('status', 'aberto').maybeSingle<any>();
+    exige(r, 'Este pedido já foi respondido.');
+    const fecha = (status: string) => db.from('recuperacoes').update({ status, respondido_por: eu.nome, respondido_em: new Date().toISOString() }).eq('id', r.id);
+    if (b.recusar === true) { certo(await fecha('recusado')); return {}; }
+    const { data: p } = await db.from('perfis').select(`${COLUNAS},ativo,excluir_em`).eq('id', String(b.perfil)).maybeSingle<any>();
+    exige(p && p.id !== eu.id, 'Escolha de quem é o acesso.');
+    exige(p.ativo && !p.excluir_em, 'Este acesso está bloqueado ou excluído. Libere na pasta da empresa antes de enviar uma senha nova.');
+    const { error } = await db.auth.admin.updateUserById(p.id, { password: senhaValida(b.senha) });
+    if (error) throw fraca(error);
+    certo(await db.from('perfis').update({ trocar_senha: true }).eq('id', p.id));
+    await zerarFalhas(p.id);
+    certo(await db.from('recuperacoes').update({ perfil: p.id, empresa: p.empresa }).eq('id', r.id));
+    certo(await fecha('atendido'));
+    await auditar(eu, p.empresa, `Acesso recuperado: nova senha para ${marca(p)}, a pedido feito na tela de entrada`);
+    if (p.papel !== 'SUPORTE') await avisarAdm(eu, p.empresa, 'Acesso recuperado', `${p.nome} pediu para recuperar o acesso e recebeu uma senha nova. Se não foi essa pessoa que pediu, fale com o suporte.`);
+    return { login: p.login, nome: p.nome, funcao: p.funcao, empresa: p.empresa };
+  }
+
   const { data: e } = await db.from('empresas').select('*').eq('codigo', String(b.empresa)).maybeSingle<any>();
   exige(e, 'Empresa não encontrada.');
 
@@ -533,6 +584,7 @@ Deno.serve(async (req) => {
     const b = await req.json();
     // o nome do aparelho, para a lista de aparelhos conectados
     const agente = `${(req.headers.get('User-Agent') ?? '').slice(0, 250)}${b?.aplicativo === true ? ' SyncronagMapsApp' : ''}`;
+    if (b?.acao === 'recuperar_acesso') return responde(200, await recuperar(b, req.headers.get('cf-connecting-ip') ?? (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim()));
     if (b?.acao === 'entrar') return responde(200, await entrar(b, agente));
     const { data } = await db.auth.getUser(token);
     if (!data?.user) return responde(401, { erro: 'Entre de novo na sua conta.' });

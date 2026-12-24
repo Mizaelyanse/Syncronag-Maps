@@ -365,6 +365,9 @@ header > .primary { flex: none; }
 .login label { display: grid; gap: 4px; }
 .login .primary { padding: 11px; }
 .login .link { padding: 0; }
+.login .fine { font-size: 13px; color: var(--soft); margin: 0; }
+.inbox ul + ul { margin-top: 8px; }
+.who-asks { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 8px 0 12px; } .who-asks dt { color: var(--soft); }
 .login small { position: fixed; right: 8px; bottom: 6px; font-size: 11px; color: #f5efe699; }
 .login .apk { text-align: center; padding: 6px; }
 .login form.wide { width: 620px; grid-template-columns: minmax(0, 1fr); }

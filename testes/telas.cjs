@@ -105,6 +105,11 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     await m.locator('[name=senha]').waitFor();
     check('celular sem demonstração', (await m.locator('text=Ver demonstração').count()) === 0);
     check('celular oferece o aplicativo', (await m.locator('text=Baixar o aplicativo Android').count()) === 1);
+    await m.fill('[name=empresa]', 'Fazenda Teste');
+    await m.click('text=Esqueci a senha ou o usuário');
+    check('recuperar acesso leva a empresa digitada', (await m.inputValue('[name=empresa]')) === 'Fazenda Teste' && (await m.locator('.login input').count()) === 6);
+    await m.click('.login >> text=Voltar');
+    check('voltar para a entrada', (await m.locator('[name=senha]').count()) === 1);
     check('celular sem rolagem lateral', await m.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth));
     // sem satélite, o fundo clareia para os talhões continuarem legíveis
     const c = await browser.newContext({ viewport: { width: 1000, height: 600 } });

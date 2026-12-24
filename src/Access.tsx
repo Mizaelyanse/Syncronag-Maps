@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { cloud } from './cloud';
 import { APK, isMobile, SITE, VERSION } from './native';
+import { RecoverForm } from './Recover';
 import { access, canEdit, code, ROLE, ROLE_HINT, signIn, type Role, type User } from './session';
 
 export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null; visto_em: string | null; versao: string | null; aplicativo: boolean | null };
 export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em,visto_em,versao,aplicativo';
 /** Acessos recém-criados, para enviar às pessoas. */
-export type Ticket = { empresa: string; people: { nome: string; funcao: string; login: string; senha: string }[] };
+export type Ticket = { empresa: string; /** Para onde mandar, quando a pessoa pediu pela tela de entrada. */ to?: { whatsapp: string; email: string }; people: { nome: string; funcao: string; login: string; senha: string }[] };
 
 export const newPassword = () => {
   const set = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -18,6 +19,8 @@ export const values = (e: FormEvent<HTMLFormElement>) => Object.fromEntries(new 
 export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [company, setCompany] = useState('');
+  const [recovering, setRecovering] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const v = values(e);
@@ -25,16 +28,18 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
     setError((await signIn(v.empresa, v.usuario, v.senha)) ?? '');
     setBusy(false);
   }
+  if (recovering) return <RecoverForm company={company} onBack={() => setRecovering(false)} />;
   return (
     <div className="login">
       <form onSubmit={submit}>
         <img src="./icon.svg" alt="" width="56" height="56" />
         <h1>Syncronag Maps</h1>
         {(error || notice) && <p className="warn" role="alert">{error || notice}</p>}
-        <label>Empresa<input name="empresa" autoComplete="organization" required autoFocus /></label>
+        <label>Empresa<input name="empresa" autoComplete="organization" defaultValue={company} onChange={(e) => setCompany(e.target.value)} required autoFocus /></label>
         <label>Usuário<input name="usuario" autoComplete="username" autoCapitalize="none" required /></label>
         <label>Senha<input name="senha" type="password" autoComplete="current-password" required /></label>
         <button className="primary" disabled={busy}>{busy ? 'Entrando' : 'Entrar'}</button>
+        <button type="button" className="link" onClick={() => setRecovering(true)}>Esqueci a senha ou o usuário</button>
         {!isMobile && <button type="button" className="link" onClick={onDemo}>Ver demonstração sem entrar</button>}
         {APK && <a className="apk" href={APK}>Baixar o aplicativo Android</a>}
       </form>
@@ -92,7 +97,13 @@ export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () 
           <div key={p.login}>
             {many && <p><b>{p.nome}</b>, {ROLE[p.funcao]}</p>}
             <pre>{one(p)}</pre>
-            <button className={many ? '' : 'primary'} onClick={() => copy(p.login, one(p))}>{copied === p.login ? 'Copiado' : 'Copiar'}</button>
+            {ticket.to ? (
+              <div className="row">
+                <a className="button primary" target="_blank" rel="noreferrer" href={`https://wa.me/${ticket.to.whatsapp.length > 11 ? '' : '55'}${ticket.to.whatsapp}?text=${encodeURIComponent(`Olá, ${p.nome}! Aqui está o seu novo acesso.\n\n${one(p)}\n\nAo entrar, o sistema pede para você criar a sua senha.`)}`}>Enviar pelo WhatsApp</a>
+                <a className="button" href={`mailto:${ticket.to.email}?subject=${encodeURIComponent('Seu novo acesso ao Syncronag Maps')}&body=${encodeURIComponent(`Olá, ${p.nome}! Aqui está o seu novo acesso.\n\n${one(p)}\n\nAo entrar, o sistema pede para você criar a sua senha.`)}`}>Enviar por e-mail</a>
+                <button onClick={() => copy(p.login, one(p))}>{copied === p.login ? 'Copiado' : 'Copiar'}</button>
+              </div>
+            ) : <button className={many ? '' : 'primary'} onClick={() => copy(p.login, one(p))}>{copied === p.login ? 'Copiado' : 'Copiar'}</button>}
           </div>
         ))}
       </div>
