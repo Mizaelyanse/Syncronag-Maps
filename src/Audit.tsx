@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cloud } from './cloud';
 import { isApp } from './native';
+import { placeType } from './places';
 import { PAPEL, type User } from './session';
 
 type Entry = { id: number; em: string; por_nome: string; papel: User['papel']; tipo: string; alvo: string; antes: Record<string, any> | null; depois: Record<string, any> | null };
 
 const LABEL: Record<string, string> = {
-  number: 'número', usuario: 'usuário', name: 'nome', soil: 'solo', cultura: 'cultura', variety: 'variedade', planted: 'plantio', harvest: 'colheita', yield: 'produtividade', status: 'situação', notes: 'observações',
+  number: 'número', type: 'símbolo', phone: 'telefone', usuario: 'usuário', name: 'nome', soil: 'solo', cultura: 'cultura', variety: 'variedade', planted: 'plantio', harvest: 'colheita', yield: 'produtividade', status: 'situação', notes: 'observações',
   color: 'cor', unit: 'unidade', nome: 'nome', responsavel: 'responsável', cargo: 'cargo', telefone: 'telefone', email: 'e-mail', cnpj: 'CNPJ', observacoes: 'observações',
 };
 const VERB: Record<string, string> = { criou: 'Criou', alterou: 'Alterou', excluiu: 'Excluiu', entrou: 'Entrou', acesso: '' };
 const PAGE = 100;
 
-const show = (v: unknown) => {
+const show = (v: unknown, k = '') => {
+  if (k === 'type') return placeType(String(v)).name;
   const s = String(v ?? '');
   const d = s.match(/^(\d{4})-(\d\d)-(\d\d)$/);
   return d ? `${d[3]}/${d[2]}/${d[1]}` : s || 'vazio';
@@ -24,10 +26,10 @@ function detail(e: Entry): string {
   const a = e.antes ?? {}, b = e.depois ?? {};
   if (e.tipo === 'excluiu') return '';
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).map((k) => {
-    if (k === 'contorno') return e.antes ? 'contorno redesenhado' : '';
+    if (k === 'contorno') return !e.antes ? '' : e.alvo.startsWith('Local') ? 'mudou no mapa' : 'contorno redesenhado';
     if (k === 'trajeto') return !a[k] ? 'trajeto criado' : !b[k] ? 'trajeto apagado' : 'trajeto alterado';
     if (!e.antes && !b[k]) return '';
-    return e.antes ? `${LABEL[k] ?? k}: ${show(a[k])} → ${show(b[k])}` : `${LABEL[k] ?? k}: ${show(b[k])}`;
+    return e.antes ? `${LABEL[k] ?? k}: ${show(a[k], k)} → ${show(b[k], k)}` : `${LABEL[k] ?? k}: ${show(b[k], k)}`;
   }).filter(Boolean).join('; ');
 }
 

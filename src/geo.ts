@@ -1,6 +1,6 @@
 import type { Feature, LineString, MultiPolygon, Polygon, Position } from 'geojson';
 import { area, bbox, booleanPointInPolygon, centerOfMass, cleanCoords, difference, featureCollection, intersect, kinks, pointOnFeature, polygon, truncate } from '@turf/turf';
-import type { Data, Field, Path } from './types';
+import type { Data, Field, Path, Place } from './types';
 
 const round = <T extends Polygon>(g: T): T => truncate(g, { precision: 7, coordinates: 2 });
 
@@ -12,10 +12,11 @@ export function labelPoint(g: Polygon): Position {
   return (booleanPointInPolygon(c, g) ? c : pointOnFeature(g)).geometry.coordinates;
 }
 
-export function boundsOf(fields: Field[], route: Path[] = []): [number, number, number, number] | null {
-  if (!fields.length && !route.length) return null;
+export function boundsOf(fields: Field[], route: Path[] = [], places: Place[] = []): [number, number, number, number] | null {
+  if (!fields.length && !route.length && !places.length) return null;
   const all: Feature[] = [
     ...fields.map((f) => ({ type: 'Feature' as const, properties: {}, geometry: f.geometry })),
+    ...places.map((p) => ({ type: 'Feature' as const, properties: {}, geometry: p.geometry })),
     ...route.map((coordinates) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates } })),
   ];
   return bbox(featureCollection(all)) as [number, number, number, number];
@@ -111,7 +112,7 @@ export function parseGeoJson(json: any): Imported[] {
 
 const xml = (s: string) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export function toKml(d: Data, fields: Field[], colorOf: (f: Field) => string, cropOf: (f: Field) => string): string {
+export function toKml(d: Data, fields: Field[], colorOf: (f: Field) => string, cropOf: (f: Field) => string, places: { name: string; type: string; color: string; geometry: Place['geometry'] }[]): string {
   const coords = (r: Position[]) => `<LinearRing><coordinates>${r.map((p) => `${p[0]},${p[1]},0`).join(' ')}</coordinates></LinearRing>`;
   const marks = fields.map((f) => {
     const c = colorOf(f).slice(1);
@@ -119,7 +120,12 @@ export function toKml(d: Data, fields: Field[], colorOf: (f: Field) => string, c
     const [outer, ...holes] = f.geometry.coordinates;
     return `<Placemark><name>${xml(f.number)}</name><description>${xml(`${cropOf(f)} - ${formatHa(hectares(f.geometry))}`)}</description><Style><LineStyle><color>ffffffff</color><width>2</width></LineStyle><PolyStyle><color>${abgr}</color></PolyStyle></Style><Polygon><outerBoundaryIs>${coords(outer)}</outerBoundaryIs>${holes.map((h) => `<innerBoundaryIs>${coords(h)}</innerBoundaryIs>`).join('')}</Polygon></Placemark>`;
   });
+  const spots = places.map((p) => {
+    const c = p.color.slice(1), bgr = c.slice(4, 6) + c.slice(2, 4) + c.slice(0, 2);
+    const shape = p.geometry.type === 'Polygon' ? `<Polygon><outerBoundaryIs>${coords(p.geometry.coordinates[0])}</outerBoundaryIs></Polygon>` : `<Point><coordinates>${p.geometry.coordinates[0]},${p.geometry.coordinates[1]},0</coordinates></Point>`;
+    return `<Placemark><name>${xml(p.name)}</name><description>${xml(p.type)}</description><Style><IconStyle><color>ff${bgr}</color></IconStyle><LineStyle><color>ffffffff</color><width>2</width></LineStyle><PolyStyle><color>66${bgr}</color></PolyStyle></Style>${shape}</Placemark>`;
+  });
   const farm = d.farms.find((f) => f.id === d.farmId);
   const route = (farm?.route ?? []).map((l) => `<Placemark><name>Trajeto</name><Style><LineStyle><color>ff1a1aff</color><width>4</width></LineStyle></Style><LineString><tessellate>1</tessellate>${`<coordinates>${l.map((p) => `${p[0]},${p[1]},0`).join(' ')}</coordinates>`}</LineString></Placemark>`);
-  return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xml(farm?.name ?? 'Fazenda')}</name>${marks.join('')}${route.join('')}</Document></kml>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xml(farm?.name ?? 'Fazenda')}</name>${marks.join('')}${route.join('')}${spots.join('')}</Document></kml>`;
 }

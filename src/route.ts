@@ -209,7 +209,7 @@ export function guideTo(route: Path[], from: Position, ring: Position[]): Guide 
   return { path, remaining: cost[end], off: start.dist, gap: gaps[end] };
 }
 
-function inRing(p: Position, ring: Position[]) {
+export function inRing(p: Position, ring: Position[]) {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const a = ring[i], b = ring[j];

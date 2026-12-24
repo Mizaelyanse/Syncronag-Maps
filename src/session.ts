@@ -3,7 +3,7 @@ import { cloud } from './cloud';
 import { isApp } from './native';
 import { drop, keyOf, read, write } from './storage';
 
-export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; papel: 'SUPORTE' | 'ADM' | 'TECNICO'; trocarSenha: boolean };
+export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; papel: 'SUPORTE' | 'ADM' | 'TECNICO'; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[] };
 export const PAPEL = { SUPORTE: 'Suporte', ADM: 'Administrador', TECNICO: 'Técnico / visitante' };
 
 const USER = 'syncronag-maps:user';

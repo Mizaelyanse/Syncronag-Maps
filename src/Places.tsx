@@ -1,0 +1,77 @@
+import { useState } from 'react';
+import type { Place } from './types';
+import { Modal } from './Access';
+import { Icon } from './Icon';
+import { formatHa, hectares } from './geo';
+import { badgeSvg, isArea, PLACE_TYPES, placeCenter, placeTitle, placeType, typesFor } from './places';
+
+const image = (type: string) => `data:image/svg+xml,${encodeURIComponent(badgeSvg(placeType(type)))}`;
+export const PlaceIcon = ({ type, size = 34 }: { type: string; size?: number }) => <img src={image(type)} alt="" width={size} height={size} />;
+
+export function PlacePicker({ onPick, onClose }: { onPick: (type: string, area: boolean) => void; onClose: () => void }) {
+  const [area, setArea] = useState(false);
+  return (
+    <Modal title="Marcar no mapa" onClose={onClose}>
+      <div className="picker">
+        <div className="switch" role="radiogroup" aria-label="Forma">
+          <button role="radio" aria-checked={!area} onClick={() => setArea(false)}>Um ponto</button>
+          <button role="radio" aria-checked={area} onClick={() => setArea(true)}>Uma área especial</button>
+        </div>
+        <ul>{typesFor(area).map((t) => <li key={t.id}><button onClick={() => { onClose(); onPick(t.id, area); }}><PlaceIcon type={t.id} size={46} /><span>{t.name}</span></button></li>)}</ul>
+      </div>
+      <div className="row"><button onClick={onClose}>Cancelar</button></div>
+    </Modal>
+  );
+}
+
+type CardProps = { place: Place; onClose?: () => void; onNavigate?: () => void };
+
+function Head({ place, onClose, onNavigate }: CardProps) {
+  const t = placeType(place.type), [lng, lat] = placeCenter(place);
+  return (
+    <div className="field-head" style={{ borderColor: t.color }}>
+      {onClose && <button onClick={onClose}><Icon name="back" /> Voltar</button>}
+      <div className="place-title"><PlaceIcon type={place.type} size={48} /><h2>{placeTitle(place)}</h2></div>
+      <p>{t.name}{place.geometry.type === 'Polygon' ? ` · ${formatHa(hectares(place.geometry))}` : ''}</p>
+      <div className="row">
+        {onNavigate && <button className="primary" onClick={onNavigate}>Navegar pelo trajeto</button>}
+        <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Abrir no Google Maps</a>
+      </div>
+    </div>
+  );
+}
+
+const tel = (v: string) => v.replace(/[^\d+]/g, '');
+
+/** Ficha do local só para consulta, no celular e para técnicos e visitantes. */
+export function PlaceInfo(p: CardProps) {
+  const { place } = p;
+  return (
+    <div className="field">
+      <Head {...p} />
+      <dl>
+        {place.phone && <div><dt>Telefone</dt><dd><a href={`tel:${tel(place.phone)}`}>{place.phone}</a></dd></div>}
+        {place.notes && <div><dt>Observações</dt><dd>{place.notes}</dd></div>}
+      </dl>
+    </div>
+  );
+}
+
+type FormProps = CardProps & { onPatch: (p: Partial<Place>, tag: string) => void; onReshape: () => void; onDelete: () => void };
+
+export function PlaceForm({ onPatch, onReshape, onDelete, ...p }: FormProps) {
+  const { place } = p;
+  return (
+    <div className="field">
+      <Head {...p} />
+      <fieldset>
+        <label>Nome<input maxLength={60} placeholder={placeType(place.type).name} value={place.name} onChange={(e) => onPatch({ name: e.target.value }, place.id + 'name')} /></label>
+        <label>Símbolo<select value={place.type} onChange={(e) => onPatch({ type: e.target.value }, '')}>{PLACE_TYPES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+        <label>Telefone<input type="tel" maxLength={30} value={place.phone} onChange={(e) => onPatch({ phone: e.target.value }, place.id + 'phone')} /></label>
+        <label>Observações<textarea rows={4} maxLength={2000} value={place.notes} onChange={(e) => onPatch({ notes: e.target.value }, place.id + 'notes')} /></label>
+        <button onClick={onReshape}>{isArea(place) ? 'Ajustar contorno' : 'Mudar de lugar'}</button>
+      </fieldset>
+      <div className="row foot"><span>Salvo automaticamente</span><button className="danger" onClick={onDelete}>Excluir</button></div>
+    </div>
+  );
+}

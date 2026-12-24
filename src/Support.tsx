@@ -5,7 +5,8 @@ import { Modal, newPassword, TicketDialog, useAction, Users, values, type Profil
 import { Audit, when } from './Audit';
 import { Icon } from './Icon';
 import { TermsDialog } from './Terms';
-import { MyAccount, Plugins, SideMenu } from './Menu';
+import { MyAccount, SideMenu } from './Menu';
+import { CompanyPlugins, type PluginRow } from './Plugins';
 
 type Company = { codigo: string; nome: string; responsavel: string; cargo: string; telefone: string; email: string; cnpj: string; observacoes: string; ativa: boolean; excluida: boolean; criada_em: string };
 type Sent = { id: string; titulo: string; texto: string; para: string; por_nome: string; em: string; avisos_lidos: { usuario: string }[] };
@@ -16,23 +17,30 @@ const entryName = (c: Company) => (code(c.nome) === c.codigo ? c.nome : c.codigo
 export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: User; onSignOut: () => Promise<void>; onPassword: () => void; onAccount: () => void }) {
   const [companies, setCompanies] = useState<Company[] | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [plugins, setPlugins] = useState<PluginRow[]>([]);
   const [failed, setFailed] = useState(false);
   const [page, setPage] = useState<'list' | 'new' | { codigo: string }>('list');
   const [query, setQuery] = useState('');
   const [trash, setTrash] = useState(false);
-  const [panel, setPanel] = useState<'menu' | 'account' | 'plugins' | 'terms' | 'exit' | null>(null);
+  const [panel, setPanel] = useState<'menu' | 'account' | 'terms' | 'exit' | null>(null);
   const [ticket, setTicket] = useState<Ticket | null>(null);
 
   const reload = useCallback(async () => {
-    const [c, p] = await Promise.all([cloud!.from('empresas').select('*').order('nome'), cloud!.from('perfis').select('id,empresa,login,nome,papel,ativo').order('papel').order('nome')]);
-    setFailed(!!(c.error || p.error));
+    const [c, p, g] = await Promise.all([cloud!.from('empresas').select('*').order('nome'), cloud!.from('perfis').select('id,empresa,login,nome,papel,ativo').order('papel').order('nome'), cloud!.from('plugins').select('empresa,plugin,status,pedido_por')]);
+    if (g.data) setPlugins(g.data as PluginRow[]);
+    setFailed(!!(c.error || p.error || g.error));
     if (c.data && p.data) { setCompanies(c.data); setProfiles(p.data as Profile[]); }
   }, []);
-  useEffect(() => { reload(); }, []);
+  useEffect(() => {
+    reload();
+    const every = setInterval(() => { if (document.visibilityState === 'visible') reload(); }, 60000); // pedidos de plugin
+    return () => clearInterval(every);
+  }, []);
   const { busy, error, act } = useAction(reload);
 
   const current = typeof page === 'object' ? companies?.find((c) => c.codigo === page.codigo) : undefined;
   const all = companies ?? [];
+  const asked = (codigo: string) => plugins.filter((g) => g.empresa === codigo && g.status === 'pedido').length;
   const gone = all.filter((c) => c.excluida).length;
   const shown = all.filter((c) => c.excluida === trash && code(c.nome).includes(code(query)));
 
@@ -72,7 +80,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
             <div className="row"><button className="primary" disabled={busy}>Liberar empresa</button><button type="button" onClick={() => setPage('list')}>Cancelar</button></div>
           </form>
         </> : current ? (
-          <Folder key={current.codigo} me={me} company={current} profiles={profiles.filter((p) => p.empresa === current.codigo)} reload={reload} onBack={() => setPage('list')} />
+          <Folder key={current.codigo} me={me} company={current} plugins={plugins.filter((g) => g.empresa === current.codigo)} profiles={profiles.filter((p) => p.empresa === current.codigo)} reload={reload} onBack={() => setPage('list')} />
         ) : companies && <>
           <div className="bar">
             <h2>{trash ? 'Empresas excluídas' : 'Empresas'}</h2>
@@ -87,6 +95,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
                 const own = c.codigo === 'syncronag';
                 return (
                   <li key={c.codigo}><button className={own ? 'folder own' : !c.ativa || c.excluida ? 'folder off' : 'folder'} onClick={() => setPage({ codigo: c.codigo })}>
+                    {asked(c.codigo) > 0 && <i>{asked(c.codigo) === 1 ? 'Pediu um plugin' : `Pediu ${asked(c.codigo)} plugins`}</i>}
                     <b>{own ? 'Equipe de suporte' : c.nome}</b>
                     <span>{own ? 'Syncronag' : c.responsavel || 'Sem responsável'}</span>
                     <span>{n} {n === 1 ? 'usuário' : 'usuários'}{c.excluida ? ', excluída' : c.ativa ? '' : ', bloqueada'}</span>
@@ -100,7 +109,6 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
       {panel === 'menu' && <SideMenu user={me} onClose={() => setPanel(null)} items={[
         { icon: 'file', label: 'Empresas', run: () => { setTrash(false); setPage('list'); } },
         { icon: 'users', label: 'Equipe de suporte', run: () => setPage({ codigo: 'syncronag' }) },
-        { icon: 'plugin', label: 'Plugins', run: () => setPanel('plugins') },
         'line',
         { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
         { icon: 'key', label: 'Trocar senha', run: onPassword },
@@ -109,16 +117,15 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
       ]} />}
       {panel === 'account' && <MyAccount user={me} onPassword={() => { setPanel(null); onPassword(); }} onSaved={() => { onAccount(); reload(); }} onClose={() => setPanel(null)} />}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
-      {panel === 'plugins' && <Plugins onClose={() => setPanel(null)} />}
       {panel === 'exit' && <Modal title="Sair da conta?" onClose={() => setPanel(null)}><div className="row"><button className="primary" onClick={() => { setPanel(null); act(onSignOut); }}>Sair</button><button onClick={() => setPanel(null)}>Cancelar</button></div></Modal>}
       {ticket && <TicketDialog ticket={ticket} onClose={() => setTicket(null)} />}
     </div>
   );
 }
 
-const TABS = { info: 'Informações', users: 'Usuários', notices: 'Notificações', audit: 'Auditoria' };
+const TABS = { info: 'Informações', users: 'Usuários', plugins: 'Plugins', notices: 'Notificações', audit: 'Auditoria' };
 
-function Folder({ me, company: c, profiles, reload, onBack }: { me: User; company: Company; profiles: Profile[]; reload: () => Promise<void>; onBack: () => void }) {
+function Folder({ me, company: c, profiles, plugins, reload, onBack }: { me: User; company: Company; profiles: Profile[]; plugins: PluginRow[]; reload: () => Promise<void>; onBack: () => void }) {
   const own = c.codigo === 'syncronag';
   const [tab, setTab] = useState<keyof typeof TABS>(own ? 'users' : 'info');
   const [removing, setRemoving] = useState(false);
@@ -146,7 +153,7 @@ function Folder({ me, company: c, profiles, reload, onBack }: { me: User; compan
     </div>
     {error && <p className="warn" role="alert">{error}</p>}
     <div className="tabs" role="tablist">
-      {(Object.keys(TABS) as (keyof typeof TABS)[]).filter((t) => !own || t === 'users' || t === 'audit').map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}</button>)}
+      {(Object.keys(TABS) as (keyof typeof TABS)[]).filter((t) => !own || t === 'users' || t === 'audit').map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}{t === 'plugins' && plugins.some((g) => g.status === 'pedido') && <i />}</button>)}
     </div>
 
     {tab === 'info' && (
@@ -163,6 +170,7 @@ function Folder({ me, company: c, profiles, reload, onBack }: { me: User; compan
       </form>
     )}
     {tab === 'users' && <Users me={me} company={{ codigo: c.codigo, nome: entryName(c) }} profiles={profiles} reload={reload} />}
+    {tab === 'plugins' && <CompanyPlugins company={c.codigo} rows={plugins} reload={reload} />}
     {tab === 'notices' && <SentNotices company={c} total={profiles.filter((p) => p.ativo)} />}
     {tab === 'audit' && <Audit company={c} />}
 

@@ -1,0 +1,64 @@
+import { useCallback, useEffect, useState } from 'react';
+import { cloud } from './cloud';
+import { access, type User } from './session';
+import { Modal, useAction } from './Access';
+import { Icon } from './Icon';
+import { PLUGINS, type PluginId } from './plugins';
+
+export type PluginRow = { empresa: string; plugin: PluginId; status: 'pedido' | 'ativo' | 'inativo'; pedido_por: string | null };
+
+/** Plugins do administrador: usar os ativos e pedir os outros ao suporte. */
+export function PluginsDialog({ user, uses, phone, onChange, onClose }: { user: User; phone: boolean; uses: Partial<Record<PluginId, { label: string; run: () => void } | string>>; onChange: () => void; onClose: () => void }) {
+  const [rows, setRows] = useState<PluginRow[] | null>(null);
+  const load = useCallback(async () => {
+    const { data } = await cloud!.from('plugins').select('empresa,plugin,status,pedido_por');
+    if (data) setRows(data as PluginRow[]);
+    onChange();
+  }, []);
+  useEffect(() => { load(); }, []);
+  const { busy, error, act } = useAction(load);
+  return (
+    <Modal title="Plugins" onClose={onClose}>
+      <ul className="plugins">
+        {PLUGINS.filter((p) => p.phone || !phone).map((p) => {
+          const active = user.plugins?.includes(p.id), asked = rows?.find((r) => r.plugin === p.id)?.status === 'pedido', use = uses[p.id];
+          return (
+            <li key={p.id} className={active ? 'active' : ''}>
+              <Icon name={p.icon} />
+              <div>
+                <b>{p.name}</b><span>{p.where}</span><p>{p.text}</p>
+                {!active ? <button disabled={busy || asked || !rows} onClick={() => act(() => access({ acao: 'pedir_plugin', plugin: p.id }))}>{asked ? 'Pedido enviado ao suporte' : 'Pedir ativação'}</button>
+                  : typeof use === 'string' ? <em>{use}</em> : use && <button className="primary" onClick={() => { onClose(); use.run(); }}>{use.label}</button>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {error && <p className="warn" role="alert">{error}</p>}
+      <div className="row"><button onClick={onClose}>Fechar</button></div>
+    </Modal>
+  );
+}
+
+/** Aba da pasta da empresa, onde o suporte libera cada plugin. */
+export function CompanyPlugins({ company, rows, reload }: { company: string; rows: PluginRow[]; reload: () => Promise<void> }) {
+  const { busy, error, act } = useAction(reload);
+  return <>
+    <ul className="plugins">
+      {PLUGINS.map((p) => {
+        const row = rows.find((r) => r.plugin === p.id), on = row?.status === 'ativo';
+        return (
+          <li key={p.id} className={on ? 'active' : ''}>
+            <Icon name={p.icon} />
+            <div>
+              <b>{p.name}</b><span>{p.where}</span><p>{p.text}</p>
+              {row?.status === 'pedido' && <em>Pedido por {row.pedido_por || 'administrador'}</em>}
+              <button className={on ? '' : 'primary'} disabled={busy} onClick={() => act(() => access({ acao: 'definir_plugin', empresa: company, plugin: p.id, ativo: !on }))}>{on ? 'Desativar' : 'Ativar'}</button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+    {error && <p className="warn" role="alert">{error}</p>}
+  </>;
+}

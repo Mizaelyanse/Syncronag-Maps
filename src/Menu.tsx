@@ -57,12 +57,3 @@ export function MyAccount({ user, onPassword, onSaved, onClose }: { user: User; 
     </Modal>
   );
 }
-
-export function Plugins({ onClose }: { onClose: () => void }) {
-  return (
-    <Modal title="Plugins" onClose={onClose}>
-      <p>Ainda não há plugins para o Syncronag Maps. Quando lançarmos o primeiro, ele aparece aqui para você ativar.</p>
-      <div className="row"><button onClick={onClose}>Fechar</button></div>
-    </Modal>
-  );
-}

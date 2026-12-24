@@ -17,8 +17,19 @@ Entrada com empresa, usuário e senha. O nome da empresa vale com ou sem acento 
 | Administrador | Desenha os mapas, preenche as fichas, libera técnicos e visitantes da própria empresa |
 | Técnico / visitante | Só consulta e navega |
 
-As permissões são aplicadas no banco (`supabase/schema.sql` e `supabase/002_pastas_auditoria_avisos.sql` e `supabase/003_aceite_termos.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
+As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql` e `004_plugins.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
 Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
+
+## Plugins
+
+O administrador pede em **menu, Plugins**; o suporte libera na pasta da empresa. O catálogo fica em `src/plugins.ts` e os códigos se repetem em `supabase/functions/acessos`.
+
+| Plugin | Onde | O que faz |
+|---|---|---|
+| Rotas (`trajeto`) | Computador e Android | Desenhar, importar e apagar o trajeto; gravar andando no aplicativo |
+| Locais e áreas especiais (`locais`) | Computador | Marcar pontos e delimitar APP, mata, represa e outras áreas (`src/places.ts`, `src/Places.tsx`) |
+
+No celular só Rotas tem ferramenta; os locais aparecem no mapa para consulta. O que os plugins criam fica em `maps_plugin_items`, separado de `maps_items`, porque versões antigas do aplicativo não conhecem esses tipos.
 
 ## Rodar
 

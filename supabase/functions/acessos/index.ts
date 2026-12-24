@@ -10,6 +10,9 @@ const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 // mesma regra de src/session.ts
 const codigo = (v: unknown, extra = '') => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(new RegExp(`[^a-z0-9${extra}]+`, 'g'), '-').replace(/^[-.]+|[-.]+$/g, '');
 
+// mesmos códigos de src/plugins.ts
+const PLUGINS: Record<string, string> = { trajeto: 'Rotas', locais: 'Locais e áreas especiais' };
+
 type Perfil = { id: string; empresa: string; papel: string; nome: string; login: string };
 
 const FICHA = { responsavel: 80, cargo: 60, telefone: 30, email: 120, cnpj: 20, observacoes: 2000 };
@@ -78,12 +81,32 @@ async function executar(eu: Perfil, b: any) {
       throw e;
     }
   }
-  if (['ativar_empresa', 'editar_empresa', 'excluir_empresa', 'restaurar_empresa', 'enviar_aviso'].includes(b.acao)) {
+  if (b.acao === 'pedir_plugin') {
+    exige(eu.papel === 'ADM', 'Só o administrador pede plugins.');
+    const plugin = String(b.plugin), nome = PLUGINS[plugin];
+    exige(nome, 'Plugin desconhecido.');
+    const { data: atual } = await db.from('plugins').select('status').eq('empresa', eu.empresa).eq('plugin', plugin).maybeSingle();
+    if (atual?.status === 'ativo' || atual?.status === 'pedido') return {};
+    const { error } = await db.from('plugins').upsert({ empresa: eu.empresa, plugin, status: 'pedido', pedido_por: eu.nome, alterado_em: new Date().toISOString() });
+    if (error) throw error;
+    await auditar(eu, eu.empresa, `Pediu o plugin ${nome}`);
+    return {};
+  }
+  if (['definir_plugin', 'ativar_empresa', 'editar_empresa', 'excluir_empresa', 'restaurar_empresa', 'enviar_aviso'].includes(b.acao)) {
     exige(suporte, 'Só o suporte pode fazer isso.');
     const { data: e } = await db.from('empresas').select('*').eq('codigo', String(b.empresa)).maybeSingle<any>();
     exige(e, 'Empresa não encontrada.');
     exige(e.codigo !== 'syncronag', 'A pasta do suporte não pode ser alterada.');
 
+    if (b.acao === 'definir_plugin') {
+      const plugin = String(b.plugin), nome = PLUGINS[plugin], ativo = b.ativo === true;
+      exige(nome, 'Plugin desconhecido.');
+      const { error } = await db.from('plugins').upsert({ empresa: e.codigo, plugin, status: ativo ? 'ativo' : 'inativo', alterado_em: new Date().toISOString() });
+      if (error) throw error;
+      await auditar(eu, e.codigo, `Plugin ${nome} ${ativo ? 'ativado' : 'desativado'}`);
+      if (ativo) await db.from('avisos').insert({ empresa: e.codigo, titulo: 'Plugin ativado', texto: `O plugin ${nome} está pronto para uso. Abra o menu, Plugins.`, para: 'ADM', por_nome: eu.nome });
+      return {};
+    }
     if (b.acao === 'enviar_aviso') {
       const titulo = texto(b.titulo, 100), corpo = texto(b.texto, 2000), para = b.para === 'ADM' ? 'ADM' : 'TODOS';
       exige(titulo && corpo, 'Preencha o título e a mensagem.');

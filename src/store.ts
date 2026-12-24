@@ -2,13 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Data } from './types';
 import type { User } from './session';
 import { CROPS, demoData } from './demo';
-import { applyItems, merge, normalize, pending, toItems } from './items';
+import { applyItems, merge, normalize, pending, toItems, type Row } from './items';
 import { cloud, pull, push } from './cloud';
 import { drop, GUEST, keyOf, read, write } from './storage';
 
 export type SyncState = 'off' | 'busy' | 'ok' | 'offline' | 'error';
 /** `base` guarda a impressão digital de cada registro na última sincronização; `cursor`, a hora dela no servidor. */
-type Box = { data: Data; base: Record<string, string>; cursor: string | null };
+type Box = { data: Data; base: Record<string, string>; cursor: string | null; /** O mesmo, para o que os plugins criam. */ pluginCursor?: string | null };
+
+/** Dados guardados por versões anteriores aos plugins não têm locais. */
+const upgrade = (d: Data): Data => (Array.isArray(d.places) ? d : { ...d, places: [] });
 
 export function isData(d: any): d is Data {
   return !!d && d.version === 1
@@ -21,16 +24,16 @@ export function isData(d: any): d is Data {
 /** Ponto de partida de uma empresa. Ids fixos: dois aparelhos começando juntos não duplicam nada. */
 const blank = (user: User): Data => ({
   version: 1, farms: [{ id: 'principal', name: user.empresaNome }], seasons: [{ id: 's1', name: 'Safra 2026/27' }],
-  crops: CROPS, fields: [], plantings: {}, farmId: 'principal', seasonId: 's1',
+  crops: CROPS, fields: [], places: [], plantings: {}, farmId: 'principal', seasonId: 's1',
 });
 
 function open(user: User | null): Box {
   if (!user) {
     const d = read(GUEST);
-    return { data: isData(d) ? d : demoData(), base: {}, cursor: null };
+    return { data: isData(d) ? upgrade(d) : demoData(), base: {}, cursor: null };
   }
   const b = read(keyOf(user.id));
-  return b && isData(b.data) && b.base ? b : { data: blank(user), base: {}, cursor: null };
+  return b && isData(b.data) && b.base ? { ...b, data: upgrade(b.data) } : { data: blank(user), base: {}, cursor: null };
 }
 
 /** Desenhos próprios feitos na demonstração, sem nada da fazenda de exemplo. Só é oferecido uma vez por usuário neste navegador. */
@@ -43,7 +46,7 @@ function guestDrawings(user: User): Data | null {
   if (!fields.length || !write(asked, true)) return null;
   const ids = new Set(fields.map((f) => f.id));
   return {
-    ...d, fields, farms: d.farms.filter((f) => fields.some((x) => x.farmId === f.id)),
+    ...d, fields, places: [], farms: d.farms.filter((f) => fields.some((x) => x.farmId === f.id)),
     plantings: Object.fromEntries(Object.entries(d.plantings).filter(([k]) => ids.has(k.split('|')[0]))),
   };
 }
@@ -64,6 +67,8 @@ export function useStore(user: User | null) {
   const running = useRef<Promise<boolean> | null>(null);
   const timer = useRef(0);
   const alive = useRef(true);
+  const places = useRef(false);
+  places.current = !!user?.plugins?.includes('locais');
 
   const persist = () => setSaved(user ? write(keyOf(user.id), box.current) : write(GUEST, box.current.data));
   const show = (d: Data) => {
@@ -91,7 +96,7 @@ export function useStore(user: User | null) {
     }
     last.current = { tag, at: now };
     future.current = [];
-    edit(fn(box.current.data));
+    edit(upgrade(fn(box.current.data)));
   }, []);
 
   /** Trocar de fazenda ou safra é só deste aparelho: não entra no histórico nem sincroniza. */
@@ -117,16 +122,18 @@ export function useStore(user: User | null) {
       if (!auth.session) throw new TypeError('sem sessão');
       const { cursor } = box.current;
       // um minuto de sobreposição cobre gravações que terminaram fora de ordem
-      const rows = await pull(cursor && new Date(Date.parse(cursor) - 60000).toISOString());
+      const back = (c?: string | null) => (c ? new Date(Date.parse(c) - 60000).toISOString() : null);
+      const newest = (list: Row[], c?: string | null) => list.reduce((t, r) => (Date.parse(r.updated_at) > Date.parse(t) ? r.updated_at : t), c ?? '1970-01-01T00:00:00Z');
+      const [main, extra] = await Promise.all([pull('maps_items', back(cursor)), pull('maps_plugin_items', back(box.current.pluginCursor))]);
       if (!alive.current) return false;
+      const rows = [...main, ...extra];
       const m = merge(box.current.data, box.current.base, rows, !cursor || reader);
       // quem só consulta fica exatamente com o que está no servidor
       if (reader) for (const k of toItems(box.current.data).keys()) if (!m.base[k]) m.changes.set(k, null);
       // o desfazer não pode reverter o que veio de outro aparelho
       past.current = past.current.map((d) => applyItems(d, m.changes));
       future.current = future.current.map((d) => applyItems(d, m.changes));
-      const top = rows.reduce((t, r) => (Date.parse(r.updated_at) > Date.parse(t) ? r.updated_at : t), cursor ?? '1970-01-01T00:00:00Z');
-      box.current = { ...box.current, base: m.base, cursor: top };
+      box.current = { ...box.current, base: m.base, cursor: newest(main, cursor), pluginCursor: newest(extra, box.current.pluginCursor) };
       show(m.changes.size ? normalize(applyItems(box.current.data, m.changes)) : box.current.data);
       // no primeiro acesso, abre uma fazenda que já tenha talhões
       const now = box.current.data;
@@ -136,7 +143,7 @@ export function useStore(user: User | null) {
         return true;
       }
 
-      const out = pending(box.current.data, box.current.base);
+      const out = pending(box.current.data, box.current.base, places.current);
       for (let i = 0; i < out.length; i += 100) {
         const part = out.slice(i, i + 100);
         await push(u.empresa, part);
@@ -144,7 +151,7 @@ export function useStore(user: User | null) {
         box.current = { ...box.current, base: { ...box.current.base, ...Object.fromEntries(part.map((p) => [p.key, p.hash])) } };
         persist();
       }
-      const left = pending(box.current.data, box.current.base).length > 0;
+      const left = pending(box.current.data, box.current.base, places.current).length > 0;
       setDirty(left);
       if (left) later();
       setSync('ok');
@@ -176,6 +183,10 @@ export function useStore(user: User | null) {
     let t = 0;
     const channel = cloud.channel(`mapa-${user.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'maps_items', filter: `empresa=eq.${user.empresa}` }, () => {
+        clearTimeout(t);
+        t = window.setTimeout(syncNow, 400);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'maps_plugin_items', filter: `empresa=eq.${user.empresa}` }, () => {
         clearTimeout(t);
         t = window.setTimeout(syncNow, 400);
       })

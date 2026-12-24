@@ -2,8 +2,9 @@ import type * as maplibregl from 'maplibre-gl';
 import type { Feature, Position } from 'geojson';
 
 export type SketchOptions = {
-  /** Contorno fechado (talhão) ou linha aberta. */
-  shape: 'polygon' | 'line';
+  /** Contorno fechado (talhão), linha aberta ou um ponto só, mostrado com o símbolo `icon`. */
+  shape: 'polygon' | 'line' | 'point';
+  icon?: string;
   color: string;
   points: Position[];
   /** Clique no mapa acrescenta um ponto. */
@@ -66,7 +67,7 @@ export class Sketch {
     });
     return best;
   }
-  private at(p: maplibregl.Point) { return this.hit(this.points, p, 11); }
+  private at(p: maplibregl.Point) { return this.hit(this.points, this.o.shape === 'point' ? p.add(new (p.constructor as any)(0, 22)) : p, this.o.shape === 'point' ? 24 : 11); }
 
   /** Meio de cada lado. No desenho novo, o lado que fecha o contorno ainda não conta. */
   private middles(): Position[] {
@@ -85,7 +86,8 @@ export class Sketch {
     const p: Position = [e.lngLat.lng, e.lngLat.lat];
     const ok = this.o.accept ? this.o.accept(p, this.points) : p;
     if (!ok) return;
-    this.points.push(ok);
+    if (this.o.shape === 'point') this.points = [ok];
+    else this.points.push(ok);
     this.changed();
   }
 
@@ -112,9 +114,14 @@ export class Sketch {
   }
 
   private draw() {
-    const { shape, color, append } = this.o, pts = this.points, n = pts.length;
+    const { shape, color, append, icon } = this.o, pts = this.points, n = pts.length;
     const f: Feature[] = [];
     const add = (role: string, geometry: any) => f.push({ type: 'Feature', properties: { role, color }, geometry });
+    if (shape === 'point') {
+      if (n) f.push({ type: 'Feature', properties: { role: 'pin', icon }, geometry: { type: 'Point', coordinates: pts[0] } });
+      this.source()?.setData({ type: 'FeatureCollection', features: f });
+      return;
+    }
     if (shape === 'polygon' && n > 2) add('fill', { type: 'Polygon', coordinates: [[...pts, pts[0]]] });
     if (n > 1) add('line', { type: 'LineString', coordinates: shape === 'polygon' && !append ? [...pts, pts[0]] : pts });
     if (append && this.cursor && n && this.dragging < 0) add('next', { type: 'LineString', coordinates: [pts[n - 1], this.cursor, ...(shape === 'polygon' && n > 1 ? [pts[0]] : [])] });

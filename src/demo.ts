@@ -1,4 +1,4 @@
-import type { Crop, Data, Field, Planting } from './types';
+import type { Crop, Data, Field, Place, Planting } from './types';
 import { plantingKey } from './types';
 
 export const CROPS: Crop[] = [
@@ -41,7 +41,23 @@ const OUTLINES: number[][][] = [
 const SUMMER = 'soja soja algodao milho soja algodao milho soja girassol sorgo soja milho feijao soja arroz algodao trigo'.split(' ');
 const SECOND = 'milho milho algodao sorgo milho algodao feijao milho canola - milho girassol trigo milho aveia algodao -'.split(' ');
 
+// Locais do exemplo, no mesmo recorte de referência.
+const SPOTS: [string, string, number[][]][] = [
+  ['sede', 'Sede', [[868, 655]]],
+  ['bombeiro', 'Brigada de incêndio', [[958, 537]]],
+  ['silo', 'Silos', [[782, 596]]],
+  ['portaria', 'Porteira principal', [[1096, 478]]],
+  ['usina', 'Usina', [[457, 484], [528, 455], [555, 470], [540, 520], [512, 556], [492, 552]]],
+  ['represa', 'Represa', [[797, 612], [812, 607], [836, 622], [862, 630], [850, 646], [826, 652], [806, 640]]],
+  ['mata', 'Reserva', [[585, 478], [690, 510], [815, 488], [905, 525], [985, 548], [985, 575], [880, 536], [790, 565], [700, 598], [632, 640], [628, 672], [570, 745], [535, 735], [520, 640], [505, 565], [556, 520]]],
+];
+
 export function demoData(): Data {
+  const at = ([x, y]: number[]) => [+(-55.8 + x * 8e-5).toFixed(6), +(-12.64 - y * 8e-5).toFixed(6)];
+  const places: Place[] = SPOTS.map(([type, name, ring], i) => ({
+    id: `local${i + 1}`, farmId: 'demo', type, name, phone: '', notes: '',
+    geometry: ring.length > 1 ? { type: 'Polygon', coordinates: [[...ring, ring[0]].map(at)] } : { type: 'Point', coordinates: at(ring[0]) },
+  }));
   const fields: Field[] = OUTLINES.map((ring, i) => ({
     id: `demo${i + 1}`,
     farmId: 'demo',
@@ -50,7 +66,7 @@ export function demoData(): Data {
     soil: '',
     geometry: {
       type: 'Polygon',
-      coordinates: [[...ring, ring[0]].map(([x, y]) => [+(-55.8 + x * 8e-5).toFixed(6), +(-12.64 - y * 8e-5).toFixed(6)])],
+      coordinates: [[...ring, ring[0]].map(at)],
     },
   }));
   const plantings: Record<string, Planting> = {};
@@ -64,6 +80,7 @@ export function demoData(): Data {
     seasons: [{ id: 's1', name: 'Safra 2026/27' }, { id: 's2', name: 'Safrinha 2027' }],
     crops: CROPS,
     fields,
+    places,
     plantings,
     farmId: 'demo',
     seasonId: 's1',
