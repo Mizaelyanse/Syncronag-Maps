@@ -22,6 +22,7 @@ import { FieldInfo } from './FieldInfo';
 import { useLogo } from './logo';
 import { PrintMapDialog } from './PrintMap';
 import { Summary } from './Summary';
+import { History } from './solo/History';
 import { SoilPage } from './solo/SoilPage';
 import { SoilCard } from './solo/SoilView';
 import { latest, useSoil } from './solo/store';
@@ -545,7 +546,10 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const soil = useSoil(user);
   const [soilField, setSoilField] = useState<string>();
   const soilNow = useMemo(() => (selected ? latest(soil.rows, selected.id) : null), [soil.rows, selected?.id]);
-  const soilCard = soil.on && soilNow && <SoilCard key={selected?.id} current={soilNow} onOpen={adm ? () => { setSoilField(selected!.id); setPanel('solo'); } : undefined} />;
+  const soilCard = soil.on && selected && <>
+    {soilNow && <SoilCard key={selected.id} current={soilNow} onOpen={adm ? () => { setSoilField(selected.id); setPanel('solo'); } : undefined} />}
+    <History key={`h${selected.id}`} campo={selected.id} title={`talhão ${selected.number}`} ha={hectares(selected.geometry)} rows={soil.rows} treatments={soil.treatments} canLog={adm || (!!user && canEdit(user))} reload={soil.reload} limit={3} />
+  </>;
   const menuItems: MenuItem[] = [
     ...(user && !reader ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
     ...(adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
@@ -827,7 +831,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {panel === 'summary' && <Summary farm={farm.name} season={season.name} legend={legend} fields={fields} plantingOf={plantingOf} onClose={() => setPanel(null)} />}
       {panel === 'print' && <PrintMapDialog title={farm.name} season={season.name} legend={legend} fields={fields} logo={logo} plantingOf={plantingOf} cropOf={cropOf}
         snapshot={(w, h) => map.current!.snapshot(w, h, fields, showRoute ? route : NO_ROUTE, showPlaces ? places : NO_PLACES)} onClose={() => setPanel(null)} />}
-      {adm && soil.on && panel === 'solo' && <SoilPage data={data} rows={soil.rows} reload={soil.reload} first={soilField} onClose={() => setPanel(null)}
+      {adm && soil.on && panel === 'solo' && <SoilPage data={data} rows={soil.rows} treatments={soil.treatments} reload={soil.reload} first={soilField} onClose={() => setPanel(null)}
         onShow={(id) => { const f = data.fields.find((x) => x.id === id)!; setPanel(null); setGoal(null); if (f.farmId !== data.farmId) store.view({ farmId: f.farmId }); setSelectedId(id); setSheet(narrow); setTimeout(() => map.current?.fit([f])); }} />}
       {adm && hasPlugin(user, 'tv') && panel === 'tv' && <TvDialog user={user!} data={data} code={new URLSearchParams(location.search).get('ligartv') ?? undefined} onClose={() => { setPanel(null); if (LINK_TV) window.history.replaceState(null, '', location.pathname); }} />}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}

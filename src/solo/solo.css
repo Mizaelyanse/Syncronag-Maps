@@ -18,6 +18,18 @@
 .solo-layer details, .solo-card details { margin-top: 10px; } .solo-layer summary, .solo-card summary { cursor: pointer; color: var(--link); padding: 5px 0; } .solo-layer dl { padding: 4px 0; } .solo-layer dl > div { grid-template-columns: 1fr auto; }
 .solo-card > button { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; }
 
+.solo-pies { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; margin: 14px 0; }
+.solo-pie { margin: 0; padding: 14px 16px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); display: grid; grid-template-columns: 116px 1fr; gap: 10px 16px; align-items: center; align-content: start; }
+.solo-pie figcaption { grid-column: 1 / -1; font-weight: 600; } .solo-pie svg { width: 116px; height: 116px; } .solo-pie path { stroke: var(--bg); stroke-width: 1.7; stroke-linejoin: round; }
+.solo-pie text { fill: #fff; font-size: 10.5px; font-weight: 700; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #1d1510; stroke-width: 2.2px; }
+.solo-pie ul { display: grid; gap: 7px; } .solo-pie li { display: grid; grid-template-columns: 12px 1fr; gap: 9px; } .solo-pie i { width: 12px; height: 12px; margin-top: 5px; border-radius: 3px; } .solo-pie b { margin-right: 7px; } .solo-pie span { color: var(--soft); white-space: nowrap; } .solo-pie small { display: block; color: var(--soft); }
+.solo-numbers > summary, .solo-review summary { cursor: pointer; padding: 9px 0; color: var(--link); } .solo-dates { margin: 12px 0; } .solo-other { display: grid; gap: 5px; max-width: 340px; margin-top: 18px !important; }
+.solo-history > button:not(.from) { display: inline-flex; align-items: center; gap: 7px; margin: 8px 0 4px; } .solo-history ol { list-style: none; margin: 8px 0 0; padding: 0; }
+.solo-history li { position: relative; display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 0 0 16px 24px; } .solo-history li::before { content: ''; position: absolute; left: 6px; top: 14px; bottom: -4px; width: 2px; background: var(--line); } .solo-history li:last-child::before { display: none; }
+.solo-history li > i { position: absolute; left: 0; top: 5px; width: 14px; height: 14px; border-radius: 50%; background: var(--t, var(--accent)); } .solo-history .k-trato { border-radius: 4px; background: var(--soft); }
+.solo-history li > div:not(.acts) { flex: 1 1 170px; } .solo-history li span { display: block; color: var(--soft); font-size: 13px; } .solo-history li p { margin: 3px 0 0; color: var(--ink); overflow-wrap: anywhere; } .solo-history .acts { align-self: flex-start; align-items: flex-start; flex: none; } .solo-history .acts button { flex: none; padding: 4px 9px; font-size: 13px; }
+.solo-table { overflow-x: auto; } .solo-table .solo-depth { gap: 4px; } .solo-table .solo-depth input { padding-inline: 3px; text-align: center; } .solo-table table { width: 100%; border-collapse: collapse; } .solo-table th { text-align: left; font-weight: 400; padding: 5px 10px 5px 0; } .solo-table th small { margin-left: 6px; color: var(--soft); } .solo-table td, .solo-table thead th + th { width: 130px; padding: 4px 0 4px 8px; }
+
 dialog.solo-page { inset: 0; margin: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 0; border: 0; border-radius: 0; overflow: hidden; }
 dialog.solo-page[open] { display: flex; flex-direction: column; }
 .solo-page > header { flex: none; gap: 12px; } .solo-page > header button { display: inline-flex; align-items: center; gap: 5px; } .solo-page > header > svg { color: var(--accent); }
@@ -31,7 +43,7 @@ dialog.solo-page[open] { display: flex; flex-direction: column; }
 .solo-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; } .solo-title p { margin: 0; } .solo-title button { display: inline-flex; align-items: center; gap: 6px; }
 .solo-columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 34px; }
 .solo-result b { font-size: 20px; color: var(--ink); } .solo-trend { width: 100%; margin-top: 8px; border-collapse: collapse; } .solo-trend th, .solo-trend td { padding: 6px 4px; text-align: left; border-bottom: 1px solid #ffffff14; } .solo-trend th { font-weight: 400; color: var(--soft); font-size: 13px; }
-.solo-grid { display: grid; gap: 12px; } .solo-grid label { margin: 0; align-content: end; } .solo-grid.solo-head { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 16px 0; } .solo-grid.solo-tie { grid-template-columns: 1.4fr 1fr 1fr; } .solo-grid.solo-lime { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+.solo-grid { display: grid; gap: 12px; } .solo-grid label { margin: 0; align-content: end; } .solo-grid.solo-head { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 16px 0; } .solo-grid.solo-tie { grid-template-columns: 1.4fr 1fr; } .solo-grid.solo-lime { grid-template-columns: 1fr 1fr; margin-top: 10px; }
 .solo-grid.solo-values { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin: 16px 0 10px; } .solo-grid.solo-values span { font-size: 14px; } .solo-grid small { display: block; color: var(--soft); }
 .solo-depth { display: flex; align-items: center; gap: 8px; }
 .solo-review article { margin: 14px 0; padding: 16px; background: var(--raise); border-radius: 10px; } .solo-review article.skip { opacity: .6; }
@@ -39,8 +51,9 @@ dialog.solo-page[open] { display: flex; flex-direction: column; }
 .solo-review .missing select { border-color: #ff6b4a; box-shadow: 0 0 0 1px #ff6b4a; } .solo-review > button { margin-top: 10px; }
 .solo-pdf { display: grid; gap: 10px; margin-top: 12px; max-height: 70dvh; overflow: auto; } .solo-pdf.big { justify-items: start; } .solo-pdf canvas { cursor: zoom-in; width: 100%; height: auto; background: #fff; } .solo-pdf.big canvas { width: max(260%, 1100px); } dialog:has(> .solo-pdf) { width: 860px; }
 @media (max-width: 760px) {
+  .solo-table td, .solo-table thead th + th { width: 92px; } .solo-pies { grid-template-columns: minmax(0, 1fr); }
   .solo-columns, .solo-grid.solo-head, .solo-grid.solo-tie { grid-template-columns: minmax(0, 1fr); gap: 12px; } .solo-width { padding: 14px 14px 40px; } .solo-send button { width: 100%; }
   .solo-grid.solo-values { grid-template-columns: 1fr 1fr; }
   /* primeiro o que fazer, depois os números */
-  .solo-columns > :last-child { order: -1; }
+  .solo-columns > :nth-child(2) { order: -1; }
 }

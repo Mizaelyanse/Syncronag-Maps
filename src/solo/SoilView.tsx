@@ -1,6 +1,7 @@
 import { Icon } from '../Icon';
 import { advice, INFO, readings, status, type Layer, type Reading } from './interpret';
 import { complete, KEYS } from './parse';
+import { BasesPie, ResultPie, TexturePie } from './Pie';
 import { br, num, ordered, type Latest, type SoilRow } from './store';
 import './solo.css';
 
@@ -13,6 +14,15 @@ function Bar({ r }: { r: Reading }) {
     </li>
   );
 }
+
+/** As pizzas da análise: o resultado, o que ocupa a terra em cada camada e a textura. */
+export const Pies = ({ current }: { current: Latest }) => (
+  <div className="solo-pies">
+    <ResultPie layer={current.main} />
+    {current.layers.slice(0, 3).map((l) => <BasesPie key={l.id} layer={l} title={`O que ocupa a terra, ${l.de} a ${l.ate} cm`} />)}
+    <TexturePie layers={current.layers} />
+  </div>
+);
 
 export const layerName = (l: Pick<Layer, 'de' | 'ate'>) => `De ${l.de} a ${l.ate} cm`;
 
@@ -52,6 +62,7 @@ export function SoilCard({ current, onOpen }: { current: Latest | null; /** Só 
       <Verdict current={current} />
       <details>
         <summary>Ver a análise completa</summary>
+        <Pies current={current} />
         <h3>O que fazer</h3>
         <ToDo current={current} />
         {current.layers.map((l: SoilRow) => <LayerView key={l.id} layer={l} />)}

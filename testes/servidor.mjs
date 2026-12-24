@@ -288,6 +288,19 @@ async function main() {
   check('solo: gravar direto na tabela é recusado', (await req('/rest/v1/solo_amostras', { t: adm, method: 'POST', body: { laudo, empresa: A, campo: 'x', data: '2026-01-01', de: 0, ate: 20, valores: {} } })).s >= 400);
   const amostra = (await req('/rest/v1/solo_amostras?select=id', { t: adm })).j[0].id;
   check('solo: editor não troca o talhão', /SOLO_ACESSO/.test((await call(ed, 'solo_vincular', { p_amostra: amostra, p_campo: 'zz-solo' })).j?.message));
+  // tratos: ADM e Editor registram, a empresa vê, o visitante não
+  const trato = (t, extra = {}) => req('/rest/v1/solo_tratos', { t, method: 'POST', headers: { Prefer: 'return=representation' }, body: { campo: 'zz-solo', tipo: 'Calagem', data: '2026-02-01', produto: 'Calcário', dose: 2, unidade: 't/ha', ...extra } });
+  const feito = await trato(ed), id1 = feito.j?.[0]?.id;
+  check('trato: Editor registra, com o nome dele', feito.s === 201 && feito.j[0].empresa === A && feito.j[0].por_nome === 'EDITOR', feito);
+  check('trato: ADM registra', (await trato(adm, { tipo: 'Gessagem' })).s === 201);
+  check('trato: técnico não registra', (await trato(tec)).s >= 400);
+  check('trato: talhão de outra empresa ou inventado não vale', (await trato(ed, { campo: 'zz-alheio' })).s >= 400 && (await trato(ed, { campo: 'nada' })).s >= 400);
+  check('trato: não dá para assinar por outra pessoa', (await trato(ed, { por_nome: 'Outro' })).j?.[0]?.por_nome === 'EDITOR');
+  const many = async (t) => { const { j } = await req('/rest/v1/solo_tratos?select=id', { t }); return Array.isArray(j) ? j.length : -1; };
+  check('trato: a empresa vê, visitante e outra empresa não', (await many(tec)) === 3 && (await many(vis)) === 0 && (await many(admB)) === 0, [await many(tec), await many(vis)]);
+  await req(`/rest/v1/solo_tratos?id=eq.${id1}`, { t: tec, method: 'DELETE' });
+  await req(`/rest/v1/solo_tratos?id=eq.${id1}`, { t: ed, method: 'PATCH', body: { dose: 3 } });
+  check('trato: Editor corrige, técnico não exclui', (await req(`/rest/v1/solo_tratos?id=eq.${id1}&select=dose`, { t: ed })).j[0]?.dose === 3);
   await req(`/rest/v1/solo_laudos?id=eq.${laudo}`, { t: ed, method: 'DELETE' });
   check('solo: editor não exclui', (await list(adm, 'solo_laudos')) === 1);
   await req(`/rest/v1/solo_laudos?id=eq.${laudo}`, { t: adm, method: 'DELETE' });
