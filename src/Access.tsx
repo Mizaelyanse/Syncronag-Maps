@@ -129,7 +129,7 @@ export function TicketDialog({ ticket, onAnother, onClose }: { ticket: Ticket; o
 }
 
 /** Pergunta um motivo e envia. A janela só fecha se o servidor aceitar. */
-export function Reason({ title, text, label, ok, danger, required, onSend, onClose }: { title: string; text: string; label: string; ok: string; danger?: boolean; required?: boolean; onSend: (reason: string) => Promise<void>; onClose: () => void }) {
+export function Reason({ title, text, label, ok, danger, required, extra, onSend, onClose }: { title: string; text: string; /** Outros campos, antes do motivo. */ extra?: ReactNode; label: string; ok: string; danger?: boolean; required?: boolean; onSend: (reason: string) => Promise<void>; onClose: () => void }) {
   const { busy, error, act } = useAction(async () => {});
   function send(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -140,6 +140,7 @@ export function Reason({ title, text, label, ok, danger, required, onSend, onClo
     <Modal title={title} onClose={onClose}>
       <form onSubmit={send}>
         <p>{text}</p>
+        {extra}
         <label>{label}<textarea name="motivo" rows={3} maxLength={500} required={required} /></label>
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className={danger ? 'danger' : 'primary'} disabled={busy}>{ok}</button><button type="button" onClick={onClose}>Cancelar</button></div>

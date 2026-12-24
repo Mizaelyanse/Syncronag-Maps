@@ -4,15 +4,22 @@ import { isApp } from './native';
 import { access, ROLE, type User } from './session';
 import { action, detail, type Entry, when } from './auditLog';
 import { Reason } from './Access';
+import { formatPhone } from './doc';
 import { fetchLogo } from './logo';
-import { printAudit, printSeal, type SealRow } from './Seal';
+import { printAudit, type SealRow } from './Seal';
+import { save, sealFile, sealPdf } from './sealPdf';
+import { SendSeal } from './SendSeal';
+import { PdfView } from './solo/PdfView';
 
 const PAGE = 100;
 const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const br = (d: string) => d.split('-').reverse().join('/');
 
 /** Quem fez o quê na empresa. Os registros são gravados pelo servidor e ninguém consegue alterá-los. */
-export function Audit({ me, company }: { me: User; company: { codigo: string; nome: string } }) {
+export function Audit({ me, company }: { me: User; company: { codigo: string; nome: string; /** Só o suporte tem. */ telefone?: string } }) {
+  const [sending, setSending] = useState<SealRow | null>(null);
+  const [viewing, setViewing] = useState<{ bytes: Uint8Array; name: string } | null>(null);
+  const [phone, setPhone] = useState('');
   const [from, setFrom] = useState(() => day(new Date(Date.now() - 30 * 864e5)));
   const [to, setTo] = useState(() => day(new Date()));
   const [who, setWho] = useState('');
@@ -84,10 +91,10 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
     await printAudit({ brand, title: 'Auditoria', intro: `${company.nome}. Período de ${br(from)} a ${br(to)}${who ? `, usuário ${who}` : ''}. ${list.length} registros. Emitido em ${when(new Date().toISOString())}. Documento sem selo de verificação.`, rows: list });
   });
   const seal = () => run(async () => {
-    const { codigo } = await access({ acao: 'emitir_selo', empresa: company.codigo, de: from, ate: to });
+    const { codigo } = await access({ acao: 'emitir_selo', empresa: company.codigo, de: from, ate: to, enviar: true });
     await loadSeals();
     const { data } = await cloud!.from('auditoria_selos').select('*').eq('codigo', codigo).single();
-    if (data && !isApp) await printSeal(data as SealRow);
+    if (data) setSending(data as SealRow);
   });
   const period = from && to && from <= to;
 
@@ -109,7 +116,7 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
       {error && <p className="warn" role="alert">{error}</p>}
       {seals.length > 0 && (
         <ul className="seals">
-          {seals.map((s) => <li key={s.codigo}><div><b>{s.codigo}</b><span>{new Date(s.de).toLocaleDateString('pt-BR')} a {new Date(s.ate).toLocaleDateString('pt-BR')}, {s.qtd} registros. Emitido em {when(s.gerado_em)}</span></div>{!isApp && <button disabled={busy} onClick={() => run(() => printSeal(s))}>Abrir documento</button>}</li>)}
+          {seals.map((s) => <li key={s.codigo}><div><b>{s.codigo}</b><span>{new Date(s.de).toLocaleDateString('pt-BR')} a {new Date(s.ate).toLocaleDateString('pt-BR')}, {s.qtd} registros. Emitido em {when(s.gerado_em)}</span></div><div className="acts"><button disabled={busy} onClick={() => run(async () => setViewing({ bytes: await sealPdf(s), name: 'Auditoria com selo' }))}>Ver</button>{!isApp && <button disabled={busy} onClick={() => run(async () => save(await sealPdf(s), sealFile(s)))}>Baixar PDF</button>}{support && <button disabled={busy} onClick={() => setSending(s)}>Enviar</button>}</div></li>)}
         </ul>
       )}
       {rows && (rows.length ? (
@@ -123,8 +130,10 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
         </ul>
       ) : <p className="empty">Nenhum registro neste período.</p>)}
       {more && <button disabled={busy} onClick={() => run(async () => { const r = await query(rows!.length, PAGE); setRows([...rows!, ...r]); setMore(r.length === PAGE); })}>Mostrar mais</button>}
-      {asking && <Reason title="Pedir auditoria com selo" text={`O suporte emite um documento com código de verificação, de ${br(from)} a ${br(to)}. Quando ficar pronto, você recebe uma notificação.`} label="Para que você precisa? (opcional)" ok="Enviar pedido" onClose={() => setAsking(false)}
-        onSend={async (motivo) => { await access({ acao: 'pedir_selo', de: from, ate: to, motivo }); setAsked(true); }} />}
+      {asking && <Reason title="Pedir auditoria com selo" text={`O suporte emite um documento com código de verificação, de ${br(from)} a ${br(to)}, e manda em PDF no seu WhatsApp. Você recebe uma notificação quando ele enviar.`} extra={<label>Seu WhatsApp, com DDD<input type="tel" value={phone} required minLength={14} placeholder="(00) 00000-0000" onChange={(e) => setPhone(formatPhone(e.target.value))} /></label>} label="Para que você precisa? (opcional)" ok="Enviar pedido" onClose={() => setAsking(false)}
+        onSend={async (motivo) => { await access({ acao: 'pedir_selo', de: from, ate: to, motivo, whatsapp: phone }); setAsked(true); }} />}
+      {sending && <SendSeal seal={sending} phone={company.telefone ?? ''} onSent={loadSeals} onClose={() => setSending(null)} />}
+      {viewing && <PdfView bytes={viewing.bytes} name={viewing.name} onClose={() => setViewing(null)} />}
     </div>
   );
 }

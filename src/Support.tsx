@@ -109,7 +109,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
               <li key={label}><button onClick={() => { if (f) { setFilter(f); setQuery(''); } document.querySelector(f ? '.lookup' : '.inbox')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}><b>{n}</b><span>{label}</span></button></li>
             ))}
           </ul>
-          {requests && <Inbox extra={{ open: lost.length, done: recoveries.length - lost.length, show: (history) => <Recoveries list={history ? recoveries.filter((r) => r.status !== 'aberto') : lost} companies={all.filter((c) => !c.excluida)} profiles={profiles} entryName={(codigo) => { const c = all.find((x) => x.codigo === codigo); return c ? entryName(c) : codigo; }} reload={reload} onOpen={(codigo) => go({ codigo })} /> }} list={requests} names={names} reload={reload} onOpen={(codigo) => go({ codigo })} />}
+          {requests && <Inbox phones={Object.fromEntries(all.map((c) => [c.codigo, c.telefone ?? '']))} extra={{ open: lost.length, done: recoveries.length - lost.length, show: (history) => <Recoveries list={history ? recoveries.filter((r) => r.status !== 'aberto') : lost} companies={all.filter((c) => !c.excluida)} profiles={profiles} entryName={(codigo) => { const c = all.find((x) => x.codigo === codigo); return c ? entryName(c) : codigo; }} reload={reload} onOpen={(codigo) => go({ codigo })} /> }} list={requests} names={names} reload={reload} onOpen={(codigo) => go({ codigo })} />}
           <section aria-label="Empresas">
             <div className="bar"><h2>Empresas</h2><button className="primary" onClick={() => go('new')}>Nova empresa</button></div>
             <div className="lookup">

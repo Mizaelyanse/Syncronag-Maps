@@ -5,10 +5,12 @@ import { Confirm, Reason, useAction } from './Access';
 import { Icon, type IconName } from './Icon';
 import { when } from './auditLog';
 import { PLUGINS } from './pluginCatalog';
+import type { SealRow } from './Seal';
+import { SendSeal } from './SendSeal';
 
 export type Request = {
   id: string; empresa: string; tipo: 'plugin' | 'excluir_perfil' | 'excluir_empresa' | 'selo'; plugin: string | null; perfil: string | null; perfil_nome: string;
-  de: string | null; ate: string | null; motivo: string; por_nome: string; em: string; status: 'aberto' | 'atendido' | 'recusado'; resposta: string; respondido_por: string | null; respondido_em: string | null;
+  de: string | null; ate: string | null; motivo: string; por_nome: string; em: string; status: 'aberto' | 'atendido' | 'recusado'; resposta: string; respondido_por: string | null; respondido_em: string | null; whatsapp: string; /** Já emitido, esperando o envio. */ selo: string | null;
 };
 
 const br = (d: string | null) => (d ? d.split('-').reverse().join('/') : '');
@@ -41,7 +43,7 @@ export function useRequests() {
 }
 
 /** Caixa do suporte: o que os clientes pediram, com a resposta ali mesmo. */
-export function Inbox({ list, extra, names, reload, onOpen }: { list: Request[]; /** Pedidos de recuperação de acesso, que têm uma resposta própria. */ extra: { open: number; done: number; show: (history: boolean) => ReactNode }; names: Record<string, string>; reload: () => Promise<void>; onOpen: (empresa: string) => void }) {
+export function Inbox({ list, extra, names, phones, reload, onOpen }: { list: Request[]; /** Pedidos de recuperação de acesso, que têm uma resposta própria. */ extra: { open: number; done: number; show: (history: boolean) => ReactNode }; names: Record<string, string>; /** Telefone do cadastro, para quando o pedido não traz o WhatsApp. */ phones: Record<string, string>; reload: () => Promise<void>; onOpen: (empresa: string) => void }) {
   const [history, setHistory] = useState(false);
   const [all, setAll] = useState(false);
   const [refusing, setRefusing] = useState<Request | null>(null);
@@ -51,12 +53,19 @@ export function Inbox({ list, extra, names, reload, onOpen }: { list: Request[];
 
   const shown = history ? done : all ? open : open.slice(0, 3);
 
-  const accept = (r: Request) => act(() => access(
+  const [sending, setSending] = useState<{ seal: SealRow; request: Request } | null>(null);
+  /** Emite uma vez só: voltar ao pedido reabre o mesmo selo. */
+  const send = (r: Request) => act(async () => {
+    const codigo = r.selo ?? (await access({ acao: 'emitir_selo', empresa: r.empresa, de: r.de, ate: r.ate, pedido: r.id, enviar: true })).codigo;
+    const { data } = await cloud!.from('auditoria_selos').select('*').eq('codigo', codigo).single();
+    if (!data) throw new Error('O selo foi emitido, mas não consegui abrir. Tente de novo.');
+    setSending({ seal: data as SealRow, request: r });
+  });
+  const accept = (r: Request) => r.tipo === 'selo' ? send(r) : act(() => access(
     r.tipo === 'plugin' ? { acao: 'definir_plugin', empresa: r.empresa, plugin: r.plugin, ativo: true }
       : r.tipo === 'excluir_perfil' ? { acao: 'excluir_usuario', id: r.perfil }
-        : r.tipo === 'excluir_empresa' ? { acao: 'excluir_empresa', empresa: r.empresa }
-          : { acao: 'emitir_selo', empresa: r.empresa, de: r.de, ate: r.ate, pedido: r.id }));
-  const label = { plugin: 'Ativar plugin', excluir_perfil: 'Excluir perfil', excluir_empresa: 'Excluir empresa', selo: 'Emitir com selo' };
+        : { acao: 'excluir_empresa', empresa: r.empresa }));
+  const label = { plugin: 'Ativar plugin', excluir_perfil: 'Excluir perfil', excluir_empresa: 'Excluir empresa', selo: 'Emitir e enviar' };
   const risky = (r: Request) => r.tipo === 'excluir_perfil' || r.tipo === 'excluir_empresa';
 
   return (
@@ -76,12 +85,13 @@ export function Inbox({ list, extra, names, reload, onOpen }: { list: Request[];
                 <span>{r.por_nome}, {when(r.em)}</span>
                 {r.status !== 'aberto' && <span>{r.status === 'atendido' ? 'Atendido' : `Recusado: ${r.resposta}`}. {r.respondido_por}, {r.respondido_em && when(r.respondido_em)}</span>}
               </div>
-              {r.status === 'aberto' && <div className="acts"><button className="primary" disabled={busy} onClick={() => (risky(r) ? setConfirming(r) : accept(r))}>{label[r.tipo]}</button><button disabled={busy} onClick={() => setRefusing(r)}>Recusar</button></div>}
+              {r.status === 'aberto' && <div className="acts"><button className="primary" disabled={busy} onClick={() => (risky(r) ? setConfirming(r) : accept(r))}>{r.selo ? 'Enviar auditoria' : label[r.tipo]}</button><button disabled={busy} onClick={() => setRefusing(r)}>Recusar</button></div>}
             </li>
           ))}
         </ul>
         {!history && open.length > 3 && <button className="more" onClick={() => setAll(!all)}>{all ? 'Mostrar menos' : `Ver as ${open.length} notificações`}</button>}
       </> : !(history ? extra.done : extra.open) && <p className="empty">{history ? 'Nenhum pedido respondido.' : 'Nenhum pedido aberto. Quando um cliente pedir um plugin, uma exclusão, uma auditoria ou um acesso novo, aparece aqui.'}</p>}
+      {sending && <SendSeal seal={sending.seal} phone={sending.request.whatsapp || phones[sending.request.empresa] || ''} who={sending.request.por_nome} request={sending.request.id} onSent={reload} onClose={() => { setSending(null); reload(); }} />}
       {refusing && <Reason title="Recusar o pedido?" text={`${names[refusing.empresa] ?? refusing.empresa}: ${requestTitle(refusing).toLowerCase()}.`} label="Motivo, que o cliente vai receber" ok="Recusar pedido" required onClose={() => setRefusing(null)} onSend={async (resposta) => { await access({ acao: 'recusar_pedido', id: refusing.id, resposta }); await reload(); }} />}
       {confirming && <Confirm title={confirming.tipo === 'excluir_perfil' ? `Excluir ${confirming.perfil_nome}?` : `Excluir ${names[confirming.empresa]}?`} ok={label[confirming.tipo]}
         text={confirming.tipo === 'excluir_perfil' ? 'A pessoa perde o acesso agora, e os dados dela saem do sistema em 30 dias. Até lá você pode desfazer na pasta da empresa.' : 'Todos os usuários perdem o acesso agora. Mapas, usuários e auditoria saem do sistema em 30 dias. Até lá você pode restaurar a empresa.'}

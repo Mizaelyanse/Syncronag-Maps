@@ -307,7 +307,9 @@ async function daEmpresa(eu: Perfil, b: any) {
     const { de, ate } = periodo(b);
     const { data: ja } = await db.from('pedidos').select('id').match({ empresa: eu.empresa, tipo: 'selo', de, ate, status: 'aberto' }).limit(1);
     if (ja?.length) return {};
-    await pedir(eu, { tipo: 'selo', de, ate, motivo: texto(b.motivo, 500) });
+    const whatsapp = String(b.whatsapp ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+    exige(!whatsapp || /^[1-9]\d{9,10}$/.test(whatsapp), 'WhatsApp inválido. Informe com o DDD.');
+    await pedir(eu, { tipo: 'selo', de, ate, motivo: texto(b.motivo, 500), whatsapp });
     await auditar(eu, eu.empresa, `Pediu auditoria com selo, de ${br(de)} a ${br(ate)}`);
     return {};
   }
@@ -474,13 +476,31 @@ async function doSuporte(eu: Perfil, b: any) {
   const { data: e } = await db.from('empresas').select('*').eq('codigo', String(b.empresa)).maybeSingle<any>();
   exige(e, 'Empresa não encontrada.');
 
+  if (b.acao === 'avisar_selo') {
+    const { data: s } = await db.from('auditoria_selos').select('codigo,de,ate').eq('codigo', String(b.codigo)).eq('empresa', e.codigo).maybeSingle<any>();
+    exige(s, 'Selo não encontrado.');
+    const n = String(b.whatsapp ?? '').replace(/\D/g, '');
+    exige(/^[1-9]\d{9,10}$/.test(n), 'WhatsApp inválido. Informe com o DDD.');
+    const dia = (d: string) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }), corte = n.length - 4;
+    if (b.pedido) await baixar(eu, { id: String(b.pedido), empresa: e.codigo, tipo: 'selo' });
+    // na auditoria fica só o final do número
+    await auditar(eu, e.codigo, `Auditoria com selo ${s.codigo} enviada pelo WhatsApp de final ${n.slice(corte)}`);
+    await avisarAdm(eu, e.codigo, 'Auditoria enviada no seu WhatsApp', `Enviamos em PDF a auditoria de ${dia(s.de)} a ${dia(s.ate)} para o WhatsApp (${n.slice(0, 2)}) ${n.slice(2, corte)}-${n.slice(corte)}. Ela também está no menu, Auditoria.`);
+    return {};
+  }
   if (b.acao === 'emitir_selo') {
     const { de, ate } = periodo(b);
     const { data, error } = await db.rpc('selar_auditoria', { p_empresa: e.codigo, p_de: `${de}T00:00:00-03:00`, p_ate: `${ate}T23:59:59.999-03:00`, p_por: eu.nome });
     if (error) throw /VAZIO/.test(error.message) ? new Recusa('Não há registros nesse período. Os dos últimos 6 minutos ainda não podem ser selados.') : error;
+    // o pedido só termina, e o cliente só é avisado, quando o suporte disser que enviou
+    if (b.enviar === true) {
+      if (b.pedido) certo(await db.from('pedidos').update({ selo: data.codigo }).match({ id: String(b.pedido), empresa: e.codigo, tipo: 'selo' }));
+      await auditar(eu, e.codigo, `Auditoria com selo ${data.codigo} emitida, de ${br(de)} a ${br(ate)}, ${data.qtd} registros`);
+      return data;
+    }
     if (b.pedido) await baixar(eu, { id: String(b.pedido), empresa: e.codigo, tipo: 'selo' });
     await auditar(eu, e.codigo, `Auditoria com selo ${data.codigo} emitida, de ${br(de)} a ${br(ate)}, ${data.qtd} registros`);
-    if (e.codigo !== 'syncronag') await avisarAdm(eu, e.codigo, 'Auditoria com selo pronta', `A auditoria de ${br(de)} a ${br(ate)} foi emitida com o selo ${data.codigo}. Abra o menu, Auditoria, para ver e imprimir.`);
+    if (e.codigo !== 'syncronag') await avisarAdm(eu, e.codigo, 'Auditoria com selo pronta', `A auditoria de ${br(de)} a ${br(ate)} foi emitida com o selo ${data.codigo}. Abra o menu, Auditoria, para ver o documento.`);
     return data;
   }
 
