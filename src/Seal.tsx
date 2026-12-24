@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
 import { cloud } from './cloud';
+import { fetchLogo } from './logo';
 import { SITE } from './native';
 import { ROLE } from './session';
 import { action, detail, type Entry, when } from './auditLog';
@@ -10,14 +11,14 @@ export type SealRow = { codigo: string; empresa: string; empresa_nome: string; d
 const dateOnly = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 const linkOf = (code: string) => `${SITE}?selo=${code}`;
 
-function el(tag: string, props: Record<string, string> = {}, ...kids: (Node | string)[]) {
+export function el(tag: string, props: Record<string, string> = {}, ...kids: (Node | string)[]) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) n.setAttribute(k, v);
   n.append(...kids);
   return n;
 }
 
-function qr(text: string): SVGElement {
+export function qr(text: string): SVGElement {
   const q = qrcode(0, 'M');
   q.addData(text);
   q.make();
@@ -32,11 +33,25 @@ function qr(text: string): SVGElement {
   return svg;
 }
 
-/** Monta a folha e abre a impressão do navegador, que também salva em PDF. */
-export async function printAudit(o: { title: string; intro: string; rows: Entry[]; seal?: SealRow }) {
+/** Abre a impressão do navegador, que também salva em PDF, só com a folha. `page` troca o papel e as margens. */
+export async function printSheet(sheet: HTMLElement, page?: string) {
+  if (page) sheet.prepend(el('style', {}, `@page { ${page} }`));
+  document.body.append(sheet);
+  document.body.classList.add('printing');
+  try {
+    await Promise.all([...sheet.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
+    window.print();
+  } finally {
+    document.body.classList.remove('printing');
+    sheet.remove();
+  }
+}
+
+/** Monta a folha da auditoria e imprime. */
+export async function printAudit(o: { title: string; intro: string; rows: Entry[]; seal?: SealRow; /** Logo do cliente. */ brand?: string | null }) {
   const row = (tag: string, cells: string[]) => el('tr', {}, ...cells.map((c) => el(tag, {}, c)));
-  const logo = el('img', { src: './icon.svg', width: '46', height: '46', alt: '' }) as HTMLImageElement;
-  const sheet = el('div', { class: 'print-sheet' }, el('div', { class: 'print-head' }, logo, el('div', {}, el('h1', {}, o.title), el('p', {}, o.intro))));
+  const logo = el('img', { src: './icon.svg', width: '46', height: '46', alt: '' });
+  const sheet = el('div', { class: 'print-sheet' }, el('div', { class: 'print-head' }, logo, el('div', {}, el('h1', {}, o.title), el('p', {}, o.intro)), ...(o.brand ? [el('img', { src: o.brand, alt: '', class: 'print-brand' })] : [])));
   if (o.seal) {
     const s = o.seal;
     sheet.append(el('div', { class: 'print-seal' }, qr(linkOf(s.codigo)), el('div', {},
@@ -46,15 +61,7 @@ export async function printAudit(o: { title: string; intro: string; rows: Entry[
       el('p', { class: 'hash' }, `SHA-256 ${s.hash}`), ...(s.nota ? [el('p', {}, s.nota)] : []))));
   }
   sheet.append(el('table', {}, el('thead', {}, row('th', ['Data', 'Usuário', 'Função', 'Ação', 'Detalhes'])), el('tbody', {}, ...o.rows.map((e) => row('td', [when(e.em), e.por_nome, ROLE[e.papel] ?? e.papel, action(e), detail(e)])))));
-  document.body.append(sheet);
-  document.body.classList.add('printing');
-  try {
-    await logo.decode().catch(() => {});
-    window.print();
-  } finally {
-    document.body.classList.remove('printing');
-    sheet.remove();
-  }
+  await printSheet(sheet);
 }
 
 export async function auditRows(company: string, from: string, to: string): Promise<Entry[]> {
@@ -68,8 +75,8 @@ export async function auditRows(company: string, from: string, to: string): Prom
 }
 
 export async function printSeal(s: SealRow) {
-  const rows = await auditRows(s.empresa, s.de, s.ate);
-  await printAudit({ title: 'Auditoria com selo de verificação', intro: `${s.empresa_nome}. Período de ${dateOnly(s.de)} a ${dateOnly(s.ate)}. ${s.qtd} registros.`, rows, seal: s });
+  const [rows, brand] = await Promise.all([auditRows(s.empresa, s.de, s.ate), fetchLogo(s.empresa).catch(() => null)]);
+  await printAudit({ title: 'Auditoria com selo de verificação', intro: `${s.empresa_nome}. Período de ${dateOnly(s.de)} a ${dateOnly(s.ate)}. ${s.qtd} registros.`, rows, seal: s, brand });
 }
 
 type Check = SealRow & { integro: boolean };

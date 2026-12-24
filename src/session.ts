@@ -4,7 +4,7 @@ import { isApp } from './native';
 import { drop, keyOf, read, write } from './storage';
 
 export type Role = 'SUPORTE' | 'ADM' | 'TI' | 'TECNICO' | 'VISITANTE';
-export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; papel: 'SUPORTE' | 'ADM' | 'TECNICO'; funcao?: Role; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[] };
+export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; papel: 'SUPORTE' | 'ADM' | 'TECNICO'; funcao?: Role; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
 /** `papel` é o poder; a função é o nome de quem o tem. Mesma lista de supabase/functions/acessos. */
 export const ROLE: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administrador', TI: 'TI', TECNICO: 'Técnico', VISITANTE: 'Visitante' };
 export const ROLE_HINT: Record<string, string> = { ADM: 'desenha, cadastra e libera pessoas', TI: 'mesmo acesso do administrador', TECNICO: 'só visualiza', VISITANTE: 'só visualiza' };
@@ -43,7 +43,10 @@ export async function access(body: Record<string, unknown>): Promise<any> {
 export function useSession() {
   const [user, setUser] = useState<User | null>(() => (cloud ? read(USER) : null));
   const [notice, setNotice] = useState('');
+  /** Senha certa, falta o código do celular. */
+  const [waiting, setWaiting] = useState(false);
   const now = useRef(user);
+  const used = useRef(0);
 
   const set = (u: User | null) => {
     now.current = u;
@@ -59,7 +62,19 @@ export function useSession() {
     if (error) return;
     if (data) {
       setNotice('');
+      setWaiting(false);
+      // o suporte vê quais empresas pararam de usar
+      if (Date.now() - used.current > 6 * 36e5) { used.current = Date.now(); cloud!.rpc('registrar_uso').then(() => {}); }
       return set(data as User);
+    }
+    const { data: code, error: e2 } = await cloud!.rpc('falta_codigo');
+    if (e2) return;
+    if (code) {
+      // ativar o código encerra as sessões abertas só com a senha: nesse caso volta para o login
+      if ((await cloud!.auth.getUser()).error) return;
+      setNotice('');
+      set(null);
+      return setWaiting(true);
     }
     const old = now.current;
     await cloud!.auth.signOut({ scope: 'local' });
@@ -74,8 +89,10 @@ export function useSession() {
     const { data } = cloud.auth.onAuthStateChange((event, session) => {
       // adiado: o Supabase não permite novas chamadas dentro deste aviso
       setTimeout(() => {
+        // a conexão ao vivo também precisa saber que o código foi digitado
+        if (event === 'MFA_CHALLENGE_VERIFIED') cloud!.realtime.setAuth();
         if (session) refresh();
-        else if (event === 'SIGNED_OUT') set(null);
+        else if (event === 'SIGNED_OUT') { set(null); setWaiting(false); }
       });
     });
     const wake = () => { if (document.visibilityState === 'visible') refresh(); };
@@ -98,5 +115,5 @@ export function useSession() {
     set(null);
   }, []);
 
-  return { user, notice, refresh, signOut };
+  return { user, notice, waiting, refresh, signOut };
 }

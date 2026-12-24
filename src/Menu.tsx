@@ -4,18 +4,19 @@ import { Icon, type IconName } from './Icon';
 import { APK, VERSION } from './native';
 import { access, code, roleOf, type User } from './session';
 import { cloud } from './cloud';
+import { LogoField } from './logo';
 
 export type MenuItem = { icon: IconName; label: string; run: () => void; count?: number } | 'line';
 
 /** Menu lateral, igual para suporte, administrador e técnico: muda só a lista de itens. */
-export function SideMenu({ user, items, onClose }: { user: User; items: MenuItem[]; onClose: () => void }) {
+export function SideMenu({ user, logo, items, onClose }: { user: User; /** Logo do cliente. */ logo?: string | null; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   return (
     <dialog ref={ref} className="side" aria-label="Menu" onCancel={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
       <div>
         <div className="side-head">
-          <img src="./icon.svg" alt="" width="44" height="44" />
+          {logo ? <img className="brand" src={logo} alt="" /> : <img src="./icon.svg" alt="" width="44" height="44" />}
           <div><b>{user.nome}</b><span>{user.empresaNome}</span><span>{roleOf(user)}</span></div>
           <button aria-label="Fechar menu" onClick={onClose}><Icon name="close" /></button>
         </div>
@@ -30,7 +31,7 @@ export function SideMenu({ user, items, onClose }: { user: User; items: MenuItem
   );
 }
 
-export function MyAccount({ user, onPassword, onSaved, onClose }: { user: User; onPassword: () => void; onSaved: () => void; onClose: () => void }) {
+export function MyAccount({ user, logo = null, onPassword, onSaved, onClose }: { user: User; logo?: string | null; onPassword: () => void; onSaved: () => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<'perfil' | 'empresa' | null>(null);
   const [open, setOpen] = useState<string[]>([]);
@@ -64,6 +65,7 @@ export function MyAccount({ user, onPassword, onSaved, onClose }: { user: User; 
         {note && <p className={note.ok ? 'done' : 'warn'} role="status">{note.text}</p>}
         <div className="row"><button className="primary" disabled={busy}>Salvar</button><button type="button" onClick={onPassword}>Trocar senha</button><button type="button" onClick={onClose}>Fechar</button></div>
       </form>
+      {user.papel === 'ADM' && <LogoField image={logo} onChange={onSaved} />}
       {client && (
         <div className="leave">
           <h3>Excluir</h3>

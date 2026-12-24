@@ -44,7 +44,7 @@ export function applyItems(d: Data, changes: Map<string, any>): Data {
   for (const [key, v] of items) {
     const at = key.indexOf(':'), kind = key.slice(0, at), id = key.slice(at + 1);
     if (kind === 'plantings') out.plantings[id] = v;
-    else if (kind === 'fields' ? (v as any)?.geometry?.type === 'Polygon' : kind === 'places' ? !!(v as any)?.geometry : true) out[kind].push(v);
+    else if (kind === 'fields' ? (v as any)?.geometry?.type === 'Polygon' : kind === 'places' ? !!(v as any)?.geometry : true) out[kind].push((v as any)?.id === id ? v : { ...(v as object), id });
   }
   return normalize(out);
 }

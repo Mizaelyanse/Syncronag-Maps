@@ -4,6 +4,7 @@ import { isApp } from './native';
 import { access, ROLE, type User } from './session';
 import { action, detail, type Entry, when } from './auditLog';
 import { Reason } from './Access';
+import { fetchLogo } from './logo';
 import { printAudit, printSeal, type SealRow } from './Seal';
 
 const PAGE = 100;
@@ -79,8 +80,8 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   const print = () => run(async () => {
-    const list = await all();
-    await printAudit({ title: 'Auditoria', intro: `${company.nome}. Período de ${br(from)} a ${br(to)}${who ? `, usuário ${who}` : ''}. ${list.length} registros. Emitido em ${when(new Date().toISOString())}. Documento sem selo de verificação.`, rows: list });
+    const [list, brand] = await Promise.all([all(), fetchLogo(company.codigo).catch(() => null)]);
+    await printAudit({ brand, title: 'Auditoria', intro: `${company.nome}. Período de ${br(from)} a ${br(to)}${who ? `, usuário ${who}` : ''}. ${list.length} registros. Emitido em ${when(new Date().toISOString())}. Documento sem selo de verificação.`, rows: list });
   });
   const seal = () => run(async () => {
     const { codigo } = await access({ acao: 'emitir_selo', empresa: company.codigo, de: from, ate: to });

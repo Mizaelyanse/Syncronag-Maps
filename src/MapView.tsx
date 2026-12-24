@@ -1,10 +1,11 @@
-import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { FeatureCollection, Position } from 'geojson';
 import type { Field, Path, Place, Tool } from './types';
 import { placeFeatures, placeImages, placeType } from './placeTypes';
 import { boundsOf, labelPoint } from './geo';
+import { Icon } from './Icon';
 import { COMPACT } from './native';
 import { blocked, nearest } from './route';
 import { Sketch } from './sketch';
@@ -12,12 +13,15 @@ import { Sketch } from './sketch';
 maplibregl.setWorkerUrl(workerUrl);
 
 export type MapField = { field: Field; color: string; title: string; dim: boolean };
+export type Snapshot = { url: string; metersPerPixel: number };
 export type MapHandle = {
   fit: (fields: Field[], route?: Path[], places?: Place[]) => void;
   goTo: (center: [number, number], zoom: number) => void;
   undoPoint: () => void;
   /** Move o mapa se o talhão ficar atrás do painel de informações. */
   reveal: (at: Position) => void;
+  /** Foto da fazenda inteira, com o norte para cima, no tamanho pedido. */
+  snapshot: (w: number, h: number, fields: Field[], route: Path[], places: Place[]) => Promise<Snapshot>;
   /** Liga a bolinha azul e passa a acompanhar a posição. */
   locate: () => void;
 };
@@ -133,6 +137,10 @@ type Props = {
   /** Estradas e nomes de lugares da Esri. */
   names: boolean;
   places: Place[];
+  /** Modo sol: satélite mais claro e cores mais vivas. */
+  sun: boolean;
+  /** Outra safra, à direita da divisória. */
+  compare: { items: MapField[]; left: string; right: string } | null;
   /** Símbolo do local sendo marcado. */
   placing: string | null;
   onSelect: (id: string | null) => void;
@@ -150,6 +158,8 @@ export function MapView(props: Props) {
   const gps = useRef<maplibregl.GeolocateControl>(null);
   const following = useRef(false);
   const sketch = useRef<Sketch>(null);
+  const other = useRef<{ map: maplibregl.Map; host: HTMLDivElement } | null>(null);
+  const [cut, setCut] = useState(50);
   const live = useRef(props);
   live.current = props;
 
@@ -175,6 +185,39 @@ export function MapView(props: Props) {
       const w = size.width - c.right, h = size.height - c.bottom;
       if (p.x > w - 40 || p.y > h - 40) m.panBy([c.right ? p.x - w / 2 : 0, c.bottom ? p.y - h / 2 : 0], { duration: 400 });
     }),
+    snapshot: async (w, h, fields, route, places) => {
+      const host = Object.assign(document.createElement('div'), { className: 'map-shot' });
+      host.style.cssText = `width:${w}px;height:${h}px`;
+      document.body.append(host);
+      const now = map.current!.getStyle();
+      // sem o efeito de surgir aos poucos: ele redesenharia a folha dezenas de vezes
+      const style = { ...now, layers: now.layers.map((l) => (l.type === 'raster' ? { ...l, paint: { ...l.paint, 'raster-fade-duration': 0 } } : l)) };
+      const m = new maplibregl.Map({
+        container: host, style: { ...style, projection: { type: 'mercator' } }, interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: 0.5,
+        canvasContextAttributes: { preserveDrawingBuffer: true }, bounds: boundsOf(fields, route, places)!, fitBoundsOptions: { padding: Math.round(w * 0.035) }, bearing: 0, pitch: 0,
+      });
+      try {
+        await m.once('style.load');
+        await loadImages(m);
+        // a folha mostra a fazenda inteira, sem seleção nem destaque
+        m.setFilter('selected', ['==', ['get', 'id'], '']);
+        m.setPaintProperty('fill', 'fill-opacity', Math.max(live.current.opacity, 0.35));
+        m.setPaintProperty('line', 'line-opacity', 0.95);
+        m.setPaintProperty('number', 'text-opacity', 1);
+        m.setLayoutProperty('number', 'text-size', 30);
+        for (const id of ['guide', 'track', 'erase', 'sketch']) (m.getSource(id) as maplibregl.GeoJSONSource).setData(empty);
+        for (let i = 0; !(m.loaded() && m.areTilesLoaded()); i++) {
+          if (i > 600) throw new Error('demorou');
+          await new Promise((ok) => setTimeout(ok, 100));
+        }
+        // só a foto final é desenhada em alta definição
+        const drawn = m.once('render');
+        m.setPixelRatio(1.5);
+        await drawn;
+        const lat = (m.getCenter().lat * Math.PI) / 180;
+        return { url: m.getCanvas().toDataURL('image/jpeg', 0.9), metersPerPixel: (40075016.686 * Math.cos(lat)) / (512 * 2 ** m.getZoom()) };
+      } finally { m.remove(); host.remove(); }
+    },
     goTo: (center, zoom) => map.current?.flyTo({ center, zoom }),
     undoPoint: () => sketch.current?.undo(),
     // acionar de novo com o acompanhamento ligado o desligaria
@@ -202,7 +245,25 @@ export function MapView(props: Props) {
     if (tool !== 'erase') setData('erase', []);
     const strength = tool === 'route' || tool === 'erase' || tool === 'place' ? opacity * 0.35 : opacity;
     m.setFilter('selected', ['==', ['get', 'id'], selectedId ?? '']);
-    m.setPaintProperty('fill', 'fill-opacity', ['case', ['get', 'dim'], strength * 0.12, strength]);
+    const fill: any = ['case', ['get', 'dim'], strength * 0.12, strength];
+    m.setPaintProperty('fill', 'fill-opacity', fill);
+    const { sun, compare } = live.current;
+    for (const x of [m, other.current?.map]) {
+      if (!x?.getLayer('sat')) continue;
+      x.setPaintProperty('sat', 'raster-brightness-min', sun ? 0.16 : 0);
+      x.setPaintProperty('sat', 'raster-contrast', sun ? 0.12 : 0);
+      x.setPaintProperty('sat', 'raster-saturation', sun ? 0.25 : 0);
+      x.setLayoutProperty('number', 'text-size', ['interpolate', ['linear'], ['zoom'], 11, sun ? 16 : 12, 15, sun ? 30 : 24]);
+    }
+    const second = other.current?.map;
+    if (compare && second?.getLayer('sat')) {
+      second.setPaintProperty('fill', 'fill-opacity', fill);
+      for (const id of ['roads', 'names']) second.setLayoutProperty(id, 'visibility', names ? 'visible' : 'none');
+      const put = (id: string, of: (i: MapField) => any) => (second.getSource(id) as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: compare.items.map((i) => ({ type: 'Feature', properties: p(i), geometry: of(i) })) });
+      put('fields', (i) => i.field.geometry);
+      put('labels', (i) => ({ type: 'Point', coordinates: labelPoint(i.field.geometry) }));
+      for (const id of ['route', 'areas', 'icons']) (second.getSource(id) as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: id === 'route' ? lines(route) : id === 'areas' ? marked.areas : marked.icons });
+    }
     for (const id of ['roads', 'names']) m.setLayoutProperty(id, 'visibility', names ? 'visible' : 'none');
   }
 
@@ -300,7 +361,7 @@ export function MapView(props: Props) {
         const n = target(e);
         if (n) { setData('erase', []); live.current.onErase(n.line, n.seg); }
       }
-      if (tool !== 'pan') return;
+      if (tool !== 'pan' || live.current.compare) return;
       live.current.onSelect(pick(e.point));
     });
     m.on('mousemove', (e) => {
@@ -313,7 +374,9 @@ export function MapView(props: Props) {
       if (tool !== 'pan') return;
       const id = pick(e.point);
       const place = live.current.places.find((p) => p.id === id);
-      const title = place ? [place.name, placeType(place.type).name].filter(Boolean).join(' · ') : items.find((i) => i.field.id === id)?.title;
+      const side = other.current;
+      const seen = side && live.current.compare && e.originalEvent.clientX > cutAt.current ? live.current.compare.items : items;
+      const title = place ? [place.name, placeType(place.type).name].filter(Boolean).join(' · ') : seen.find((i) => i.field.id === id)?.title;
       m.getCanvas().style.cursor = title ? 'pointer' : '';
       t.hidden = !title;
       if (title) {
@@ -326,13 +389,49 @@ export function MapView(props: Props) {
     return () => { sketch.current?.stop(); sketch.current = null; m.remove(); };
   }, []);
 
-  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.guide]);
+  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.guide, props.sun, props.compare]);
+  // segundo mapa, preso ao primeiro, para comparar duas safras
+  const comparing = !!props.compare;
+  useEffect(() => {
+    const m = map.current!;
+    if (!comparing || !m.getSource('fields')) return;
+    const host = Object.assign(document.createElement('div'), { className: 'map-other' });
+    box.current!.insertBefore(host, box.current!.querySelector('.maplibregl-control-container'));
+    const view = () => ({ center: m.getCenter(), zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() });
+    const second = new maplibregl.Map({ container: host, style: m.getStyle(), interactive: false, attributionControl: false, maxZoom: 20, maxPitch: 70, ...view() });
+    other.current = { map: second, host };
+    host.style.clipPath = `inset(0 0 0 ${cut}%)`;
+    second.once('style.load', () => { loadImages(second).catch(() => {}); second.setFilter('selected', ['==', ['get', 'id'], '']); syncFields(); });
+    const follow = () => second.jumpTo(view());
+    m.on('move', follow);
+    return () => { m.off('move', follow); other.current = null; second.remove(); host.remove(); };
+  }, [comparing]);
+  const cutAt = useRef(0);
+  useEffect(() => {
+    const r = box.current!.getBoundingClientRect();
+    cutAt.current = r.left + (r.width * cut) / 100;
+    if (other.current) other.current.host.style.clipPath = `inset(0 0 0 ${cut}%)`;
+  }, [cut, comparing]);
+  const slide = (e: PointerEvent) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const r = box.current!.getBoundingClientRect();
+    setCut(Math.min(96, Math.max(4, ((e.clientX - r.left) / r.width) * 100)));
+  };
+  const nudge = (e: KeyboardEvent) => {
+    const by = e.key === 'ArrowLeft' ? -4 : e.key === 'ArrowRight' ? 4 : 0;
+    if (by) { e.preventDefault(); setCut((c) => Math.min(96, Math.max(4, c + by))); }
+  };
   useEffect(() => { setData('track', props.track.length > 1 ? lines([props.track]) : []); }, [props.track]);
   useEffect(syncTool, [props.tool, props.placing, props.tool === 'edit' ? props.selectedId : null]);
 
   return (
     <div className="map">
       <div ref={box} className="map-canvas" />
+      {props.compare && <>
+        <span className="cut-name">{props.compare.left}</span><span className="cut-name right">{props.compare.right}</span>
+        <div className="cut" style={{ left: `${cut}%` }} role="slider" tabIndex={0} aria-label="Divisória entre as safras" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(cut)}
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={slide} onKeyDown={nudge}><i><Icon name="back" /><Icon name="next" /></i></div>
+      </>}
       <div ref={tip} className="tip" hidden />
     </div>
   );

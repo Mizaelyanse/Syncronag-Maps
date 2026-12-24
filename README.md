@@ -19,9 +19,11 @@ Entrada com empresa, usuário e senha. O nome da empresa vale com ou sem acento 
 
 No banco, `papel` é o poder (`SUPORTE`, `ADM`, `TECNICO`) e `funcao` é o nome (`ADM` ou `TI`; `TECNICO` ou `VISITANTE`). Regra de acesso usa `papel`; tela e auditoria mostram `funcao`.
 
-Excluir uma pessoa ou empresa corta o acesso na hora e apaga os dados 30 dias depois (`limpar_exclusoes`, todo dia pelo `pg_cron`). O selo de auditoria é conferido em `?selo=CÓDIGO`, sem login.
+Excluir uma pessoa ou empresa corta o acesso na hora e apaga os dados 30 dias depois (`limpar_exclusoes`, todo dia pelo `pg_cron`). O suporte pode ativar o código no celular (qualquer aplicativo autenticador). A exigência fica no banco e na função `acessos`: sem o código, a senha sozinha não dá acesso a nada. Quem perde o celular entra com um código reserva.
 
-As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql` e `006_agendamento.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
+O selo de auditoria é conferido em `?selo=CÓDIGO`, sem login.
+
+As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql` e `008_logo_uso.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
 Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
 
 ## Plugins

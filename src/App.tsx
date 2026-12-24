@@ -16,7 +16,12 @@ import { recordAcceptance, termsAccepted, TermsDialog, TermsScreen } from './Ter
 import { VerifyScreen } from './Seal';
 import { LoginScreen, Modal, PasswordDialog, TeamDialog } from './Access';
 import { Audit } from './Audit';
+import { CodeScreen } from './Phone';
 import { FieldInfo } from './FieldInfo';
+import { useLogo } from './logo';
+import { PrintMapDialog } from './PrintMap';
+import { Summary } from './Summary';
+import { useSun } from './sun';
 import { Notices } from './Notices';
 import { SupportScreen } from './Support';
 import { addPath, formatMeters, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from './route';
@@ -69,6 +74,7 @@ function Main() {
 
   let screen;
   if (!accepted) screen = <TermsScreen onAccept={() => setAccepted(true)} />;
+  else if (session.waiting) screen = <CodeScreen onDone={session.refresh} onExit={() => { session.signOut().catch(() => {}); }} />;
   else if (user?.papel === 'SUPORTE') screen = <SupportScreen key={user.id} me={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} />;
   else if (user) screen = <MapApp key={user.id + user.papel + user.trocarSenha} user={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} onLogin={() => {}} />;
   else if (demo) screen = <MapApp key="demo" user={null} onSignOut={session.signOut} onPassword={() => {}} onAccount={() => {}} onLogin={() => setDemo(false)} />;
@@ -103,7 +109,11 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
-  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | null>(null);
+  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | null>(null);
+  const logo = useLogo(user);
+  const [sun, setSun] = useSun();
+  /** Safra que está à direita, ao comparar duas. */
+  const [versus, setVersus] = useState<string | null>(null);
   const [points, setPoints] = useState<Position[]>([]);
   const [here, setHere] = useState<Position | null>(null);
   const [goal, setGoal] = useState<string | null>(null);
@@ -127,18 +137,28 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const withRoutes = hasPlugin(user, 'trajeto');
   const places = useMemo(() => (withPlaces ? data.places.filter((p) => p.farmId === data.farmId).sort((a, b) => placeTitle(a).localeCompare(placeTitle(b), 'pt-BR', { numeric: true })) : NO_PLACES), [data.places, data.farmId, withPlaces]);
   const place = places.find((p) => p.id === selectedId) ?? null;
-  const plantingOf = (f: Field): Planting => data.plantings[plantingKey(f.id, data.seasonId)] ?? {};
-  const cropOf = (f: Field) => data.crops.find((c) => c.id === plantingOf(f).cropId);
-
-  const items = useMemo<MapField[]>(() => fields.map((field) => {
-    const crop = cropOf(field);
+  const plantingOf = (f: Field, seasonId = data.seasonId): Planting => data.plantings[plantingKey(f.id, seasonId)] ?? {};
+  const cropOf = (f: Field, seasonId = data.seasonId) => data.crops.find((c) => c.id === plantingOf(f, seasonId).cropId);
+  const itemsOf = (seasonId: string): MapField[] => fields.map((field) => {
+    const crop = cropOf(field, seasonId);
     return {
       field,
       color: crop?.color ?? NO_CROP_COLOR,
       dim: !!only && (crop?.id ?? NO_CROP) !== only,
       title: `Talhão ${field.number}${field.name ? ` (${field.name})` : ''} · ${crop?.name ?? 'Sem cultura'} · ${formatHa(hectares(field.geometry))}`,
     };
-  }), [fields, data.plantings, data.crops, data.seasonId, only]);
+  });
+
+  const items = useMemo(() => itemsOf(data.seasonId), [fields, data.plantings, data.crops, data.seasonId, only]);
+  const nameOf = (seasonId: string) => data.seasons.find((x) => x.id === seasonId)?.name ?? '';
+  const other = versus && versus !== data.seasonId && nameOf(versus) ? versus : null;
+  const compare = useMemo(() => (other ? { items: itemsOf(other), left: nameOf(data.seasonId), right: nameOf(other) } : null), [other, fields, data.plantings, data.crops, data.seasons, data.seasonId, only]);
+  function startCompare() {
+    const at = data.seasons.findIndex((x) => x.id === data.seasonId);
+    setSelectedId(null);
+    setSheet(false);
+    setVersus((data.seasons[at + 1] ?? data.seasons[at - 1])?.id ?? null);
+  }
 
   const legend = useMemo(() => {
     const sum = new Map<string, { ha: number; n: number }>();
@@ -175,6 +195,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     if (dialog || document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') {
       if (menu) setMenu(false);
+      else if (versus) setVersus(null);
       else if (tool !== 'pan') { if (!busy || tool === 'edit') setTool('pan'); }
       else setSelectedId(null);
       return;
@@ -494,6 +515,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     ...(adm && !reader && !narrow ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
     ...(adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
+    { icon: 'chart', label: 'Resumo da fazenda', run: () => setPanel('summary') },
+    { icon: 'sun', label: sun ? 'Desligar modo sol' : 'Modo sol', run: () => setSun(!sun) },
     ...(narrow ? [{ icon: 'sync', label: 'Sincronizar agora', run: () => { store.syncNow().then((ok) => setToast({ text: ok ? 'Tudo sincronizado.' : 'Não consegui sincronizar. Verifique a internet.' })); } } as const] : []),
     ...(adm ? [{ icon: 'plugin', label: 'Plugins', run: () => setPanel('plugins') } as const] : []),
     ...(isApp ? [{ icon: 'down', label: 'Procurar atualização', run: () => { findUpdate().then((r) => (r ? setRelease(r) : setToast({ text: 'Você já está na versão mais nova.' })), () => setToast({ text: 'Não consegui verificar. Confira a internet.' })); } } as const] : []),
@@ -560,6 +583,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           {menu && <>
             <div className="shade" onClick={() => setMenu(false)} />
             <div className="menu-list">
+              <button disabled={!fields.length} onClick={() => { setMenu(false); setPanel('print'); }}>Imprimir mapa ou salvar em PDF</button>
               <button onClick={() => file.current?.click()}>Importar talhões, trajeto ou backup</button>
               <button onClick={() => download('talhoes.kml', 'application/vnd.google-earth.kml+xml', toKml(data, fields, (f) => cropOf(f)?.color ?? NO_CROP_COLOR, (f) => cropOf(f)?.name ?? 'Sem cultura', places.map((p) => ({ name: placeTitle(p), type: placeType(p.type).name, color: placeType(p.type).color, geometry: p.geometry }))))}>Exportar KML para o Google Earth</button>
               <button onClick={() => download('syncronag-maps-backup.json', 'application/json', JSON.stringify(data))}>Baixar backup completo</button>
@@ -574,14 +598,14 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       </header>
 
       <main>
-        <MapView ref={map} items={items} route={showRoute || tool === 'route' || tool === 'erase' || target ? route : NO_ROUTE} placing={placing} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} names={names} places={showPlaces ? places : NO_PLACES} onSelect={(id) => {
+        <MapView ref={map} items={items} sun={sun} compare={tool === 'pan' ? compare : null} route={showRoute || tool === 'route' || tool === 'erase' || target ? route : NO_ROUTE} placing={placing} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} names={names} places={showPlaces ? places : NO_PLACES} onSelect={(id) => {
           setSelectedId(id);
           setSheet(!!id);
           const f = fields.find((x) => x.id === id), p = places.find((x) => x.id === id);
           if (narrow && (f || p)) map.current?.reveal(f ? labelPoint(f.geometry) : placeCenter(p!));
         }} onPoints={setPoints} onErase={(line, seg) => setRoute(removeSegment(route, line, seg))} onPosition={setHere} onNotice={(text) => { if (!rec || !text.startsWith('Sem sinal')) setToast({ text }); }} />
 
-        <nav className="tools desk" aria-label="Ferramentas">
+        {!other && <nav className="tools desk" aria-label="Ferramentas">
           {toolButton('pan', <Icon name="cursor" />, 'Navegar')}
           {toolButton('draw', <Icon name="draw" />, 'Desenhar')}
           {toolButton('edit', <Icon name="edit" />, 'Contorno', !selected && !(place && isArea(place)))}
@@ -594,8 +618,15 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           <button disabled={!store.canRedo || (tool !== 'pan' && tool !== 'erase')} title="Refazer (Ctrl+Y)" onClick={store.redo}><Icon name="redo" /><span>Refazer</span></button>
           <hr />
           <button disabled={!fields.length && !route.length && !places.length} title="Enquadrar a fazenda" onClick={() => map.current?.fit(fields, route, places)}><Icon name="fit" /><span>Enquadrar</span></button>
-        </nav>
+        </nav>}
 
+        {other && (
+          <div className="help versus">
+            <label>Comparar com<select value={other} onChange={(e) => setVersus(e.target.value)}>{data.seasons.filter((x) => x.id !== data.seasonId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+            <button onClick={() => setVersus(null)}>Fechar</button>
+          </div>
+        )}
+        {narrow && <button className="sun" aria-pressed={sun} aria-label="Modo sol" onClick={() => setSun(!sun)}><Icon name="sun" /></button>}
         {tool !== 'pan' && (
           <div className="help" role="status">
             <p>{HELP[tool]}</p>
@@ -685,13 +716,16 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
             </ul>
             <div className="row">
               <button className="desk" onClick={newCrop}>Nova cultura</button>
+              {fields.length > 0 && <button onClick={() => setPanel('summary')}>Ver resumo</button>}
               {only && <button onClick={() => setOnly(null)}>Mostrar todas</button>}
             </div>
           </section>
           <section>
             <h2>Mapa</h2>
+            {fields.length > 0 && data.seasons.length > 1 && <div className="row"><button disabled={!!goal || !!rec} onClick={startCompare}>Comparar duas safras</button></div>}
             <label className="slider">Intensidade das cores<input type="range" min="0" max="1" step="0.05" value={opacity} onChange={(e) => setOpacity(+e.target.value)} /></label>
             <label className="check"><input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} />Estradas e nomes de lugares</label>
+            <label className="check"><input type="checkbox" checked={sun} onChange={(e) => setSun(e.target.checked)} />Modo sol, para ler na claridade</label>
             {route.length > 0 && <label className="check"><input type="checkbox" checked={showRoute} onChange={(e) => setShowRoute(e.target.checked)} />Trajeto</label>}
             {places.length > 0 && <label className="check"><input type="checkbox" checked={showPlaces} onChange={(e) => setShowPlaces(e.target.checked)} />Locais e áreas especiais</label>}
             {route.length > 0 && <p className="track"><i />Trajeto de {formatMeters(routeLength(route))}{here && offRoute !== null && `, a ${formatMeters(offRoute)} de você`}</p>}
@@ -723,12 +757,15 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         </>}
       </aside>
 
-      {user && panel === 'menu' && <SideMenu user={user} items={menuItems} onClose={() => setPanel(null)} />}
-      {user && panel === 'account' && <MyAccount user={user} onPassword={() => { setPanel(null); onPassword(); }} onSaved={onAccount} onClose={() => setPanel(null)} />}
+      {user && panel === 'menu' && <SideMenu user={user} logo={logo} items={menuItems} onClose={() => setPanel(null)} />}
+      {user && panel === 'account' && <MyAccount user={user} logo={logo} onPassword={() => { setPanel(null); onPassword(); }} onSaved={onAccount} onClose={() => setPanel(null)} />}
       {user && panel === 'team' && <TeamDialog me={user} onClose={() => setPanel(null)} />}
       {user && panel === 'audit' && <Modal title="Auditoria da empresa" onClose={() => setPanel(null)}><Audit me={user} company={{ codigo: user.empresa, nome: user.empresaNome }} /><div className="row"><button onClick={() => setPanel(null)}>Fechar</button></div></Modal>}
       {release && <UpdateDialog release={release} onClose={() => setRelease(null)} />}
       {panel === 'picker' && <PlacePicker onPick={(type, area) => { setSelectedId(null); setPlacing(type); setTool(area ? 'zone' : 'place'); }} onClose={() => setPanel(null)} />}
+      {panel === 'summary' && <Summary farm={farm.name} season={season.name} legend={legend} fields={fields} plantingOf={plantingOf} onClose={() => setPanel(null)} />}
+      {panel === 'print' && <PrintMapDialog title={farm.name} season={season.name} legend={legend} fields={fields} logo={logo} plantingOf={plantingOf} cropOf={cropOf}
+        snapshot={(w, h) => map.current!.snapshot(w, h, fields, showRoute ? route : NO_ROUTE, showPlaces ? places : NO_PLACES)} onClose={() => setPanel(null)} />}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
       {user && panel === 'plugins' && (
         <PluginsDialog user={user} phone={narrow || isApp} onChange={onAccount} onClose={() => setPanel(null)} uses={{

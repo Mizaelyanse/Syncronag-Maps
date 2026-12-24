@@ -311,7 +311,75 @@ async function doSuporte(eu: Perfil, b: any) {
   return {};
 }
 
+/** Logo da empresa: o ADM (ou TI) cuida da sua; o suporte, da de qualquer cliente. O app já manda a imagem reduzida. */
+async function definirLogo(eu: Perfil, b: any) {
+  const empresa = eu.papel === 'SUPORTE' ? String(b.empresa ?? '') : eu.empresa;
+  const { data: e } = await db.from('empresas').select('codigo').eq('codigo', empresa).maybeSingle();
+  exige(e, 'Empresa não encontrada.');
+  if (!b.imagem) certo(await db.from('empresas_logo').delete().eq('empresa', empresa));
+  else {
+    const imagem = String(b.imagem);
+    exige(imagem.length <= 120000 && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(imagem), 'Não foi possível usar esta imagem. Tente outra, em PNG ou JPG.');
+    certo(await db.from('empresas_logo').upsert({ empresa, imagem, alterado_em: new Date().toISOString() }));
+  }
+  await auditar(eu, empresa, b.imagem ? 'Logo da empresa alterado' : 'Logo da empresa removido');
+  return {};
+}
+
+// ---------- Código no celular (só contas de suporte) ----------
+const resumo = async (v: unknown) => {
+  const limpo = String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(limpo)))].map((n) => n.toString(16).padStart(2, '0')).join('');
+};
+const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+async function novosCodigos(eu: Perfil) {
+  const codigos = Array.from({ length: 8 }, () => {
+    const s = [...crypto.getRandomValues(new Uint32Array(10))].map((n) => LETRAS[n % LETRAS.length]).join('');
+    return `${s.slice(0, 5)}-${s.slice(5)}`;
+  });
+  certo(await db.from('codigos_reserva').delete().eq('usuario', eu.id));
+  certo(await db.from('codigos_reserva').insert(await Promise.all(codigos.map(async (c) => ({ usuario: eu.id, resumo: await resumo(c) })))));
+  return codigos;
+}
+const celulares = async (id: string) => certo(await db.auth.admin.mfa.listFactors({ userId: id }))!.factors.filter((f) => f.status === 'verified');
+const desligar = async (eu: Perfil, id: string) => { certo(await db.auth.admin.mfa.deleteFactor({ id, userId: eu.id })); };
+
+async function doCodigo(eu: Perfil, b: any) {
+  const lista = await celulares(eu.id), este = lista.find((f) => f.id === b.id);
+  if (b.acao === 'ativar_celular') {
+    exige(este, 'Este celular ainda não foi confirmado.');
+    await auditar(eu, eu.empresa, `Código no celular ativado para ${marca(eu)}: ${este!.friendly_name}`);
+    const { count } = await db.from('codigos_reserva').select('resumo', { count: 'exact', head: true }).eq('usuario', eu.id);
+    return { codigos: count && lista.length > 1 ? null : await novosCodigos(eu) };
+  }
+  if (b.acao === 'novos_codigos') {
+    exige(lista.length, 'Ative primeiro o código no celular.');
+    const codigos = await novosCodigos(eu);
+    await auditar(eu, eu.empresa, `Novos códigos reserva para ${marca(eu)}`);
+    return { codigos };
+  }
+  exige(este, 'Este celular já foi removido.');
+  await desligar(eu, este!.id);
+  if (lista.length === 1) certo(await db.from('codigos_reserva').delete().eq('usuario', eu.id));
+  await auditar(eu, eu.empresa, `Código no celular removido de ${marca(eu)}: ${este!.friendly_name}`);
+  return {};
+}
+/** Sem o celular: um código guardado desliga a exigência, e a pessoa ativa de novo. */
+async function usarReserva(eu: Perfil, b: any) {
+  const usado = certo(await db.from('codigos_reserva').delete().eq('usuario', eu.id).eq('resumo', await resumo(b.codigo)).select('resumo'));
+  exige(usado?.length, 'Código reserva incorreto ou já usado.');
+  for (const f of await celulares(eu.id)) await desligar(eu, f.id);
+  certo(await db.from('codigos_reserva').delete().eq('usuario', eu.id));
+  await auditar(eu, eu.empresa, `${marca(eu)} entrou com código reserva. Código no celular desativado`);
+  return {};
+}
+/** Nível da sessão, de dentro do token que getUser já conferiu. */
+const nivel = (token: string) => {
+  try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal; } catch { return 'aal1'; }
+};
+
 const CONTA = ['minha_conta', 'pedir_exclusao'];
+const CELULAR = ['ativar_celular', 'novos_codigos', 'remover_celular'];
 const EMPRESA = ['pedir_plugin', 'pedir_selo'];
 const USUARIOS = ['criar_usuario', 'ativar_usuario', 'trocar_senha', 'mudar_funcao', 'excluir_usuario', 'restaurar_usuario'];
 
@@ -319,9 +387,16 @@ async function executar(eu: Perfil, b: any) {
   const acao = String(b?.acao ?? '');
   let r: unknown;
   if (CONTA.includes(acao)) r = await daConta(eu, b);
+  else if (CELULAR.includes(acao)) {
+    exige(eu.papel === 'SUPORTE', 'O código no celular é só para o suporte.');
+    r = await doCodigo(eu, b);
+  }
   else if (EMPRESA.includes(acao)) {
     exige(eu.papel === 'ADM', 'Só o administrador da empresa pode fazer isso.');
     r = await daEmpresa(eu, b);
+  } else if (acao === 'definir_logo') {
+    exige(eu.papel === 'ADM' || eu.papel === 'SUPORTE', 'Só o administrador da empresa pode fazer isso.');
+    r = await definirLogo(eu, b);
   } else if (USUARIOS.includes(acao)) {
     exige(eu.papel === 'ADM' || eu.papel === 'SUPORTE', 'Você não tem permissão para isso.');
     r = await dosUsuarios(eu, b);
@@ -338,11 +413,17 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return responde(405, { erro: 'Método não permitido.' });
   try {
-    const { data } = await db.auth.getUser((req.headers.get('Authorization') ?? '').replace(/^Bearer /, ''));
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
+    const { data } = await db.auth.getUser(token);
     if (!data?.user) return responde(401, { erro: 'Entre de novo na sua conta.' });
     const { data: eu } = await db.from('perfis').select(`${COLUNAS},ativo,empresas(ativa,excluida)`).eq('id', data.user.id).maybeSingle<any>();
     if (!eu?.ativo || !eu.empresas?.ativa || eu.empresas.excluida) return responde(403, { erro: 'Acesso bloqueado.' });
-    return responde(200, await executar(eu, await req.json()));
+    const b = await req.json();
+    if (nivel(token) !== 'aal2' && (await celulares(eu.id)).length) {
+      if (b?.acao === 'usar_codigo_reserva') return responde(200, await usarReserva(eu, b));
+      return responde(403, { erro: 'Digite o código do celular.' });
+    }
+    return responde(200, await executar(eu, b));
   } catch (e) {
     if (e instanceof Recusa) return responde(400, { erro: e.message });
     console.error(e);

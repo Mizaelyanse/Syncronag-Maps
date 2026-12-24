@@ -5,10 +5,12 @@ import { Modal, PROFILE_COLUMNS, TicketDialog, useAction, Users, values, type Pr
 import { Audit } from './Audit';
 import { when } from './auditLog';
 import { Icon } from './Icon';
+import { fetchLogo, LogoField } from './logo';
 import { Inbox, requestTitle, type Request, useRequests } from './Inbox';
 import { MyAccount, SideMenu } from './Menu';
 import { CompanyFields, NewCompany } from './NewCompany';
 import { CATEGORY } from './Notices';
+import { PhonesDialog, PhoneTip, usePhones } from './Phone';
 import { CompanyPlugins, type PluginRow } from './Plugins';
 import { TermsDialog } from './Terms';
 
@@ -24,21 +26,27 @@ const dayOf = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 /** Para a busca ignorar acento, ponto, barra e traço. */
 const flat = (v: string) => code(v).replace(/-/g, '');
 
-const FILTERS = { all: 'Todas', on: 'Ativas', off: 'Bloqueadas', gone: 'Excluídas' };
+const FILTERS = { all: 'Todas', on: 'Ativas', idle: 'Paradas', off: 'Bloqueadas', gone: 'Excluídas' };
+/** Dias sem ninguém da empresa usar o sistema para ela contar como parada. */
+const IDLE = 30;
 
 export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: User; onSignOut: () => Promise<void>; onPassword: () => void; onAccount: () => void }) {
   const [companies, setCompanies] = useState<Company[] | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [plugins, setPlugins] = useState<PluginRow[]>([]);
+  /** Último uso de cada empresa. `null` enquanto não se sabe. */
+  const [used, setUsed] = useState<Record<string, string | null> | null>(null);
   const [failed, setFailed] = useState(false);
   const [page, setPage] = useState<'home' | 'new' | { codigo: string }>('home');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<keyof typeof FILTERS>('all');
-  const [panel, setPanel] = useState<'menu' | 'account' | 'terms' | 'exit' | null>(null);
+  const [panel, setPanel] = useState<'menu' | 'account' | 'phones' | 'terms' | 'exit' | null>(null);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const { list: requests, load: loadRequests } = useRequests();
+  const { phones, load: loadPhones } = usePhones();
 
   const loadAll = useCallback(async () => {
+    cloud!.rpc('uso_das_empresas').then(({ data }) => { if (data) setUsed(Object.fromEntries((data as { empresa: string; ultimo: string | null }[]).map((u) => [u.empresa, u.ultimo]))); });
     const [c, p, g] = await Promise.all([cloud!.from('empresas').select('*').order('nome'), cloud!.from('perfis').select(PROFILE_COLUMNS).order('nome'), cloud!.from('plugins').select('empresa,plugin,status,pedido_por')]);
     if (g.data) setPlugins(g.data as PluginRow[]);
     setFailed(!!(c.error || p.error || g.error));
@@ -55,7 +63,9 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   const names = Object.fromEntries(all.map((c) => [c.codigo, c.nome]));
   const current = typeof page === 'object' ? all.find((c) => c.codigo === page.codigo) : undefined;
   const clients = all.filter((c) => c.codigo !== 'syncronag');
-  const inFilter = (c: Company, f: keyof typeof FILTERS) => (f === 'gone' ? c.excluida : !c.excluida && (f === 'all' || (f === 'on') === c.ativa));
+  const idle = (c: Company) => !!used && c.ativa && Date.now() - Date.parse(used[c.codigo] ?? c.criada_em) > IDLE * 864e5;
+  const inFilter = (c: Company, f: keyof typeof FILTERS) => (f === 'gone' ? c.excluida : !c.excluida && (f === 'all' || (f === 'idle' ? idle(c) : (f === 'on') === c.ativa)));
+  const countOf = (f: keyof typeof FILTERS) => clients.filter((c) => inFilter(c, f)).length;
   const peopleOf = (codigo: string) => profiles.filter((p) => p.empresa === codigo);
   const asked = (codigo: string) => requests?.filter((r) => r.empresa === codigo && r.status === 'aberto').length ?? 0;
   const terms = query.trim().split(/\s+/).map(flat).filter(Boolean);
@@ -72,18 +82,25 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
         <img src="./icon.svg" alt="" width="30" height="30" />
         <h1>Syncronag Maps, suporte</h1>
         <span className="who">{me.nome}</span>
+        <button className="top-key" aria-label="Trocar senha" onClick={onPassword}><Icon name="key" /><span>Trocar senha</span></button>
         <button className="bell" aria-label={openCount ? `Notificações, ${openCount} pedidos abertos` : 'Notificações'} onClick={() => go('home')}><Icon name="bell" />{openCount > 0 && <i>{openCount}</i>}</button>
       </header>
       <main>
         {failed && <p className="warn">Não consegui carregar. Verifique a internet. <button onClick={reload}>Tentar de novo</button></p>}
         {error && <p className="warn" role="alert">{error}</p>}
+        {page === 'home' && <PhoneTip phones={phones} onOpen={() => setPanel('phones')} />}
 
         {page === 'new' ? <>
           <div className="bar"><button className="back" onClick={() => go('home')}><Icon name="back" />Início</button><h2>Nova empresa</h2></div>
           <NewCompany onCancel={() => go('home')} onDone={(codigo, t) => { setTicket(t); reload().then(() => go({ codigo })); }} />
         </> : current ? (
-          <Folder key={current.codigo} me={me} company={current} requests={(requests ?? []).filter((r) => r.empresa === current.codigo && r.status === 'aberto')} plugins={plugins.filter((g) => g.empresa === current.codigo)} profiles={peopleOf(current.codigo)} reload={reload} onBack={() => go('home')} />
+          <Folder key={current.codigo} me={me} company={current} requests={(requests ?? []).filter((r) => r.empresa === current.codigo && r.status === 'aberto')} plugins={plugins.filter((g) => g.empresa === current.codigo)} profiles={peopleOf(current.codigo)} reload={reload} used={used?.[current.codigo] ?? null} onBack={() => go('home')} />
         ) : companies && <>
+          <ul className="tiles" aria-label="Situação dos clientes">
+            {([['on', countOf('on'), 'empresas ativas'], [null, openCount, openCount === 1 ? 'pedido aberto' : 'pedidos abertos'], ['off', countOf('off'), 'bloqueadas'], ['idle', used ? countOf('idle') : '…', `sem uso há ${IDLE} dias`]] as const).map(([f, n, label]) => (
+              <li key={label}><button onClick={() => { if (f) { setFilter(f); setQuery(''); } document.querySelector(f ? '.lookup' : '.inbox')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}><b>{n}</b><span>{label}</span></button></li>
+            ))}
+          </ul>
           {requests && <Inbox list={requests} names={names} reload={reload} onOpen={(codigo) => go({ codigo })} />}
           <section aria-label="Empresas">
             <div className="bar"><h2>Empresas</h2><button className="primary" onClick={() => go('new')}>Nova empresa</button></div>
@@ -119,10 +136,12 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
         'line',
         { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
         { icon: 'key', label: 'Trocar senha', run: onPassword },
+        { icon: 'phone', label: 'Código no celular', run: () => setPanel('phones') },
         { icon: 'audit', label: 'Termos e privacidade', run: () => setPanel('terms') },
         { icon: 'exit', label: 'Sair', run: () => setPanel('exit') },
       ]} />}
       {panel === 'account' && <MyAccount user={me} onPassword={() => { setPanel(null); onPassword(); }} onSaved={() => { onAccount(); reload(); }} onClose={() => setPanel(null)} />}
+      {panel === 'phones' && phones && <PhonesDialog me={me} phones={phones} onChange={loadPhones} onClose={() => setPanel(null)} />}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
       {panel === 'exit' && <Modal title="Sair da conta?" onClose={() => setPanel(null)}><div className="row"><button className="primary" onClick={() => { setPanel(null); act(onSignOut); }}>Sair</button><button onClick={() => setPanel(null)}>Cancelar</button></div></Modal>}
       {ticket && <TicketDialog ticket={ticket} onClose={() => setTicket(null)} />}
@@ -132,12 +151,14 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
 
 const TABS = { info: 'Informações', users: 'Usuários', plugins: 'Plugins', notices: 'Notificações', audit: 'Auditoria' };
 
-function Folder({ me, company: c, profiles, plugins, requests, reload, onBack }: { me: User; company: Company; profiles: Profile[]; plugins: PluginRow[]; requests: Request[]; reload: () => Promise<void>; onBack: () => void }) {
+function Folder({ me, company: c, profiles, plugins, requests, used, reload, onBack }: { me: User; used: string | null; company: Company; profiles: Profile[]; plugins: PluginRow[]; requests: Request[]; reload: () => Promise<void>; onBack: () => void }) {
   const own = c.codigo === 'syncronag';
   const [tab, setTab] = useState<keyof typeof TABS>(own ? 'users' : 'info');
   const [removing, setRemoving] = useState(false);
   const [typed, setTyped] = useState('');
   const [saved, setSaved] = useState(false);
+  const [logo, setLogo] = useState<string | null>(null);
+  useEffect(() => { if (!own) fetchLogo(c.codigo).then(setLogo, () => {}); }, [c.codigo]);
   const { busy, error, act } = useAction(reload);
   const badge: Partial<Record<keyof typeof TABS, boolean>> = { plugins: requests.some((r) => r.tipo === 'plugin'), users: requests.some((r) => r.tipo === 'excluir_perfil'), audit: requests.some((r) => r.tipo === 'selo') };
 
@@ -165,12 +186,13 @@ function Folder({ me, company: c, profiles, plugins, requests, reload, onBack }:
       {(Object.keys(TABS) as (keyof typeof TABS)[]).filter((t) => !own || t === 'users' || t === 'audit').map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}{badge[t] && <i />}</button>)}
     </div>
 
+    {tab === 'info' && <LogoField company={c.codigo} image={logo} onChange={setLogo} />}
     {tab === 'info' && (
       <form onSubmit={save} onChange={() => setSaved(false)} className="sheet">
         <CompanyFields company={c} />
         <label>Administrador responsável<input name="responsavel" defaultValue={c.responsavel} maxLength={80} /></label>
         <label className="full">Observações internas (o cliente não vê)<textarea name="observacoes" rows={3} maxLength={2000} defaultValue={c.observacoes} /></label>
-        <p className="full">Cliente desde {when(c.criada_em)}. Na tela de entrada, a empresa é digitada como <b>{entryName(c)}</b>, mesmo que você mude o nome aqui.</p>
+        <p className="full">Cliente desde {when(c.criada_em)}. {used ? `Último uso em ${when(used)}.` : 'Ninguém usou ainda.'} Na tela de entrada, a empresa é digitada como <b>{entryName(c)}</b>, mesmo que você mude o nome aqui.</p>
         <div className="row"><button className="primary" disabled={busy}>Salvar informações</button>{saved && !busy && <span>Salvo</span>}</div>
       </form>
     )}
