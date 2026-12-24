@@ -146,6 +146,17 @@ dl > div { display: grid; grid-template-columns: 118px 1fr; gap: 10px; padding: 
 dt { color: var(--soft); }
 dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 [inert] { opacity: .45; }
+.intro { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--bar); }
+.intro > div { display: flex; align-items: center; animation: intro .7s ease-out; }
+.intro .credit { gap: 16px; }
+.intro .credit img { mix-blend-mode: lighten; }
+.intro p { display: grid; color: var(--soft); font-size: 16px; }
+.intro p b { color: #fff; font-size: 30px; line-height: 1.15; }
+.intro .brand { flex-direction: column; gap: 8px; }
+.intro .brand b { font-size: 34px; }
+.intro.out { opacity: 0; transition: opacity .4s; }
+@keyframes intro { from { opacity: 0; transform: scale(.94); } }
+@media (prefers-reduced-motion: reduce) { .intro > div { animation: none; } }
 .print-sheet { display: none; }
 @media print {
   @page { margin: 14mm; }

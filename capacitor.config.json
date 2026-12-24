@@ -3,7 +3,7 @@
   "appName": "Syncronag Maps",
   "webDir": "dist",
   "android": {
-    "backgroundColor": "#2a2420",
+    "backgroundColor": "#1f1a17",
     "useLegacyBridge": true
   },
   "plugins": {

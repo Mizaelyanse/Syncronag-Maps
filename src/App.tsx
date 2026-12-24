@@ -7,6 +7,7 @@ import { SyncStatus } from './SyncStatus';
 import { MyAccount, Plugins, SideMenu, type MenuItem } from './Menu';
 import { Registry } from './Registry';
 import { UpdateNotice } from './Update';
+import { Intro, useIntro } from './Intro';
 import { LoginScreen, Modal, PasswordDialog, TeamDialog } from './Access';
 import { Audit } from './Audit';
 import { FieldInfo } from './FieldInfo';
@@ -43,6 +44,7 @@ const ROUTE_TIP = 'syncronag-maps:dica-trajeto';
 export function App() {
   const session = useSession();
   const { user } = session;
+  const intro = useIntro();
   const [demo, setDemo] = useState(!cloud);
   const [password, setPassword] = useState(false);
 
@@ -55,7 +57,7 @@ export function App() {
   const done = () => { setPassword(false); session.refresh(); };
   return <>
     {screen}
-    <UpdateNotice />
+    {intro ? <Intro stage={intro} /> : <UpdateNotice />}
     {user && (user.trocarSenha || password) && <PasswordDialog key={String(user.trocarSenha)} forced={user.trocarSenha} onDone={done} onClose={() => setPassword(false)} />}
   </>;
 }
