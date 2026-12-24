@@ -36,18 +36,21 @@ export function UpdateNotice() {
   const [release, setRelease] = useState<Release | null>(null);
   useEffect(() => {
     if (!isApp) return;
-    let last = 0;
+    let last = 0, later = '';
     const check = async () => {
-      if (document.visibilityState !== 'visible' || Date.now() - last < 30 * 60e3 || recording()) return;
+      if (document.visibilityState !== 'visible' || Date.now() - last < 60e3 || recording()) return;
       try {
         const r = await findUpdate();
         last = Date.now();
-        if (r) setRelease(r);
+        // "Depois" vale até a próxima abertura
+        if (r && r.version !== later) { later = r.version; setRelease(r); }
       } catch { /* sem internet: tenta na próxima abertura */ }
     };
     check();
+    // também com o aplicativo aberto: ninguém precisa fechar e abrir para receber o aviso
+    const every = setInterval(check, 5 * 60e3);
     document.addEventListener('visibilitychange', check);
-    return () => document.removeEventListener('visibilitychange', check);
+    return () => { clearInterval(every); document.removeEventListener('visibilitychange', check); };
   }, []);
   return release && <UpdateDialog release={release} onClose={() => setRelease(null)} />;
 }
