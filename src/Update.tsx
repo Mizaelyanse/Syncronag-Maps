@@ -58,6 +58,7 @@ export function UpdateNotice() {
 export function UpdateDialog({ release, onClose }: { release: Release; onClose: () => void }) {
   const [percent, setPercent] = useState<number | null>(null);
   const [note, setNote] = useState('');
+  const [failed, setFailed] = useState(false);
   const waiting = useRef(false);
   const busy = percent !== null;
 
@@ -75,6 +76,7 @@ export function UpdateDialog({ release, onClose }: { release: Release; onClose: 
       await updater.atualizar({ url: SITE + release.apk, sha256: release.sha256 });
       setNote('Confirme a instalação na tela do Android. Depois, toque em Abrir.');
     } catch (e: any) {
+      setFailed(true);
       setNote(e?.message === 'arquivo' ? 'O arquivo chegou incompleto. Toque em Atualizar de novo.' : e?.message === 'instalador' ? 'Não consegui abrir o instalador do Android.' : 'Não consegui baixar. Verifique a internet e tente de novo.');
     } finally {
       listen.remove();
@@ -96,6 +98,7 @@ export function UpdateDialog({ release, onClose }: { release: Release; onClose: 
       {!!release.news?.length && <ul className="news">{release.news.map((n) => <li key={n}>{n}</li>)}</ul>}
       {busy && <div className="progress"><p>Baixando {percent}%</p><progress max={100} value={percent} /></div>}
       {note && <p className="warn" role="status">{note}</p>}
+      {failed && <p>Se não der certo, <a href={`${SITE}syncronag-maps.apk`} target="_blank" rel="noreferrer">baixe pelo navegador</a> e instale por cima.</p>}
       <p>Seus dados e seu acesso continuam.</p>
       <div className="row"><button className="primary" disabled={busy} onClick={update}>Atualizar agora</button><button disabled={busy} onClick={onClose}>Depois</button></div>
     </Modal>
