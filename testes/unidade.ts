@@ -6,6 +6,7 @@ import { docProblem, formatDoc, formatPhone } from '../src/doc';
 import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { isPerennial, patched, plantingAt } from '../src/planting';
+import { hours, parseNum, sumCosts, type Order } from '../src/os/store';
 import { isHere, seasonOf, setPresent, splitHere, startHere, withoutSeason } from '../src/presence';
 import { mergeRoute } from '../src/mergeRoute';
 import { addPath, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from '../src/route';
@@ -251,4 +252,12 @@ test('dividir numa safra deixa o talhão inteiro nas anteriores e leva a cultura
 test('análise ou ordem sem safra é da primeira, e nunca some', () => {
   const d = three();
   assert.deepEqual([{ safra: 'b' }, {}, { safra: null }, { safra: 'apagada' }].map((x) => seasonOf(d, x)), ['b', 'a', 'a', 'a']);
+});
+
+test('ordem: horas, custo que falta e números digitados', () => {
+  assert.equal(hours({ inicio: '22:00', fim: '01:30' }), 3.5);
+  assert.deepEqual(['1.234,5', '12.5', '', 'x'].map(parseNum), [1234.5, 12.5, null, NaN]);
+  const o = (mao_obra: number | null, diesel: number | null, produtos: number) => ({ ordens_custos: { mao_obra, diesel, produtos } }) as Order;
+  const s = sumCosts([o(10, 20, 30), o(null, 5, 0), o(1, null, 0), { ordens_custos: null } as Order]);
+  assert.deepEqual([s.mao, s.diesel, s.produtos, s.total, s.noWage.length, s.noFuel.length], [11, 25, 30, 66, 1, 1]);
 });

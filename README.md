@@ -36,7 +36,7 @@ A entrada passa pela função `acessos`, que conta as senhas erradas: no 5º err
 
 **Talhão por safra** (`src/presence.ts`): o contorno é um só, e `fora` em `plantings` diz em quais safras o talhão não está. Vale a última marca até a safra aberta, como a cultura perene. Ler sempre por `isHere`; desativar, desenhar, dividir e excluir safra passam por ali para não mexer no passado.
 
-**Ordens de serviço** (`src/os/`, tabela `solo_tratos`): o app só mostra o histórico; o cadastro saiu da tela até o novo formato ser definido, e o banco já aceita ADM e operador. Análises e ordens têm a coluna `safra` e aparecem só na safra delas (`seasonOf`). O operador não tem menu, só a conta dele: `src/os/Operator.tsx`.
+**Ordem de serviço e Estoque** (`src/os/`, `023_ordens_estoque.sql`): dois plugins ativados sempre juntos (`PAR` em `acessos`). ADM e Editor cadastram e lançam o que veio do papel; operador só vê; salário (`ordens_salarios`) e custo (`ordens_custos`) só o ADM recebe do servidor. Toda ordem passa por `ordem_salvar`, que numera, baixa o estoque pelo custo médio e calcula o custo de uma vez. Saldo só muda por `estoque_mover` ou por ordem. Custo vazio quer dizer que falta um valor, e não zero. `solo_tratos` ficou parada. Análises e ordens têm `safra` e aparecem só na safra delas (`seasonOf`). O operador não tem menu, só a conta dele: `src/os/Operator.tsx`.
 
 **TV da fazenda** (`src/tv/`, endereço `?tv`): a TV recebe um código e um segredo (`tv_pedir`), o administrador aprova (`tv_ligar`) e ela pergunta a cada 10 segundos o que mudou (`tv_dados`, que responde só "igual" quando nada mudou). O banco guarda apenas o resumo do segredo, e a chave só lê.
 
@@ -52,7 +52,7 @@ O trajeto mudado em dois aparelhos é juntado por `src/mergeRoute.ts`, e a fazen
 
 O selo de auditoria é conferido em `?selo=CÓDIGO`, sem login.
 
-As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql`, `012_editor.sql`, `013_recuperar_acesso.sql`, `014_limites.sql`, `015_solo.sql`, `016_tv.sql`, `017_aceite_unico.sql`, `018_visitante_operador.sql`, `019_enviar_auditoria.sql`, `020_tratos.sql`, `021_ordens_servico.sql` e `022_por_safra.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
+As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql`, `012_editor.sql`, `013_recuperar_acesso.sql`, `014_limites.sql`, `015_solo.sql`, `016_tv.sql`, `017_aceite_unico.sql`, `018_visitante_operador.sql`, `019_enviar_auditoria.sql`, `020_tratos.sql`, `021_ordens_servico.sql`, `022_por_safra.sql` e `023_ordens_estoque.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
 Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
 
 ## Plugins

@@ -1,24 +1,21 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
+import { Confirm, useAction } from '../Access';
+import { cloud } from '../cloud';
 import { formatHa, hectares } from '../geo';
-import { Icon, type IconName } from '../Icon';
+import { Icon } from '../Icon';
 import { FieldSelect } from '../solo/Review';
 import { LayerView, Notice, Pies, ToDo, Verdict } from '../solo/SoilView';
 import { br, latest, num, type SoilRow } from '../solo/store';
 import type { Data } from '../types';
-import { byService, hours, span, type Order } from './store';
+import type { User } from '../session';
+import { isHere } from '../presence';
+import { Costs } from './Costs';
+import { OrderForm } from './OrderForm';
+import { Page } from './Page';
+import { Registers } from './Registers';
+import { Stock } from './Stock';
+import { byService, canCare, check, hours, money, span, sumCosts, useSetup, type Order } from './store';
 import './os.css';
-
-/** Tela cheia por cima do mapa, com o botão de voltar. */
-export function Page({ icon, title, back, onBack, children }: { icon: IconName; title: string; back: string; onBack: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (!ref.current?.open) ref.current?.showModal(); }, []);
-  return (
-    <dialog ref={ref} className="solo-page" onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); onBack(); }}>
-      <header><button onClick={onBack}><Icon name="back" />{back}</button><Icon name={icon} /><h1>{title}</h1></header>
-      <div className="solo-body"><div className="solo-width">{children}</div></div>
-    </dialog>
-  );
-}
 
 const times = (n: number) => `${n} ${n === 1 ? 'ordem' : 'ordens'}`;
 
@@ -47,36 +44,49 @@ export function SoilFolder({ rows, campo, title, season, onBack }: { /** Só as 
   );
 }
 
-const at = (t: string | null) => t?.slice(0, 5);
-function OrderLine({ o, name, ha }: { o: Order; /** Talhão, quando a lista mistura vários. */ name?: string; ha: number }) {
-  const h = hours(o);
+function OrderLine({ o, name, acts }: { o: Order; /** Talhão, quando a lista mistura vários. */ name?: string; acts?: { busy: boolean; edit: () => void; remove: () => void } }) {
+  const c = o.ordens_custos, cost = c && sumCosts([o]), diesel = o.diesel_gasto ?? o.abastecido;
   return (
     <li>
       <div>
         <b>OS {o.numero}</b>
-        <span>{[name && `${o.tipo}, ${name}`, br(o.data), o.inicio && o.fim && `das ${at(o.inicio)} às ${at(o.fim)} (${span(h)})`, o.por_nome].filter(Boolean).join(', ')}</span>
-        {(o.produto || o.dose !== null) && <p>{[o.produto, o.dose !== null && `${num(o.dose)} ${o.unidade}${o.unidade.endsWith('/ha') && ha ? `, ${num(o.dose * ha, 1)} ${o.unidade.split('/')[0]} no talhão` : ''}`].filter(Boolean).join(': ')}</p>}
+        <span>{[name, br(o.data), `das ${o.inicio.slice(0, 5)} às ${o.fim.slice(0, 5)} (${span(hours(o))})`].filter(Boolean).join(', ')}</span>
+        <p>{[o.funcionario_nome, o.maquina_nome, o.implemento_nome].filter(Boolean).join(', ')}</p>
+        {(o.hor_inicial !== null || diesel !== null) && <p>{[o.hor_inicial !== null && `Horímetro ${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)} (${num(o.hor_final! - o.hor_inicial, 1)} h)`, diesel !== null && `diesel ${num(diesel, 1)} L`, o.abastecido && `abastecido ${num(o.abastecido, 1)} L`].filter(Boolean).join(', ')}</p>}
+        {o.ordens_produtos.length > 0 && <p>{o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}${o.area ? ` (${num(p.quantidade / o.area)} por ha)` : ''}`).join(', ')}</p>}
         {o.observacao && <p>{o.observacao}</p>}
+        {cost && <p className="os-cost">{money(cost.total)}{(c!.mao_obra === null || c!.diesel === null) && ', falta valor para completar'}</p>}
       </div>
+      {acts && <div className="acts"><button disabled={acts.busy} onClick={acts.edit}>Corrigir</button><button className="danger" disabled={acts.busy} onClick={acts.remove}>Excluir</button></div>}
     </li>
   );
 }
 
 /** Histórico de ordens de serviço: de um talhão, ou de todos para o administrador. Um ano por vez, uma pasta por serviço. */
-export function OrdersPage({ data, orders, season, field: first, onBack }: { data: Data; /** Só as da safra aberta. */ orders: Order[]; season: string; field?: string; onBack: () => void }) {
+export function OrdersPage({ data, user, orders, reload, season, field: first, onNote, onBack }: { data: Data; user: User; /** Só as da safra aberta. */ orders: Order[]; reload: () => Promise<void>; season: string; field?: string; onNote: (text: string) => void; onBack: () => void }) {
   const [field, setField] = useState(first);
   const [year, setYear] = useState<string>();
   const [open, setOpen] = useState<string>();
+  const care = canCare(user), adm = user.papel === 'ADM';
+  const [tab, setTab] = useState<'list' | 'costs'>('list');
+  const [form, setForm] = useState<{ edit?: Order } | null>(null);
+  const [removing, setRemoving] = useState<Order | null>(null);
+  const { busy, error, act } = useAction(reload);
   const f = data.fields.find((x) => x.id === field), nameOf = (id: string) => { const x = data.fields.find((y) => y.id === id); return x ? `talhão ${x.number}` : 'talhão excluído'; };
   const own = field ? orders.filter((o) => o.campo === field) : orders;
   const years = [...new Set(own.map((o) => o.data.slice(0, 4)))].sort().reverse(), y = year && years.includes(year) ? year : years[0];
   const list = own.filter((o) => o.data.slice(0, 4) === y), groups = byService(list), total = list.reduce((s, o) => s + hours(o), 0), most = Math.max(1, ...groups.map((g) => g.orders.length));
   const fields = data.fields.map((x) => ({ x, n: list.filter((o) => o.campo === x.id).length })).filter((r) => r.n).sort((a, b) => b.n - a.n || a.x.number.localeCompare(b.x.number, 'pt-BR', { numeric: true }));
-  const line = (o: Order, mixed: boolean) => { const x = data.fields.find((q) => q.id === o.campo); return <OrderLine key={o.id} o={o} name={mixed ? nameOf(o.campo) : undefined} ha={x ? hectares(x.geometry) : 0} />; };
+  const line = (o: Order, mixed: boolean) => <OrderLine key={o.id} o={o} name={mixed ? nameOf(o.campo) : undefined} acts={care ? { busy, edit: () => setForm({ edit: o }), remove: () => setRemoving(o) } : undefined} />;
+  const spent = adm ? sumCosts(list).total : 0;
   const back = () => { if (field && !first) { setField(undefined); setOpen(undefined); } else onBack(); };
+  if (form) return <Editing data={data} user={user} field={field} edit={form.edit} season={season} orders={orders} onCancel={() => setForm(null)} onSaved={async (text) => { onNote(text); await reload(); setForm(null); }} />;
   return (
     <Page icon="tool" title="Ordens de serviço" back={field && !first ? 'Voltar' : first ? 'Voltar' : 'Mapa'} onBack={back}>
-      <div className="solo-title"><div><h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : 'Todos os talhões'}</h2><p className="solo-soft">{[season, f && formatHa(hectares(f.geometry)), y && `${times(list.length)} em ${y}`, total > 0 && `${span(total)} de serviço`].filter(Boolean).join(', ')}</p></div></div>
+      <div className="solo-title"><div><h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : 'Todos os talhões'}</h2><p className="solo-soft">{[season, f && formatHa(hectares(f.geometry)), y && `${times(list.length)} em ${y}`, total > 0 && `${span(total)} de serviço`, spent > 0 && `${money(spent)}`].filter(Boolean).join(', ')}</p></div>{care && <button className="primary" onClick={() => setForm({})}>Registrar OS</button>}</div>
+      {adm && !field && <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'list'} onClick={() => setTab('list')}>Ordens</button><button role="tab" aria-selected={tab === 'costs'} onClick={() => setTab('costs')}>Custos por talhão</button></div>}
+      {error && <p className="warn" role="alert">{error}</p>}
+      {adm && !field && tab === 'costs' ? <Costs data={data} orders={orders} onField={(id) => { setField(id); setOpen(undefined); }} /> : <>
       {years.length > 1 && <div className="chips solo-dates" role="group" aria-label="Ano">{years.map((v) => <button key={v} aria-pressed={v === y} onClick={() => { setYear(v); setOpen(undefined); }}>{v}</button>)}</div>}
       {!list.length ? <p className="solo-soft">Nenhuma ordem de serviço nesta safra.</p> : <>
         <section><h3>Por serviço</h3>
@@ -88,6 +98,25 @@ export function OrdersPage({ data, orders, season, field: first, onBack }: { dat
         {!field && fields.length > 0 && <section><h3>Por talhão</h3><div className="folders os-fields">{fields.map(({ x, n }) => <button key={x.id} className="folder" onClick={() => { setField(x.id); setOpen(undefined); }}><b>Talhão {x.number}</b><span>{times(n)}</span></button>)}</div></section>}
       </>}
       {!field && data.fields.length > 0 && <label className="solo-other">Abrir um talhão<FieldSelect data={data} value="" label="Abrir um talhão" onChange={(id) => { setField(id); setOpen(undefined); }} /></label>}
+      </>}
+      {removing && <Confirm title={`Excluir a OS ${removing.numero}?`} text="Ela sai do histórico do talhão, e o que tinha descontado volta para o estoque. Não dá para desfazer." ok="Excluir OS" onYes={() => act(async () => check((await cloud!.rpc('ordem_excluir', { p_id: removing.id })).error))} onClose={() => setRemoving(null)} />}
+    </Page>
+  );
+}
+
+/** Tela de lançar ou corrigir, com os cadastros carregados na hora. */
+function Editing({ data, user, season, field, edit, orders, onSaved, onCancel }: { data: Data; user: User; season: string; field?: string; edit?: Order; orders: Order[]; onSaved: (text: string) => Promise<void>; onCancel: () => void }) {
+  const { setup, failed, load } = useSetup(user);
+  /** Cadastro aberto por cima: o que já foi digitado na ordem continua lá. */
+  const [aside, setAside] = useState<'cadastros' | 'estoque' | null>(null);
+  const back = () => { setAside(null); load(); };
+  const here = useMemo(() => ({ ...data, fields: data.fields.filter((f) => f.id === edit?.campo || isHere(data, f.id, data.seasonId)) }), [data, edit]);
+  return (
+    <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : 'Registrar OS'} back="Voltar" onBack={onCancel}>
+      <p className="solo-soft">Fica na {/^safr/i.test(season) ? season : `safra ${season}`}.</p>
+      {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <OrderForm data={here} setup={setup} field={field} edit={edit} onSaved={onSaved} onCancel={onCancel} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} />}
+      {aside === 'cadastros' && <Registers user={user} back="Voltar à ordem" onBack={back} />}
+      {aside === 'estoque' && <Stock user={user} orders={new Map(orders.map((o) => [o.id, o.numero]))} back="Voltar à ordem" onBack={back} />}
     </Page>
   );
 }

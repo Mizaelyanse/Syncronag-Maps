@@ -14,7 +14,11 @@ const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 const codigo = (v: unknown, extra = '') => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(new RegExp(`[^a-z0-9${extra}]+`, 'g'), '-').replace(/^[-.]+|[-.]+$/g, '');
 
 // mesmos códigos de src/pluginCatalog.ts
-const PLUGINS: Record<string, string> = { trajeto: 'Rotas', locais: 'Locais e áreas especiais', solo: 'Análise de solo', tv: 'TV da fazenda' };
+const PLUGINS: Record<string, string> = { trajeto: 'Rotas', locais: 'Locais e áreas especiais', solo: 'Análise de solo', tv: 'TV da fazenda', ordens: 'Ordem de serviço', estoque: 'Estoque' };
+// um não funciona sem o outro: são pedidos, ativados e desativados juntos
+const PAR: Record<string, string> = { ordens: 'estoque', estoque: 'ordens' };
+const juntos = (plugin: string) => [plugin, PAR[plugin]].filter(Boolean);
+const nomeDe = (plugin: string) => (PAR[plugin] ? `${PLUGINS.ordens} e ${PLUGINS.estoque}` : PLUGINS[plugin]);
 // função é o nome; papel é o poder. Mesma lista de src/session.ts
 const FUNCOES: Record<string, { papel: string; nome: string }> = {
   ADM: { papel: 'ADM', nome: 'administrador' }, TI: { papel: 'ADM', nome: 'TI' },
@@ -294,12 +298,12 @@ async function daConta(eu: Perfil, b: any) {
 // ---------- 2. ADM e TI: a própria empresa ----------
 async function daEmpresa(eu: Perfil, b: any) {
   if (b.acao === 'pedir_plugin') {
-    const plugin = String(b.plugin), nome = PLUGINS[plugin];
+    const plugin = String(b.plugin), nome = nomeDe(plugin);
     exige(nome, 'Plugin desconhecido.');
     const { data: atual } = await db.from('plugins').select('status').eq('empresa', eu.empresa).eq('plugin', plugin).maybeSingle();
     if (atual?.status === 'ativo' || atual?.status === 'pedido') return {};
     await pedir(eu, { tipo: 'plugin', plugin });
-    certo(await db.from('plugins').upsert({ empresa: eu.empresa, plugin, status: 'pedido', pedido_por: eu.nome, alterado_em: new Date().toISOString() }));
+    certo(await db.from('plugins').upsert(juntos(plugin).map((x) => ({ empresa: eu.empresa, plugin: x, status: 'pedido', pedido_por: eu.nome, alterado_em: new Date().toISOString() }))));
     await auditar(eu, eu.empresa, `Pediu o plugin ${nome}`);
     return {};
   }
@@ -446,8 +450,8 @@ async function doSuporte(eu: Perfil, b: any) {
     const resposta = texto(b.resposta, 500);
     exige(resposta, 'Escreva o motivo da recusa. O cliente vai receber.');
     await baixar(eu, { id: p.id }, 'recusado', resposta);
-    if (p.tipo === 'plugin') certo(await db.from('plugins').update({ status: 'inativo', alterado_em: new Date().toISOString() }).match({ empresa: p.empresa, plugin: p.plugin, status: 'pedido' }));
-    const oque = { plugin: `plugin ${PLUGINS[p.plugin] ?? ''}`, excluir_perfil: `exclusão do perfil de ${p.perfil_nome}`, excluir_empresa: 'exclusão da empresa', selo: 'auditoria com selo' }[p.tipo as string];
+    if (p.tipo === 'plugin') certo(await db.from('plugins').update({ status: 'inativo', alterado_em: new Date().toISOString() }).match({ empresa: p.empresa, status: 'pedido' }).in('plugin', juntos(p.plugin)));
+    const oque = { plugin: `plugin ${nomeDe(p.plugin) ?? ''}`, excluir_perfil: `exclusão do perfil de ${p.perfil_nome}`, excluir_empresa: 'exclusão da empresa', selo: 'auditoria com selo' }[p.tipo as string];
     await auditar(eu, p.empresa, `Pedido recusado: ${oque}`);
     await avisarAdm(eu, p.empresa, 'Pedido não atendido', `Seu pedido de ${oque} não foi atendido. Motivo: ${resposta}`);
     return {};
@@ -546,10 +550,10 @@ async function doSuporte(eu: Perfil, b: any) {
     return { proximo };
   }
   if (b.acao === 'definir_plugin') {
-    const plugin = String(b.plugin), nome = PLUGINS[plugin], ativo = b.ativo === true;
+    const plugin = String(b.plugin), nome = nomeDe(plugin), ativo = b.ativo === true;
     exige(nome, 'Plugin desconhecido.');
-    certo(await db.from('plugins').upsert({ empresa: e.codigo, plugin, status: ativo ? 'ativo' : 'inativo', alterado_em: new Date().toISOString() }));
-    if (ativo) await baixar(eu, { empresa: e.codigo, tipo: 'plugin', plugin });
+    certo(await db.from('plugins').upsert(juntos(plugin).map((x) => ({ empresa: e.codigo, plugin: x, status: ativo ? 'ativo' : 'inativo', alterado_em: new Date().toISOString() }))));
+    if (ativo) for (const x of juntos(plugin)) await baixar(eu, { empresa: e.codigo, tipo: 'plugin', plugin: x });
     await auditar(eu, e.codigo, `Plugin ${nome} ${ativo ? 'ativado' : 'desativado'}`);
     if (ativo) await avisarAdm(eu, e.codigo, 'Plugin ativado', `O plugin ${nome} está pronto para uso. Abra o menu, Plugins.`);
     return {};

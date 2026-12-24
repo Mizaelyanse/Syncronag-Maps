@@ -3,9 +3,12 @@ import { cloud } from './cloud';
 import { access, type User } from './session';
 import { Modal, useAction } from './Access';
 import { Icon } from './Icon';
-import { PLUGINS, type PluginId } from './pluginCatalog';
+import { PAIR_NOTE, PLUGINS, type PluginId } from './pluginCatalog';
 
 export type PluginRow = { empresa: string; plugin: PluginId; status: 'pedido' | 'ativo' | 'inativo'; pedido_por: string | null };
+
+/** Cadeado entre dois plugins que só funcionam juntos. */
+const Pair = ({ id }: { id: PluginId }) => (id === 'ordens' ? <div className="pair"><Icon name="lock" /><p>{PAIR_NOTE}</p></div> : null);
 
 /** O Editor usa os plugins ativos; o administrador pede os outros ao suporte. */
 export function PluginsDialog({ user, canAsk, canUse, uses, phone, onChange, onClose }: { user: User; canAsk: boolean; canUse: boolean; phone: boolean; uses: Partial<Record<PluginId, { label: string; run: () => void } | string>>; onChange: () => void; onClose: () => void }) {
@@ -26,9 +29,9 @@ export function PluginsDialog({ user, canAsk, canUse, uses, phone, onChange, onC
             <li key={p.id} className={active ? 'active' : ''}>
               <Icon name={p.icon} />
               <div>
-                <b>{p.name}</b><span>{p.where}</span><p>{p.text}</p>
-                {!active && !canAsk ? <em>Não liberado. Peça ao administrador da empresa.</em> : !active ? <button disabled={busy || asked || !rows} onClick={() => act(() => access({ acao: 'pedir_plugin', plugin: p.id }))}>{asked ? 'Pedido enviado ao suporte' : 'Pedir ativação'}</button>
-                  : !(p.adm ? canAsk : canUse) ? <em>Ativo. Quem usa é o {p.adm ? 'administrador' : 'Editor'}.</em> : typeof use === 'string' ? <em>{use}</em> : use && <button className="primary" onClick={() => { onClose(); use.run(); }}>{use.label}</button>}
+                <b>{p.name}</b><span>{p.where}</span><p>{p.text}</p><Pair id={p.id} />
+                {!active && !canAsk ? <em>Não liberado. Peça ao administrador da empresa.</em> : !active ? <button disabled={busy || asked || !rows} onClick={() => act(() => access({ acao: 'pedir_plugin', plugin: p.id }))}>{asked ? 'Pedido enviado ao suporte' : p.pair ? 'Pedir os dois' : 'Pedir ativação'}</button>
+                  : !(p.both ? canAsk || canUse : p.adm ? canAsk : canUse) ? <em>Ativo. {p.both ? 'Quem usa são o administrador e o Editor' : `Quem usa é o ${p.adm ? 'administrador' : 'Editor'}`}.</em> : typeof use === 'string' ? <em>{use}</em> : use && <button className="primary" onClick={() => { onClose(); use.run(); }}>{use.label}</button>}
               </div>
             </li>
           );
@@ -51,9 +54,9 @@ export function CompanyPlugins({ company, rows, reload }: { company: string; row
           <li key={p.id} className={on ? 'active' : ''}>
             <Icon name={p.icon} />
             <div>
-              <b>{p.name}</b><span>{p.where}</span><p>{p.text}</p>
+              <b>{p.name}</b><span>{p.where}</span><p>{p.text}</p><Pair id={p.id} />
               {row?.status === 'pedido' && <em>Pedido por {row.pedido_por || 'administrador'}</em>}
-              <button className={on ? '' : 'primary'} disabled={busy} onClick={() => act(() => access({ acao: 'definir_plugin', empresa: company, plugin: p.id, ativo: !on }))}>{on ? 'Desativar' : 'Ativar'}</button>
+              <button className={on ? '' : 'primary'} disabled={busy} onClick={() => act(() => access({ acao: 'definir_plugin', empresa: company, plugin: p.id, ativo: !on }))}>{`${on ? 'Desativar' : 'Ativar'}${p.pair ? ' os dois' : ''}`}</button>
             </div>
           </li>
         );

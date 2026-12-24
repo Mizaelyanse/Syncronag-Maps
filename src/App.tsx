@@ -26,7 +26,9 @@ import { SoilPage } from './solo/SoilPage';
 import { useSoil } from './solo/store';
 import { FieldFolders, OrdersPage, SoilFolder } from './os/Folders';
 import { OperatorAccount } from './os/Operator';
-import { useOrders } from './os/store';
+import { canCare, useOrders } from './os/store';
+import { Registers } from './os/Registers';
+import { Stock } from './os/Stock';
 import { isHere, seasonOf, setPresent, splitHere, startHere } from './presence';
 import { RecoverForm } from './Recover';
 import { TvDialog } from './tv/TvDialog';
@@ -141,7 +143,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
-  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'operador' | 'tv' | null>(() => (LINK_TV ? 'tv' : null));
+  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-cadastros' | 'estoque' | 'operador' | 'tv' | null>(() => (LINK_TV ? 'tv' : null));
   const logo = useLogo(user);
   const [sun, setSun] = useSun();
   /** Safra que está à direita, ao comparar duas. */
@@ -570,7 +572,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     ...(user && !reader ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
     ...(adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
     ...(adm && soil.on ? [{ icon: 'soil', label: 'Análise de solo', run: () => { setSoilField(undefined); setPanel('solo'); } } as const] : []),
-    ...(adm ? [{ icon: 'tool', label: 'Ordens de serviço', run: () => { setOrderField(undefined); setPanel('os'); } } as const] : []),
+    ...(canCare(user) ? [{ icon: 'tool', label: 'Registro de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, { icon: 'list', label: 'Cadastramento', run: () => setPanel('os-cadastros') }, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }] as const : []),
     ...(adm && hasPlugin(user, 'tv') ? [{ icon: 'tv', label: 'TV da fazenda', run: () => setPanel('tv') } as const] : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
     { icon: 'chart', label: 'Resumo da fazenda', run: () => setPanel('summary') },
@@ -854,7 +856,9 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         onShow={(id) => { const f = data.fields.find((x) => x.id === id)!; setPanel(null); setGoal(null); if (f.farmId !== data.farmId) store.view({ farmId: f.farmId }); setSelectedId(id); setSheet(narrow); setTimeout(() => map.current?.fit([f])); }} />}
       {adm && hasPlugin(user, 'tv') && panel === 'tv' && <TvDialog user={user!} data={data} code={new URLSearchParams(location.search).get('ligartv') ?? undefined} onClose={() => { setPanel(null); if (LINK_TV) window.history.replaceState(null, '', location.pathname); }} />}
       {soil.on && !adm && panel === 'solo-ver' && soilField && <SoilFolder season={season.name} rows={soilRows} campo={soilField} title={`Talhão ${data.fields.find((f) => f.id === soilField)?.number ?? ''}`} onBack={() => setPanel(null)} />}
-      {user && orders.on && panel === 'os' && <OrdersPage data={data} orders={seasonOrders} season={season.name} field={orderField} onBack={() => setPanel(null)} />}
+      {user && orders.on && panel === 'os' && <OrdersPage data={data} user={user} orders={seasonOrders} reload={orders.reload} season={season.name} field={orderField} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
+      {user && canCare(user) && panel === 'os-cadastros' && <Registers user={user} back="Mapa" onBack={() => setPanel(null)} />}
+      {user && canCare(user) && panel === 'estoque' && <Stock user={user} orders={new Map(orders.list.map((o) => [o.id, o.numero]))} back="Mapa" onBack={() => setPanel(null)} />}
       {user && panel === 'operador' && <OperatorAccount user={user} onProfile={() => setPanel('account')} onPassword={() => { setPanel(null); onPassword(); }} onForgot={() => { setPanel(null); setForgot(true); }} onExit={() => { setPanel(null); signOut(); }} onClose={() => setPanel(null)} />}
       {user && forgot && <div className="over-app"><RecoverForm company={user.empresaNome} known={user} onBack={() => setForgot(false)} /></div>}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
@@ -862,6 +866,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         <PluginsDialog user={user} canAsk={adm} canUse={canEdit(user)} phone={narrow || isApp} onChange={onAccount} onClose={() => setPanel(null)} uses={{
           trajeto: !isApp ? { label: 'Desenhar trajeto', run: startRoute } : rec ? 'Já há uma gravação aberta no mapa.' : { label: 'Gravar trajeto', run: record },
           tv: { label: 'Abrir', run: () => setPanel('tv') },
+          ordens: { label: 'Abrir registro', run: () => { setOrderField(undefined); setPanel('os'); } },
+          estoque: { label: 'Abrir estoque', run: () => setPanel('estoque') },
           solo: { label: 'Abrir', run: () => { setSoilField(undefined); setPanel('solo'); } },
           locais: { label: 'Marcar no mapa', run: () => setPanel('picker') },
         }} />

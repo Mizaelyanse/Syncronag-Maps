@@ -32,6 +32,8 @@ const PATHS = {
   route: 'M5 20c0-6 14-6 14-12 M5 20a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z M19 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   erase: 'M9 20l-5-5L14 5l6 6-9 9z M9 20h11 M9 10l6 6',
   back: 'M14 5l-7 7 7 7',
+  lock: 'M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3 M12 14.500v2',
+  box: 'M4 8l8-4 8 4v9l-8 4-8-4z M4 8l8 4 8-4 M12 12v9',
 };
 export type IconName = keyof typeof PATHS;
 export const Icon = ({ name }: { name: IconName }) => (

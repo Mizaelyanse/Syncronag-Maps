@@ -1,18 +1,56 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cloud } from '../cloud';
+import { hasPlugin } from '../pluginCatalog';
 import type { User } from '../session';
 import { ordersKey, read, write } from '../storage';
 
-/** Ordem de serviço. O app hoje só mostra; o jeito de registrar ainda vai ser definido. */
-export type Order = { id: string; campo: string; safra?: string | null; numero: string; tipo: string; data: string; inicio: string | null; fim: string | null; produto: string; dose: number | null; unidade: string; observacao: string; por_nome: string };
-const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,produto,dose,unidade,observacao,por_nome';
+export type Used = { item: string; nome: string; unidade: string; quantidade: number };
+/** Vazio quer dizer que falta um valor para calcular, e não que custou zero. */
+export type Cost = { mao_obra: number | null; diesel: number | null; produtos: number };
+export type Order = {
+  id: string; campo: string; safra: string | null; numero: string; tipo: string; data: string; inicio: string; fim: string; area: number | null;
+  funcionario: string; funcionario_nome: string; maquina: string | null; maquina_nome: string; implemento: string | null; implemento_nome: string;
+  hor_inicial: number | null; hor_final: number | null; diesel_gasto: number | null; abastecido: number | null; tanque: string | null; diesel_preco: number | null;
+  observacao: string; por_nome: string; ordens_produtos: Used[]; /** Só o administrador recebe. */ ordens_custos: Cost | null;
+};
+const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
 
-/** Horas entre o começo e o fim. Fim antes do começo é virada de noite. */
-export function hours(o: Pick<Order, 'inicio' | 'fim'>): number {
-  if (!o.inicio || !o.fim) return 0;
-  const m = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5), d = m(o.fim) - m(o.inicio);
-  return (d < 0 ? d + 1440 : d) / 60;
+export type Worker = { id: string; nome: string; cargo: string; ativo: boolean };
+export type Wage = { funcionario: string; mensal: number; horas: number };
+export type Machine = { id: string; classe: 'maquina' | 'implemento'; tipo: string; nome: string; identificacao: string; consumo: number | null; horimetro: number | null; ativo: boolean };
+export type Item = { id: string; nome: string; categoria: string; unidade: string; minimo: number | null; saldo: number; custo: number; ativo: boolean };
+export type Move = { id: string; tipo: 'entrada' | 'saida' | 'ajuste'; quantidade: number; valor: number; data: string; ordem: string | null; observacao: string; por_nome: string };
+
+export const SERVICES: [group: string, list: string[]][] = [
+  ['Preparo do solo', ['Gradagem', 'Aração', 'Subsolagem', 'Terraplanagem', 'Terraço e curva de nível', 'Calagem', 'Gessagem']],
+  ['Plantio e adubação', ['Plantio', 'Replantio', 'Adubação de plantio', 'Adubação de cobertura', 'Adubação orgânica', 'Adubação foliar']],
+  ['Aplicação', ['Pulverização', 'Dessecação', 'Aplicação com drone', 'Controle de formiga']],
+  ['Condução da lavoura', ['Irrigação', 'Capina', 'Roçada', 'Poda e desbrota']],
+  ['Colheita', ['Colheita', 'Transporte da colheita']],
+  ['Manutenção', ['Carreador e estrada', 'Cerca e porteira', 'Limpeza de área', 'Outro serviço']],
+];
+/** Só fecham com produto do estoque. A mesma lista está em supabase/023_ordens_estoque.sql. */
+export const SPRAY = ['Pulverização', 'Dessecação', 'Aplicação com drone'];
+/** Costumam gastar produto: a parte do estoque já aparece aberta. */
+export const WITH_PRODUCT = [...SPRAY, 'Controle de formiga', 'Calagem', 'Gessagem', 'Plantio', 'Replantio', 'Adubação de plantio', 'Adubação de cobertura', 'Adubação orgânica', 'Adubação foliar'];
+export const MACHINES = ['Trator', 'Pulverizador', 'Colhedora', 'Caminhão', 'Veículo', 'Drone', 'Outra máquina'];
+export const TOOLS = ['Grade', 'Arado', 'Subsolador', 'Plantadeira', 'Adubadeira', 'Pulverizador de arrasto', 'Roçadeira', 'Carreta', 'Outro implemento'];
+export const FUEL = 'Combustível';
+export const CATEGORIES = ['Herbicida', 'Inseticida', 'Fungicida', 'Adjuvante', 'Adubo', 'Adubo foliar', 'Calcário e gesso', 'Semente', FUEL, 'Outro'];
+export const UNITS = ['L', 'mL', 'kg', 'g', 't', 'un', 'saco'];
+
+export const money = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+/** Lê "1.234,5" e "12.5". Vazio dá null, e o que não é número dá NaN. */
+export function parseNum(v: string): number | null {
+  const t = v.trim();
+  if (!t) return null;
+  return +(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
 }
+export const typed = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(+n.toFixed(3)).replace('.', ','));
+
+const between = (a: string, b: string) => { const m = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5), d = m(b) - m(a); return (d < 0 ? d + 1440 : d) / 60; };
+/** Horas entre o começo e o fim. Fim antes do começo é virada de noite. */
+export const hours = (o: { inicio: string; fim: string }) => (o.inicio && o.fim ? between(o.inicio, o.fim) : 0);
 export const span = (h: number) => { const m = Math.round(h * 60); return [m >= 60 && `${Math.floor(m / 60)}h`, (m % 60 || m < 60) && `${m % 60}min`].filter(Boolean).join(' '); };
 
 /** Serviços iguais juntos, com quantas vezes e quantas horas. O que mais aconteceu vem primeiro. */
@@ -22,28 +60,84 @@ export function byService(list: Order[]) {
   return [...map].map(([tipo, orders]) => ({ tipo, orders, hours: orders.reduce((s, o) => s + hours(o), 0) })).sort((a, b) => b.orders.length - a.orders.length || a.tipo.localeCompare(b.tipo, 'pt-BR'));
 }
 
+export type Sum = { mao: number; diesel: number; produtos: number; total: number; /** Ordens em que faltou um valor. */ noWage: Order[]; noFuel: Order[] };
+/** Soma o que as ordens custaram. O que não deu para calcular fica de fora e é apontado. */
+export function sumCosts(list: Order[]): Sum {
+  const s: Sum = { mao: 0, diesel: 0, produtos: 0, total: 0, noWage: [], noFuel: [] };
+  for (const o of list) {
+    const c = o.ordens_custos;
+    if (!c) continue;
+    s.mao += c.mao_obra ?? 0; s.diesel += c.diesel ?? 0; s.produtos += c.produtos;
+    if (c.mao_obra === null) s.noWage.push(o);
+    if (c.diesel === null) s.noFuel.push(o);
+  }
+  s.total = s.mao + s.diesel + s.produtos;
+  return s;
+}
+
+const FAIL: Record<string, string> = {
+  SOLO_TALHAO: 'Este talhão não existe mais. Escolha outro.', OS_DATA: 'A data não pode ser no futuro.', OS_ACESSO: 'Só o administrador e o Editor, com o plugin ativo, podem fazer isto.',
+  OS_CADASTRO: 'Um dos itens escolhidos não está mais no cadastro. Escolha de novo.', OS_SUMIU: 'Esta ordem foi excluída por outra pessoa.', OS_PRODUTO: 'Informe pelo menos um produto do estoque para este serviço.',
+  ESTOQUE_VALOR: 'Confira a quantidade e o valor.', ordens_funcionarios_nome: 'Já existe um funcionário com este nome.', ordens_equipamentos_nome: 'Já existe um cadastro com este nome e esta identificação.', estoque_itens_nome: 'Este produto já está cadastrado nesta unidade.',
+  'violates foreign key': 'Já foi usado em uma ordem de serviço e faz parte do histórico. Desative em vez de excluir.',
+};
+export function check(error: { message: string } | null) {
+  if (!error) return;
+  const short = error.message.match(/ESTOQUE_FALTA\|([^|]*)\|([^|]*)\|([^|]*)/);
+  if (short) throw new Error(`Não há ${short[1]} suficiente: o estoque tem ${typed(+short[2])} ${short[3].trim()}. Registre a entrada no Estoque ou corrija a quantidade.`);
+  throw new Error(Object.entries(FAIL).find(([k]) => error.message.includes(k))?.[1] ?? 'Não consegui gravar. Verifique a internet e tente de novo.');
+}
+
+export const canCare = (u: User | null) => !!u && hasPlugin(u, 'ordens') && (u.papel === 'ADM' || u.papel === 'EDITOR');
+
 /** Ordens de serviço da empresa, da mais nova para a mais velha. O visitante não vê. */
 export function useOrders(user: User | null) {
-  const on = !!user && user.funcao !== 'VISITANTE' && user.papel !== 'SUPORTE', key = on ? ordersKey(user!.id) : '';
-  // a 1.21 guardava em outro formato
-  const saved = (): Order[] => { const v = key ? read(key) : null; return Array.isArray(v) ? v : v?.list ?? []; };
+  const on = !!user && hasPlugin(user, 'ordens') && user.funcao !== 'VISITANTE' && user.papel !== 'SUPORTE', key = on ? ordersKey(user!.id) : '';
+  // as versões 1.21 e 1.22 guardavam em outro formato
+  const saved = (): Order[] => { const v = key ? read(key) : null; return Array.isArray(v) && v.every((o) => Array.isArray(o?.ordens_produtos)) ? v : []; };
   const [list, setList] = useState<Order[]>(saved);
   const reload = useCallback(async () => {
     if (!on || !cloud) return;
-    const { data, error } = await cloud.from('solo_tratos').select(COLUMNS).order('data', { ascending: false }).order('inicio', { ascending: false }).limit(1000);
-    if (error) return;
-    setList((old) => (JSON.stringify(old) === JSON.stringify(data) ? old : (data as Order[])));
-    write(key, data);
+    const all: Order[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await cloud.from('ordens').select(COLUMNS).order('data', { ascending: false }).order('inicio', { ascending: false }).order('id').range(from, from + 999);
+      if (error) return;
+      all.push(...(data as unknown as Order[]));
+      if (data.length < 1000) break;
+    }
+    setList((old) => (JSON.stringify(old) === JSON.stringify(all) ? old : all));
+    write(key, all);
   }, [on, key]);
   useEffect(() => {
     if (!on || !cloud) { setList([]); return; }
     setList(saved());
     reload();
     const wake = () => { if (document.visibilityState === 'visible') reload(); };
-    const live = cloud.channel(`os:${user!.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'solo_tratos', filter: `empresa=eq.${user!.empresa}` }, () => { reload(); }).subscribe();
+    const live = cloud.channel(`ordens:${user!.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'ordens', filter: `empresa=eq.${user!.empresa}` }, () => { reload(); }).subscribe();
     addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
     return () => { cloud!.removeChannel(live); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
   }, [on, key, reload]);
-  return useMemo(() => ({ on, list }), [on, list]);
+  return useMemo(() => ({ on, list, reload }), [on, list, reload]);
 }
+
+export type Setup = { workers: Worker[]; wages: Wage[]; machines: Machine[]; items: Item[] };
+/** Funcionários, máquinas e estoque. Busca ao abrir a tela: é dado de quem lança, não de toda a empresa. */
+export function useSetup(user: User) {
+  const [setup, setSetup] = useState<Setup | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    const [w, s, m, i] = await Promise.all([
+      cloud!.from('ordens_funcionarios').select('id,nome,cargo,ativo').order('nome'),
+      user.papel === 'ADM' ? cloud!.from('ordens_salarios').select('funcionario,mensal,horas') : { data: [], error: null },
+      cloud!.from('ordens_equipamentos').select('id,classe,tipo,nome,identificacao,consumo,horimetro,ativo').order('nome'),
+      cloud!.from('estoque_itens').select('id,nome,categoria,unidade,minimo,saldo,custo,ativo').order('nome'),
+    ]);
+    const bad = !!(w.error || s.error || m.error || i.error);
+    setFailed(bad);
+    if (!bad) setSetup({ workers: w.data as Worker[], wages: s.data as Wage[], machines: m.data as Machine[], items: i.data as Item[] });
+  }, [user.id]);
+  useEffect(() => { load(); }, [load]);
+  return { setup, failed, load };
+}
+export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
