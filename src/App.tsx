@@ -73,7 +73,7 @@ const ROUTE_TIP = 'syncronag-maps:dica-trajeto';
 /** Endereço ?selo=CÓDIGO, do documento de auditoria: abre a conferência, com ou sem login. */
 /** Escolha de cada aparelho. */
 const GROUND = 'syncronag-maps:fundo';
-const GROUNDS: [Ground, string][] = [['satelite', 'Satélite'], ['branco', 'Branco'], ['escuro', 'Escuro']];
+const GROUNDS: [Ground, string][] = [['satelite', 'Satélite'], ['branco', 'Branco']];
 const SEAL = new URLSearchParams(location.search).get('selo');
 
 export function App() {

@@ -14,13 +14,12 @@ maplibregl.setWorkerUrl(workerUrl);
 
 export type MapField = { field: Field; color: string; title: string; dim: boolean };
 /** O que fica embaixo dos talhões. */
-export type Ground = 'satelite' | 'branco' | 'escuro';
+export type Ground = 'satelite' | 'branco';
 const PAINT = {
   satelite: { bg: '#10130f', line: '#fffdf7', next: '#fff', text: '#fff', halo: 'rgba(25,18,12,.9)' },
   // o satélite não chegou: sem internet ou com a cota no fim
   falha: { bg: '#ddd6c9', line: '#4a4038', next: '#fff', text: '#fff', halo: 'rgba(25,18,12,.9)' },
   branco: { bg: '#ffffff', line: '#3a322c', next: '#3a322c', text: '#1d1712', halo: '#ffffff' },
-  escuro: { bg: '#15120f', line: '#fffdf7', next: '#fff', text: '#fff', halo: 'rgba(25,18,12,.9)' },
 };
 export type Snapshot = { url: string; metersPerPixel: number };
 export type MapHandle = {
