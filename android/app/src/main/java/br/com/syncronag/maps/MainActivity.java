@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(Atualizador.class);
+        registerPlugin(Janela.class);
         super.onCreate(savedInstanceState);
     }
 }

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { isApp } from './native';
 import { read, write } from './storage';
 import blvck from './blvck-bloc.webp';
 
-const SEEN = 'syncronag-maps:abertura';
+const frame = registerPlugin<{ cor(o: { cor: string }): Promise<void> }>('Janela');
+const SEEN = 'syncronag-maps:abertura2';
 const CREDIT = 5000, BRAND = 2600, FADE = 400;
 
 /** Abertura do aplicativo, só na primeira vez: 5 s de "Criado por BLVCK BLOC" e depois Syncronag Maps. */
@@ -11,6 +13,8 @@ export function useIntro() {
   const [stage, setStage] = useState<'credit' | 'brand' | 'out' | null>(() => (isApp && !read(SEEN) ? 'credit' : null));
   useEffect(() => {
     if (!stage) return;
+    // as barras do celular acompanham: preto no crédito, cor do aplicativo depois
+    if (Capacitor.isPluginAvailable('Janela')) frame.cor({ cor: stage === 'credit' ? '#000000' : '#1f1a17' }).catch(() => {});
     const next = { credit: ['brand', CREDIT], brand: ['out', BRAND], out: [null, FADE] } as const;
     const [to, ms] = next[stage];
     const t = setTimeout(() => { if (stage === 'credit') write(SEEN, true); setStage(to); }, ms);

@@ -4,6 +4,7 @@ import { access, code, type User } from './session';
 import { Modal, newPassword, TicketDialog, useAction, Users, values, type Profile, type Ticket } from './Access';
 import { Audit, when } from './Audit';
 import { Icon } from './Icon';
+import { TermsDialog } from './Terms';
 import { MyAccount, Plugins, SideMenu } from './Menu';
 
 type Company = { codigo: string; nome: string; responsavel: string; cargo: string; telefone: string; email: string; cnpj: string; observacoes: string; ativa: boolean; excluida: boolean; criada_em: string };
@@ -19,7 +20,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   const [page, setPage] = useState<'list' | 'new' | { codigo: string }>('list');
   const [query, setQuery] = useState('');
   const [trash, setTrash] = useState(false);
-  const [panel, setPanel] = useState<'menu' | 'account' | 'plugins' | 'exit' | null>(null);
+  const [panel, setPanel] = useState<'menu' | 'account' | 'plugins' | 'terms' | 'exit' | null>(null);
   const [ticket, setTicket] = useState<Ticket | null>(null);
 
   const reload = useCallback(async () => {
@@ -103,9 +104,11 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
         'line',
         { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
         { icon: 'key', label: 'Trocar senha', run: onPassword },
+        { icon: 'audit', label: 'Termos e privacidade', run: () => setPanel('terms') },
         { icon: 'exit', label: 'Sair', run: () => setPanel('exit') },
       ]} />}
       {panel === 'account' && <MyAccount user={me} onPassword={() => { setPanel(null); onPassword(); }} onSaved={() => { onAccount(); reload(); }} onClose={() => setPanel(null)} />}
+      {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
       {panel === 'plugins' && <Plugins onClose={() => setPanel(null)} />}
       {panel === 'exit' && <Modal title="Sair da conta?" onClose={() => setPanel(null)}><div className="row"><button className="primary" onClick={() => { setPanel(null); act(onSignOut); }}>Sair</button><button onClick={() => setPanel(null)}>Cancelar</button></div></Modal>}
       {ticket && <TicketDialog ticket={ticket} onClose={() => setTicket(null)} />}

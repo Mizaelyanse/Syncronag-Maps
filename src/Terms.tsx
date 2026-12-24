@@ -1,0 +1,88 @@
+import { useState } from 'react';
+import { Modal } from './Access';
+import { cloud } from './cloud';
+import type { User } from './session';
+import { read, write } from './storage';
+
+/** Mudar a data faz o aplicativo pedir o aceite de novo. */
+const EDITION = '2026-12-23';
+const ACCEPTED = 'syncronag-maps:termos';
+
+export const termsAccepted = () => read(ACCEPTED) === EDITION;
+
+/** Depois do login, registra o aceite na auditoria da empresa, uma vez por usuário. */
+export async function recordAcceptance(user: User) {
+  const key = `${ACCEPTED}:${user.id}`;
+  if (!cloud || !termsAccepted() || read(key) === EDITION) return;
+  const { error } = await cloud.rpc('registrar_aceite', { versao: EDITION });
+  if (!error) write(key, EDITION);
+}
+
+function Text() {
+  return (
+    <div className="terms" tabIndex={0}>
+      <h2>Termos de uso</h2>
+      <p>O Syncronag Maps é um sistema da <b>Blvck Bloc Inova Simples</b>, CNPJ 70.653.829/0001-79. Ele mostra os talhões, as culturas e os trajetos da fazenda sobre imagens de satélite.</p>
+      <ul>
+        <li>O acesso é liberado por empresa. O usuário e a senha são pessoais e não devem ser compartilhados.</li>
+        <li>Os mapas e as informações cadastradas são da empresa que os criou.</li>
+        <li>Áreas, posições e trajetos são aproximados. O GPS erra alguns metros, e as imagens de satélite podem ser antigas. Não use o sistema como medição oficial, georreferenciamento, prova de divisa ou documento de propriedade.</li>
+        <li>Ao navegar, siga a sinalização e as condições do local. O trajeto mostra um caminho cadastrado pela empresa e não garante que ele esteja livre ou seguro.</li>
+        <li>As imagens de satélite são da Esri e de seus fornecedores. Não é permitido extrair, copiar em massa ou redistribuir essas imagens.</li>
+        <li>O acesso pode ser bloqueado pelo administrador da empresa ou pelo suporte.</li>
+      </ul>
+
+      <h2>Política de privacidade</h2>
+      <h3>Dados que usamos</h3>
+      <ul>
+        <li><b>Cadastro:</b> nome, usuário e empresa. Da empresa, também responsável, telefone, e-mail e CNPJ ou CPF, quando informados.</li>
+        <li><b>Mapas:</b> talhões, culturas, safras, observações e trajetos.</li>
+        <li><b>Registro de atividades:</b> entradas no sistema, criações, alterações e exclusões, com nome, data e hora. O administrador da empresa e o nosso suporte podem consultar.</li>
+        <li><b>Leitura de notificações:</b> quais avisos cada usuário já abriu.</li>
+      </ul>
+      <h3>Localização</h3>
+      <ul>
+        <li>Sua posição é usada no aparelho, para mostrar a bolinha azul e guiar pelo trajeto. Ela não é enviada para nós nem mostrada a outras pessoas.</li>
+        <li>A exceção é a ferramenta <b>Gravar trajeto</b>, usada só pelo administrador. O caminho percorrido é gravado, inclusive com a tela apagada, e uma notificação avisa durante a gravação. Ao salvar, ele vira o trajeto da empresa.</li>
+        <li>Você pode retirar a permissão de localização nas configurações do celular.</li>
+      </ul>
+      <h3>Com quem os dados passam</h3>
+      <ul>
+        <li><b>Supabase:</b> guarda os dados do sistema, em servidores em São Paulo.</li>
+        <li><b>Esri:</b> fornece as imagens de satélite e recebe a região do mapa que está na tela e o endereço de internet do aparelho.</li>
+        <li><b>OpenStreetMap:</b> recebe o texto digitado na busca de lugares.</li>
+        <li><b>GitHub:</b> hospeda o site e o arquivo do aplicativo.</li>
+        <li><b>Google Maps:</b> só se você tocar em "Abrir no Google Maps".</li>
+      </ul>
+      <p>Não vendemos dados e não mostramos anúncios.</p>
+      <h3>Por quanto tempo</h3>
+      <p>Os dados ficam guardados enquanto a empresa usar o sistema. O aparelho mantém uma cópia para funcionar sem internet, apagada ao sair da conta. Empresas excluídas podem ser restauradas até que se peça a exclusão definitiva.</p>
+      <h3>Seus direitos</h3>
+      <p>Pela Lei Geral de Proteção de Dados (Lei 13.709/2018), você pode pedir acesso, correção ou exclusão dos seus dados. Fale com o administrador da sua empresa ou conosco:</p>
+      <ul>
+        <li>E-mail: blvckbloc@outlook.com</li>
+        <li>WhatsApp: (19) 99517-1628</li>
+      </ul>
+      <p>Se este texto mudar, pediremos um novo aceite. Versão de 23/12/2026.</p>
+    </div>
+  );
+}
+
+/** Tela antes do login, na primeira vez em cada aparelho. */
+export function TermsScreen({ onAccept }: { onAccept: () => void }) {
+  const [ok, setOk] = useState(false);
+  return (
+    <div className="login">
+      <form className="wide" onSubmit={(e) => { e.preventDefault(); write(ACCEPTED, EDITION); onAccept(); }}>
+        <div className="terms-head"><img src="./icon.svg" alt="" width="44" height="44" /><h1>Antes de começar</h1></div>
+        <Text />
+        <label className="check"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />Li e aceito os termos de uso e a política de privacidade</label>
+        <button className="primary" disabled={!ok}>Aceitar e continuar</button>
+      </form>
+    </div>
+  );
+}
+
+export function TermsDialog({ onClose }: { onClose: () => void }) {
+  return <Modal title="Termos e privacidade" onClose={onClose}><Text /><div className="row"><button onClick={onClose}>Fechar</button></div></Modal>;
+}

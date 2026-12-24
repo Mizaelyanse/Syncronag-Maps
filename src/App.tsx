@@ -8,6 +8,7 @@ import { MyAccount, Plugins, SideMenu, type MenuItem } from './Menu';
 import { Registry } from './Registry';
 import { findUpdate, UpdateDialog, UpdateNotice, type Release } from './Update';
 import { Intro, useIntro } from './Intro';
+import { recordAcceptance, termsAccepted, TermsDialog, TermsScreen } from './Terms';
 import { LoginScreen, Modal, PasswordDialog, TeamDialog } from './Access';
 import { Audit } from './Audit';
 import { FieldInfo } from './FieldInfo';
@@ -39,6 +40,7 @@ const HELP: Record<Exclude<Tool, 'pan'>, string> = {
 const SAVE: Record<string, [string, number]> = { draw: ['Salvar polígono', 3], edit: ['Salvar contorno', 3], split: ['Dividir talhão', 2], route: ['Salvar trajeto', 2] };
 const NO_ROUTE: Path[] = [];
 const NO_TRACK: Path = [];
+const FOLDED = 'syncronag-maps:painel-recolhido';
 const ROUTE_TIP = 'syncronag-maps:dica-trajeto';
 
 export function App() {
@@ -47,9 +49,12 @@ export function App() {
   const intro = useIntro();
   const [demo, setDemo] = useState(!cloud);
   const [password, setPassword] = useState(false);
+  const [accepted, setAccepted] = useState(termsAccepted);
+  useEffect(() => { if (user && accepted) recordAcceptance(user); }, [user?.id, accepted]);
 
   let screen;
-  if (user?.papel === 'SUPORTE') screen = <SupportScreen key={user.id} me={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} />;
+  if (!accepted) screen = <TermsScreen onAccept={() => setAccepted(true)} />;
+  else if (user?.papel === 'SUPORTE') screen = <SupportScreen key={user.id} me={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} />;
   else if (user) screen = <MapApp key={user.id + user.papel + user.trocarSenha} user={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} onLogin={() => {}} />;
   else if (demo) screen = <MapApp key="demo" user={null} onSignOut={session.signOut} onPassword={() => {}} onAccount={() => {}} onLogin={() => setDemo(false)} />;
   else screen = <LoginScreen notice={session.notice} onDemo={() => setDemo(true)} />;
@@ -57,8 +62,8 @@ export function App() {
   const done = () => { setPassword(false); session.refresh(); };
   return <>
     {screen}
-    {intro ? <Intro stage={intro} /> : <UpdateNotice />}
-    {user && (user.trocarSenha || password) && <PasswordDialog key={String(user.trocarSenha)} forced={user.trocarSenha} onDone={done} onClose={() => setPassword(false)} />}
+    {intro ? <Intro stage={intro} /> : accepted && <UpdateNotice />}
+    {user && accepted && (user.trocarSenha || password) && <PasswordDialog key={String(user.trocarSenha)} forced={user.trocarSenha} onDone={done} onClose={() => setPassword(false)} />}
   </>;
 }
 
@@ -79,7 +84,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
-  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'tools' | null>(null);
+  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'tools' | 'terms' | null>(null);
   const [points, setPoints] = useState<Position[]>([]);
   const [here, setHere] = useState<Position | null>(null);
   const [goal, setGoal] = useState<string | null>(null);
@@ -89,6 +94,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const narrow = useSyncExternalStore((on) => { const q = matchMedia(COMPACT); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, () => matchMedia(COMPACT).matches);
   const [release, setRelease] = useState<Release | null>(null);
   const [sheet, setSheet] = useState(false);
+  /** No computador, painel da direita recolhido para o mapa ocupar a tela. Um talhão selecionado o abre. */
+  const [folded, setFolded] = useState(() => read(FOLDED) === true);
   const [finding, setFinding] = useState(false);
   const farm = data.farms.find((f) => f.id === data.farmId)!;
   const fields = useMemo(() => data.fields.filter((f) => f.farmId === data.farmId).sort(byNumber), [data.fields, data.farmId]);
@@ -433,8 +440,15 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     'line',
     { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
     { icon: 'key', label: 'Trocar senha', run: onPassword },
+    { icon: 'audit', label: 'Termos e privacidade', run: () => setPanel('terms') },
     { icon: 'exit', label: 'Sair', run: signOut },
   ];
+  const sideOpen = narrow || !folded || !!selected;
+  function fold(v: boolean) {
+    setFolded(v);
+    write(FOLDED, v);
+    if (v) setSelectedId(null);
+  }
   const season = data.seasons.find((s) => s.id === data.seasonId)!;
   // no aplicativo e em tela de celular a ficha é só consulta
   const viewOnly = reader || narrow;
@@ -457,7 +471,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   );
 
   return (
-    <div className={`app${reader ? ' reader' : ''}${rec || goalField ? ' going' : ''}`}>
+    <div className={`app${reader ? ' reader' : ''}${rec || goalField ? ' going' : ''}${sideOpen ? '' : ' folded'}`}>
       <header>
         {user && <button className="burger" aria-label="Abrir menu" disabled={busy} onClick={() => setPanel('menu')}><Icon name="menu" />{narrow && <i className={store.sync === 'ok' && store.dirty ? 'busy' : store.sync} />}</button>}
         <img src="./icon.svg" alt="" width="30" height="30" />
@@ -563,7 +577,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       </main>
 
       {narrow && !sheet && <button className="info" aria-label={selected ? `Informações do talhão ${selected.number}` : 'Informações da fazenda'} onClick={() => setSheet(true)}>i</button>}
-      <aside inert={busy} className={sheet ? 'open' : ''}>
+      {!narrow && <button className="fold" disabled={busy} aria-expanded={sideOpen} aria-label={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} title={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} onClick={() => fold(sideOpen)}><Icon name={sideOpen ? 'next' : 'back'} /></button>}
+      <aside inert={busy || !sideOpen} className={sheet ? 'open' : ''}>
         {narrow && (
           <div className="sheet-bar">
             {selected ? <button onClick={() => setSelectedId(null)}><Icon name="back" />Culturas</button> : <b>Informações</b>}
@@ -640,6 +655,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           <div className="row"><button onClick={() => setPanel(null)}>Fechar</button></div>
         </Modal>
       )}
+      {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
       {panel === 'plugins' && <Plugins onClose={() => setPanel(null)} />}
       {panel === 'registry' && <Registry data={data} change={change} onNewFarm={() => { setPanel(null); newFarm(); }} onOpenFarm={(id) => { setPanel(null); openFarm(id); }} onDeleteFarm={(id) => { setPanel(null); deleteFarm(id); }} onClose={() => setPanel(null)} />}
       {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Talhões desenhados na demonstração deste navegador: ${store.guest.fields.length}. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}

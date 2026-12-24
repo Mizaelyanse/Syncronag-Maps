@@ -17,7 +17,7 @@ Entrada com empresa, usuário e senha. O nome da empresa vale com ou sem acento 
 | Administrador | Desenha os mapas, preenche as fichas, libera técnicos e visitantes da própria empresa |
 | Técnico / visitante | Só consulta e navega |
 
-As permissões são aplicadas no banco (`supabase/schema.sql` e `supabase/002_pastas_auditoria_avisos.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
+As permissões são aplicadas no banco (`supabase/schema.sql` e `supabase/002_pastas_auditoria_avisos.sql` e `supabase/003_aceite_termos.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
 Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
 
 ## Rodar
