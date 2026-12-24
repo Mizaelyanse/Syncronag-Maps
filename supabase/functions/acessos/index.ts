@@ -37,6 +37,7 @@ async function executar(eu: Perfil, b: any) {
     exige(suporte, 'Só o suporte libera empresas.');
     const nome = texto(b.nome, 80), cod = codigo(nome).slice(0, 60).replace(/-+$/, '');
     exige(cod, 'Informe o nome da empresa.');
+    exige(!/^syncronag-?maps$/.test(cod), 'Este nome é reservado ao suporte.');
     const { error } = await db.from('empresas').insert({ codigo: cod, nome, responsavel: texto(b.responsavel, 80), telefone: texto(b.telefone, 30) });
     if (error) throw error.code === '23505' ? new Recusa('Já existe uma empresa com este nome.') : error;
     try {

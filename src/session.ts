@@ -11,7 +11,9 @@ const USER = 'syncronag-maps:user';
 export const code = (v: string, extra = '') => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(new RegExp(`[^a-z0-9${extra}]+`, 'g'), '-').replace(/^[-.]+|[-.]+$/g, '');
 
 export async function signIn(empresa: string, login: string, password: string): Promise<string | null> {
-  const email = `${code(login, '.')}@${code(empresa)}.syncronag.app`;
+  // o suporte pode entrar como "Syncronag" ou "Syncronag Maps"
+  const company = code(empresa).replace(/^syncronag-?maps$/, 'syncronag');
+  const email = `${code(login, '.')}@${company}.syncronag.app`;
   let { error } = await cloud!.auth.signInWithPassword({ email, password });
   // senha copiada de uma mensagem costuma vir com espaço sobrando
   if (error?.code === 'invalid_credentials' && password !== password.trim()) ({ error } = await cloud!.auth.signInWithPassword({ email, password: password.trim() }));
