@@ -67,7 +67,7 @@ export function PlaceForm({ onPatch, onReshape, onDelete, ...p }: FormProps) {
       <Head {...p} />
       <fieldset>
         <label>Nome<input maxLength={60} placeholder={placeType(place.type).name} value={place.name} onChange={(e) => onPatch({ name: e.target.value }, place.id + 'name')} /></label>
-        <label>Símbolo<select value={place.type} onChange={(e) => onPatch({ type: e.target.value }, '')}>{PLACE_TYPES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+        <label>{isArea(place) ? 'Tipo' : 'Símbolo'}<select value={place.type} onChange={(e) => onPatch({ type: e.target.value }, '')}>{PLACE_TYPES.filter((t) => !isArea(place) || t.id === place.type || typesFor(true).includes(t)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
         <label>Telefone<input type="tel" maxLength={30} value={place.phone} onChange={(e) => onPatch({ phone: e.target.value }, place.id + 'phone')} /></label>
         <label>Observações<textarea rows={4} maxLength={2000} value={place.notes} onChange={(e) => onPatch({ notes: e.target.value }, place.id + 'notes')} /></label>
         <button onClick={onReshape}>{isArea(place) ? 'Ajustar contorno' : 'Mudar de lugar'}</button>

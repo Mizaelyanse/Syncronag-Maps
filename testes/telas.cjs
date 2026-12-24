@@ -68,6 +68,8 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     await p.click('.help >> text=Cancelar');
     await p.click('.tools >> text=Locais');
     check('escolher local', (await p.locator('dialog button').count()) > 8);
+    await p.click('dialog >> text=Uma área especial');
+    check('áreas especiais', (await p.locator('.picker li').allInnerTexts()).join() === 'Mata e floresta,Represa e lago,Curral,Área de risco,Energia elétrica');
     await p.keyboard.press('Escape');
 
     // fundo liso: nenhuma imagem de satélite é pedida, menos ao desenhar

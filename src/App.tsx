@@ -590,7 +590,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       { icon: 'route', label: 'Desenhar trajeto', text: 'Marque o caminho com toques', run: () => { setSheet(false); isApp ? begin('route') : startRoute(); } },
       { icon: 'erase', label: 'Apagar trajeto', text: 'Tire um trecho ou tudo', disabled: !route.length, run: () => begin('erase') },
     ] as EditTool[] : []),
-    ...(withPlaces ? [{ icon: 'pin', label: 'Local ou área especial', text: 'Sede, porteira, represa, reserva', run: () => { setSheet(false); setPanel('picker'); } } as const] : []),
+    ...(withPlaces ? [{ icon: 'pin', label: 'Local ou área especial', text: 'Sede, porteira, represa, mata', run: () => { setSheet(false); setPanel('picker'); } } as const] : []),
     { icon: 'list', label: 'Fazendas, safras e culturas', text: 'Crie, renomeie e escolha cores', run: () => setPanel('registry') },
     { icon: 'down', label: 'Importar arquivo', text: 'KML, GPX ou cópia baixada antes', run: () => file.current?.click() },
   ];

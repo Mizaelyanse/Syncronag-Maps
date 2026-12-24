@@ -58,8 +58,8 @@ const areaLayers = (over: boolean): any[] => {
 };
 
 /** Símbolo de um local. Os que se encostam dão lugar ao mais importante e voltam ao aproximar; o nome só aparece de perto. */
-const icon = (id: string, area: boolean, size: any, layout: object): any => ({
-  id, type: 'symbol', source: 'icons', filter: ['==', ['get', 'area'], area],
+const icon = (id: string, size: any, layout: object): any => ({
+  id, type: 'symbol', source: 'icons', filter: ['==', ['get', 'area'], false],
   layout: {
     'icon-image': ['get', 'icon'], 'icon-size': size, 'symbol-sort-key': ['get', 'order'], 'icon-padding': 1,
     'text-field': ['step', ['zoom'], '', 13.5, ['get', 'name']], 'text-font': ['Arial Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13.5, 11, 17, 15], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true,
@@ -124,8 +124,11 @@ const STYLE: maplibregl.StyleSpecification = {
       layout: { 'text-field': ['get', 'number'], 'text-font': ['Arial Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12, 15, 24], 'text-allow-overlap': true },
       paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(25,18,12,.85)', 'text-halo-width': 1.8, 'text-opacity': ['case', ['get', 'dim'], 0.4, 1] },
     },
-    icon('icon-area', true, ['interpolate', ['linear'], ['zoom'], 10, 0.4, 13, 0.62, 16, ['case', ['get', 'selected'], 1.05, 0.88]], { 'icon-anchor': 'center', 'text-offset': ['interpolate', ['linear'], ['zoom'], 13.5, ['literal', [0, 1.35]], 16, ['literal', [0, 1.75]]] }),
-    icon('icon-pin', false, ['interpolate', ['linear'], ['zoom'], 10, 0.42, 13, 0.64, 16, ['case', ['get', 'selected'], 1.12, 0.92]], { 'icon-anchor': 'bottom', 'icon-offset': [0, 5], 'text-offset': [0, 0.35] }),
+    // área especial: só o nome, e só quando cabe nela. O desenho e a textura já dizem o que é
+    { id: 'icon-area', type: 'symbol', source: 'icons', minzoom: 12, filter: ['all', ['==', ['get', 'area'], true], ['>=', ['zoom'], ['get', 'room']]],
+      layout: { 'text-field': ['get', 'name'], 'text-font': ['Arial Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 11, 17, 15], 'text-max-width': 6 },
+      paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(25,18,12,.9)', 'text-halo-width': 1.7 } },
+    icon('icon-pin', ['interpolate', ['linear'], ['zoom'], 10, 0.42, 13, 0.64, 16, ['case', ['get', 'selected'], 1.12, 0.92]], { 'icon-anchor': 'bottom', 'icon-offset': [0, 5], 'text-offset': [0, 0.35] }),
     { id: 'sk-fill', type: 'fill', source: 'sketch', filter: role('fill'), paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.3 } },
     { id: 'sk-edge', type: 'line', source: 'sketch', filter: role('line'), layout: round, paint: { 'line-color': '#fff', 'line-width': 5 } },
     { id: 'sk-line', type: 'line', source: 'sketch', filter: role('line'), layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': 3 } },

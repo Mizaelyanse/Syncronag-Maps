@@ -22,21 +22,21 @@ export const PLACE_TYPES: PlaceType[] = [
   { id: 'agua', name: 'Poço e captação', color: '#1f7fcf', texture: 'waves', art: `<path ${W} d="M12 1.900c3.900 4.900 7 8.300 7 12.500a7 7 0 0 1-14 0c0-4.200 3.100-7.600 7-12.500z"/><path fill="none" stroke="@" stroke-width="1.700" stroke-linecap="round" d="M8.200 14.700a3.900 3.900 0 0 0 3.500 3.700"/>` },
   { id: 'represa', name: 'Represa e lago', color: '#2a93c9', texture: 'waves', art: ['M2.800 7.500', 'M2.800 12.500', 'M2.800 17.500'].map((m) => stroke(2.4, `${m}c1.500-1.900 3.100-1.900 4.600 0s3.100 1.900 4.600 0 3.100-1.900 4.600 0 3.100 1.900 4.600 0`)).join('') },
   { id: 'app', name: 'APP, preservação', color: '#0f8068', texture: 'leaves', art: `<path ${W} d="M21 2.700C9.400 2 3.300 7.200 3.700 14.300c.1 1.300.5 2.500 1.100 3.500l-2.300 2.600 1.600 1.500 2.300-2.600c1.200.7 2.600 1 4.200.9C18.200 19.700 21.900 12.900 21 2.700z"/><path fill="none" stroke="@" stroke-width="1.600" stroke-linecap="round" d="M7.200 16.700 16 7.900 M10.400 13.500V9.300 M10.400 13.500h4.300"/>` },
-  { id: 'mata', name: 'Reserva e mata', color: '#2c7a3d', texture: 'trees', art: `<path ${W} d="M8.600 2 3.700 8.900h2L2 14.800h5.300v5.900h2.600v-5.900h5.300l-3.700-5.900h2z"/><path ${W} d="m17.300 8.300-2.600 3.700 1.900 3-1.100 1.200h.7v.700h.2v3.800h2v-3.800h4l-2.700-4.300h1.500z"/>` },
+  { id: 'mata', name: 'Mata e floresta', color: '#2c7a3d', texture: 'trees', art: `<path ${W} d="M8.600 2 3.700 8.900h2L2 14.800h5.300v5.900h2.600v-5.900h5.300l-3.700-5.900h2z"/><path ${W} d="m17.300 8.300-2.600 3.700 1.900 3-1.100 1.200h.7v.700h.2v3.800h2v-3.800h4l-2.700-4.300h1.500z"/>` },
   { id: 'curral', name: 'Curral', color: '#8a5530', texture: 'lines', art: `<path ${W} d="M7.500 6.300C5.600 6.300 4.200 5.300 3.800 3.400 2.200 5.200 2.900 7.700 5 8.600c-1.200.5-2.600.5-3.800 0 .2 2.200 2.100 3.500 4.300 3.400l.9 4.900C7 19.800 9.200 21.500 12 21.500s5-1.700 5.600-4.600l.9-4.900c2.200.1 4.100-1.200 4.300-3.400-1.200.5-2.600.5-3.800 0 2.100-.9 2.800-3.400 1.200-5.200-.4 1.900-1.800 2.900-3.700 2.900z"/><circle ${C} cx="8.900" cy="11.300" r="1.150"/><circle ${C} cx="15.100" cy="11.300" r="1.150"/><ellipse ${C} cx="12" cy="17.500" rx="3.500" ry="2.200"/><circle ${W} cx="10.700" cy="17.500" r=".7"/><circle ${W} cx="13.300" cy="17.500" r=".7"/>` },
   { id: 'alojamento', name: 'Alojamento e casas', color: '#c25f33', texture: 'lines', art: `<path ${W} d="M2 5.500h2.300v8.300H22v5.700h-2.300v-2.400H4.300v2.400H2z"/><path ${W} d="M10 8h7.500a4.500 4.500 0 0 1 4.500 4.500v.200H10z"/><circle ${W} cx="7.200" cy="10.400" r="2.100"/>` },
   { id: 'portaria', name: 'Porteira e entrada', color: '#4d8a35', texture: 'lines', art: `<path ${W} d="M2.500 4.500h2.800v16H2.500z M18.700 4.500h2.800v16h-2.800z M5 7.500h14v2H5z M5 16.500h14v2H5z"/>${stroke(1.7, 'M5.600 9.500 18.400 16.500 M5.600 16.500 18.400 9.500')}` },
   { id: 'balanca', name: 'Balança e carga', color: '#3f7480', texture: 'lines', art: `<path ${W} d="M1.500 6h12.300v9.700H1.500z M14.800 8.700h3.900l3.800 3.900v3.100h-7.700z"/><circle ${W} cx="6.200" cy="16.300" r="2.700"/><circle ${W} cx="17.600" cy="16.300" r="2.700"/><circle ${C} cx="6.200" cy="16.300" r="1.200"/><circle ${C} cx="17.600" cy="16.300" r="1.200"/><path ${C} d="M16.300 10.200h1.900l1.900 2.100h-3.800z"/>` },
   { id: 'defensivos', name: 'Depósito de defensivos', color: '#7d8a22', texture: 'lines', art: `<path ${W} d="M4.500 3h15v2.300h-1.300v4.300h1.300v2.200h-1.300v4.400h1.300v2.200h-1.300v2.600H5.800v-2.600H4.500v-2.200h1.300v-4.400H4.500V9.600h1.300V5.300H4.500z"/><path ${C} d="M12 7.300c1.900 2.400 3.400 4.100 3.400 6.100a3.400 3.400 0 0 1-6.800 0c0-2 1.500-3.700 3.400-6.100z"/>` },
-  { id: 'energia', name: 'Energia', color: '#d99a00', texture: 'lines', art: `<path ${W} d="M14 1.500 4 13.700h6.300L8.700 22.500 20 9.500h-7z"/>` },
+  { id: 'energia', name: 'Energia elétrica', color: '#d99a00', texture: 'lines', art: `<path ${W} d="M14 1.500 4 13.700h6.300L8.700 22.500 20 9.500h-7z"/>` },
   { id: 'pista', name: 'Pista de pouso', color: '#3f63ad', texture: 'lines', art: `<path ${W} d="M22 15.700v-2.300l-8.300-5.200V3.700a1.700 1.700 0 0 0-3.400 0v4.500L2 13.400v2.300l8.300-2.600v4.700L8 19.500v1.900l4-1.100 4 1.100v-1.900l-2.300-1.700v-4.700z"/>` },
   { id: 'perigo', name: 'Área de risco', color: '#c9471d', texture: 'lines', art: `<path ${W} d="M10.600 3.300a1.600 1.600 0 0 1 2.800 0l8.700 15.200a1.600 1.600 0 0 1-1.400 2.400H3.300a1.600 1.600 0 0 1-1.400-2.400z"/><path ${C} d="M10.800 8.800h2.400l-.4 6h-1.600z"/><circle ${C} cx="12" cy="17.300" r="1.350"/>` },
   { id: 'outro', name: 'Outro local', color: '#75695f', texture: 'lines', art: `<path ${W} d="M5 2.500h2.300v19H5z"/><path ${W} d="M8.300 3.600H20l-3.100 4.200L20 12H8.300z"/>` },
 ];
 
-const NATURE = ['app', 'mata', 'represa'];
-/** Na lista de áreas, as ambientais vêm primeiro. */
-export const typesFor = (area: boolean) => (area ? [...PLACE_TYPES.filter((t) => NATURE.includes(t.id)).sort((a, b) => NATURE.indexOf(a.id) - NATURE.indexOf(b.id)), ...PLACE_TYPES.filter((t) => !NATURE.includes(t.id))] : PLACE_TYPES);
+/** O que pode ser desenhado como área. O resto se marca com um ponto; áreas antigas de outros tipos continuam no mapa. */
+const AREAS = ['mata', 'represa', 'curral', 'perigo', 'energia'];
+export const typesFor = (area: boolean) => (area ? AREAS.map((id) => PLACE_TYPES.find((t) => t.id === id)!) : PLACE_TYPES);
 /** Água e mata cobrem mais, para o azul e o verde se destacarem; as outras deixam ver o terreno. */
 const STRENGTH: Record<Texture, number> = { waves: 0.62, trees: 0.55, leaves: 0.55, lines: 0.36 };
 
@@ -56,7 +56,7 @@ export const pinSvg = (t: PlaceType) => `<svg xmlns="http://www.w3.org/2000/svg"
   <path d="M26 61.500C23.600 54.300 16.500 49.800 11.600 45.100A22.500 22.500 0 1 1 40.400 45.100C35.500 49.800 28.400 54.300 26 61.500z" fill="#fffdf8"/>
   ${face(t, 26, 27.500, 18.700)}</svg>`;
 
-/** Medalhão, para o meio de uma área. */
+/** Medalhão, para as listas e a ficha. No mapa a área não leva símbolo: ele cobriria o desenho. */
 export const badgeSvg = (t: PlaceType) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 50" width="48" height="50">
   <circle cx="24" cy="26.500" r="21.500" fill="#000" opacity=".28"/><circle cx="24" cy="24" r="21.500" fill="#fffdf8"/>${face(t, 24, 24, 18)}</svg>`;
 
@@ -70,14 +70,21 @@ const textureSvg = (t: Texture) => `<svg xmlns="http://www.w3.org/2000/svg" view
 
 /** Todas as figuras usadas pelo mapa, com nome, desenho e tamanho. */
 export const placeImages = (): { id: string; svg: string; w: number; h: number }[] => [
-  ...PLACE_TYPES.flatMap((t) => [{ id: `pin-${t.id}`, svg: pinSvg(t), w: 52, h: 66 }, { id: `badge-${t.id}`, svg: badgeSvg(t), w: 48, h: 50 }]),
+  ...PLACE_TYPES.map((t) => ({ id: `pin-${t.id}`, svg: pinSvg(t), w: 52, h: 66 })),
   ...(Object.keys(TEXTURES) as Texture[]).map((t) => ({ id: `texture-${t}`, svg: textureSvg(t), w: 24, h: 24 })),
 ];
+
+/** A partir de qual zoom o nome cabe dentro da área. */
+function roomFor(p: Place): number {
+  if (p.geometry.type !== 'Polygon') return 0;
+  const xs = p.geometry.coordinates[0].map((c) => c[0]), longest = Math.max(...placeTitle(p).split(/\s+/).map((w) => w.length), 5);
+  return Math.log2(((longest + 3) * 9 * 360) / (512 * Math.max(Math.max(...xs) - Math.min(...xs), 1e-6)));
+}
 
 export function placeFeatures(places: Place[], selectedId: string | null, fields: Field[]): { areas: Feature[]; icons: Feature[] } {
   const props = (p: Place) => {
     const t = placeType(p.type), selected = p.id === selectedId;
-    return { id: p.id, name: placeTitle(p), color: t.color, texture: `texture-${t.texture}`, strength: STRENGTH[t.texture], selected, order: selected ? -1 : PLACE_TYPES.indexOf(t), icon: `${isArea(p) ? 'badge' : 'pin'}-${t.id}`, area: isArea(p) };
+    return { id: p.id, name: placeTitle(p), color: t.color, texture: `texture-${t.texture}`, strength: STRENGTH[t.texture], selected, order: selected ? -1 : PLACE_TYPES.indexOf(t), icon: `pin-${t.id}`, area: isArea(p), room: roomFor(p) };
   };
   return {
     areas: places.filter(isArea).map((p) => ({ type: 'Feature', properties: { ...props(p), over: fields.some((f) => inRing(placeCenter(p), f.geometry.coordinates[0])) }, geometry: p.geometry })),
