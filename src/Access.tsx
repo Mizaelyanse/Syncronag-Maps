@@ -78,7 +78,7 @@ export function PasswordDialog({ forced, onDone, onClose }: { forced: boolean; o
 
 function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
-  const text = `Syncronag Maps\n${SITE}\nEmpresa: ${ticket.empresa}\nUsuário: ${ticket.login}\nSenha: ${ticket.senha}`;
+  const text = `Syncronag Maps\n${SITE}\nAplicativo Android: ${SITE}syncronag-maps.apk\nEmpresa: ${ticket.empresa}\nUsuário: ${ticket.login}\nSenha: ${ticket.senha}`;
   return (
     <Modal title="Acesso liberado" onClose={onClose}>
       <p>Envie estes dados para a pessoa. A senha não aparece de novo, e será trocada no primeiro acesso.</p>

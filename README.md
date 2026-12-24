@@ -51,6 +51,8 @@ cd android && SYNCRONAG_CHAVE=/caminho/chave.properties ./gradlew assembleReleas
 A chave de assinatura (`syncronag-maps.jks` e `chave.properties`) **não fica no repositório**. Sem ela não é possível atualizar o aplicativo já instalado.
 A cada versão nova, aumente `versionCode` e `versionName` em `android/app/build.gradle`.
 
+O APK é publicado na branch `gh-pages` como `syncronag-maps.apk`, endereço fixo para os clientes. Não o coloque em `public/`: ele entraria dentro do próprio aplicativo.
+
 ## Logo
 
 Em `logo/`: SVG e PNG de 4096 px, com fundo escuro e transparente. `node logo/gerar.cjs` refaz tudo, inclusive os ícones do Android.
