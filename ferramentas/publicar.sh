@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Gera o site e o APK, e publica os dois na branch gh-pages.
+# Uso: ferramentas/publicar.sh 1.9.0 "Novidade 1" "Novidade 2"
+#      TESTE=1 ferramentas/publicar.sh ...   faz tudo, menos enviar e gravar a versão
+# Precisa de SYNCRONAG_CHAVE (caminho do chave.properties) e ANDROID_HOME. GRADLE_INIT é opcional.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+V="${1:?informe a versão}"; shift
+[[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "versão inválida: $V"; exit 1; }
+[ -f "${SYNCRONAG_CHAVE:?falta a chave de assinatura}" ] || { echo "chave não encontrada"; exit 1; }
+[ -z "$(git status --porcelain)" ] || { echo "há alterações sem commit"; exit 1; }
+desfaz() { git checkout -q -- package.json android/app/build.gradle; }
+trap 'desfaz' ERR
+
+COD=$(( $(grep -oP 'versionCode \K[0-9]+' android/app/build.gradle) + 1 ))
+sed -i "s/^  \"version\": \".*\"/  \"version\": \"$V\"/" package.json
+sed -i "s/versionCode [0-9]*/versionCode $COD/; s/versionName \".*\"/versionName \"$V\"/" android/app/build.gradle
+
+npm run --silent build | grep -E "error|built"
+npx cap sync android > /dev/null
+(cd android && ./gradlew assembleRelease -q --console=plain ${GRADLE_INIT:+-I "$GRADLE_INIT"})
+APK=android/app/build/outputs/apk/release/app-release.apk
+FERR=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+"$FERR/apksigner" verify "$APK" 2>/dev/null
+"$FERR/aapt2" dump badging "$APK" | grep -q "versionName='$V'"
+
+SITE=$(mktemp -d); trap 'rm -rf "$SITE"' EXIT
+git fetch -q origin gh-pages
+cp -r dist/. "$SITE"; touch "$SITE/.nojekyll"
+cp "$APK" "$SITE/syncronag-maps.apk"; cp "$APK" "$SITE/syncronag-maps-$V.apk"
+SOMA=$(sha256sum "$APK" | cut -d' ' -f1)
+node -e 'const [v,s,...n]=process.argv.slice(1);console.log(JSON.stringify({version:v,apk:`syncronag-maps-${v}.apk`,sha256:s,news:n}))' "$V" "$SOMA" "$@" > "$SITE/versao.json"
+cat "$SITE/versao.json"
+if [ -n "${TESTE:-}" ]; then desfaz; echo "teste: nada foi enviado"; exit 0; fi
+
+git commit -qam "Versão $V"
+git push -q origin HEAD:main
+export GIT_INDEX_FILE="$SITE.indice"
+git --work-tree="$SITE" add -A .
+ARVORE=$(git write-tree); rm -f "$GIT_INDEX_FILE"; unset GIT_INDEX_FILE
+git push -q origin "$(git commit-tree "$ARVORE" -p origin/gh-pages -m "Versão $V"):refs/heads/gh-pages"
+
+URL=https://mizaelyanse.github.io/Syncronag-Maps
+for _ in $(seq 40); do curl -s "$URL/versao.json?$RANDOM" | grep -q "$SOMA" && { echo "publicado: $V"; exit 0; }; sleep 4; done
+echo "enviado, mas o site ainda não atualizou"; exit 1

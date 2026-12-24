@@ -52,6 +52,8 @@ npm run dev
 - `src/Support.tsx`, `src/Audit.tsx`, `src/Notices.tsx`: pastas das empresas, auditoria e notificações.
 - `src/App.tsx`, `src/FieldForm.tsx`: interface.
 
+Para publicar site e APK juntos: `ferramentas/publicar.sh 1.9.0 "Novidade"`.
+
 Imagens de satélite: Esri World Imagery. Conferir a licença antes do uso comercial.
 
 ## Android

@@ -1,0 +1,9 @@
+# Syncronag Maps: como trabalhar aqui
+
+- Responder em português, direto. Mudou a tela? Conferir com captura no Playwright, no tamanho do celular e no do computador (1324×617).
+- Não usar emulador Android: é lento demais neste ambiente. O que for nativo é validado no celular do dono do projeto; dizer com clareza o que não foi testado.
+- Publicar com `ferramentas/publicar.sh VERSÃO "novidade"...`, depois do commit. O aplicativo avisa sozinho quem já o tem instalado.
+- A chave de assinatura não está no repositório, que é público. Sem ela, pedir o arquivo ao dono. Nunca criar outra: quem já instalou não conseguiria atualizar.
+- Banco: só acrescentar, em arquivo novo e numerado em `supabase/`. Há empresas reais usando. Testar com empresa temporária de prefixo `zz-` e apagar no fim.
+- No celular só se consulta e navega; a única ferramenta é gravar rota, pelo plugin Rotas. O resto se cria no computador.
+- Novo recurso opcional entra como plugin: `src/plugins.ts` e `supabase/functions/acessos`.
