@@ -18,7 +18,7 @@ export function amount(text: string, what: string): number | null {
   return n;
 }
 
-/** Cadastramento: quem trabalha e com o que. Os talhões já vêm do mapa. */
+/** Cadastros da ordem de serviço: quem trabalha e com o que. Os talhões já vêm do mapa. */
 export function Registers({ user, back, onBack }: { user: User; back: string; onBack: () => void }) {
   const { setup, failed, load } = useSetup(user);
   const [tab, setTab] = useState<Tab>('workers');
@@ -26,12 +26,12 @@ export function Registers({ user, back, onBack }: { user: User; back: string; on
   const [removing, setRemoving] = useState<{ id: string; nome: string } | null>(null);
   const { busy, error, act } = useAction(load);
   const adm = user.papel === 'ADM', table = tab === 'workers' ? 'ordens_funcionarios' : 'ordens_equipamentos';
-  const rows = !setup ? [] : tab === 'workers' ? setup.workers.map((w) => { const s = setup.wages.find((x) => x.funcionario === w.id); return { ...w, text: [w.cargo, adm && (s ? `${money(s.mensal)} por mês, ${money(s.mensal / s.horas)} por hora` : 'sem salário: o custo não será calculado')], edit: () => setForm({ worker: w }) }; })
+  const rows = !setup ? [] : tab === 'workers' ? setup.workers.map((w) => { const s = setup.wages.find((x) => x.funcionario === w.id); return { ...w, text: [w.cargo, s ? `${money(s.mensal)} por mês, ${money(s.mensal / s.horas)} por hora` : w.tem_salario ? 'salário informado' : 'sem salário: o custo não será calculado'], edit: () => setForm({ worker: w }) }; })
     : setup.machines.filter((m) => m.classe === tab).map((m) => ({ ...m, text: [m.tipo, m.identificacao, m.horimetro !== null && `horímetro ${num(m.horimetro, 1)}`, m.consumo !== null && `${num(m.consumo)} L por hora`], edit: () => setForm({ machine: m }) }));
   return (
-    <Page icon="list" title="Cadastramento" back={back} onBack={onBack}>
+    <Page icon="list" title="Cadastros" back={back} onBack={onBack}>
       <div className="tabs" role="tablist">{(Object.keys(TABS) as Tab[]).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}</button>)}</div>
-      <div className="solo-title"><p className="solo-soft">{tab === 'workers' ? (adm ? 'O salário só aparece para o administrador.' : 'O salário é preenchido pelo administrador.') : tab === 'maquina' ? 'O horímetro acompanha sozinho a última ordem lançada.' : 'Grade, plantadeira, roçadeira e o que mais a máquina puxa.'}</p><button className="primary" disabled={!setup} onClick={() => setForm({})}>{ADD[tab]}</button></div>
+      <div className="solo-title"><p className="solo-soft">{tab === 'workers' ? 'Você informa o salário no cadastro. Depois de salvo, só o administrador vê o valor.' : tab === 'maquina' ? 'O horímetro acompanha sozinho a última ordem lançada.' : 'Grade, plantadeira, roçadeira e o que mais a máquina puxa.'}</p><button className="primary" disabled={!setup} onClick={() => setForm({})}>{ADD[tab]}</button></div>
       {failed && <p className="warn">Não consegui carregar. Verifique a internet.</p>}
       {error && <p className="warn" role="alert">{error}</p>}
       {!setup ? !failed && <p className="solo-soft">Carregando.</p> : !rows.length ? <p className="solo-soft">{NONE[tab]}</p> : (
@@ -50,19 +50,19 @@ function WorkerForm({ worker, wage, adm, reload, onClose }: { worker?: Worker; w
   return (
     <Modal title={worker ? 'Editar funcionário' : 'Cadastrar funcionário'} onClose={busy ? undefined : onClose}>
       <form onSubmit={(e) => { e.preventDefault(); const v = values(e); act(async () => {
-        const row = { nome: v.nome.trim(), cargo: v.cargo.trim() }, mensal = adm ? amount(v.mensal, 'o salário') : null, horas = adm ? amount(v.horas, 'as horas') : null;
-        if (adm && mensal !== null && !((horas ?? 0) >= 1 && horas! <= 744)) throw new Error('Informe quantas horas ele trabalha por mês.');
+        const row = { nome: v.nome.trim(), cargo: v.cargo.trim() }, mensal = amount(v.mensal, 'o salário'), horas = amount(v.horas, 'as horas');
+        if (mensal !== null && !((horas ?? 0) >= 1 && horas! <= 744)) throw new Error('Informe quantas horas ele trabalha por mês.');
         const t = cloud!.from('ordens_funcionarios');
         check((made ? await t.update(row).eq('id', id) : await t.insert({ id, ...row })).error);
         setMade(true);
-        if (mensal !== null) check((await cloud!.from('ordens_salarios').upsert({ funcionario: id, mensal, horas }, { onConflict: 'funcionario' })).error);
+        if (mensal !== null) { if (mensal !== wage?.mensal || horas !== wage.horas) check((await cloud!.rpc('salario_informar', { p_funcionario: id, p_mensal: mensal, p_horas: horas })).error); }
         else if (wage) check((await cloud!.from('ordens_salarios').delete().eq('funcionario', id)).error);
         onClose();
       }); }}>
         <label>Nome completo<input name="nome" minLength={3} maxLength={80} defaultValue={worker?.nome} autoComplete="off" required /></label>
         <label>Função<input name="cargo" maxLength={60} defaultValue={worker?.cargo} placeholder="Tratorista" /></label>
-        {adm && <div className="two"><label>Custo por mês (R$)<input name="mensal" inputMode="decimal" maxLength={14} defaultValue={typed(wage?.mensal)} /></label><label>Horas por mês<input name="horas" inputMode="decimal" maxLength={6} defaultValue={typed(wage?.horas ?? 220)} /></label></div>}
-        {adm && <p>Use o salário com os encargos para o custo ficar mais certo. Só o administrador vê.</p>}
+        <div className="two"><label>Salário por mês (R$)<input name="mensal" inputMode="decimal" maxLength={14} defaultValue={typed(wage?.mensal)} placeholder={!adm && worker?.tem_salario ? 'Já informado' : ''} /></label><label>Horas por mês<input name="horas" inputMode="decimal" maxLength={6} defaultValue={typed(wage?.horas ?? 220)} /></label></div>
+        <p>{!adm && worker?.tem_salario ? 'O salário já foi informado. Preencha só para trocar.' : 'Com os encargos, o custo do talhão fica mais certo.'} Depois de salvo, só o administrador vê o valor.</p>
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className="primary" disabled={busy}>Salvar</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
       </form>
@@ -86,7 +86,7 @@ function MachineForm({ classe, machine, reload, onClose }: { classe: 'maquina' |
         <label>Nome ou modelo<input name="nome" maxLength={80} defaultValue={machine?.nome} placeholder={engine ? 'John Deere 6125J' : 'Grade aradora 16 discos'} required /></label>
         <label>Placa, série ou número da frota<input name="identificacao" maxLength={60} defaultValue={machine?.identificacao} /></label>
         {meter && <div className="two"><label>Horímetro atual<input name="horimetro" inputMode="decimal" maxLength={10} defaultValue={typed(machine?.horimetro)} /></label><label>Diesel por hora (L)<input name="consumo" inputMode="decimal" maxLength={8} defaultValue={typed(machine?.consumo)} /></label></div>}
-        {meter && <p>Com o consumo por hora, o sistema já sugere o diesel gasto em cada ordem.</p>}
+        {meter && <p>Com o consumo por hora, o sistema já sugere o diesel de cada ordem.{machine && ' Diminuir o consumo ou voltar o horímetro fica sinalizado na auditoria.'}</p>}
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className="primary" disabled={busy}>Salvar</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
       </form>

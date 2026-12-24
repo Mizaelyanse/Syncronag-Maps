@@ -23,6 +23,7 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
   const [from, setFrom] = useState(() => day(new Date(Date.now() - 30 * 864e5)));
   const [to, setTo] = useState(() => day(new Date()));
   const [who, setWho] = useState('');
+  const [flagged, setFlagged] = useState(false);
   const [names, setNames] = useState<string[]>([]);
   const [rows, setRows] = useState<Entry[] | null>(null);
   const [seals, setSeals] = useState<SealRow[]>([]);
@@ -38,10 +39,11 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
     if (from) q = q.gte('em', new Date(`${from}T00:00:00`).toISOString());
     if (to) q = q.lte('em', new Date(`${to}T23:59:59.999`).toISOString());
     if (who) q = q.eq('por_nome', who);
+    if (flagged) q = q.eq('tipo', 'sinalizado');
     const { data, error } = await q.order('em', { ascending: false }).order('id', { ascending: false }).range(start, start + size - 1);
     if (error) throw error;
     return data as Entry[];
-  }, [company.codigo, from, to, who]);
+  }, [company.codigo, from, to, who, flagged]);
 
   const loadSeals = useCallback(async () => {
     const [s, p] = await Promise.all([
@@ -88,7 +90,7 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
   });
   const print = () => run(async () => {
     const [list, brand] = await Promise.all([all(), fetchLogo(company.codigo).catch(() => null)]);
-    await printAudit({ brand, title: 'Auditoria', intro: `${company.nome}. Período de ${br(from)} a ${br(to)}${who ? `, usuário ${who}` : ''}. ${list.length} registros. Emitido em ${when(new Date().toISOString())}. Documento sem selo de verificação.`, rows: list });
+    await printAudit({ brand, title: 'Auditoria', intro: `${company.nome}. Período de ${br(from)} a ${br(to)}${who ? `, usuário ${who}` : ''}${flagged ? ', só os sinalizados' : ''}. ${list.length} registros. Emitido em ${when(new Date().toISOString())}. Documento sem selo de verificação.`, rows: list });
   });
   const seal = () => run(async () => {
     const { codigo } = await access({ acao: 'emitir_selo', empresa: company.codigo, de: from, ate: to, enviar: true });
@@ -104,6 +106,7 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
         <label>De<input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
         <label>Até<input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
         <label>Usuário<select value={who} onChange={(e) => setWho(e.target.value)}><option value="">Todos</option>{names.map((n) => <option key={n}>{n}</option>)}</select></label>
+        <label>Mostrar<select value={flagged ? 's' : ''} onChange={(e) => setFlagged(!!e.target.value)}><option value="">Tudo</option><option value="s">Só os sinalizados</option></select></label>
       </div>
       <div className="row exports">
         {support ? <button className="primary" disabled={busy || !period} onClick={seal}>Exportar com selo</button>
@@ -122,7 +125,7 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
       {rows && (rows.length ? (
         <ul className="log">
           {rows.map((e) => (
-            <li key={e.id}>
+            <li key={e.id} className={e.tipo === 'sinalizado' ? 'flagged' : ''}>
               <time dateTime={e.em}>{when(e.em)}</time>
               <div><b>{action(e)}</b>{detail(e) && <p>{detail(e)}</p>}<span>{e.por_nome}, {ROLE[e.papel] ?? e.papel}</span></div>
             </li>

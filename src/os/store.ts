@@ -15,7 +15,7 @@ export type Order = {
 };
 const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
 
-export type Worker = { id: string; nome: string; cargo: string; ativo: boolean };
+export type Worker = { id: string; nome: string; cargo: string; ativo: boolean; tem_salario: boolean };
 export type Wage = { funcionario: string; mensal: number; horas: number };
 export type Machine = { id: string; classe: 'maquina' | 'implemento'; tipo: string; nome: string; identificacao: string; consumo: number | null; horimetro: number | null; ativo: boolean };
 export type Item = { id: string; nome: string; categoria: string; unidade: string; minimo: number | null; saldo: number; custo: number; ativo: boolean };
@@ -40,11 +40,11 @@ export const CATEGORIES = ['Herbicida', 'Inseticida', 'Fungicida', 'Adjuvante', 
 export const UNITS = ['L', 'mL', 'kg', 'g', 't', 'un', 'saco'];
 
 export const money = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-/** Lê "1.234,5" e "12.5". Vazio dá null, e o que não é número dá NaN. */
+/** Lê "1.234,5", "2.000" (dois mil) e "12.5". Vazio dá null, e o que não é número dá NaN. */
 export function parseNum(v: string): number | null {
   const t = v.trim();
   if (!t) return null;
-  return +(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+  return +(t.includes(',') || /^[1-9]\d{0,2}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t);
 }
 export const typed = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(+n.toFixed(3)).replace('.', ','));
 
@@ -128,7 +128,7 @@ export function useSetup(user: User) {
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     const [w, s, m, i] = await Promise.all([
-      cloud!.from('ordens_funcionarios').select('id,nome,cargo,ativo').order('nome'),
+      cloud!.from('ordens_funcionarios').select('id,nome,cargo,ativo,tem_salario').order('nome'),
       user.papel === 'ADM' ? cloud!.from('ordens_salarios').select('funcionario,mensal,horas') : { data: [], error: null },
       cloud!.from('ordens_equipamentos').select('id,classe,tipo,nome,identificacao,consumo,horimetro,ativo').order('nome'),
       cloud!.from('estoque_itens').select('id,nome,categoria,unidade,minimo,saldo,custo,ativo').order('nome'),
@@ -141,3 +141,13 @@ export function useSetup(user: User) {
   return { setup, failed, load };
 }
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+/** O que o servidor vai sinalizar nesta ordem. A regra que vale é a de supabase/024_sinalizar.sql; aqui é o aviso antes de gravar. */
+export function flags(now: { gasto: number | null; litros: number | null }, expected: number | null, before?: Pick<Order, 'diesel_gasto' | 'abastecido'>): string[] {
+  const out: string[] = [], l = (n: number) => `${typed(+n.toFixed(1))} L`, less = (n: number | null) => n !== null && expected !== null && n < expected - 0.5;
+  if (less(now.litros)) out.push(`Litros abastecidos: ${l(now.litros!)}, abaixo do calculado de ${l(expected!)}.`);
+  if (less(now.gasto)) out.push(`Diesel gasto: ${l(now.gasto!)}, abaixo do calculado de ${l(expected!)}.`);
+  if (before && (now.litros ?? 0) < (before.abastecido ?? 0)) out.push(`Litros abastecidos: constava ${l(before.abastecido!)}, e agora ${l(now.litros ?? 0)}.`);
+  if (before && (now.gasto ?? 0) < (before.diesel_gasto ?? 0)) out.push(`Diesel gasto: constava ${l(before.diesel_gasto!)}, e agora ${l(now.gasto ?? 0)}.`);
+  return out;
+}

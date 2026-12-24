@@ -63,12 +63,12 @@ function OrderLine({ o, name, acts }: { o: Order; /** Talhão, quando a lista mi
 }
 
 /** Histórico de ordens de serviço: de um talhão, ou de todos para o administrador. Um ano por vez, uma pasta por serviço. */
-export function OrdersPage({ data, user, orders, reload, season, field: first, onNote, onBack }: { data: Data; user: User; /** Só as da safra aberta. */ orders: Order[]; reload: () => Promise<void>; season: string; field?: string; onNote: (text: string) => void; onBack: () => void }) {
+export function OrdersPage({ data, user, orders, reload, costs = false, season, field: first, onNote, onBack }: { data: Data; user: User; /** Só as da safra aberta. */ orders: Order[]; reload: () => Promise<void>; /** Já abre nos custos. */ costs?: boolean; season: string; field?: string; onNote: (text: string) => void; onBack: () => void }) {
   const [field, setField] = useState(first);
   const [year, setYear] = useState<string>();
   const [open, setOpen] = useState<string>();
   const care = canCare(user), adm = user.papel === 'ADM';
-  const [tab, setTab] = useState<'list' | 'costs'>('list');
+  const [tab, setTab] = useState<'list' | 'costs'>(costs ? 'costs' : 'list');
   const [form, setForm] = useState<{ edit?: Order } | null>(null);
   const [removing, setRemoving] = useState<Order | null>(null);
   const { busy, error, act } = useAction(reload);
@@ -99,7 +99,7 @@ export function OrdersPage({ data, user, orders, reload, season, field: first, o
       </>}
       {!field && data.fields.length > 0 && <label className="solo-other">Abrir um talhão<FieldSelect data={data} value="" label="Abrir um talhão" onChange={(id) => { setField(id); setOpen(undefined); }} /></label>}
       </>}
-      {removing && <Confirm title={`Excluir a OS ${removing.numero}?`} text="Ela sai do histórico do talhão, e o que tinha descontado volta para o estoque. Não dá para desfazer." ok="Excluir OS" onYes={() => act(async () => check((await cloud!.rpc('ordem_excluir', { p_id: removing.id })).error))} onClose={() => setRemoving(null)} />}
+      {removing && <Confirm title={`Excluir a OS ${removing.numero}?`} text="Ela sai do histórico do talhão, e o que tinha descontado volta para o estoque. Não dá para desfazer. A exclusão fica sinalizada na auditoria, com o seu nome." ok="Excluir OS" onYes={() => act(async () => check((await cloud!.rpc('ordem_excluir', { p_id: removing.id })).error))} onClose={() => setRemoving(null)} />}
     </Page>
   );
 }

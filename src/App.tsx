@@ -143,7 +143,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
-  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-cadastros' | 'estoque' | 'operador' | 'tv' | null>(() => (LINK_TV ? 'tv' : null));
+  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'os-cadastros' | 'estoque' | 'operador' | 'tv' | null>(() => (LINK_TV ? 'tv' : null));
   const logo = useLogo(user);
   const [sun, setSun] = useSun();
   /** Safra que está à direita, ao comparar duas. */
@@ -571,10 +571,10 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const folders = selected && <FieldFolders key={selected.id} soil={soil.on ? soilRows.filter((r) => r.campo === selected.id) : undefined} orders={orders.on ? seasonOrders.filter((o) => o.campo === selected.id) : undefined}
     onSoil={() => { setSoilField(selected.id); setPanel(adm ? 'solo' : 'solo-ver'); }} onOrders={() => { setOrderField(selected.id); setPanel('os'); }} />;
   const menuItems: MenuItem[] = [
-    ...(user && !reader ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
+    ...(user && !reader ? [{ icon: 'home', label: 'Propriedades', run: () => setPanel('registry') } as const] : []),
     ...(adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
     ...(adm && soil.on ? [{ icon: 'soil', label: 'Análise de solo', run: () => { setSoilField(undefined); setPanel('solo'); } } as const] : []),
-    ...(canCare(user) ? [{ icon: 'tool', label: 'Registro de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, { icon: 'list', label: 'Cadastramento', run: () => setPanel('os-cadastros') }, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }] as const : []),
+    ...(canCare(user) ? ['line', { title: 'Ordem de serviço' }, { icon: 'tool', label: 'Registro de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, { icon: 'list', label: 'Cadastros', run: () => setPanel('os-cadastros') }, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }, ...(adm ? [{ icon: 'money', label: 'Custos por talhão', run: () => { setOrderField(undefined); setPanel('os-custos'); } } as const] : []), 'line'] as const : []),
     ...(adm && hasPlugin(user, 'tv') ? [{ icon: 'tv', label: 'TV da fazenda', run: () => setPanel('tv') } as const] : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
     { icon: 'chart', label: 'Resumo da fazenda', run: () => setPanel('summary') },
@@ -853,7 +853,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         onShow={(id) => { const f = data.fields.find((x) => x.id === id)!; setPanel(null); setGoal(null); if (f.farmId !== data.farmId) store.view({ farmId: f.farmId }); setSelectedId(id); setSheet(narrow); setTimeout(() => map.current?.fit([f])); }} />}
       {adm && hasPlugin(user, 'tv') && panel === 'tv' && <TvDialog user={user!} data={data} code={new URLSearchParams(location.search).get('ligartv') ?? undefined} onClose={() => { setPanel(null); if (LINK_TV) window.history.replaceState(null, '', location.pathname); }} />}
       {soil.on && !adm && panel === 'solo-ver' && soilField && <SoilFolder season={season.name} rows={soilRows} campo={soilField} title={`Talhão ${data.fields.find((f) => f.id === soilField)?.number ?? ''}`} onBack={() => setPanel(null)} />}
-      {user && orders.on && panel === 'os' && <OrdersPage data={data} user={user} orders={seasonOrders} reload={orders.reload} season={season.name} field={orderField} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
+      {user && orders.on && (panel === 'os' || panel === 'os-custos') && <OrdersPage costs={panel === 'os-custos'} data={data} user={user} orders={seasonOrders} reload={orders.reload} season={season.name} field={orderField} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
       {user && canCare(user) && panel === 'os-cadastros' && <Registers user={user} back="Mapa" onBack={() => setPanel(null)} />}
       {user && canCare(user) && panel === 'estoque' && <Stock user={user} orders={new Map(orders.list.map((o) => [o.id, o.numero]))} back="Mapa" onBack={() => setPanel(null)} />}
       {user && panel === 'operador' && <OperatorAccount user={user} onProfile={() => setPanel('account')} onPassword={() => { setPanel(null); onPassword(); }} onForgot={() => { setPanel(null); setForgot(true); }} onExit={() => { setPanel(null); signOut(); }} onClose={() => setPanel(null)} />}

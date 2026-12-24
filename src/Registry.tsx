@@ -17,7 +17,7 @@ type Props = {
 };
 const TABS = { farms: 'Fazendas', seasons: 'Safras', crops: 'Culturas' };
 
-/** Cadastros da empresa. O nome da fazenda não muda depois de criado. */
+/** Propriedades: fazendas, safras e culturas. O nome da fazenda não muda depois de criado. */
 export function Registry({ data, recorded, change, onNewFarm, onOpenFarm, onDeleteFarm, onClose }: Props) {
   const [tab, setTab] = useState<keyof typeof TABS>('farms');
   const [note, setNote] = useState('');
@@ -35,7 +35,7 @@ export function Registry({ data, recorded, change, onNewFarm, onOpenFarm, onDele
   }
 
   return (
-    <Modal title="Cadastros" onClose={onClose}>
+    <Modal title="Propriedades" onClose={onClose}>
       <div className="registry">
         <div className="tabs" role="tablist">{(Object.keys(TABS) as (keyof typeof TABS)[]).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setNote(''); }}>{TABS[t]}</button>)}</div>
         {note && <p className="warn" role="alert">{note}</p>}

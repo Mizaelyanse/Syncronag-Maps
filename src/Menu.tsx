@@ -7,7 +7,7 @@ import { cloud } from './cloud';
 import { DevicesDialog } from './Devices';
 import { LogoField } from './logo';
 
-export type MenuItem = { icon: IconName; label: string; run: () => void; count?: number } | 'line';
+export type MenuItem = { icon: IconName; label: string; run: () => void; count?: number } | 'line' | { title: string };
 
 /** Menu lateral, igual para todos: muda só a lista de itens. */
 export function SideMenu({ user, logo, items, onClose }: { user: User; /** Logo do cliente. */ logo?: string | null; items: MenuItem[]; onClose: () => void }) {
@@ -22,7 +22,7 @@ export function SideMenu({ user, logo, items, onClose }: { user: User; /** Logo 
           <button aria-label="Fechar menu" onClick={onClose}><Icon name="close" /></button>
         </div>
         <nav>
-          {items.map((i, n) => (i === 'line' ? <hr key={n} /> : (
+          {items.map((i, n) => (i === 'line' ? <hr key={n} /> : 'title' in i ? <h2 key={n}>{i.title}</h2> : (
             <button key={i.label} onClick={() => { onClose(); i.run(); }}><Icon name={i.icon} /><span>{i.label}</span>{!!i.count && <i>{i.count}</i>}</button>
           )))}
         </nav>

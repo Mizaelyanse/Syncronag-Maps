@@ -1,7 +1,7 @@
 import { plantingKey, type Crop, type Data, type Planting } from './types';
 
 const PERENNIAL = /cafe|citros|laranja|limao|limoeiro|tangerina|mexerica|abacate|manga|uva|maca\b|pessego|goiaba|acerola|caju|coco|cacau|banana|mamao|macadamia|noz|oliveira|azeitona|pitaia|seringueira|eucalipto|pinus|mogno|teca|erva.?mate|cha\b|dende|acai|pupunha|cana|pasto|pastagem|capim/;
-/** Não é replantada todo ano. Vale o que foi marcado em Cadastros; sem marca, o nome diz. */
+/** Não é replantada todo ano. Vale o que foi marcado em Propriedades; sem marca, o nome diz. */
 export const isPerennial = (c: Crop) => c.perene ?? PERENNIAL.test(c.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
 
 /** `herdada` é a safra de onde a cultura perene veio. Nunca é gravada. */

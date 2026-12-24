@@ -517,3 +517,5 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; backgrou
 
 .foldable h2 { margin: 0; } .foldable h2 button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 4px 0; border: 0; background: none; text-align: left; font: inherit; }
 .foldable h2 small { display: block; font-weight: 400; font-size: 14px; color: var(--soft); } .foldable h2 svg { flex: none; } .foldable [aria-expanded=true] svg { rotate: 180deg; } .foldable h2 + * { margin-top: 10px; }
+
+.log .flagged { border-left: 4px solid #ff5a3c; padding-left: 10px; background: #ff5a3c1f; } .side nav h2 { margin: 6px 16px 2px; font-size: 13px; font-weight: 600; color: var(--soft); }

@@ -6,7 +6,7 @@ import { docProblem, formatDoc, formatPhone } from '../src/doc';
 import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { isPerennial, patched, plantingAt } from '../src/planting';
-import { hours, parseNum, sumCosts, type Order } from '../src/os/store';
+import { flags, hours, parseNum, sumCosts, type Order } from '../src/os/store';
 import { isHere, seasonOf, setPresent, splitHere, startHere, withoutSeason } from '../src/presence';
 import { mergeRoute } from '../src/mergeRoute';
 import { addPath, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from '../src/route';
@@ -256,8 +256,17 @@ test('análise ou ordem sem safra é da primeira, e nunca some', () => {
 
 test('ordem: horas, custo que falta e números digitados', () => {
   assert.equal(hours({ inicio: '22:00', fim: '01:30' }), 3.5);
-  assert.deepEqual(['1.234,5', '12.5', '', 'x'].map(parseNum), [1234.5, 12.5, null, NaN]);
+  assert.deepEqual(['1.234,5', '2.000', '1.250.000', '12.5', '0.500', '1250', '', 'x'].map(parseNum), [1234.5, 2000, 1250000, 12.5, 0.5, 1250, null, NaN]);
   const o = (mao_obra: number | null, diesel: number | null, produtos: number) => ({ ordens_custos: { mao_obra, diesel, produtos } }) as Order;
   const s = sumCosts([o(10, 20, 30), o(null, 5, 0), o(1, null, 0), { ordens_custos: null } as Order]);
   assert.deepEqual([s.mao, s.diesel, s.produtos, s.total, s.noWage.length, s.noFuel.length], [11, 25, 30, 66, 1, 1]);
+});
+
+test('ordem: litros a menos do calculado ou do que constava avisam antes', () => {
+  assert.deepEqual(flags({ gasto: 48, litros: 48 }, 48), []);
+  assert.deepEqual(flags({ gasto: 48, litros: null }, 48), [], 'sem abastecer não há o que sinalizar');
+  assert.equal(flags({ gasto: 48, litros: 20 }, 48).length, 1);
+  assert.equal(flags({ gasto: 10, litros: 20 }, 48).length, 2);
+  assert.equal(flags({ gasto: 48, litros: null }, 48, { diesel_gasto: 48, abastecido: 60 }).length, 1, 'apagar os litros');
+  assert.deepEqual(flags({ gasto: 5, litros: 5 }, null), [], 'sem consumo cadastrado não há com o que comparar');
 });

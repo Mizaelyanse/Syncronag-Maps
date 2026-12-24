@@ -22,3 +22,5 @@
 .cost-rows { display: grid; gap: 8px; margin-top: 10px; } .cost-rows button { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; width: 100%; padding: 12px 15px; border: 0; border-radius: 9px; background: var(--raise); text-align: left; opacity: 1; } .cost-rows small { grid-column: 1 / -1; color: var(--soft); font-size: 13px; }
 .cost-bar { grid-column: 1 / -1; display: flex; gap: 2px; height: 12px; } .cost-bar i { min-width: 2px; } .cost-bar i:last-child { border-radius: 0 4px 4px 0; }
 @media (max-width: 760px) { .os-product { grid-template-columns: 1fr 1fr auto; } .os-product > label:first-child { grid-column: 1 / -1; } .cost-rows button { grid-template-columns: 1fr; } }
+
+.os-flag ul { margin: 4px 0 0; padding-left: 18px; list-style: disc; } .os-form .os-flag { color: #fff; }

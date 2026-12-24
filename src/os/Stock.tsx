@@ -30,7 +30,7 @@ export function Stock({ user, orders, back, onBack }: { user: User; orders: Map<
       {open?.what === 'item' && <ItemForm item={open.item} reload={load} onClose={() => setOpen(null)} onOff={open.item && (() => { const i = open.item!; setOpen(null); act(async () => check((await cloud!.from('estoque_itens').update({ ativo: !i.ativo }).eq('id', i.id)).error)); })} onRemove={open.item && (() => { setRemoving(open.item!); setOpen(null); })} />}
       {(open?.what === 'entrada' || open?.what === 'ajuste') && <MoveForm kind={open.what} item={open.item!} reload={load} onClose={() => setOpen(null)} />}
       {open?.what === 'historico' && <History item={open.item!} orders={orders} reload={load} onClose={() => setOpen(null)} />}
-      {removing && <Confirm title={`Excluir ${removing.nome}?`} text="O saldo e as entradas dele também saem. O que já foi usado em uma ordem não pode ser excluído, só desativado." ok="Excluir produto" onYes={() => act(async () => check((await cloud!.from('estoque_itens').delete().eq('id', removing.id)).error))} onClose={() => setRemoving(null)} />}
+      {removing && <Confirm title={`Excluir ${removing.nome}?`} text="O saldo e as entradas dele também saem, e isso fica sinalizado na auditoria. O que já foi usado em uma ordem não pode ser excluído, só desativado." ok="Excluir produto" onYes={() => act(async () => check((await cloud!.from('estoque_itens').delete().eq('id', removing.id)).error))} onClose={() => setRemoving(null)} />}
     </Page>
   );
 }
@@ -84,6 +84,7 @@ function MoveForm({ kind, item, reload, onClose }: { kind: 'entrada' | 'ajuste';
           <div className="two"><label>Quantidade ({item.unidade})<input name="quantidade" inputMode="decimal" maxLength={12} required /></label><label>Valor de cada {item.unidade} (R$)<input name="valor" inputMode="decimal" maxLength={12} defaultValue={item.custo ? typed(+item.custo.toFixed(2)) : ''} required /></label></div>
           <label>Data<input type="date" name="data" max={today()} defaultValue={today()} required /></label>
         </> : <label>Quanto tem de verdade, contado ({item.unidade})<input name="quantidade" inputMode="decimal" maxLength={12} required /></label>}
+        {!entry && <p>Diminuir o saldo à mão fica sinalizado na auditoria, com o seu nome.</p>}
         <label>{entry ? 'Nota ou fornecedor (opcional)' : 'Motivo'}<input name="observacao" maxLength={200} required={!entry} placeholder={entry ? '' : 'Contagem, perda, vencido'} /></label>
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className="primary" disabled={busy}>Salvar</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
@@ -95,6 +96,7 @@ function MoveForm({ kind, item, reload, onClose }: { kind: 'entrada' | 'ajuste';
 const NAME = { entrada: 'Entrada', saida: 'Saída', ajuste: 'Ajuste' };
 function History({ item, orders, reload, onClose }: { item: Item; orders: Map<string, string>; reload: () => Promise<void>; onClose: () => void }) {
   const [list, setList] = useState<Move[] | null>(null);
+  const [undoing, setUndoing] = useState<Move | null>(null);
   const load = async () => { const { data, error } = await cloud!.from('estoque_movimentos').select('id,tipo,quantidade,valor,data,ordem,observacao,por_nome').eq('item', item.id).order('criado_em', { ascending: false }).limit(200); check(error); setList(data as Move[]); };
   const { busy, error, act } = useAction(async () => { await load(); await reload(); });
   useEffect(() => { act(async () => {}); }, []);
@@ -102,9 +104,10 @@ function History({ item, orders, reload, onClose }: { item: Item; orders: Map<st
     <Modal title={`Histórico de ${item.nome}`} onClose={onClose}>
       {!list ? !error && <p>Carregando.</p> : !list.length ? <p>Nenhum movimento.</p> : <ul className="os-list os-moves">{list.map((m) => (
         <li key={m.id}><div><b>{NAME[m.tipo]}: {m.quantidade > 0 ? '+' : ''}{num(m.quantidade)} {item.unidade}</b><span>{[br(m.data), m.ordem && `OS ${orders.get(m.ordem) ?? ''}`, m.tipo === 'entrada' && `${money(m.valor)} por ${item.unidade}`, m.observacao, m.por_nome].filter(Boolean).join(', ')}</span></div>
-          {m.tipo === 'entrada' && <div className="acts"><button className="danger" disabled={busy} onClick={() => act(async () => check((await cloud!.rpc('estoque_desfazer', { p_id: m.id })).error))}>Desfazer</button></div>}</li>))}</ul>}
+          {m.tipo === 'entrada' && <div className="acts"><button className="danger" disabled={busy} onClick={() => setUndoing(m)}>Desfazer</button></div>}</li>))}</ul>}
       {error && <p className="warn" role="alert">{error}</p>}
       <div className="row"><button onClick={onClose}>Fechar</button></div>
+      {undoing && <Confirm title="Desfazer esta entrada?" text={`Saem ${num(undoing.quantidade)} ${item.unidade} do estoque. Isso fica sinalizado na auditoria, com o seu nome.`} ok="Desfazer entrada" onYes={() => act(async () => check((await cloud!.rpc('estoque_desfazer', { p_id: undoing.id })).error))} onClose={() => setUndoing(null)} />}
     </Modal>
   );
 }

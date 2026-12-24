@@ -313,6 +313,18 @@ async function main() {
   check('OS: custo certo para o ADM', +custo?.mao_obra === 40 && +custo?.produtos === 600, custo);
   check('OS: operador vê a ordem sem o custo, Editor também', (await ve(tec, 'ordens')).length === 1 && !(await ve(tec, 'ordens_custos')).length && !(await ve(ed, 'ordens_custos')).length);
   check('OS: visitante e outra empresa não veem nada', !(await ve(vis, 'ordens')).length && !(await ve(admB, 'ordens')).length && !(await ve(admB, 'estoque_itens')).length);
+  const informa = (t, valor) => call(t, 'salario_informar', { p_funcionario: quem, p_mensal: valor, p_horas: 220 });
+  check('OS: Editor informa o salário sem conseguir ler; operador não', (await informa(ed, 3131)).s < 300 && !(await ve(ed, 'ordens_salarios')).length && (await informa(tec, 1)).s >= 400);
+  const trator = crypto.randomUUID(), os2 = crypto.randomUUID(), gradear = (extra, editar) => lanca(ed, os2, { tipo: 'Gradagem', produtos: [], maquina: trator, hor_inicial: 100, hor_final: 104, diesel_gasto: 40, abastecido: 40, diesel_preco: 6, ...extra }, editar);
+  await req('/rest/v1/ordens_equipamentos', { t: ed, method: 'POST', body: { id: trator, classe: 'maquina', tipo: 'Trator', nome: 'Zz Trator', consumo: 10, horimetro: 100 } });
+  const sinais = async () => (await req(`/rest/v1/auditoria?empresa=eq.${A}&tipo=eq.sinalizado&select=alvo&order=id`, { t: adm })).j;
+  await gradear({}, false);
+  const limpo = (await sinais()).length;
+  await gradear({ abastecido: 15 }, true);
+  const acusou = await sinais();
+  check('OS: litros a menos ficam sinalizados na auditoria', limpo === 0 && acusou.length === 2 && /abaixo do calculado de 40 L/.test(acusou[0].alvo), acusou);
+  await call(ed, 'ordem_excluir', { p_id: os2 });
+  check('OS: excluir fica sinalizado, com o que ela tinha', (await sinais()).length === 3 && (await req(`/rest/v1/auditoria?empresa=eq.${A}&tipo=eq.excluiu&alvo=like.OS*&select=antes`, { t: adm })).j[0]?.antes?.abastecido === '15');
   check('OS: corrigir acerta o estoque', (await lanca(adm, os1, { produtos: [{ item: veneno, quantidade: 50 }] }, true)).j === nova.j && (await saldo()) === 50);
   check('OS: excluir devolve ao estoque', (await call(ed, 'ordem_excluir', { p_id: os1 })).s < 300 && (await saldo()) === 100);
   check('OS: a tabela antiga está fechada', (await req('/rest/v1/solo_tratos', { t: adm, method: 'POST', body: { campo: 'zz-solo', tipo: 'Gradagem', data: '2026-02-01' } })).s >= 400);
