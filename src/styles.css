@@ -514,3 +514,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; backgrou
 .away-list li { display: flex; align-items: center; gap: 11px; padding: 6px 0; } .away-list li span { flex: 1; color: var(--soft); } .away-list li button { flex: none; width: auto; display: block; padding: 6px 12px; border: 1px solid var(--line); background: var(--raise); }
 
 .pair { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 10px; padding: 10px 12px; border: 1px dashed var(--accent); border-radius: 8px; } .pair svg { flex: none; color: var(--accent); } .plugins .pair p, .pair p { margin: 0; font-size: 14px; color: var(--ink); } .pair button { margin-top: 8px; }
+
+.foldable h2 { margin: 0; } .foldable h2 button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 4px 0; border: 0; background: none; text-align: left; font: inherit; }
+.foldable h2 small { display: block; font-weight: 400; font-size: 14px; color: var(--soft); } .foldable h2 svg { flex: none; } .foldable [aria-expanded=true] svg { rotate: 180deg; } .foldable h2 + * { margin-top: 10px; }

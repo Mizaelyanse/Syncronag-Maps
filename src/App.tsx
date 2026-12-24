@@ -783,11 +783,9 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           />
         ) : <>
           {user?.venceEm && <p className="visit-until">Visita liberada até {until(user.venceEm)}</p>}
-          <section>
-            <h2>Culturas</h2>
-            <p className="total"><b>{formatHa(total)}</b> em {fields.length} {fields.length === 1 ? 'talhão' : 'talhões'}</p>
+          <Fold on={narrow} id="culturas" title="Culturas" sum={`${formatHa(total)} em ${fields.length} ${fields.length === 1 ? 'talhão' : 'talhões'}`} head={<><h2>Culturas</h2><p className="total"><b>{formatHa(total)}</b> em {fields.length} {fields.length === 1 ? 'talhão' : 'talhões'}</p></>}>
             <ul className="legend">
-              {legend.map((c) => (
+              {legend.filter((c) => c.n || !narrow).map((c) => (
                 <li key={c.id} className={(only && only !== c.id ? 'off ' : '') + (c.n ? '' : 'unused')}>
                   {c.id === NO_CROP ? <i style={{ background: c.color }} /> : (
                     <input type="color" aria-label={`Cor de ${c.name}`} title={reader ? undefined : 'Trocar a cor'} disabled={reader} value={c.color} onChange={(e) => { const color = e.target.value; change((d) => ({ ...d, crops: d.crops.map((x) => (x.id === c.id ? { ...x, color } : x)) }), 'color' + c.id); }} />
@@ -803,9 +801,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
               {fields.length > 0 && <button onClick={() => setPanel('summary')}>Ver resumo</button>}
               {only && <button onClick={() => setOnly(null)}>Mostrar todas</button>}
             </div>
-          </section>
-          <section>
-            <h2>Mapa</h2>
+          </Fold>
+          <Fold on={narrow} id="mapa" title="Mapa" sum="Cores e o que aparece" head={<h2>Mapa</h2>}>
             {fields.length > 0 && data.seasons.length > 1 && <div className="row"><button disabled={!!goal || !!rec} onClick={startCompare}>Comparar duas safras</button></div>}
             {!plain && <><p id="fundo">Fundo do mapa</p>
             <div className="switch ground" role="radiogroup" aria-labelledby="fundo">{GROUNDS.map(([g, name]) => <button key={g} role="radio" aria-checked={ground === g} onClick={() => { setGround(g); write(GROUND, g); }}>{name}</button>)}</div></>}
@@ -816,10 +813,9 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
             {route.length > 0 && <label className="check"><input type="checkbox" checked={showRoute} onChange={(e) => setShowRoute(e.target.checked)} />Trajeto</label>}
             {places.length > 0 && <label className="check"><input type="checkbox" checked={showPlaces} onChange={(e) => setShowPlaces(e.target.checked)} />Locais e áreas especiais</label>}
             {route.length > 0 && <p className="track"><i />Trajeto de {formatMeters(routeLength(route))}{here && offRoute !== null && `, a ${formatMeters(offRoute)} de você`}</p>}
-          </section>
+          </Fold>
           {places.length > 0 && (
-            <section>
-              <h2>Locais</h2>
+            <Fold on={narrow} id="locais" title="Locais" sum={`${places.length} ${places.length === 1 ? 'marcado' : 'marcados'}`} head={<h2>Locais</h2>}>
               <ul className="list spots">
                 {places.map((p) => (
                   <li key={p.id}><button onClick={() => { setShowPlaces(true); setSelectedId(p.id); map.current?.fit([], [], [p]); }}>
@@ -827,10 +823,9 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
                   </button></li>
                 ))}
               </ul>
-            </section>
+            </Fold>
           )}
-          <section>
-            <h2>Talhões</h2>
+          <Fold on={narrow} id="talhoes" title="Talhões" sum={fields.length ? `${fields.length} na lista` : 'Nenhum'} head={<h2>Talhões</h2>}>
             {fields.length ? (
               <ul className="list">
                 {fields.map((f) => (
@@ -841,7 +836,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
               </ul>
             ) : <p className="empty">{adm && !isApp && store.reader ? 'Nenhum talhão ainda. Quem desenha é o Editor. Você libera um em Usuários da empresa.' : reader ? 'Os talhões ainda não foram desenhados.' : away.length ? 'Nenhum talhão ativo nesta safra.' : 'Nenhum talhão ainda. Use Desenhar ou importe um KML em Arquivo.'}</p>}
             {!reader && away.length > 0 && <><h3 className="away">Fora desta safra</h3><ul className="list away-list">{away.map((f) => <li key={f.id}><b>{f.number}</b><span>{f.name || formatHa(hectares(f.geometry))}</span><button aria-label={`Ativar o talhão ${f.number}`} onClick={() => { change((d) => setPresent(d, f.id, d.seasonId, true)); setToast({ text: `Talhão ${f.number} ativado nesta safra.`, undo: true }); }}>Ativar</button></li>)}</ul></>}
-          </section>
+          </Fold>
         </>}
       </aside>
 
@@ -879,6 +874,19 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Talhões desenhados na demonstração deste navegador: ${store.guest.fields.length}. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}
       {dialog && <AskDialog key={dialog.title} {...dialog} onClose={() => setDialog(null)} />}
     </div>
+  );
+}
+
+/** Parte do painel que no celular fica recolhida, só com o total, e abre no toque. O aparelho lembra a escolha. */
+function Fold({ on, id, title, sum, head, children }: { /** No computador fica tudo aberto, como sempre. */ on: boolean; id: string; title: string; sum: string; head: ReactNode; children: ReactNode }) {
+  const key = `syncronag-maps:aberto:${id}`;
+  const [open, setOpen] = useState(() => read(key) === true);
+  if (!on) return <section>{head}{children}</section>;
+  return (
+    <section className="foldable">
+      <h2><button aria-expanded={open} onClick={() => { setOpen(!open); write(key, !open); }}><span>{title}<small>{sum}</small></span><Icon name="down" /></button></h2>
+      {open && children}
+    </section>
   );
 }
 
