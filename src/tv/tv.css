@@ -24,7 +24,6 @@
 .tv-show > footer { grid-area: 3 / 1 / 4 / -1; height: 3.2em; display: flex; align-items: center; overflow: hidden; background: #f08a1a; color: #1f1206; font-weight: 600; } .tv-show > footer p { padding: 0 1.4em; font-size: 1.2em; } .tv-show > footer:has(.tv-off) { background: #6b2f13; color: #fff; }
 .tv-run { display: flex; flex: none; white-space: nowrap; font-size: 1.25em; padding-left: 100vw; animation: tv-run linear infinite; will-change: transform; } .tv-run span { padding-right: 4em; }
 @keyframes tv-run { to { transform: translateX(-100%); } }
-.tv-flash { position: absolute; z-index: 4; left: 50%; top: 1.4em; translate: -50% 0; max-width: 90%; padding: .8em 1.3em; border-radius: .6em; background: #f7f1e8; color: #1f1206; font-size: 1.4em; box-shadow: 0 .4em 2em #000a; animation: tv-in .5s; } .tv-flash b { margin-right: .7em; color: #b8560a; }
 .tv-dots { position: absolute; right: 1.6em; bottom: 4.1em; z-index: 4; display: flex; gap: .4em; } .tv-dots i { width: .5em; height: .5em; border-radius: 50%; background: #6a5d53; } .tv-dots .on { background: #f08a1a; }
 .tv-full { position: absolute; z-index: 5; left: 1.4em; bottom: 4.2em; }
 .tv-link { padding: 9px 12px; border-radius: 6px; background: var(--bar); color: var(--ink) !important; font-weight: 600; overflow-wrap: anywhere; user-select: all; }

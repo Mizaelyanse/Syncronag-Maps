@@ -4,13 +4,14 @@ import { MapView, type MapField, type MapHandle } from '../MapView';
 import { formatHa, hectares } from '../geo';
 import { applyItems } from '../items';
 import { SITE, VERSION } from '../native';
+import { cloud } from '../cloud';
 import { qr } from '../Seal';
 import { status } from '../solo/interpret';
 import { latest } from '../solo/store';
 import { drop, read, write } from '../storage';
 import { plantingAt } from '../planting';
 import { NO_CROP_COLOR, type Data, type Field, type Path, type Planting } from '../types';
-import { call, defaults, newsText, progress, TV_KEY, upcoming, type Key, type Reply, type Screen } from './api';
+import { call, defaults, pickNews, progress, TV_KEY, upcoming, type Key, type News, type Reply, type Screen } from './api';
 import './tv.css';
 
 const COPY = 'syncronag-maps:tv-dados';
@@ -145,18 +146,8 @@ function Show({ screen, offline }: { screen: Screen; offline: Date | null }) {
   const total = fields.reduce((s, f) => s + area(f), 0);
   const crops = data.crops.map((c) => ({ ...c, ha: fields.filter((f) => cropOf(f)?.id === c.id).reduce((s, f) => s + area(f), 0) })).filter((c) => c.ha).sort((a, b) => b.ha - a.ha);
 
-  // o que acabou de acontecer aparece grande por alguns segundos
-  const seen = useRef(screen.novidades[0]?.id ?? 0);
-  const [flash, setFlash] = useState('');
-  useEffect(() => {
-    const n = screen.novidades[0];
-    if (!n || n.id <= seen.current) return;
-    seen.current = n.id;
-    setFlash(newsText(n));
-    const t = setTimeout(() => setFlash(''), 12000);
-    return () => clearTimeout(t);
-  }, [screen]);
-  const ticker = [...upcoming(fields, plantingOf), ...screen.novidades.map((n) => newsText(n))];
+  const news = useNews(set.cenas.includes('novidades'));
+  const ticker = [...upcoming(fields, plantingOf), ...pickNews(news, crops.map((c) => c.name))];
 
   return (
     <div className={`tv tv-show${set.fundo === 'branco' ? ' tv-white' : ''}`}>
@@ -164,7 +155,6 @@ function Show({ screen, offline }: { screen: Screen; offline: Date | null }) {
       <main>
         {webgl ? <MapView ref={map} items={items} route={scene.id === 'solo' ? [] : route} track={NONE} guide={null} selectedId={scene.id === 'talhao' ? scene.field.id : null} tool="pan" opacity={0.8} names={false} places={places} ground={set.fundo} sun={false} compare={null} placing={null}
           onSelect={nothing} onPoints={nothing} onPicked={nothing} onErase={nothing} onPosition={nothing} onNotice={nothing} /> : <p className="tv-nomap">Esta TV não consegue mostrar o mapa. Use um computador ou uma TV Box.</p>}
-        {flash && <div className="tv-flash" role="status"><b>Agora</b>{flash}</div>}
       </main>
       <aside key={name}>
         {scene.id === 'mapa' && <>
@@ -183,6 +173,24 @@ function Show({ screen, offline }: { screen: Screen; offline: Date | null }) {
       {!wide && document.fullscreenEnabled && <button className="tv-full" onClick={full}>Tela cheia</button>}
     </div>
   );
+}
+
+const NEWS = 'syncronag-maps:tv-noticias';
+/** Notícias públicas, conferidas a cada meia hora. Sem internet, ficam as últimas. */
+function useNews(on: boolean) {
+  const [news, setNews] = useState<News[]>(() => read(NEWS) ?? []);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    const load = async () => {
+      const { data, error } = await cloud!.functions.invoke('noticias');
+      if (live && !error && Array.isArray(data) && data.length) { setNews(data); write(NEWS, data); }
+    };
+    load();
+    const every = setInterval(load, 30 * 60000);
+    return () => { live = false; clearInterval(every); };
+  }, [on]);
+  return on ? news : [];
 }
 
 function Clock() {

@@ -352,7 +352,10 @@ async function main() {
   check('TV: sem mudança, resposta curta', JSON.stringify(await look(ask.segredo, seen1.versao)) === '{"estado":"igual"}');
   await sql(`update public.maps_items set data = data || '{"name":"ao vivo"}' where empresa = '${A}' and id = 'zz-solo'; select 1`);
   check('TV: mudança no mapa chega', JSON.stringify(await look(ask.segredo, seen1.versao)).includes('ao vivo'));
-  check('TV: as entradas e os acessos não vão para a tela', seen1.novidades.every((n) => ['criou', 'alterou', 'excluiu'].includes(n.tipo)));
+  check('TV: o que as pessoas fazem no sistema não vai para a tela', !seen1.novidades.length && !/Herbicida|Salário|Tratorista/.test(text));
+  const jornal = await req('/functions/v1/noticias');
+  check('TV: notícias públicas chegam com título, fonte e data', jornal.s === 200 && Array.isArray(jornal.j) && jornal.j.every((n) => n.titulo && n.fonte && /^\d{4}-\d\d-\d\d$/.test(n.data)), jornal);
+  check('TV: ninguém escreve notícia', (await req('/rest/v1/noticias', { t: adm, method: 'POST', body: { link: 'x', titulo: 'x', fonte: 'x', data: '2026-01-01' } })).s >= 400);
   check('TV: ADM não lê segredo nem código', (await req('/rest/v1/tvs?select=segredo', { t: adm })).s >= 400 && (await req('/rest/v1/tvs?select=id,nome', { t: adm })).j.length === 1);
   check('TV: editor, outra empresa e visitante da internet não veem a lista', (await Promise.all([ed, admB].map((t) => req('/rest/v1/tvs?select=id', { t })))).every((r) => r.j.length === 0) && (await req('/rest/v1/tvs?select=id')).s >= 400);
   await tv('tv_desligar', { p_id: tela }, admB);

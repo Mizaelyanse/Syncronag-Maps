@@ -3,11 +3,11 @@ import type { SoilRow } from '../solo/store';
 import type { Effective } from '../planting';
 import { STATUS, type Data, type Field, type Planting } from '../types';
 
-export const SCENES = [['mapa', 'Mapa da fazenda'], ['talhoes', 'Passeio pelos talhões'], ['safra', 'Andamento da safra'], ['solo', 'Análise de solo'], ['novidades', 'Novidades na faixa de baixo, com o nome de quem fez']] as const;
+export const SCENES = [['mapa', 'Mapa da fazenda'], ['talhoes', 'Passeio pelos talhões'], ['safra', 'Andamento da safra'], ['solo', 'Análise de solo'], ['novidades', 'Notícias do agro na faixa de baixo']] as const;
 export type SceneId = (typeof SCENES)[number][0];
 export type Settings = { fazenda: string; safra: string; cenas: SceneId[]; fundo: 'satelite' | 'branco'; tempo: number };
-export type News = { id: number; em: string; quem: string; tipo: string; alvo: string };
-export type Screen = { versao: string; empresa: string; ajustes: Partial<Settings>; itens: { k: string; d: any }[]; solo: SoilRow[]; novidades: News[] };
+export type News = { titulo: string; fonte: string; data: string };
+export type Screen = { versao: string; empresa: string; ajustes: Partial<Settings>; itens: { k: string; d: any }[]; solo: SoilRow[]; };
 export type Reply = { estado: 'espera' | 'fim' | 'parada' | 'igual' } | ({ estado: 'ok' } & Screen);
 
 /** O que a TV guarda no navegador dela. Quem tem o segredo só lê o que o administrador escolheu mostrar. */
@@ -24,10 +24,21 @@ export async function call<T>(name: string, body: object): Promise<T> {
 }
 
 const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const VERB: Record<string, string> = { criou: 'criou', alterou: 'alterou', excluiu: 'excluiu' };
-export function newsText(n: News, now = new Date()) {
-  const at = new Date(n.em), today = day(at) === day(now);
-  return `${n.quem} ${VERB[n.tipo] ?? n.tipo} ${n.alvo}, ${today ? `às ${at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : `em ${at.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`}`;
+
+/** Sem acento e em minúsculas, para comparar palavras. */
+const plain = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const MARKET = /\b(prec|cotac|alta|queda|sobe|cai|recorde|safra|colheita|plantio|producao|export|import|demanda|mercado|frete|custo|dolar|chuva|seca|geada|clima|estiagem|estoque|graos|fertilizante|defensivo|praga|doenca|tarifa|credito|plano safra)/;
+const NOISE = /aviso de pauta|edital|feira|licitac|concurso|seminario|promove|servidor|maquinas agricolas a |pavimentacao/;
+/**
+ * As notícias que valem a faixa da TV: primeiro as que falam do que a fazenda planta, depois as de mercado, safra e clima.
+ * O título vai inteiro e com a fonte, como a licença pede.
+ */
+export function pickNews(all: News[], crops: string[], now = new Date()): string[] {
+  const words = crops.map((c) => plain(c).split(/[^a-z]+/)[0]).filter((w) => w.length > 3), oldest = day(new Date(now.getTime() - 30 * 864e5));
+  return all.map((n) => { const t = plain(n.titulo); return { n, own: words.some((w) => new RegExp(`\\b${w}(?!es\\b)`).test(t)) /* milhões não é milho */, ok: !NOISE.test(t) && MARKET.test(t) }; })
+    .filter((x) => x.n.data >= oldest && !NOISE.test(plain(x.n.titulo)) && (x.own || x.ok))
+    .sort((a, b) => +b.own - +a.own || b.n.data.localeCompare(a.n.data)).slice(0, 8)
+    .map(({ n }) => `${n.fonte}, ${n.data.split('-').slice(1).reverse().join('/')}: ${n.titulo}`);
 }
 
 /** Plantios e colheitas marcados para os próximos 30 dias, os mais perto primeiro. */

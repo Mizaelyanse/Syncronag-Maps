@@ -7,6 +7,8 @@ import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { isPerennial, patched, plantingAt } from '../src/planting';
 import { flags, hours, parseNum, sumCosts, type Order } from '../src/os/store';
+import { pickNews } from '../src/tv/api';
+import { ler } from '../supabase/functions/noticias/ler';
 import { isHere, seasonOf, setPresent, splitHere, startHere, withoutSeason } from '../src/presence';
 import { mergeRoute } from '../src/mergeRoute';
 import { addPath, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from '../src/route';
@@ -269,4 +271,16 @@ test('ordem: litros a menos do calculado ou do que constava avisam antes', () =>
   assert.equal(flags({ gasto: 10, litros: 20 }, 48).length, 2);
   assert.equal(flags({ gasto: 48, litros: null }, 48, { diesel_gasto: 48, abastecido: 60 }).length, 1, 'apagar os litros');
   assert.deepEqual(flags({ gasto: 5, litros: 5 }, null), [], 'sem consumo cadastrado não há com o que comparar');
+});
+
+test('notícias: lê título, link e data, e ignora o que não bate', () => {
+  const item = (h: string, t: string, d: string) => `<h2 class="x"> <a class="y" href="${h}">${t}</a></h2><p>resumo</p><span>${d}</span>`, url = 'https://www.gov.br/conab/pt-br/assuntos/noticias/';
+  const html = item(`${url}a`, 'Preço do milho sobe &amp; soja <b>recua</b> em dezembro', '23/12/2026') + item(`${url}b`, 'Notícia sem data nenhuma na página', '') + item('https://outro.com/noticias/c', 'Site de fora não entra na faixa', '23/12/2026') + item('javascript:alert(1)//noticias/', 'Endereço estranho não entra na faixa', '23/12/2026');
+  assert.deepEqual(ler(html, 'Conab'), [{ link: `${url}a`, titulo: 'Preço do milho sobe & soja recua em dezembro', fonte: 'Conab', data: '2026-12-23' }]);
+});
+test('notícias: primeiro o que a fazenda planta, sem aviso de pauta e sem coisa velha', () => {
+  const n = (titulo: string, data = '2026-12-20') => ({ titulo, data, fonte: 'Conab' });
+  const got = pickNews([n('Exportação de carne bate recorde', '2026-12-23'), n('Preço do café despenca em Minas'), n('AVISO DE PAUTA – Safra de café'), n('Safra de cana cresce', '2026-10-01'), n('Ministro recebe comitiva'), n('Ministério entrega R$ 9 milhões em obras'), n('Produção de cana-de-açúcar aumenta')], ['Café', 'Cana-de-açúcar', 'Milho'], new Date(2026, 11, 24));
+  assert.deepEqual(got.map((x) => x.split(': ')[1]), ['Preço do café despenca em Minas', 'Produção de cana-de-açúcar aumenta', 'Exportação de carne bate recorde']);
+  assert.ok(got[0].startsWith('Conab, 20/12: '));
 });
