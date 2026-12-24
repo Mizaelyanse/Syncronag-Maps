@@ -34,6 +34,8 @@ A entrada passa pela função `acessos`, que conta as senhas erradas: no 5º err
 
 **Análise de solo** (`src/solo/`) é o único plugin do administrador. O PDF do laudo é lido no aparelho (`parse.ts`, que não depende do laboratório) e interpretado com as faixas do Sistema IAC (`interpret.ts`). Nenhuma amostra é salva sem um talhão. O laudo e o PDF (`solo_laudos`, `solo_arquivos`) só o administrador lê; o resultado (`solo_amostras`) aparece para a empresa na ficha do talhão.
 
+**TV com navegador antigo** (`public/compat.js`, `src/tv/antiga.tsx`, `vite.tv.config.ts`): quando o sistema dá erro antes de começar, `compat.js` carrega `dist/antiga`, uma versão só da tela da TV, conferida do Chrome 69 em diante. Fora da TV, aparece um aviso em vez da tela branca. Quem tem navegador atual não baixa nada disso. Mudou `src/tv` ou `MapView`? Conferir também num Chromium antigo.
+
 **Notícias da TV** (função `noticias`): lê Conab e Ministério da Agricultura no máximo a cada duas horas. Só fontes com licença que permita uso comercial, título sem alteração e fonte à vista; a Agência Brasil não serve, porque pede autorização para uso comercial. A TV escolhe em `pickNews` o que interessa às culturas da fazenda.
 
 **Talhão por safra** (`src/presence.ts`): o contorno é um só, e `fora` em `plantings` diz em quais safras o talhão não está. Vale a última marca até a safra aberta, como a cultura perene. Ler sempre por `isHere`; desativar, desenhar, dividir e excluir safra passam por ali para não mexer no passado.

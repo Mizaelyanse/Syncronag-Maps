@@ -29,3 +29,6 @@
 .tv-link { padding: 9px 12px; border-radius: 6px; background: var(--bar); color: var(--ink) !important; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
 .tv-rows { display: grid; gap: 8px; margin-top: 16px; } .tv-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px 13px; border-radius: 8px; background: var(--raise); } .tv-rows li > div { flex: 1 1 130px; } .tv-rows b, .tv-rows span { display: block; } .tv-rows span { color: var(--soft); font-size: 14px; } .tv-rows .on { color: #8fd052; }
 .tv-form fieldset { padding: 14px 0 0; border: 0; } .tv-form .check { clear: both; margin-top: 8px; } .tv-form .check input { flex: none; }
+
+/* TV antiga: ver src/tv/antiga.tsx */
+.no-gap .tv-show > header > * + *, .no-gap .tv-show time > * { margin-left: .9em; } .no-gap .tv-show > header > time { margin-left: auto; } .no-gap .tv-code > * + * { margin-top: 1em; } .no-gap .tv-keys li > * + * { margin-left: .7em; } .no-gap .tv-dots i + i { margin-left: .4em; }

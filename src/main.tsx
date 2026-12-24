@@ -7,6 +7,8 @@ import { Boundary } from './Boundary';
 import { watchErrors } from './errors';
 import { isApp } from './native';
 
+// public/compat.js: daqui em diante o navegador deu conta
+(window as any).__pronto = true;
 watchErrors();
 
 createRoot(document.getElementById('root')!).render(<Boundary><App /></Boundary>);

@@ -26,6 +26,8 @@ npx cap sync android > /dev/null
 PAGINA=android/app/src/main/assets/public/index.html
 sed -i 's#<meta http-equiv="Content-Security-Policy"[^>]*>##' "$PAGINA"
 ! grep -q Content-Security-Policy "$PAGINA" && grep -q 'type="module"' "$PAGINA" || { echo "página do APK inesperada"; exit 1; }
+# a versão para TV antiga é só do site
+rm -rf android/app/src/main/assets/public/antiga
 (cd android && ./gradlew assembleRelease -q --console=plain ${GRADLE_INIT:+-I "$GRADLE_INIT"} 2> >(grep -v '^Picked up' >&2))
 APK=android/app/build/outputs/apk/release/app-release.apk
 FERR=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
