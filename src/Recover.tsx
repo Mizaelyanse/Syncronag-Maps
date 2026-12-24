@@ -7,7 +7,7 @@ import { Icon } from './Icon';
 import { access, ROLE } from './session';
 
 /** Na tela de entrada: pede ao suporte um acesso novo. Nenhuma senha muda até alguém do suporte conferir quem é. */
-export function RecoverForm({ company, onBack }: { company: string; onBack: () => void }) {
+export function RecoverForm({ company, known, onBack }: { company: string; /** Já está dentro e só esqueceu a senha. */ known?: { nome: string; login: string }; onBack: () => void }) {
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -25,7 +25,7 @@ export function RecoverForm({ company, onBack }: { company: string; onBack: () =
         <img src="./icon.svg" alt="" width="56" height="56" />
         <h1>Pedido enviado</h1>
         <p>O suporte vai conferir os seus dados e mandar o novo acesso para o WhatsApp ou o e-mail que você informou.</p>
-        <button className="primary">Voltar para a entrada</button>
+        <button className="primary">{known ? 'Voltar' : 'Voltar para a entrada'}</button>
       </form>
     </div>
   );
@@ -36,9 +36,9 @@ export function RecoverForm({ company, onBack }: { company: string; onBack: () =
         <p>Preencha para o suporte saber quem é você e enviar o novo acesso.</p>
         {error && <p className="warn" role="alert">{error}</p>}
         <label>Empresa<input name="empresa" defaultValue={company} maxLength={80} autoComplete="organization" required /></label>
-        <label>Nome completo<input name="nome" maxLength={80} autoComplete="name" required /></label>
+        <label>Nome completo<input name="nome" defaultValue={known?.nome} maxLength={80} autoComplete="name" required /></label>
         <label>Cargo na empresa<input name="cargo" maxLength={60} autoComplete="organization-title" required /></label>
-        <label>Usuário, se lembrar<input name="usuario" maxLength={40} autoCapitalize="none" autoComplete="username" /></label>
+        <label>Usuário, se lembrar<input name="usuario" defaultValue={known?.login} maxLength={40} autoCapitalize="none" autoComplete="username" /></label>
         <label>WhatsApp com DDD<input name="whatsapp" type="tel" inputMode="tel" autoComplete="tel-national" value={phone} maxLength={20} required onChange={(e) => setPhone(formatPhone(e.target.value))} /></label>
         <label>E-mail<input name="email" type="email" maxLength={120} autoComplete="email" required /></label>
         <button className="primary" disabled={busy}>{busy ? 'Enviando' : 'Enviar pedido'}</button>

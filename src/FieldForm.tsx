@@ -37,6 +37,7 @@ export function FieldForm({ field, planting, crops, season, history, duplicate, 
         <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Abrir no Google Maps</a>
         {onNavigate && <button onClick={onNavigate}>Navegar pelo trajeto</button>}
       </div>
+      {extra}
       <fieldset>
         <legend>Talhão</legend>
         <div className="two">
@@ -70,7 +71,6 @@ export function FieldForm({ field, planting, crops, season, history, duplicate, 
         {perHa > 0 && <p className="calc">Produção total: <b>{Math.round(perHa * ha).toLocaleString('pt-BR')} {(crop?.unit ?? 'sc/ha').split('/')[0]}</b></p>}
         <label>Observações<textarea rows={4} maxLength={2000} value={planting.notes ?? ''} onChange={set('notes')} /></label>
       </fieldset>
-      {extra}
       {history.length > 0 && (
         <section>
           <h3>Outras safras</h3>

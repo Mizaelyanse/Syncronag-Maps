@@ -3,6 +3,8 @@ export const keyOf = (userId: string) => `syncronag-maps:u:${userId}`;
 
 /** Resultados de solo, para a ficha do talhão abrir sem internet. */
 export const soilKey = (userId: string) => `syncronag-maps:solo:${userId}`;
+/** Ordens de serviço, inclusive as que esperam a internet. */
+export const ordersKey = (userId: string) => `syncronag-maps:os:${userId}`;
 
 export const read = (key: string): any => {
   try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; }

@@ -1,8 +1,7 @@
-import { Icon } from '../Icon';
 import { advice, INFO, readings, status, type Layer, type Reading } from './interpret';
 import { complete, KEYS } from './parse';
 import { BasesPie, ResultPie, TexturePie } from './Pie';
-import { br, num, ordered, type Latest, type SoilRow } from './store';
+import { br, num, ordered, type Latest } from './store';
 import './solo.css';
 
 function Bar({ r }: { r: Reading }) {
@@ -52,25 +51,5 @@ export function Verdict({ current }: { current: Latest }) {
 export const ToDo = ({ current }: { current: Latest }) => (
   <ul className="solo-todo">{advice(ordered(current)).map((a) => <li key={a.title}><b>{a.title}</b>{a.text}</li>)}</ul>
 );
-
-/** A análise atual dentro da ficha do talhão, para toda a empresa. */
-export function SoilCard({ current, onOpen }: { current: Latest | null; /** Só o administrador. */ onOpen?: () => void }) {
-  if (!current) return null;
-  return (
-    <section className="solo-card">
-      <h3>Análise de solo</h3>
-      <Verdict current={current} />
-      <details>
-        <summary>Ver a análise completa</summary>
-        <Pies current={current} />
-        <h3>O que fazer</h3>
-        <ToDo current={current} />
-        {current.layers.map((l: SoilRow) => <LayerView key={l.id} layer={l} />)}
-        <Notice />
-      </details>
-      {onOpen && <button onClick={onOpen}><Icon name="soil" />Abrir em Análise de solo</button>}
-    </section>
-  );
-}
 
 export const Notice = () => <p className="solo-soft">Esta explicação ajuda a entender o laudo, com as faixas do IAC, feitas para São Paulo. A dose de calcário, gesso e adubo é o agrônomo quem define.</p>;

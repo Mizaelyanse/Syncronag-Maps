@@ -16,7 +16,7 @@ Entrada com empresa, usuário e senha. O nome da empresa vale com ou sem acento 
 | Suporte | Cadastra empresas e pessoas, responde pedidos, envia notificações, libera plugins, emite auditoria com selo, bloqueia e exclui |
 | Administrador e TI | Cuidam das pessoas (criam, bloqueiam e excluem editores e visitantes), pedem plugins, selos e a exclusão da empresa, veem e exportam os mapas. Não editam mapas |
 | Editor | Desenha e altera mapas, trajetos, cadastros e o que vier dos plugins liberados |
-| Operador | Consulta e navega |
+| Operador | Consulta, navega e registra ordens de serviço |
 | Visitante | Consulta e navega por até 72 horas, sem menu nem senha. Técnico é o mesmo, mantido para quem já tinha |
 | Operador | Reservado. Aparece desligado na lista |
 
@@ -32,7 +32,9 @@ A entrada passa pela função `acessos`, que conta as senhas erradas: no 5º err
 
 **Fundo do mapa:** cada aparelho escolhe entre satélite e branco (`Ground`, em `src/MapView.tsx`). No branco nenhuma imagem da Esri é baixada; ao desenhar, o satélite volta sozinho.
 
-**Análise de solo** (`src/solo/`) é o único plugin do administrador. O PDF do laudo é lido no aparelho (`parse.ts`, que não depende do laboratório) e interpretado com as faixas do Sistema IAC (`interpret.ts`). Nenhuma amostra é salva sem um talhão. O laudo e o PDF (`solo_laudos`, `solo_arquivos`) só o administrador lê; o resultado (`solo_amostras`) aparece para a empresa na ficha do talhão. Os tratos (`solo_tratos`) são registrados pelo administrador e pelo Editor, e formam com as análises o histórico do talhão; o visitante não os vê.
+**Análise de solo** (`src/solo/`) é o único plugin do administrador. O PDF do laudo é lido no aparelho (`parse.ts`, que não depende do laboratório) e interpretado com as faixas do Sistema IAC (`interpret.ts`). Nenhuma amostra é salva sem um talhão. O laudo e o PDF (`solo_laudos`, `solo_arquivos`) só o administrador lê; o resultado (`solo_amostras`) aparece para a empresa na ficha do talhão.
+
+**Ordens de serviço** (`src/os/`, tabela `solo_tratos`): registradas pelo administrador e pelo operador, com número aleatório que não se repete na empresa. Não dependem de plugin. Sem internet, ficam no aparelho e vão depois com o mesmo `id`, para não duplicar. O Editor só vê; o visitante nem isso. O operador não tem menu: `src/os/Operator.tsx`.
 
 **TV da fazenda** (`src/tv/`, endereço `?tv`): a TV recebe um código e um segredo (`tv_pedir`), o administrador aprova (`tv_ligar`) e ela pergunta a cada 10 segundos o que mudou (`tv_dados`, que responde só "igual" quando nada mudou). O banco guarda apenas o resumo do segredo, e a chave só lê.
 
@@ -48,7 +50,7 @@ O trajeto mudado em dois aparelhos é juntado por `src/mergeRoute.ts`, e a fazen
 
 O selo de auditoria é conferido em `?selo=CÓDIGO`, sem login.
 
-As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql`, `012_editor.sql`, `013_recuperar_acesso.sql`, `014_limites.sql`, `015_solo.sql`, `016_tv.sql`, `017_aceite_unico.sql`, `018_visitante_operador.sql`, `019_enviar_auditoria.sql` e `020_tratos.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
+As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql`, `012_editor.sql`, `013_recuperar_acesso.sql`, `014_limites.sql`, `015_solo.sql`, `016_tv.sql`, `017_aceite_unico.sql`, `018_visitante_operador.sql`, `019_enviar_auditoria.sql`, `020_tratos.sql` e `021_ordens_servico.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
 Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
 
 ## Plugins

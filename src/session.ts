@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from './cloud';
 import { isApp, VERSION } from './native';
-import { drop, keyOf, read, soilKey, write } from './storage';
+import { drop, keyOf, ordersKey, read, soilKey, write } from './storage';
 
 export type Role = 'SUPORTE' | 'ADM' | 'TI' | 'EDITOR' | 'OPERADOR' | 'TECNICO' | 'VISITANTE';
 export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; /** Administrador que ainda não aceitou os termos. */ aceitarTermos?: boolean; /** Fim do prazo do visitante. */ venceEm?: string | null; papel: 'SUPORTE' | 'ADM' | 'EDITOR' | 'TECNICO'; funcao?: Role; /** Grava nos mapas. Quem decide é o servidor. */ editaMapa?: boolean; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
 /** `papel` é o poder; a função é o nome de quem o tem. Mesma lista de supabase/functions/acessos. */
 export const ROLE: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administrador', TI: 'TI', EDITOR: 'Editor', OPERADOR: 'Operador', TECNICO: 'Técnico', VISITANTE: 'Visitante' };
-export const ROLE_HINT: Record<string, string> = { ADM: 'cuida das pessoas e dos plugins, sem editar mapas', TI: 'mesmo acesso do administrador', EDITOR: 'edita mapas, trajetos e plugins', OPERADOR: 'vê os mapas e navega', TECNICO: 'só visualiza', VISITANTE: 'vê e navega por até 3 dias' };
+export const ROLE_HINT: Record<string, string> = { ADM: 'cuida das pessoas e dos plugins, sem editar mapas', TI: 'mesmo acesso do administrador', EDITOR: 'edita mapas, trajetos e plugins', OPERADOR: 'vê os mapas e registra os serviços', TECNICO: 'só visualiza', VISITANTE: 'vê e navega por até 3 dias' };
 /** `papel` antigo, guardado no aparelho antes de existir o Editor: valia o ADM. */
 export const canEdit = (u: User) => u.editaMapa ?? (u.papel === 'ADM' || u.papel === 'EDITOR');
 export const roleOf = (u: User) => ROLE[u.funcao ?? u.papel];
@@ -140,7 +140,7 @@ export function useSession() {
     const id = now.current?.id;
     const { error } = await cloud!.auth.signOut({ scope: 'local' });
     if (error) throw error;
-    if (id) { drop(keyOf(id)); drop(soilKey(id)); }
+    if (id) { drop(keyOf(id)); drop(soilKey(id)); drop(ordersKey(id)); }
     set(null);
   }, []);
 
