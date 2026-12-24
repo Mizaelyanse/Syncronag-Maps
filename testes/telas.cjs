@@ -131,6 +131,9 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     check('recuperar acesso leva a empresa digitada', (await m.inputValue('[name=empresa]')) === 'Fazenda Teste' && (await m.locator('.login input').count()) === 6);
     await m.click('.login >> text=Voltar');
     check('voltar para a entrada', (await m.locator('[name=senha]').count()) === 1);
+    await m.goto(url + '?visita=Fazenda+Teste');
+    check('link do visitante leva a empresa e pede só o número', (await m.locator('.login input').first().inputValue()) === 'Fazenda Teste' && (await m.locator('.login input').count()) === 2);
+    await m.click('text=Tenho usuário e senha');
     check('celular sem rolagem lateral', await m.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth));
     // sem satélite, o fundo clareia para os talhões continuarem legíveis
     const c = await browser.newContext({ viewport: { width: 1000, height: 600 } });

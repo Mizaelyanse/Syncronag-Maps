@@ -19,9 +19,11 @@ const PLUGINS: Record<string, string> = { trajeto: 'Rotas', locais: 'Locais e á
 const FUNCOES: Record<string, { papel: string; nome: string }> = {
   ADM: { papel: 'ADM', nome: 'administrador' }, TI: { papel: 'ADM', nome: 'TI' },
   EDITOR: { papel: 'EDITOR', nome: 'editor' },
-  TECNICO: { papel: 'TECNICO', nome: 'técnico' }, VISITANTE: { papel: 'TECNICO', nome: 'visitante' },
+  OPERADOR: { papel: 'TECNICO', nome: 'operador' }, TECNICO: { papel: 'TECNICO', nome: 'técnico' }, VISITANTE: { papel: 'TECNICO', nome: 'visitante' },
   SUPORTE: { papel: 'SUPORTE', nome: 'suporte' },
 };
+/** Regras do banco, em 018_visitante_operador.sql. */
+const CHEIO: Record<string, string> = { ADM: '2 administradores', EDITOR: '2 editores', VISITANTE: '4 visitantes com acesso valendo', OPERADOR: '80 operadores' };
 /** Poderes que o ADM (ou TI) da empresa cria, bloqueia, muda e exclui. ADM e TI são com o suporte. */
 const DA_EMPRESA = ['EDITOR', 'TECNICO'];
 const CATEGORIAS = ['geral', 'pagamento', 'manutencao', 'urgente'];
@@ -82,7 +84,7 @@ const zerarFalhas = async (id: string) => { certo(await db.from('tentativas').up
 /** Confere a senha, contando os erros. Devolve a sessão nova, ou recusa com o motivo. */
 async function conferirSenha(p: Perfil, senha: unknown, agente: string, errado = ERRADO) {
   const { data: t } = await db.from('tentativas').select('espera_ate').eq('usuario', p.id).maybeSingle();
-  const travado = 'Acesso travado por muitas senhas erradas. Peça para liberar: o administrador da empresa libera editores e visitantes, e o suporte libera os administradores.';
+  const travado = 'Acesso travado por muitas senhas erradas. Peça para liberar: o administrador da empresa libera editores e operadores, e o suporte libera os administradores.';
   const espera = (ate: string) => { const min = Math.max(1, Math.ceil((Date.parse(ate) - Date.now()) / 60000)); return `Muitas tentativas. Espere ${min} ${min === 1 ? 'minuto' : 'minutos'}.`; };
   if (t?.espera_ate === 'infinity') throw new Recusa(travado);
   if (t?.espera_ate && Date.parse(t.espera_ate) > Date.now()) throw new Recusa(espera(t.espera_ate));
@@ -151,6 +153,7 @@ async function recuperar(b: any, ip: string) {
 
 /** Troca a própria senha. No primeiro acesso a provisória acabou de ser digitada; depois, a atual é pedida. Os outros aparelhos saem. */
 async function trocarMinhaSenha(eu: Perfil, b: any, token: string, agente: string) {
+  exige(eu.funcao !== 'VISITANTE', 'Visitante não tem senha.');
   const nova = senhaValida(b.nova);
   const { data: p } = await db.from('perfis').select('trocar_senha').eq('id', eu.id).single();
   if (!p?.trocar_senha) {
@@ -169,10 +172,76 @@ async function trocarMinhaSenha(eu: Perfil, b: any, token: string, agente: strin
   return {};
 }
 
-async function criarUsuario(empresa: string, funcao: string, u: any) {
+// ---------- Visitante: entra só com a empresa e um número de 8 dígitos ----------
+const resumoVisita = (empresa: string, numero: string) => resumo(`${empresa}|${numero}|visita`);
+const senhaVisita = (numero: string) => `Visita-${numero}`;
+const sorteio = () => String(crypto.getRandomValues(new Uint32Array(2)).reduce((s, n) => (s * 4294967296 + n) % 1e8, 0)).padStart(8, '0');
+/** Número que ninguém mais da empresa tem. Fica guardado só o resumo. */
+async function numerar(perfil: string, empresa: string) {
+  for (let i = 0; i < 5; i++) {
+    const numero = sorteio(), { error } = await db.from('visitas').upsert({ perfil, empresa, numero: await resumoVisita(empresa, numero) });
+    if (!error) return numero;
+    if (error.code !== '23505') throw error;
+  }
+  throw new Error('sem número');
+}
+async function criarVisita(empresa: string, u: any) {
+  const nome = texto(u?.nome, 80), horas = Math.min(72, Math.max(1, Number(u?.horas) || 72));
+  exige(nome, 'Informe o nome do visitante.');
+  // o usuário interno nunca aparece: o visitante não digita
+  const login = `visita-${crypto.randomUUID().slice(0, 13)}`;
+  const { data, error } = await db.auth.admin.createUser({ email: emailDe(login, empresa), password: `${crypto.randomUUID()}Aa1`, email_confirm: true });
+  if (error) throw error;
+  try {
+    const vence_em = new Date(Date.now() + horas * 36e5).toISOString();
+    certo(await db.from('perfis').insert({ id: data.user.id, empresa, login, nome, papel: 'TECNICO', funcao: 'VISITANTE', trocar_senha: false, vence_em }));
+    const numero = await numerar(data.user.id, empresa);
+    const { error: e2 } = await db.auth.admin.updateUserById(data.user.id, { password: senhaVisita(numero) });
+    if (e2) throw e2;
+    return { id: data.user.id, empresa, login, nome, funcao: 'VISITANTE', numero, vence_em };
+  } catch (e) {
+    await db.auth.admin.deleteUser(data.user.id);
+    throw e;
+  }
+}
+async function entrarVisita(b: any, agente: string, ip: string) {
+  const numero = String(b.numero ?? '').replace(/\D/g, ''), errado = 'Empresa ou número incorretos. Confira a mensagem que você recebeu.';
+  let cod = codigo(b.empresa);
+  exige(cod && numero.length === 8, 'Informe a empresa e o número de 8 dígitos.');
+  // depois de renomeada, a empresa continua com o código antigo
+  const { data: e } = await db.from('empresas').select('codigo').eq('codigo', cod).maybeSingle();
+  if (!e) cod = (certo(await db.from('empresas').select('codigo,nome')) ?? []).find((x: any) => codigo(x.nome) === cod)?.codigo ?? cod;
+  const origem = await resumo(`${ip.replace(/[.:]/g, 'Z')}|visita`), hora = new Date(Date.now() - 36e5).toISOString();
+  const erros = async (campo: string, v: string) => (await db.from('visitas_erros').select('em', { count: 'exact', head: true }).eq(campo, v).gte('em', hora)).count ?? 0;
+  const [daqui, dela] = await Promise.all([erros('origem', origem), erros('empresa', cod)]);
+  exige(daqui < 10 && dela < 60, 'Muitas tentativas. Espere uma hora ou peça outro número ao administrador.');
+  const { data: v } = await db.from('visitas').select(`perfis(${COLUNAS},ativo,vence_em)`).eq('empresa', cod).eq('numero', await resumoVisita(cod, numero)).maybeSingle<any>();
+  const p = v?.perfis;
+  if (!p) {
+    await db.from('visitas_erros').insert({ origem, empresa: cod });
+    await db.from('visitas_erros').delete().lt('em', new Date(Date.now() - 864e5).toISOString());
+    throw new Recusa(errado);
+  }
+  exige(Date.parse(p.vence_em) > Date.now(), 'O prazo deste acesso terminou. Peça outro número ao administrador da fazenda.');
+  exige(p.ativo, 'Este acesso está bloqueado. Fale com o administrador da fazenda.');
+  const { data: u } = await db.auth.admin.getUserById(p.id);
+  const cliente = createClient(BASE, PUBLICA, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { 'User-Agent': agente } } });
+  const { data, error } = await cliente.auth.signInWithPassword({ email: u!.user!.email!, password: senhaVisita(numero) });
+  if (error || !data.session) throw error ?? new Error('sem sessão');
+  return { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
+}
+
+/** Sugere um usuário livre: "carlos" ocupado vira "carlos.silva" ou "carlos2". */
+async function livre(empresa: string, login: string, nome: string) {
+  const usados = new Set((certo(await db.from('perfis').select('login').eq('empresa', empresa)) ?? []).map((x: any) => x.login));
+  const partes = codigo(nome).split('-').filter(Boolean), ultimo = partes.length > 1 ? `${partes[0]}.${partes.at(-1)}` : '';
+  return [ultimo, ...Array.from({ length: 98 }, (_, i) => `${login}${i + 2}`)].filter((l) => l && l.length <= 40 && !usados.has(l))[0] ?? '';
+}
+async function criarUsuario(empresa: string, funcao: string, u: any): Promise<{ id: string; empresa: string; login: string; nome: string; funcao: string; numero?: string; vence_em?: string }> {
+  if (funcao === 'VISITANTE') return await criarVisita(empresa, u);
   const { login, nome } = conferirPessoa(u), senha = senhaValida(u?.senha), papel = FUNCOES[funcao].papel;
   const { data: ja } = await db.from('perfis').select('id').eq('empresa', empresa).eq('login', login).maybeSingle();
-  exige(!ja, `O usuário ${login} já existe na empresa.`);
+  if (ja) throw new Recusa(`Já existe um usuário ${login} nesta empresa. Use outro, como ${await livre(empresa, login, nome)}.`);
   const { data, error } = await db.auth.admin.createUser({ email: emailDe(login, empresa), password: senha, email_confirm: true });
   if (error) throw fraca(error);
   const { error: e2 } = await db.from('perfis').insert({ id: data.user.id, empresa, login, nome, papel, funcao });
@@ -263,11 +332,13 @@ async function dosUsuarios(eu: Perfil, b: any) {
     exige(suporte || DA_EMPRESA.includes(FUNCOES[funcao].papel), 'Administradores e TI são criados pelo suporte.');
     const { data } = await db.from('empresas').select('excluida').eq('codigo', empresa).maybeSingle();
     exige(data && !data.excluida, 'Empresa não encontrada.');
+    // versões antigas mostrariam uma senha que o visitante não usa mais
+    exige(funcao !== 'VISITANTE' || b.horas, 'O visitante agora entra com um número. Atualize o aplicativo, ou recarregue a página, para criar.');
     const novo = await criarUsuario(empresa, funcao, b);
-    await auditar(eu, empresa, `Usuário ${marca(novo)} liberado como ${FUNCOES[funcao].nome}`);
+    await auditar(eu, empresa, funcao === 'VISITANTE' ? `Visitante ${novo.nome} liberado por ${Math.round((Date.parse(novo.vence_em!) - Date.now()) / 36e5)} horas` : `Usuário ${marca(novo)} liberado como ${FUNCOES[funcao].nome}`);
     return novo;
   }
-  const { data: alvo } = await db.from('perfis').select(`${COLUNAS},excluir_em`).eq('id', String(b.id)).maybeSingle<any>();
+  const { data: alvo } = await db.from('perfis').select(`${COLUNAS},excluir_em,vence_em`).eq('id', String(b.id)).maybeSingle<any>();
   exige(alvo && (suporte || (alvo.empresa === eu.empresa && DA_EMPRESA.includes(alvo.papel))), 'Usuário não encontrado.');
   exige(alvo.id !== eu.id, 'Use "Minha conta" para mudar o seu próprio acesso.');
   exige(!alvo.excluir_em || b.acao === 'restaurar_usuario', 'Este perfil está em exclusão. Desfaça a exclusão antes.');
@@ -281,6 +352,12 @@ async function dosUsuarios(eu: Perfil, b: any) {
     await zerarFalhas(alvo.id);
     await auditar(eu, alvo.empresa, `Acesso de ${marca(alvo)} liberado depois de senhas erradas`);
     return {};
+  }
+  if (b.acao === 'trocar_senha' && alvo.funcao === 'VISITANTE') {
+    const numero = await numerar(alvo.id, alvo.empresa), { error } = await db.auth.admin.updateUserById(alvo.id, { password: senhaVisita(numero) });
+    if (error) throw error;
+    await auditar(eu, alvo.empresa, `Número novo para o visitante ${alvo.nome}`);
+    return { numero, vence_em: alvo.vence_em };
   }
   if (b.acao === 'trocar_senha') {
     const { error } = await db.auth.admin.updateUserById(alvo.id, { password: senhaValida(b.senha) });
@@ -299,6 +376,7 @@ async function dosUsuarios(eu: Perfil, b: any) {
     exige(FUNCOES[funcao] && funcao !== 'SUPORTE' && alvo.papel !== 'SUPORTE', 'Função inválida.');
     exige(suporte || DA_EMPRESA.includes(FUNCOES[funcao].papel), 'Administradores e TI são criados pelo suporte.');
     if (funcao === alvo.funcao) return {};
+    exige(funcao !== 'VISITANTE' && alvo.funcao !== 'VISITANTE', 'Visitante tem prazo e não muda de função. Crie outro acesso.');
     exige(alvo.papel !== 'ADM' || FUNCOES[funcao].papel === 'ADM' || (await outroAdm()), 'É a única pessoa com acesso de administrador. Libere outra antes.');
     certo(await db.from('perfis').update({ funcao, papel: FUNCOES[funcao].papel }).eq('id', alvo.id));
     await auditar(eu, alvo.empresa, `Função de ${marca(alvo)} alterada de ${FUNCOES[alvo.funcao].nome} para ${FUNCOES[funcao].nome}`);
@@ -306,6 +384,12 @@ async function dosUsuarios(eu: Perfil, b: any) {
   }
   if (b.acao === 'excluir_usuario') {
     exige(DA_EMPRESA.includes(alvo.papel) || (await outroAdm()), alvo.papel === 'ADM' ? 'É a única pessoa com acesso de administrador. Libere outra antes, ou exclua a empresa.' : 'É a única pessoa do suporte.');
+    if (alvo.funcao === 'VISITANTE') {
+      await auditar(eu, alvo.empresa, 'Visitante excluído antes do prazo');
+      const { error } = await db.auth.admin.deleteUser(alvo.id);
+      if (error) throw error;
+      return {};
+    }
     const quando = new Date(Date.now() + DIAS * 864e5);
     certo(await db.from('perfis').update({ ativo: false, excluir_em: quando.toISOString() }).eq('id', alvo.id));
     await baixar(eu, { tipo: 'excluir_perfil', perfil: alvo.id });
@@ -330,8 +414,9 @@ async function criarEmpresa(eu: Perfil, b: any) {
   exige(pessoas.every((p) => FUNCOES[p?.funcao] && p.funcao !== 'SUPORTE'), 'Escolha a função de cada pessoa.');
   exige(pessoas.some((p) => FUNCOES[p.funcao].papel === 'ADM'), 'Cadastre pelo menos um administrador ou TI.');
   // confere tudo antes de gravar qualquer coisa
-  const logins = pessoas.map((p) => { senhaValida(p.senha); return conferirPessoa(p).login; });
-  exige(new Set(logins).size === logins.length, 'Há duas pessoas com o mesmo usuário.');
+  const logins = pessoas.filter((p) => p.funcao !== 'VISITANTE').map((p) => { senhaValida(p.senha); return conferirPessoa(p).login; });
+  const igual = logins.find((l, i) => logins.indexOf(l) !== i);
+  exige(!igual, `Há duas pessoas com o usuário ${igual}. Mude um deles, com o sobrenome ou um número.`);
 
   const dados = ficha(b);
   dados.responsavel ||= texto(pessoas.find((p) => FUNCOES[p.funcao].papel === 'ADM').nome, 80);
@@ -347,7 +432,7 @@ async function criarEmpresa(eu: Perfil, b: any) {
   }
   await auditar(eu, cod, 'Empresa liberada');
   for (const f of feitas) await auditar(eu, cod, `Usuário ${marca(f)} liberado como ${FUNCOES[f.funcao].nome}`);
-  return { empresa: cod, login: feitas[0].login, pessoas: feitas.map(({ login, nome, funcao }) => ({ login, nome, funcao })) };
+  return { empresa: cod, login: feitas[0].login, pessoas: feitas.map(({ login, nome, funcao, numero, vence_em }) => ({ login, nome, funcao, numero, vence_em })) };
 }
 
 async function doSuporte(eu: Perfil, b: any) {
@@ -373,6 +458,7 @@ async function doSuporte(eu: Perfil, b: any) {
     if (b.recusar === true) { certo(await fecha('recusado')); return {}; }
     const { data: p } = await db.from('perfis').select(`${COLUNAS},ativo,excluir_em`).eq('id', String(b.perfil)).maybeSingle<any>();
     exige(p && p.id !== eu.id, 'Escolha de quem é o acesso.');
+    exige(p.funcao !== 'VISITANTE', 'Visitante não tem senha. O administrador cria outro número.');
     exige(p.ativo && !p.excluir_em, 'Este acesso está bloqueado ou excluído. Libere na pasta da empresa antes de enviar uma senha nova.');
     const { error } = await db.auth.admin.updateUserById(p.id, { password: senhaValida(b.senha) });
     if (error) throw fraca(error);
@@ -585,11 +671,12 @@ Deno.serve(async (req) => {
     // o nome do aparelho, para a lista de aparelhos conectados
     const agente = `${(req.headers.get('User-Agent') ?? '').slice(0, 250)}${b?.aplicativo === true ? ' SyncronagMapsApp' : ''}`;
     if (b?.acao === 'recuperar_acesso') return responde(200, await recuperar(b, req.headers.get('cf-connecting-ip') ?? (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim()));
+    if (b?.acao === 'entrar_visita') return responde(200, await entrarVisita(b, agente, req.headers.get('cf-connecting-ip') ?? (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim()));
     if (b?.acao === 'entrar') return responde(200, await entrar(b, agente));
     const { data } = await db.auth.getUser(token);
     if (!data?.user) return responde(401, { erro: 'Entre de novo na sua conta.' });
-    const { data: eu } = await db.from('perfis').select(`${COLUNAS},ativo,empresas(ativa,excluida)`).eq('id', data.user.id).maybeSingle<any>();
-    if (!eu?.ativo || !eu.empresas?.ativa || eu.empresas.excluida) return responde(403, { erro: 'Acesso bloqueado.' });
+    const { data: eu } = await db.from('perfis').select(`${COLUNAS},ativo,vence_em,empresas(ativa,excluida)`).eq('id', data.user.id).maybeSingle<any>();
+    if (!eu?.ativo || (eu.vence_em && Date.parse(eu.vence_em) <= Date.now()) || !eu.empresas?.ativa || eu.empresas.excluida) return responde(403, { erro: 'Acesso bloqueado.' });
     if (nivel(token) !== 'aal2' && (await celulares(eu.id)).length) {
       if (b?.acao === 'usar_codigo_reserva') return responde(200, await usarReserva(eu, b));
       return responde(403, { erro: 'Digite o código do celular.' });
@@ -597,9 +684,8 @@ Deno.serve(async (req) => {
     return responde(200, await executar(eu, b, token, agente));
   } catch (e) {
     if (e instanceof Recusa) return responde(400, { erro: e.message });
-    // regra do banco, em 014_limites.sql
-    const cheio = /LIMITE_(ADM|EDITOR)/.exec(String((e as any)?.message ?? ''));
-    if (cheio) return responde(400, { erro: `A empresa já tem 2 ${cheio[1] === 'ADM' ? 'administradores' : 'editores'}, que é o limite. Exclua um ou mude a função dele antes.` });
+    const cheio = /LIMITE_([A-Z]+)/.exec(String((e as any)?.message ?? ''));
+    if (cheio) return responde(400, { erro: `A empresa já tem ${CHEIO[cheio[1]]}, que é o limite. Exclua um antes.` });
     console.error(e);
     return responde(500, { erro: 'Erro no servidor. Tente de novo.' });
   }

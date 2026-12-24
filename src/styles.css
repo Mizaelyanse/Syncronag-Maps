@@ -223,6 +223,11 @@ dialog:has(.plugins) { width: 520px; }
 .picker li button:hover { background: var(--raise); }
 .switch { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; margin-top: 12px; background: var(--bar); border-radius: 9px; }
 .switch button { background: none; border-color: transparent; }
+.visit-until { padding: 11px 16px; background: var(--raise); border-left: 5px solid var(--accent); }
+.find-user { margin-bottom: 14px; }
+.repeated button { margin-left: 6px; }
+.login .visit { width: 100%; margin-top: 10px; padding: 11px; border-color: var(--accent); background: none; }
+.sheet.person small.warn { display: block; margin: 5px 0 0; padding: 4px 8px; font-size: 13px; }
 #fundo { margin-top: 14px; }
 .switch.ground { margin: 6px 0 12px; }
 .switch [aria-checked=true] { background: var(--accent); color: var(--on-accent); font-weight: 600; }

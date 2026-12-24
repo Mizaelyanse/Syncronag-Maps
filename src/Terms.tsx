@@ -51,7 +51,7 @@ function Text() {
       <p>Os dados ficam guardados enquanto a empresa usar o sistema. O aparelho mantém uma cópia para funcionar sem internet, apagada ao sair da conta. Também guardamos cópias de segurança dos mapas por 14 dias, para recuperar algo perdido.</p>
       <h3>Exclusão</h3>
       <ul>
-        <li>Você pede a exclusão do seu perfil em <b>Minha conta</b>. O administrador exclui editores e visitantes direto, e pede a exclusão da empresa.</li>
+        <li>Você pede a exclusão do seu perfil em <b>Minha conta</b>. O administrador exclui editores e operadores direto, e pede a exclusão da empresa. O acesso de visitante dura até 72 horas e é apagado sozinho depois do prazo.</li>
         <li>Quando a exclusão é confirmada, o acesso acaba na hora. Os dados saem do sistema em 30 dias. Esse prazo protege contra exclusão por engano, e até o fim dele é possível desfazer.</li>
         <li>Ao excluir uma pessoa, o histórico do que ela fez continua com a empresa, sem o nome dela. Ao excluir a empresa, sai tudo: mapas, usuários e histórico.</li>
       </ul>

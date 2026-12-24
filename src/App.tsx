@@ -28,6 +28,7 @@ import { latest, useSoil } from './solo/store';
 import { TvDialog } from './tv/TvDialog';
 import { TvScreen } from './tv/TvScreen';
 import { useSun } from './sun';
+import { until } from './Visit';
 import { Notices } from './Notices';
 import { SupportScreen } from './Support';
 import { addPath, formatMeters, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from './route';
@@ -528,7 +529,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   }
 
   const signOut = () => setDialog({
-    title: 'Sair da conta?', text: 'Os mapas continuam salvos na empresa. Para voltar, você vai precisar da empresa, do usuário e da senha.', ok: 'Sair',
+    title: 'Sair da conta?', text: user?.venceEm ? `Para voltar, use o mesmo número. Ele vale até ${until(user.venceEm)}.` : 'Os mapas continuam salvos na empresa. Para voltar, você vai precisar da empresa, do usuário e da senha.', ok: 'Sair',
     run: async () => {
       try {
         if (!(await store.syncNow()) && !store.reader) return setToast({ text: 'Ainda há alterações não enviadas. Conecte-se à internet antes de sair.' });
@@ -539,6 +540,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     },
   });
   const adm = user?.papel === 'ADM';
+  /** Só vê e navega: sem menu, sem notificações e sem exportar. */
+  const visitor = user?.funcao === 'VISITANTE';
   const soil = useSoil(user);
   const [soilField, setSoilField] = useState<string>();
   const soilNow = useMemo(() => (selected ? latest(soil.rows, selected.id) : null), [soil.rows, selected?.id]);
@@ -608,7 +611,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   return (
     <div className={`app${reader ? ' reader' : ''}${rec || target ? ' going' : ''}${drawing ? ' drawing' : ''}${sideOpen ? '' : ' folded'}${user?.papel === 'ADM' ? ' adm' : ''}`}>
       <header>
-        {user && <button className="burger" aria-label="Abrir menu" disabled={busy} onClick={() => setPanel('menu')}><Icon name="menu" />{narrow && <i className={store.sync === 'ok' && store.dirty ? 'busy' : store.sync} />}</button>}
+        {visitor && <button className="burger" aria-label="Sair" title="Sair" disabled={busy} onClick={signOut}><Icon name="exit" /></button>}
+        {user && !visitor && <button className="burger" aria-label="Abrir menu" disabled={busy} onClick={() => setPanel('menu')}><Icon name="menu" />{narrow && <i className={store.sync === 'ok' && store.dirty ? 'busy' : store.sync} />}</button>}
         <img src="./icon.svg" alt="" width="30" height="30" />
         <h1>Syncronag Maps</h1>
         <label className="pick"><span>Fazenda</span>
@@ -628,7 +632,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           <input aria-label="Buscar local" placeholder="Município ou coordenadas" value={query} onChange={(e) => setQuery(e.target.value)} />
           <button aria-label="Buscar" disabled={searching}><Icon name="search" /></button>
         </form>
-        <div className={adm && !isApp ? 'menu export' : 'menu desk'}>
+        <div hidden={visitor} className={adm && !isApp ? 'menu export' : 'menu desk'}>
           <button disabled={tool !== 'pan'} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="file" /> Arquivo</button>
           {menu && <>
             <div className="shade" onClick={() => setMenu(false)} />
@@ -642,7 +646,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           <input ref={file} type="file" accept={isMobile ? undefined : '.kml,.gpx,.json,.geojson'} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importFile(f); }} />
         </div>
         {user ? <>
-          <Notices user={user} quiet={tool !== 'pan' || !!goal || !!rec || !!panel || !!dialog || !!store.guest} open={panel === 'notices'} setOpen={(v) => setPanel(v ? 'notices' : null)} />
+          {!visitor && <Notices user={user} quiet={tool !== 'pan' || !!goal || !!rec || !!panel || !!dialog || !!store.guest} open={panel === 'notices'} setOpen={(v) => setPanel(v ? 'notices' : null)} />}
           <SyncStatus sync={store.sync} dirty={store.dirty} onSync={store.syncNow} />
         </> : <button className="primary" onClick={onLogin}>Entrar</button>}
       </header>
@@ -752,6 +756,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
             onClose={() => setSelectedId(null)} onDelete={() => removeField(selected)}
           />
         ) : <>
+          {user?.venceEm && <p className="visit-until">Visita liberada até {until(user.venceEm)}</p>}
           <section>
             <h2>Culturas</h2>
             <p className="total"><b>{formatHa(total)}</b> em {fields.length} {fields.length === 1 ? 'talhão' : 'talhões'}</p>

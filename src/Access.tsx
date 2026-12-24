@@ -5,12 +5,13 @@ import { Icon } from './Icon';
 import { LIMIT, NewUser } from './NewUser';
 import { RecoverForm } from './Recover';
 import { TermsDialog } from './Terms';
+import { spaced, until, VisitForm, visitLink } from './Visit';
 import { access, canEdit, code, ROLE, ROLE_HINT, signIn, type Role, type User } from './session';
 
-export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null; visto_em: string | null; versao: string | null; aplicativo: boolean | null; aceitou_em: string | null };
-export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em,visto_em,versao,aplicativo,aceitou_em';
+export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null; visto_em: string | null; versao: string | null; aplicativo: boolean | null; aceitou_em: string | null; vence_em: string | null };
+export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em,visto_em,versao,aplicativo,aceitou_em,vence_em';
 /** Acessos recém-criados, para enviar às pessoas. */
-export type Ticket = { empresa: string; /** Para onde mandar, quando a pessoa pediu pela tela de entrada. */ to?: { whatsapp: string; email: string }; people: { nome: string; funcao: string; login: string; senha: string }[] };
+export type Ticket = { empresa: string; /** Para onde mandar, quando a pessoa pediu pela tela de entrada. */ to?: { whatsapp: string; email: string }; people: { nome: string; funcao: string; login: string; senha: string; /** Visitante: entra com o número, sem usuário nem senha. */ numero?: string; vence_em?: string }[] };
 
 export const newPassword = () => {
   const set = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -25,6 +26,8 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
   const [company, setCompany] = useState('');
   const [recovering, setRecovering] = useState(false);
   const [terms, setTerms] = useState(false);
+  /** O link da mensagem do visitante já traz a empresa. */
+  const [visiting, setVisiting] = useState<string | null>(() => new URLSearchParams(location.search).get('visita'));
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const v = values(e);
@@ -32,6 +35,7 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
     setError((await signIn(v.empresa, v.usuario, v.senha)) ?? '');
     setBusy(false);
   }
+  if (visiting !== null) return <VisitForm company={visiting} notice={notice} onBack={() => setVisiting(null)} />;
   if (recovering) return <RecoverForm company={company} onBack={() => setRecovering(false)} />;
   return (
     <div className="login">
@@ -43,6 +47,7 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
         <label>Usuário<input name="usuario" autoComplete="username" autoCapitalize="none" required /></label>
         <label>Senha<input name="senha" type="password" autoComplete="current-password" required /></label>
         <button className="primary" disabled={busy}>{busy ? 'Entrando' : 'Entrar'}</button>
+        <button type="button" className="visit" onClick={() => setVisiting(company)}>Entrar como visitante</button>
         <button type="button" className="link" onClick={() => setRecovering(true)}>Esqueci a senha ou o usuário</button>
         {!isMobile && <button type="button" className="link" onClick={onDemo}>Ver demonstração sem entrar</button>}
         <button type="button" className="link" onClick={() => setTerms(true)}>Termos e privacidade</button>
@@ -90,14 +95,14 @@ export function PasswordDialog({ forced, onDone, onClose }: { forced: boolean; o
   );
 }
 
-export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
+export function TicketDialog({ ticket, onAnother, onClose }: { ticket: Ticket; onAnother?: () => void; onClose: () => void }) {
   const [copied, setCopied] = useState('');
-  const one = (p: Ticket['people'][number]) => `Syncronag Maps\n${SITE}\nAplicativo Android: ${SITE}syncronag-maps.apk\nEmpresa: ${ticket.empresa}\nUsuário: ${p.login}\nSenha: ${p.senha}`;
+  const one = (p: Ticket['people'][number]) => p.numero ? `Syncronag Maps\n${visitLink(SITE, ticket.empresa)}\nEmpresa: ${ticket.empresa}\nNúmero de visitante: ${spaced(p.numero)}\nVale até ${until(p.vence_em!)}` : `Syncronag Maps\n${SITE}\nAplicativo Android: ${SITE}syncronag-maps.apk\nEmpresa: ${ticket.empresa}\nUsuário: ${p.login}\nSenha: ${p.senha}`;
   const copy = (key: string, text: string) => navigator.clipboard.writeText(text).then(() => setCopied(key), () => {});
   const many = ticket.people.length > 1;
   return (
     <Modal title={many ? 'Acessos liberados' : 'Acesso liberado'} onClose={onClose}>
-      <p>Envie os dados de cada pessoa só para ela. As senhas não aparecem de novo, e são trocadas no primeiro acesso.</p>
+      <p>{ticket.people.every((p) => p.numero) ? 'Envie só para o visitante. Este número não aparece de novo. No aplicativo ou no site, é só tocar em Entrar como visitante.' : 'Envie os dados de cada pessoa só para ela. As senhas não aparecem de novo, e são trocadas no primeiro acesso.'}</p>
       <div className="tickets">
         {ticket.people.map((p) => (
           <div key={p.login}>
@@ -111,14 +116,14 @@ export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () 
               </div>
             ) : (
               <div className="row">
-                <a className={many ? 'button' : 'button primary'} target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`Olá, ${p.nome}! Aqui está o seu acesso.\n\n${one(p)}\n\nAo entrar, o sistema pede para você criar a sua senha.`)}`}>Enviar pelo WhatsApp</a>
+                <a className={many ? 'button' : 'button primary'} target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`Olá, ${p.nome}! Aqui está o seu acesso.\n\n${one(p)}${p.numero ? '\n\nNo aplicativo, toque em Entrar como visitante.' : '\n\nAo entrar, o sistema pede para você criar a sua senha.'}`)}`}>Enviar pelo WhatsApp</a>
                 <button onClick={() => copy(p.login, one(p))}>{copied === p.login ? 'Copiado' : 'Copiar'}</button>
               </div>
             )}
           </div>
         ))}
       </div>
-      <div className="row"><button onClick={onClose}>Fechar</button></div>
+      <div className="row">{onAnother && <button onClick={onAnother}>Criar outro</button>}<button onClick={onClose}>Fechar</button></div>
     </Modal>
   );
 }
@@ -155,21 +160,23 @@ export function useAction(reload: () => Promise<void>) {
   return { busy, error, act };
 }
 
-const ORDER: Role[] = ['SUPORTE', 'ADM', 'TI', 'EDITOR', 'TECNICO', 'VISITANTE'];
-/** Funções oferecidas a quem cadastra. Técnico só vê, como o Visitante: continua valendo para quem já tem. */
-export const ROLES_SUPPORT = ['ADM', 'TI', 'EDITOR', 'VISITANTE'];
-const ROLES_COMPANY = ['EDITOR', 'VISITANTE'];
-const HEADING: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administradores', TI: 'TI', EDITOR: 'Editores', TECNICO: 'Técnicos', VISITANTE: 'Visitantes' };
+const ORDER: Role[] = ['SUPORTE', 'ADM', 'TI', 'EDITOR', 'OPERADOR', 'TECNICO', 'VISITANTE'];
+/** Funções oferecidas a quem cadastra. Técnico é o nome antigo do Operador: continua valendo para quem já tem. */
+export const ROLES_SUPPORT = ['ADM', 'TI', 'EDITOR', 'OPERADOR', 'VISITANTE'];
+const ROLES_COMPANY = ['EDITOR', 'OPERADOR', 'VISITANTE'];
+const HEADING: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administradores', TI: 'TI', EDITOR: 'Editores', OPERADOR: 'Operadores', TECNICO: 'Técnicos', VISITANTE: 'Visitantes' };
 /** "Aplicativo 1.10.0, desatualizado. Último uso em 24/12/2026" */
 const useOf = (p: Profile) => {
   if (!p.visto_em) return 'Ainda não usou';
   const old = !!p.versao && p.versao !== VERSION;
   return `${p.versao ? `${p.aplicativo ? 'Aplicativo' : 'Site'} ${p.versao}${old ? ', desatualizado' : ''}. ` : ''}Último uso em ${dayOf(p.visto_em)}`;
 };
+/** Visitante com o prazo vencido: já não entra nem ocupa vaga. */
+const gone = (p: Profile) => !!p.vence_em && Date.parse(p.vence_em) <= Date.now();
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 
 export function RoleSelect({ value, options, full = [], short, ...p }: { value?: string; options: string[]; /** Funções que já chegaram ao limite. */ full?: string[]; /** Só o nome, sem explicar o que pode. */ short?: boolean; name?: string; disabled?: boolean; onChange?: (v: string) => void }) {
-  return <select name={p.name} disabled={p.disabled} aria-label="Função" {...(p.onChange ? { value, onChange: (e) => p.onChange!(e.target.value) } : { defaultValue: value })}>{options.map((f) => <option key={f} value={f} disabled={full.includes(f) && f !== value}>{ROLE[f]}{full.includes(f) && f !== value ? `, limite de ${LIMIT[f]} atingido` : ''}{ROLE_HINT[f] && !short && !(full.includes(f) && f !== value) ? `, ${ROLE_HINT[f]}` : ''}</option>)}<option disabled>Operador, em breve</option></select>;
+  return <select name={p.name} disabled={p.disabled} aria-label="Função" {...(p.onChange ? { value, onChange: (e) => p.onChange!(e.target.value) } : { defaultValue: value })}>{options.map((f) => <option key={f} value={f} disabled={full.includes(f) && f !== value}>{ROLE[f]}{full.includes(f) && f !== value ? `, limite de ${LIMIT[f]} atingido` : ''}{ROLE_HINT[f] && !short && !(full.includes(f) && f !== value) ? `, ${ROLE_HINT[f]}` : ''}</option>)}</select>;
 }
 
 /** Usuários de uma empresa. O suporte cuida de todos; ADM e TI, dos técnicos e visitantes, e pedem as exclusões. */
@@ -191,9 +198,8 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
   const { busy, error, act } = useAction(async () => { await Promise.all([reload(), loadAsked()]); });
 
   const reset = (p: Profile) => act(async () => {
-    const senha = newPassword();
-    await access({ acao: 'trocar_senha', id: p.id, senha });
-    setTicket({ empresa: company.nome, people: [{ nome: p.nome, funcao: p.funcao, login: p.login, senha }] });
+    const senha = newPassword(), v = await access({ acao: 'trocar_senha', id: p.id, senha });
+    setTicket({ empresa: company.nome, people: [{ nome: p.nome, funcao: p.funcao, login: p.login, senha, numero: v?.numero, vence_em: v?.vence_em }] });
   });
   const hasEditor = profiles.some((p) => p.papel === 'EDITOR' && p.ativo);
   const run = (body: Record<string, unknown>) => act(() => access(body));
@@ -201,34 +207,39 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
   function buttons(p: Profile) {
     if (p.excluir_em) return (support || p.papel !== 'ADM') && <button disabled={busy} onClick={() => run({ acao: 'restaurar_usuario', id: p.id })}>Desfazer exclusão</button>;
     const manage = p.id !== me.id && (support || p.papel === 'TECNICO' || p.papel === 'EDITOR');
+    if (gone(p)) return null;
+    const visit = p.funcao === 'VISITANTE';
     return <>
       {manage && <>
-        {!own && <RoleSelect short value={p.funcao} options={[...(support ? ROLES_SUPPORT : ROLES_COMPANY), ...(p.funcao === 'TECNICO' ? ['TECNICO'] : [])]} full={full} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} />}
+        {!own && !visit && <RoleSelect short value={p.funcao} options={[...(support ? ROLES_SUPPORT : ROLES_COMPANY).filter((x) => x !== 'VISITANTE'), ...(p.funcao === 'TECNICO' ? ['TECNICO'] : [])]} full={full} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} />}
         {locked.includes(p.id) && <button className="primary" disabled={busy} onClick={() => run({ acao: 'liberar_acesso', id: p.id })}>Liberar</button>}
-        <button disabled={busy} onClick={() => reset(p)}>Nova senha</button>
+        <button disabled={busy} onClick={() => reset(p)}>{visit ? 'Outro número' : 'Nova senha'}</button>
         <button disabled={busy} onClick={() => run({ acao: 'ativar_usuario', id: p.id, ativo: !p.ativo })}>{p.ativo ? 'Bloquear' : 'Desbloquear'}</button>
       </>}
       {(!support || manage) && <button className="danger" disabled={busy || (!manage && asked.includes(p.id))} onClick={() => setAsking(p)}>{manage ? 'Excluir' : asked.includes(p.id) ? 'Exclusão pedida' : 'Pedir exclusão'}</button>}
     </>;
   }
 
-  const count = (f: string) => profiles.filter((p) => p.funcao === f && !p.excluir_em).length;
+  const count = (f: string) => profiles.filter((p) => (p.funcao === f || (f === 'OPERADOR' && p.funcao === 'TECNICO')) && !p.excluir_em && !gone(p)).length;
+  const [find, setFind] = useState('');
+  const match = (p: Profile) => !find.trim() || code(`${p.nome} ${p.login}`).includes(code(find));
   const offered = own ? [] : (support ? ROLES_SUPPORT : ROLES_COMPANY), full = offered.filter((f) => f in LIMIT && count(f) >= LIMIT[f]);
   return (
     <div className="users">
       <button className="primary create" disabled={busy} onClick={() => setAdding(true)}><Icon name="user" />Criar usuário</button>
-      {adding && <NewUser company={company} roles={offered.map((id) => ({ id, full: full.includes(id) }))} first={!hasEditor && !full.includes('EDITOR') ? 'EDITOR' : 'VISITANTE'} taken={profiles.map((p) => p.login)} onClose={() => setAdding(false)}
+      {profiles.length > 8 && <input type="search" className="find-user" aria-label="Procurar pessoa" placeholder="Procurar pelo nome ou usuário" value={find} onChange={(e) => setFind(e.target.value)} />}
+      {adding && <NewUser company={company} roles={offered.map((id) => ({ id, full: full.includes(id) }))} first={!hasEditor && !full.includes('EDITOR') ? 'EDITOR' : 'OPERADOR'} taken={profiles.map((p) => p.login)} onClose={() => setAdding(false)}
         onDone={async (t) => { setAdding(false); setTicket(t); await Promise.all([reload(), loadAsked()]); }} />}
       {!own && !hasEditor && <p className="notice">{me.papel === 'ADM' && !canEdit(me) || (support && profiles.length && !legacy) ? 'Ninguém pode editar os mapas agora. Libere uma pessoa como Editor.' : 'Enquanto não houver um Editor, o administrador edita os mapas. Ao liberar o primeiro, só o Editor passa a editar.'}</p>}
       {ORDER.map((f) => {
-        const group = profiles.filter((p) => p.funcao === f);
+        const group = profiles.filter((p) => p.funcao === f && match(p));
         return group.length > 0 && (
           <section key={f}>
             <h3>{HEADING[f]}{!own && LIMIT[f] ? `, ${count(f)} de ${LIMIT[f]}` : ''}</h3>
             <ul>
               {group.map((p) => (
                 <li key={p.id} className={p.ativo ? '' : 'blocked'}>
-                  <div><b>{p.nome}</b><span>{p.login}{p.id === me.id ? ', você' : ''}{p.excluir_em ? `, excluído. Os dados saem em ${dayOf(p.excluir_em)}` : p.ativo ? '' : ', bloqueado'}{support && asked.includes(p.id) ? ', exclusão pedida' : ''}{p.funcao === 'ADM' && !own ? (p.aceitou_em ? `, aceitou os termos em ${dayOf(p.aceitou_em)}` : ', ainda não aceitou os termos') : ''}{locked.includes(p.id) ? ', travado por senhas erradas' : ''}</span>{support && !p.excluir_em && <span className="use">{useOf(p)}</span>}</div>
+                  <div><b>{p.nome}</b><span>{p.funcao === 'VISITANTE' ? (gone(p) ? 'Prazo terminado. Sai da lista sozinho' : `Acesso até ${until(p.vence_em!)}`) : p.login}{p.id === me.id ? ', você' : ''}{p.excluir_em ? `, excluído. Os dados saem em ${dayOf(p.excluir_em)}` : p.ativo ? '' : ', bloqueado'}{support && asked.includes(p.id) ? ', exclusão pedida' : ''}{p.funcao === 'ADM' && !own ? (p.aceitou_em ? `, aceitou os termos em ${dayOf(p.aceitou_em)}` : ', ainda não aceitou os termos') : ''}{locked.includes(p.id) ? ', travado por senhas erradas' : ''}</span>{support && !p.excluir_em && <span className="use">{useOf(p)}</span>}</div>
                   <div className="acts">{buttons(p)}</div>
                 </li>
               ))}
@@ -238,9 +249,9 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
       })}
       {error && <p className="warn" role="alert">{error}</p>}
       {!support && <p className="hint">Outro administrador ou alguém de TI? Peça ao suporte.</p>}
-      {ticket && <TicketDialog ticket={ticket} onClose={() => setTicket(null)} />}
+      {ticket && <TicketDialog ticket={ticket} onAnother={() => { setTicket(null); setAdding(true); }} onClose={() => setTicket(null)} />}
       {asking && (support || asking.papel === 'EDITOR' || (asking.papel === 'TECNICO' && asking.id !== me.id)
-        ? <Confirm title={`Excluir ${asking.nome}?`} text="A pessoa perde o acesso agora. O nome e o login saem do sistema em 30 dias, e até lá você pode desfazer. O histórico do que ela fez continua, sem o nome." ok="Excluir perfil" onYes={() => run({ acao: 'excluir_usuario', id: asking.id })} onClose={() => setAsking(null)} />
+        ? <Confirm title={`Excluir ${asking.nome}?`} text={asking.funcao === 'VISITANTE' ? 'O acesso acaba agora, e o número deixa de valer.' : "A pessoa perde o acesso agora. O nome e o login saem do sistema em 30 dias, e até lá você pode desfazer. O histórico do que ela fez continua, sem o nome."} ok="Excluir perfil" onYes={() => run({ acao: 'excluir_usuario', id: asking.id })} onClose={() => setAsking(null)} />
         : <Reason title={`Pedir a exclusão de ${asking.nome}?`} text="O pedido vai para o suporte. Depois que ele confirmar, a pessoa perde o acesso e os dados dela saem do sistema em 30 dias." label="Motivo (opcional)" ok="Enviar pedido" onClose={() => setAsking(null)} onSend={async (motivo) => { await access({ acao: 'pedir_exclusao', tipo: 'perfil', id: asking.id, motivo }); await loadAsked(); }} />)}
     </div>
   );

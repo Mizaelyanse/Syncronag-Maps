@@ -3,11 +3,11 @@ import { cloud } from './cloud';
 import { isApp, VERSION } from './native';
 import { drop, keyOf, read, soilKey, write } from './storage';
 
-export type Role = 'SUPORTE' | 'ADM' | 'TI' | 'EDITOR' | 'TECNICO' | 'VISITANTE';
-export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; /** Administrador que ainda não aceitou os termos. */ aceitarTermos?: boolean; papel: 'SUPORTE' | 'ADM' | 'EDITOR' | 'TECNICO'; funcao?: Role; /** Grava nos mapas. Quem decide é o servidor. */ editaMapa?: boolean; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
+export type Role = 'SUPORTE' | 'ADM' | 'TI' | 'EDITOR' | 'OPERADOR' | 'TECNICO' | 'VISITANTE';
+export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; /** Administrador que ainda não aceitou os termos. */ aceitarTermos?: boolean; /** Fim do prazo do visitante. */ venceEm?: string | null; papel: 'SUPORTE' | 'ADM' | 'EDITOR' | 'TECNICO'; funcao?: Role; /** Grava nos mapas. Quem decide é o servidor. */ editaMapa?: boolean; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
 /** `papel` é o poder; a função é o nome de quem o tem. Mesma lista de supabase/functions/acessos. */
-export const ROLE: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administrador', TI: 'TI', EDITOR: 'Editor', TECNICO: 'Técnico', VISITANTE: 'Visitante' };
-export const ROLE_HINT: Record<string, string> = { ADM: 'cuida das pessoas e dos plugins, sem editar mapas', TI: 'mesmo acesso do administrador', EDITOR: 'edita mapas, trajetos e plugins', TECNICO: 'só visualiza', VISITANTE: 'só visualiza' };
+export const ROLE: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administrador', TI: 'TI', EDITOR: 'Editor', OPERADOR: 'Operador', TECNICO: 'Técnico', VISITANTE: 'Visitante' };
+export const ROLE_HINT: Record<string, string> = { ADM: 'cuida das pessoas e dos plugins, sem editar mapas', TI: 'mesmo acesso do administrador', EDITOR: 'edita mapas, trajetos e plugins', OPERADOR: 'vê os mapas e navega', TECNICO: 'só visualiza', VISITANTE: 'vê e navega por até 3 dias' };
 /** `papel` antigo, guardado no aparelho antes de existir o Editor: valia o ADM. */
 export const canEdit = (u: User) => u.editaMapa ?? (u.papel === 'ADM' || u.papel === 'EDITOR');
 export const roleOf = (u: User) => ROLE[u.funcao ?? u.papel];
@@ -16,6 +16,16 @@ const USER = 'syncronag-maps:user';
 
 /** "Fazenda Boa Vista" vira "fazenda-boa-vista". Mesma regra de supabase/functions/acessos. */
 export const code = (v: string, extra = '') => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(new RegExp(`[^a-z0-9${extra}]+`, 'g'), '-').replace(/^[-.]+|[-.]+$/g, '');
+
+/** Entra com a empresa e o número do visitante. */
+export async function visitIn(empresa: string, numero: string): Promise<string | null> {
+  try {
+    const { error } = await cloud!.auth.setSession(await access({ acao: 'entrar_visita', empresa, numero, aplicativo: isApp }));
+    if (error) throw new Error('Não consegui conectar. Verifique a internet e tente de novo.');
+  } catch (e: any) { return e.message; }
+  cloud!.rpc('registrar_entrada', { aplicativo: isApp }).then(() => {});
+  return null;
+}
 
 export async function signIn(empresa: string, usuario: string, password: string): Promise<string | null> {
   // quem confere é o servidor, que limita as tentativas
@@ -42,6 +52,9 @@ export async function access(body: Record<string, unknown>): Promise<any> {
   const reply = await (error as any).context?.json?.().catch(() => null);
   throw new Error(reply?.erro ?? 'Não consegui conectar. Verifique a internet e tente de novo.');
 }
+
+const ENDED = 'O prazo do seu acesso de visitante terminou. Peça outro número ao administrador da fazenda.';
+const ended = (u: User | null) => !!u?.venceEm && Date.parse(u.venceEm) <= Date.now();
 
 /** Quem está usando o app. Guardado no aparelho para abrir sem internet. */
 export function useSession() {
@@ -86,7 +99,7 @@ export function useSession() {
     if (old) drop(soilKey(old.id));
     if (old && !canEdit(old)) drop(keyOf(old.id));
     set(null);
-    setNotice('Acesso bloqueado. Fale com o administrador da empresa ou com o suporte.');
+    setNotice(ended(old) ? ENDED : 'Acesso bloqueado. Fale com o administrador da empresa ou com o suporte.');
   }, []);
 
   useEffect(() => {
@@ -100,7 +113,18 @@ export function useSession() {
         else if (event === 'SIGNED_OUT') { set(null); setWaiting(false); }
       });
     });
-    const wake = () => { if (document.visibilityState === 'visible') refresh(); };
+    // o prazo vale também sem internet: o mapa guardado sai do aparelho
+    const expire = () => {
+      const old = now.current;
+      if (!ended(old)) return false;
+      drop(keyOf(old!.id)); drop(soilKey(old!.id));
+      set(null);
+      setNotice(ENDED);
+      cloud!.auth.signOut({ scope: 'local' }).catch(() => {});
+      return true;
+    };
+    const wake = () => { if (document.visibilityState === 'visible' && !expire()) refresh(); };
+    expire();
     const every = setInterval(wake, 60000);
     addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);

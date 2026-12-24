@@ -31,7 +31,45 @@ const signIn = async (...a) => (await enter(...a)).j.access_token ?? null;
 
 const rpc = (name, t, body = {}) => req(`/rest/v1/rpc/${name}`, { t, method: 'POST', body });
 const S = 'Senha-forte-9';
-const newcomer = async (t, empresa, login, funcao = 'VISITANTE') => (await fn(t, { acao: 'criar_usuario', empresa, nome: login, login, senha: S, funcao })).j.id;
+const visit = async (empresa, numero) => { const r = await fn(KEY, { acao: 'entrar_visita', empresa, numero }); return r.s === 200 ? r.j.access_token : r.j.erro; };
+const newcomer = async (t, empresa, login, funcao = 'OPERADOR') => (await fn(t, { acao: 'criar_usuario', empresa, nome: login, login, senha: S, funcao })).j.id;
+
+async function visitors(sup, adm, ed, A, B) {
+  const make = (nome, horas = 72, t = adm) => fn(t, { acao: 'criar_usuario', empresa: A, nome, funcao: 'VISITANTE', horas });
+  check('visitante: versão antiga é avisada', /Atualize/.test((await fn(adm, { acao: 'criar_usuario', nome: 'v', login: 'v', senha: S, funcao: 'VISITANTE' })).j.erro));
+  check('visitante: editor não cria', (await make('v', 24, ed)).s >= 400);
+  const v = (await make('Paulo', 24)).j, far = (await make('Paulo', 9999)).j; // nome repetido pode: quem identifica é o número
+  check('visitante: recebe 8 números e prazo', /^\d{8}$/.test(v.numero) && Math.abs(Date.parse(v.vence_em) - Date.now() - 24 * 36e5) < 6e5, v);
+  check('visitante: nunca passa de 72 horas', Date.parse(far.vence_em) - Date.now() <= 72 * 36e5 + 6e4);
+  const t = await visit(A, `${v.numero.slice(0, 4)} ${v.numero.slice(4)}`), me = (await rpc('meu_perfil', t)).j;
+  check('visitante: entra só com empresa e número', me?.nome === 'Paulo' && !!me.venceEm && me.trocarSenha === false && me.papel === 'TECNICO', t);
+  check('visitante: número errado e de outra empresa não entram', /incorretos/.test(await visit(A, '00000000')) && /incorretos/.test(await visit(B, v.numero)));
+  check('visitante: não troca senha nem cria gente', (await fn(t, { acao: 'trocar_minha_senha', nova: S + 'x' })).s >= 400 && (await make('x', 24, t)).s >= 400);
+  check('visitante: não vira outra função', /prazo/.test((await fn(adm, { acao: 'mudar_funcao', id: v.id, funcao: 'OPERADOR' })).j.erro));
+  check('visitante: o número não aparece para ninguém', (await req('/rest/v1/visitas?select=numero', { t: adm })).s >= 400);
+  const again = (await fn(adm, { acao: 'trocar_senha', id: v.id })).j;
+  check('visitante: número novo mata o antigo e não estica o prazo', /incorretos/.test(await visit(A, v.numero)) && (await visit(A, again.numero)).length > 100 && again.vence_em.slice(0, 16) === new Date(v.vence_em).toISOString().slice(0, 16), again);
+  const more = await Promise.all(['a', 'b', 'c', 'd'].map((n) => make(n)));
+  const live = async () => (await sql(`select count(*)::int n from public.perfis where empresa = '${A}' and funcao = 'VISITANTE' and vence_em > now()`))[0].n;
+  check('visitante: no máximo 4 de uma vez', (await live()) === 4 && more.some((r) => /4 visitantes/.test(r.j.erro)), more.map((r) => r.s));
+  await sql(`alter table public.perfis disable trigger perfis_visita; update public.perfis set vence_em = now() - interval '1 minute' where id = '${v.id}'; alter table public.perfis enable trigger perfis_visita; select 1`);
+  check('visitante: vencido perde o acesso com a tela aberta', (await rpc('meu_perfil', t)).j === null && (await req('/rest/v1/maps_items?select=id', { t })).j.length === 0);
+  check('visitante: vencido recebe o motivo', /prazo/.test(await visit(A, again.numero)));
+  check('visitante: vencido abre vaga', (await make('novo')).s === 200);
+  await sql('select public.limpar_exclusoes()');
+  check('visitante: vencido é apagado', (await sql(`select count(*)::int n from public.perfis where id = '${v.id}'`))[0].n === 0);
+  await fn(adm, { acao: 'excluir_usuario', id: far.id });
+  check('visitante: excluir apaga na hora', (await sql(`select count(*)::int n from auth.users where id = '${far.id}'`))[0].n === 0);
+  // usuário repetido na mesma empresa é recusado, com sugestão; em outra empresa pode
+  const carlos = (t, nome, login) => fn(t, { acao: 'criar_usuario', empresa: A, nome, login, senha: S, funcao: 'OPERADOR' });
+  check('carlos entra uma vez', (await carlos(adm, 'Carlos Dias', 'Carlos')).s === 200);
+  check('segundo carlos recebe sugestão', /carlos\.silva/.test((await carlos(adm, 'Carlos Silva', 'CÁRLOS')).j.erro) && /carlos2/.test((await carlos(adm, 'Carlos', 'carlos')).j.erro));
+  check('carlos em outra empresa pode', (await fn(sup, { acao: 'criar_usuario', empresa: B, nome: 'Carlos', login: 'carlos', senha: S, funcao: 'OPERADOR' })).s === 200);
+  await sql(`insert into auth.users (id, email) select gen_random_uuid(), 'zz-op' || g || '@${A}.syncronag.app' from generate_series(1, 90) g; select 1`);
+  const fill = await sql(`do $x$ declare u record; n int := 0; begin for u in select id, row_number() over () k from auth.users where email like 'zz-op%@${A}.syncronag.app' loop begin insert into public.perfis (id, empresa, login, nome, papel, funcao) values (u.id, '${A}', 'zz-op' || u.k, 'Op', 'TECNICO', 'OPERADOR'); exception when others then n := n + 1; end; end loop; end $x$; select count(*)::int n from public.perfis where empresa = '${A}' and funcao in ('OPERADOR', 'TECNICO')`);
+  check('operador: cabem 80, e nem um a mais', fill[0].n === 80 && /80 operadores/.test((await carlos(adm, 'Um', 'maisum')).j.erro), fill);
+  await sql(`delete from auth.users where email like 'zz-op%@${A}.syncronag.app'; select 1`);
+}
 
 async function lockout(sup, adm, admB, A) {
   const who = await newcomer(adm, A, 'erra'), wrong = async () => (await enter(A, 'erra', 'errada-99')).j.erro;
@@ -162,13 +200,13 @@ async function main() {
   const sup = await signIn('syncronag', 'zzauto', senha);
   check('suporte entra', !!sup);
 
-  const tag = Date.now() % 1e6, create = async (x) => (await fn(sup, { acao: 'criar_empresa', nome: `Zz Auto ${x} ${tag}`, pessoas: ['ADM', 'TI', 'EDITOR', 'TECNICO', 'VISITANTE'].map((funcao) => ({ funcao, nome: funcao, login: funcao.toLowerCase(), senha: S })) })).j.empresa;
+  const tag = Date.now() % 1e6, numbers = {}, create = async (x) => { const { j } = await fn(sup, { acao: 'criar_empresa', nome: `Zz Auto ${x} ${tag}`, pessoas: ['ADM', 'TI', 'EDITOR', 'TECNICO', 'VISITANTE'].map((funcao) => ({ funcao, nome: funcao, login: funcao.toLowerCase(), senha: S })) }); numbers[j.empresa] = j.pessoas?.at(-1).numero; return j.empresa; };
   const [A, B] = await Promise.all([create('A'), create('B')]);
   check('criar empresas', !!A && !!B, [A, B]);
-  const [adm, ti, ed, tec, vis, admB, edB] = await Promise.all([[A, 'adm'], [A, 'ti'], [A, 'editor'], [A, 'tecnico'], [A, 'visitante'], [B, 'adm'], [B, 'editor']].map(([e, l]) => signIn(e, l, S)));
+  const [adm, ti, ed, tec, vis, admB, edB] = await Promise.all([[A, 'adm'], [A, 'ti'], [A, 'editor'], [A, 'tecnico'], [A, 'visitante'], [B, 'adm'], [B, 'editor']].map(([e, l]) => (l === 'visitante' ? visit(e, numbers[e]) : signIn(e, l, S))));
   check('todos entram', adm && ti && ed && tec && vis && admB && edB);
   check('termos: só o ADM é perguntado', (await Promise.all([ti, ed, tec, vis].map(async (t) => (await rpc('meu_perfil', t)).j.aceitarTermos))).every((x) => x === false));
-  const people = (await req(`/rest/v1/perfis?empresa=eq.${A}&select=id,login`, { t: sup })).j, id = (l) => people.find((p) => p.login === l).id;
+  const people = (await req(`/rest/v1/perfis?empresa=eq.${A}&select=id,login`, { t: sup })).j, id = (l) => people.find((p) => p.login === l || (l === 'visitante' && p.login.startsWith('visita-'))).id;
 
   // mapas
   const item = (empresa, i, data = { id: i, name: 'x' }) => ({ empresa, kind: 'farms', id: i, data });
@@ -203,8 +241,9 @@ async function main() {
     denied('ADM não bloqueia empresa', adm, { acao: 'ativar_empresa', empresa: B, ativa: false }),
     denied('senha fraca é recusada', adm, { acao: 'criar_usuario', nome: 'x', login: 'x3', senha: '12345678', funcao: 'TECNICO' }),
   ]);
-  check('ADM cria visitante', (await fn(adm, { acao: 'criar_usuario', nome: 'Novo', login: 'novo', senha: S, funcao: 'VISITANTE' })).s === 200);
-  check('o novo visitante entra', !!(await signIn(A, 'novo', S)));
+  check('ADM cria operador', (await fn(adm, { acao: 'criar_usuario', nome: 'Novo', login: 'novo', senha: S, funcao: 'OPERADOR' })).s === 200);
+  await visitors(sup, adm, ed, A, B);
+  check('o novo operador entra', !!(await signIn(A, 'novo', S)));
   check('ADM pede plugin', (await fn(adm, { acao: 'pedir_plugin', plugin: 'trajeto' })).s === 200);
   check('suporte libera plugin', (await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'trajeto', ativo: true })).s === 200);
   check('plugin aparece no perfil', (await req('/rest/v1/rpc/meu_perfil', { t: adm, method: 'POST', body: {} })).j.plugins?.includes('trajeto'));
@@ -279,8 +318,8 @@ async function main() {
   const two = await Promise.all([add('adm2', 'ADM'), add('adm3', 'ADM')]);
   check('dois ADM ao mesmo tempo: só cabe um', two.filter((r) => r.s === 200).length === 1 && /2 administradores/.test(two.find((r) => r.s !== 200)?.j.erro), two);
   check('terceiro editor é recusado', /2 editores/.test((await add('ed3', 'EDITOR', adm)).j.erro));
-  const extra = (await add('visita', 'VISITANTE', adm)).j.id;
-  check('visitante não tem limite, mas não vira o terceiro editor', !!extra && /2 editores/.test((await fn(adm, { acao: 'mudar_funcao', id: extra, funcao: 'EDITOR' })).j.erro));
+  const extra = (await add('operador', 'OPERADOR', adm)).j.id;
+  check('operador não vira o terceiro editor', !!extra && /2 editores/.test((await fn(adm, { acao: 'mudar_funcao', id: extra, funcao: 'EDITOR' })).j.erro));
   await fn(adm, { acao: 'excluir_usuario', id: id('editor') });
   check('com um editor excluído, abre vaga', (await fn(adm, { acao: 'mudar_funcao', id: extra, funcao: 'EDITOR' })).s === 200);
   check('e o excluído não volta sem vaga', /2 editores/.test((await fn(adm, { acao: 'restaurar_usuario', id: id('editor') })).j.erro));

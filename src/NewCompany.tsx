@@ -2,8 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import { newPassword, ROLES_SUPPORT, RoleSelect, type Ticket, useAction, values } from './Access';
 import { Icon } from './Icon';
 import { docProblem, formatDoc, formatPhone, UFS } from './doc';
-import { LIMIT } from './NewUser';
-import { access } from './session';
+import { LIMIT, suggest } from './NewUser';
+import { access, code } from './session';
 
 type Company = { nome?: string; cnpj?: string; proprietario?: string; telefone?: string; email?: string; endereco?: string; cidade?: string; uf?: string };
 
@@ -52,14 +52,14 @@ export function NewCompany({ onDone, onCancel }: { onDone: (empresa: string, tic
       <p>A primeira é o administrador responsável, que cuida das pessoas. Só o Editor desenha e altera os mapas. Você pode tirar ou incluir pessoas agora, ou depois, na pasta da empresa.</p>
       {people.map((p, i) => (
         <div key={p.key} className="sheet person">
-          <label>Função{i === 0 ? <input value="Administrador responsável" disabled /> : <RoleSelect value={p.funcao} options={ROLES_SUPPORT} full={Object.keys(LIMIT).filter((f) => people.filter((x) => x.funcao === f).length >= LIMIT[f])} onChange={(funcao) => patch(p.key, { funcao })} />}</label>
-          <label>Nome<input value={p.nome} maxLength={80} required onChange={(e) => patch(p.key, { nome: e.target.value })} /></label>
-          <label>Usuário<input value={p.login} maxLength={40} autoCapitalize="none" autoComplete="off" required onChange={(e) => patch(p.key, { login: e.target.value })} /></label>
+          <label>Função{i === 0 ? <input value="Administrador responsável" disabled /> : <RoleSelect value={p.funcao} options={ROLES_SUPPORT.filter((f) => f !== 'VISITANTE')} full={Object.keys(LIMIT).filter((f) => people.filter((x) => x.funcao === f).length >= LIMIT[f])} onChange={(funcao) => patch(p.key, { funcao })} />}</label>
+          <label>Nome<input value={p.nome} maxLength={80} required onChange={(e) => { const others = people.filter((x) => x.key !== p.key).map((x) => code(x.login, '.')), auto = !p.login || p.login === suggest(p.nome, others); patch(p.key, { nome: e.target.value, ...(auto ? { login: suggest(e.target.value, others) } : {}) }); }} /></label>
+          <label>Usuário<input value={p.login} maxLength={40} autoCapitalize="none" autoComplete="off" required onChange={(e) => patch(p.key, { login: e.target.value })} />{!!p.login && people.some((x) => x.key < p.key && code(x.login, '.') === code(p.login, '.')) && <small className="warn">Já usado acima. Ponha o sobrenome ou um número.</small>}</label>
           <label>Senha inicial<input value={p.senha} minLength={8} maxLength={72} autoComplete="off" required onChange={(e) => patch(p.key, { senha: e.target.value })} /></label>
           {i > 0 && <button type="button" className="remove" aria-label={`Tirar ${p.nome || 'pessoa'}`} title="Tirar" onClick={() => setPeople((l) => l.filter((x) => x.key !== p.key))}><Icon name="close" /></button>}
         </div>
       ))}
-      <button type="button" disabled={people.length >= 20} onClick={() => setPeople((l) => [...l, person('VISITANTE')])}>Incluir outra pessoa</button>
+      <button type="button" disabled={people.length >= 20} onClick={() => setPeople((l) => [...l, person('OPERADOR')])}>Incluir outra pessoa</button>
       {error && <p className="warn" role="alert">{error}</p>}
       <div className="row"><button className="primary" disabled={busy}>{busy ? 'Liberando' : 'Liberar empresa'}</button><button type="button" onClick={onCancel}>Cancelar</button></div>
     </form>

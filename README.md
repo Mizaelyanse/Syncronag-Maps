@@ -16,7 +16,8 @@ Entrada com empresa, usuário e senha. O nome da empresa vale com ou sem acento 
 | Suporte | Cadastra empresas e pessoas, responde pedidos, envia notificações, libera plugins, emite auditoria com selo, bloqueia e exclui |
 | Administrador e TI | Cuidam das pessoas (criam, bloqueiam e excluem editores e visitantes), pedem plugins, selos e a exclusão da empresa, veem e exportam os mapas. Não editam mapas |
 | Editor | Desenha e altera mapas, trajetos, cadastros e o que vier dos plugins liberados |
-| Visitante | Só consulta e navega. Técnico é o mesmo, mantido para quem já tinha |
+| Operador | Consulta e navega |
+| Visitante | Consulta e navega por até 72 horas, sem menu nem senha. Técnico é o mesmo, mantido para quem já tinha |
 | Operador | Reservado. Aparece desligado na lista |
 
 No banco, `papel` é o poder (`SUPORTE`, `ADM`, `EDITOR`, `TECNICO`) e `funcao` é o nome (`ADM` ou `TI`; `TECNICO` ou `VISITANTE`). Regra de acesso usa `papel`; tela e auditoria mostram `funcao`.
@@ -37,7 +38,7 @@ A entrada passa pela função `acessos`, que conta as senhas erradas: no 5º err
 
 **Termos:** só o administrador aceita, uma vez, no primeiro acesso (`perfis.aceitou_em`). Mudar o texto não pede aceite de novo.
 
-Cada empresa tem no máximo 2 administradores e 2 editores. A regra fica no banco (`perfis_limite`), e `LIMIT` em `src/NewUser.tsx` só avisa antes.
+Cada empresa tem no máximo 2 administradores, 2 editores, 80 operadores e 4 visitantes ao mesmo tempo. O visitante entra só com a empresa e um número de 8 dígitos (`entrar_visita`), que vale até 72 horas (`perfis.vence_em`); depois o acesso é cortado no banco e apagado. A regra fica no banco (`perfis_limite`), e `LIMIT` em `src/NewUser.tsx` só avisa antes.
 
 Quem esquece a senha pede um acesso novo na tela de entrada. O pedido (`recuperacoes`) cai na caixa do suporte, que confere quem é e gera a senha: nada muda sozinho, e a resposta não revela se a empresa ou a pessoa existem.
 
@@ -47,7 +48,7 @@ O trajeto mudado em dois aparelhos é juntado por `src/mergeRoute.ts`, e a fazen
 
 O selo de auditoria é conferido em `?selo=CÓDIGO`, sem login.
 
-As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql`, `012_editor.sql`, `013_recuperar_acesso.sql`, `014_limites.sql`, `015_solo.sql`, `016_tv.sql` e `017_aceite_unico.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
+As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql`, `012_editor.sql`, `013_recuperar_acesso.sql`, `014_limites.sql`, `015_solo.sql`, `016_tv.sql`, `017_aceite_unico.sql` e `018_visitante_operador.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
 Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
 
 ## Plugins
