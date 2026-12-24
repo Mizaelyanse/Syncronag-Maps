@@ -6,10 +6,10 @@ const LABEL: Record<SyncState, string> = { off: 'Conectando', busy: 'Sincronizan
 
 type Props = {
   user: User | null; sync: SyncState; dirty: boolean;
-  onSync: () => Promise<boolean>; onSignOut: () => Promise<void>; onLogin: () => void; onTeam: () => void; onPassword: () => void; notify: (text: string) => void;
+  onSync: () => Promise<boolean>; onSignOut: () => Promise<void>; onLogin: () => void; onTeam: () => void; onAudit: () => void; onPassword: () => void; notify: (text: string) => void;
 };
 
-export function Account({ user, sync, dirty, onSync, onSignOut, onLogin, onTeam, onPassword, notify }: Props) {
+export function Account({ user, sync, dirty, onSync, onSignOut, onLogin, onTeam, onAudit, onPassword, notify }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!user) return <button className="primary" onClick={onLogin}>Entrar</button>;
@@ -36,6 +36,7 @@ export function Account({ user, sync, dirty, onSync, onSignOut, onLogin, onTeam,
         <div className="menu-list">
           <p><b>{user.nome}</b><br />{user.empresaNome} · {PAPEL[user.papel]}</p>
           {user.papel === 'ADM' && <button onClick={go(onTeam)}>Usuários da empresa</button>}
+          {user.papel === 'ADM' && <button onClick={go(onAudit)}>Auditoria</button>}
           <button onClick={go(onPassword)}>Trocar minha senha</button>
           <button onClick={go(onSync)}>Sincronizar agora</button>
           <button disabled={busy} onClick={out}>Sair</button>

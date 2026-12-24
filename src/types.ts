@@ -1,6 +1,8 @@
-import type { Polygon } from 'geojson';
+import type { Polygon, Position } from 'geojson';
 
-export type Farm = { id: string; name: string };
+export type Path = Position[];
+/** `route` é o trajeto da fazenda: uma única rede de linhas, que se ligam mas não se cruzam. */
+export type Farm = { id: string; name: string; route?: Path[] };
 export type Season = { id: string; name: string };
 export type Crop = { id: string; name: string; color: string; unit: string };
 export type Field = { id: string; farmId: string; number: string; name: string; soil: string; geometry: Polygon };
@@ -28,7 +30,7 @@ export type Data = {
   seasonId: string;
 };
 
-export type Tool = 'pan' | 'draw' | 'edit' | 'split';
+export type Tool = 'pan' | 'draw' | 'edit' | 'split' | 'route' | 'erase';
 
 export const STATUS = ['Planejado', 'Plantado', 'Em desenvolvimento', 'Pronto para colher', 'Colhido'];
 export const NO_CROP = 'none';

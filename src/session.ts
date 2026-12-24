@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from './cloud';
+import { isApp } from './native';
 import { drop, keyOf, read, write } from './storage';
 
 export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; papel: 'SUPORTE' | 'ADM' | 'TECNICO'; trocarSenha: boolean };
@@ -17,7 +18,10 @@ export async function signIn(empresa: string, login: string, password: string): 
   let { error } = await cloud!.auth.signInWithPassword({ email, password });
   // senha copiada de uma mensagem costuma vir com espaço sobrando
   if (error?.code === 'invalid_credentials' && password !== password.trim()) ({ error } = await cloud!.auth.signInWithPassword({ email, password: password.trim() }));
-  if (!error) return null;
+  if (!error) {
+    cloud!.rpc('registrar_entrada', { aplicativo: isApp }).then(() => {});
+    return null;
+  }
   if (error.code === 'over_request_rate_limit') return 'Muitas tentativas. Espere alguns minutos.';
   if (error.code === 'invalid_credentials' || error.code === 'validation_failed') return 'Empresa, usuário ou senha incorretos.';
   return 'Não consegui conectar. Verifique a internet e tente de novo.';

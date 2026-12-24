@@ -11,11 +11,11 @@ Entrada com empresa, usuário e senha. O nome da empresa vale com ou sem acento 
 
 | Papel | O que faz |
 |---|---|
-| Suporte | Libera e bloqueia empresas, cria administradores, gera senha nova |
+| Suporte | Libera, bloqueia, exclui e restaura empresas, envia notificações, consulta e exporta a auditoria, cria administradores, gera senha nova |
 | Administrador | Desenha os mapas, preenche as fichas, libera técnicos e visitantes da própria empresa |
 | Técnico / visitante | Só consulta e navega |
 
-As permissões são aplicadas no banco (`supabase/schema.sql`) e na função `supabase/functions/acessos`, não só na tela.
+As permissões são aplicadas no banco (`supabase/schema.sql` e `supabase/002_pastas_auditoria_avisos.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
 Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
 
 ## Rodar
@@ -34,7 +34,9 @@ npm run dev
 - `src/session.ts`: login e papel. `src/Access.tsx`: telas de entrada, suporte e usuários.
 - `src/items.ts`, `src/cloud.ts`: sincronização.
 - `src/geo.ts`: área, divisão, KML e GeoJSON.
-- `src/MapView.tsx`: mapa (MapLibre) e desenho (Terra Draw).
+- `src/MapView.tsx`: mapa (MapLibre). `src/sketch.ts`: desenho, salvo só pelo botão.
+- `src/route.ts`: trajeto (rede única por fazenda, sem cruzamentos) e navegação por ele.
+- `src/Support.tsx`, `src/Audit.tsx`, `src/Notices.tsx`: pastas das empresas, auditoria e notificações.
 - `src/App.tsx`, `src/FieldForm.tsx`: interface.
 
 Imagens de satélite: Esri World Imagery. Conferir a licença antes do uso comercial.

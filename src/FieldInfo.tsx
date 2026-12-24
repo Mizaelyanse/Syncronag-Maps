@@ -1,0 +1,41 @@
+import type { Crop, Field, Planting } from './types';
+import { NO_CROP_COLOR } from './types';
+import { formatHa, hectares, labelPoint } from './geo';
+import { Icon } from './Icon';
+
+type Props = { field: Field; planting: Planting; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose: () => void; onNavigate?: () => void };
+
+const date = (v?: string) => v?.split('-').reverse().join('/');
+
+/** Ficha do talhão só para consulta, usada no aplicativo e por técnicos e visitantes. */
+export function FieldInfo({ field, planting: p, crop, season, history, onClose, onNavigate }: Props) {
+  const ha = hectares(field.geometry);
+  const perHa = parseFloat((p.yield ?? '').replace(',', '.'));
+  const unit = crop?.unit ?? 'sc/ha';
+  const [lng, lat] = labelPoint(field.geometry);
+  const rows: [string, string | undefined][] = [
+    ['Cultura', crop?.name ?? 'Sem cultura'], ['Variedade', p.variety], ['Situação', p.status], ['Plantio', date(p.planted)], ['Colheita', date(p.harvest)],
+    ['Produtividade', p.yield && `${p.yield} ${unit}`], ['Produção total', perHa > 0 ? `${Math.round(perHa * ha).toLocaleString('pt-BR')} ${unit.split('/')[0]}` : ''],
+    ['Solo', field.soil], ['Observações', p.notes],
+  ];
+  return (
+    <div className="field">
+      <div className="field-head" style={{ borderColor: crop?.color ?? NO_CROP_COLOR }}>
+        <button onClick={onClose}><Icon name="back" /> Voltar</button>
+        <h2>Talhão {field.number}</h2>
+        <p>{field.name ? `${field.name} · ` : ''}{formatHa(ha)} · {season}</p>
+        <div className="row">
+          {onNavigate && <button className="primary" onClick={onNavigate}>Navegar pelo trajeto</button>}
+          <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Abrir no Google Maps</a>
+        </div>
+      </div>
+      <dl>{rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {history.length > 0 && (
+        <section>
+          <h3>Outras safras</h3>
+          <ul className="history">{history.map((h) => <li key={h.season}><i style={{ background: h.crop.color }} /><span>{h.season}</span><span>{h.crop.name}{h.yield ? `, ${h.yield} ${h.crop.unit}` : ''}</span></li>)}</ul>
+        </section>
+      )}
+    </div>
+  );
+}

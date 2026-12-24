@@ -10,16 +10,14 @@ type Props = {
   season: string;
   history: { season: string; crop: Crop; yield?: string }[];
   duplicate: boolean;
-  locked: boolean;
+  onNavigate?: () => void;
   onField: (p: Partial<Field>, tag: string) => void;
   onPlanting: (p: Partial<Planting>, tag: string) => void;
   onClose: () => void;
   onDelete: () => void;
 };
 
-export function FieldForm({ field, planting, crops, season, history, duplicate, locked, onField, onPlanting, onClose, onDelete }: Props) {
-  // celular é só consulta: o preenchimento é no desktop
-  const readOnly = locked || matchMedia('(max-width: 760px)').matches;
+export function FieldForm({ field, planting, crops, season, history, duplicate, onNavigate, onField, onPlanting, onClose, onDelete }: Props) {
   const crop = crops.find((c) => c.id === planting.cropId);
   const ha = hectares(field.geometry);
   const perHa = parseFloat((planting.yield ?? '').replace(',', '.'));
@@ -32,9 +30,10 @@ export function FieldForm({ field, planting, crops, season, history, duplicate, 
         <button onClick={onClose}><Icon name="back" /> Voltar</button>
         <h2>Talhão {field.number}</h2>
         <p>{formatHa(ha)} · {crop?.name ?? 'Sem cultura'}</p>
-        <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Navegar até o talhão</a>
+        <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Abrir no Google Maps</a>
+        {onNavigate && <button onClick={onNavigate}>Navegar pelo trajeto</button>}
       </div>
-      <fieldset disabled={readOnly}>
+      <fieldset>
         <legend>Talhão</legend>
         <div className="two">
           <label>Número<input maxLength={8} value={field.number} onChange={(e) => onField({ number: e.target.value }, field.id + 'number')} /></label>
@@ -43,7 +42,7 @@ export function FieldForm({ field, planting, crops, season, history, duplicate, 
         {duplicate && <p className="warn">Outro talhão desta fazenda já usa este número.</p>}
         <label>Solo<input maxLength={80} placeholder="Tipo, textura, última análise" value={field.soil} onChange={(e) => onField({ soil: e.target.value }, field.id + 'soil')} /></label>
       </fieldset>
-      <fieldset disabled={readOnly}>
+      <fieldset>
         <legend>{season}</legend>
         <label>Cultura
           <select value={crop?.id ?? ''} onChange={(e) => onPlanting({ cropId: e.target.value || undefined }, '')}>

@@ -1,6 +1,6 @@
 import type { Feature, LineString, MultiPolygon, Polygon, Position } from 'geojson';
 import { area, bbox, booleanPointInPolygon, centerOfMass, cleanCoords, difference, featureCollection, intersect, kinks, pointOnFeature, polygon, truncate } from '@turf/turf';
-import type { Data, Field } from './types';
+import type { Data, Field, Path } from './types';
 
 const round = <T extends Polygon>(g: T): T => truncate(g, { precision: 7, coordinates: 2 });
 
@@ -12,9 +12,13 @@ export function labelPoint(g: Polygon): Position {
   return (booleanPointInPolygon(c, g) ? c : pointOnFeature(g)).geometry.coordinates;
 }
 
-export function boundsOf(fields: Field[]): [number, number, number, number] | null {
-  if (!fields.length) return null;
-  return bbox(featureCollection(fields.map((f) => ({ type: 'Feature' as const, properties: {}, geometry: f.geometry })))) as [number, number, number, number];
+export function boundsOf(fields: Field[], route: Path[] = []): [number, number, number, number] | null {
+  if (!fields.length && !route.length) return null;
+  const all: Feature[] = [
+    ...fields.map((f) => ({ type: 'Feature' as const, properties: {}, geometry: f.geometry })),
+    ...route.map((coordinates) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates } })),
+  ];
+  return bbox(featureCollection(all)) as [number, number, number, number];
 }
 
 /** Devolve o polígono limpo, ou null se o contorno cruza a si mesmo ou não tem área. */
@@ -75,6 +79,26 @@ export function parseKml(text: string): Imported[] {
   });
 }
 
+const isPoint = (p: Position) => p.length === 2 && p.every(Number.isFinite);
+
+/** Linhas de um KML ou GPX, para o trajeto. */
+export function parseLines(text: string): Path[] {
+  const doc = new DOMParser().parseFromString(text, 'text/xml');
+  if (doc.querySelector('parsererror')) throw new Error('arquivo inválido');
+  const all = (el: Document | Element, tag: string) => [...el.getElementsByTagNameNS('*', tag)];
+  const kml = all(doc, 'LineString').map((l) => (all(l, 'coordinates')[0]?.textContent ?? '').trim().split(/\s+/).map((t) => t.split(',').slice(0, 2).map(Number)));
+  const tracks = all(doc, 'Track').map((t) => all(t, 'coord').map((c) => (c.textContent ?? '').trim().split(/\s+/).slice(0, 2).map(Number)));
+  const at = (p: Element) => [Number(p.getAttribute('lon')), Number(p.getAttribute('lat'))];
+  const gpx = [...all(doc, 'trkseg').map((s) => all(s, 'trkpt').map(at)), ...all(doc, 'rte').map((s) => all(s, 'rtept').map(at))];
+  return [...kml, ...tracks, ...gpx].map((l) => l.filter(isPoint)).filter((l) => l.length > 1);
+}
+
+export function geoJsonLines(json: any): Path[] {
+  const features: any[] = json?.type === 'FeatureCollection' ? json.features : json?.type === 'Feature' ? [json] : [];
+  return features.flatMap((f) => (f?.geometry?.type === 'LineString' ? [f.geometry.coordinates] : f?.geometry?.type === 'MultiLineString' ? f.geometry.coordinates : []))
+    .map((l: Position[]) => l.map((p) => p.slice(0, 2)).filter(isPoint)).filter((l: Path) => l.length > 1);
+}
+
 export function parseGeoJson(json: any): Imported[] {
   const features: any[] = json?.type === 'FeatureCollection' ? json.features : json?.type === 'Feature' ? [json] : [];
   return features.flatMap((f) => {
@@ -95,6 +119,7 @@ export function toKml(d: Data, fields: Field[], colorOf: (f: Field) => string, c
     const [outer, ...holes] = f.geometry.coordinates;
     return `<Placemark><name>${xml(f.number)}</name><description>${xml(`${cropOf(f)} - ${formatHa(hectares(f.geometry))}`)}</description><Style><LineStyle><color>ffffffff</color><width>2</width></LineStyle><PolyStyle><color>${abgr}</color></PolyStyle></Style><Polygon><outerBoundaryIs>${coords(outer)}</outerBoundaryIs>${holes.map((h) => `<innerBoundaryIs>${coords(h)}</innerBoundaryIs>`).join('')}</Polygon></Placemark>`;
   });
-  const farm = d.farms.find((f) => f.id === d.farmId)?.name ?? 'Fazenda';
-  return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xml(farm)}</name>${marks.join('')}</Document></kml>`;
+  const farm = d.farms.find((f) => f.id === d.farmId);
+  const route = (farm?.route ?? []).map((l) => `<Placemark><name>Trajeto</name><Style><LineStyle><color>ff1a1aff</color><width>4</width></LineStyle></Style><LineString><tessellate>1</tessellate>${`<coordinates>${l.map((p) => `${p[0]},${p[1]},0`).join(' ')}</coordinates>`}</LineString></Placemark>`);
+  return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xml(farm?.name ?? 'Fazenda')}</name>${marks.join('')}${route.join('')}</Document></kml>`;
 }

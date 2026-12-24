@@ -1,25 +1,30 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { TerraDraw, TerraDrawLineStringMode, TerraDrawPolygonMode, TerraDrawSelectMode, type SnapToCustom } from 'terra-draw';
-import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter';
-import type { FeatureCollection, LineString, Polygon, Position } from 'geojson';
-import type { Field, Tool } from './types';
+import type { FeatureCollection, Position } from 'geojson';
+import type { Field, Path, Tool } from './types';
 import { boundsOf, labelPoint } from './geo';
+import { blocked, nearest } from './route';
+import { Sketch } from './sketch';
 
 maplibregl.setWorkerUrl(workerUrl);
 
 export type MapField = { field: Field; color: string; title: string; dim: boolean };
 export type MapHandle = {
-  fit: (fields: Field[]) => void;
+  fit: (fields: Field[], route?: Path[]) => void;
   goTo: (center: [number, number], zoom: number) => void;
-  /** Contorno atual durante a edição. */
-  edited: () => Polygon | null;
+  undoPoint: () => void;
+  /** Liga a bolinha azul e passa a acompanhar a posição. */
+  locate: () => void;
 };
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const tiles = (service: string) => `${ESRI}/${service}/MapServer/tile/{z}/{y}/{x}?blankTile=false`;
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] };
+const RED = '#ff1a1a';
+const round = { 'line-join': 'round', 'line-cap': 'round' } as const;
+const wide = (a: number, b: number): any => ['interpolate', ['linear'], ['zoom'], 11, a, 17, b];
+const role = (r: string): any => ['==', ['get', 'role'], r];
 
 const STYLE: maplibregl.StyleSpecification = {
   version: 8,
@@ -30,152 +35,180 @@ const STYLE: maplibregl.StyleSpecification = {
     places: { type: 'raster', tiles: [tiles('Reference/World_Boundaries_and_Places')], tileSize: 256, maxzoom: 19 },
     fields: { type: 'geojson', data: empty },
     labels: { type: 'geojson', data: empty },
+    route: { type: 'geojson', data: empty },
+    guide: { type: 'geojson', data: empty },
+    erase: { type: 'geojson', data: empty },
+    sketch: { type: 'geojson', data: empty },
   },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#10130f' } },
     { id: 'sat', type: 'raster', source: 'sat' },
     { id: 'fill', type: 'fill', source: 'fields', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.8 } },
-    { id: 'line', type: 'line', source: 'fields', layout: { 'line-join': 'round' }, paint: { 'line-color': '#fffdf7', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 15, 2.2], 'line-opacity': ['case', ['get', 'dim'], 0.35, 0.95] } },
+    { id: 'line', type: 'line', source: 'fields', layout: round, paint: { 'line-color': '#fffdf7', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 15, 2.2], 'line-opacity': ['case', ['get', 'dim'], 0.35, 0.95] } },
     { id: 'roads', type: 'raster', source: 'roads' },
     { id: 'places', type: 'raster', source: 'places' },
-    { id: 'selected', type: 'line', source: 'fields', filter: ['==', ['get', 'id'], ''], layout: { 'line-join': 'round' }, paint: { 'line-color': '#ff7a00', 'line-width': 5 } },
+    { id: 'selected', type: 'line', source: 'fields', filter: ['==', ['get', 'id'], ''], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 5 } },
+    // borda clara fina: o vermelho se perde sobre terra vermelha
+    { id: 'route-edge', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(3, 8), 'line-opacity': 0.75 } },
+    { id: 'route', type: 'line', source: 'route', layout: round, paint: { 'line-color': RED, 'line-width': wide(2, 5) } },
+    { id: 'guide-edge', type: 'line', source: 'guide', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(7, 14) } },
+    { id: 'guide', type: 'line', source: 'guide', layout: round, paint: { 'line-color': RED, 'line-width': wide(5, 10) } },
+    { id: 'erase', type: 'line', source: 'erase', layout: round, paint: { 'line-color': '#ffd400', 'line-width': wide(6, 11) } },
     {
       id: 'number', type: 'symbol', source: 'labels', minzoom: 9.5,
       layout: { 'text-field': ['get', 'number'], 'text-font': ['Arial Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12, 15, 24], 'text-allow-overlap': true },
       paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(25,18,12,.85)', 'text-halo-width': 1.8, 'text-opacity': ['case', ['get', 'dim'], 0.4, 1] },
     },
+    { id: 'sk-fill', type: 'fill', source: 'sketch', filter: role('fill'), paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.3 } },
+    { id: 'sk-edge', type: 'line', source: 'sketch', filter: role('line'), layout: round, paint: { 'line-color': '#fff', 'line-width': 5 } },
+    { id: 'sk-line', type: 'line', source: 'sketch', filter: role('line'), layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': 3 } },
+    { id: 'sk-next', type: 'line', source: 'sketch', filter: role('next'), paint: { 'line-color': '#fff', 'line-width': 2, 'line-dasharray': [2, 2] } },
+    { id: 'sk-middle', type: 'circle', source: 'sketch', filter: role('middle'), paint: { 'circle-radius': 4.5, 'circle-color': '#fff', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 2 } },
+    { id: 'sk-point', type: 'circle', source: 'sketch', filter: role('point'), paint: { 'circle-radius': 6.5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } },
   ],
 };
 
 type Props = {
   ref: Ref<MapHandle>;
   items: MapField[];
+  route: Path[];
+  guide: Path | null;
   selectedId: string | null;
   tool: Tool;
   opacity: number;
   places: boolean;
   onSelect: (id: string | null) => void;
-  onDraw: (g: Polygon) => void;
-  onSplit: (l: LineString) => void;
-  onCancel: () => void;
+  /** Pontos do desenho em andamento, que só é salvo pelo botão. */
+  onPoints: (points: Position[]) => void;
+  onErase: (line: number, seg: number) => void;
+  onPosition: (p: Position | null) => void;
+  onNotice: (text: string) => void;
 };
 
 export function MapView(props: Props) {
   const box = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map>(null);
-  const draw = useRef<TerraDraw>(null);
+  const gps = useRef<maplibregl.GeolocateControl>(null);
+  const sketch = useRef<Sketch>(null);
   const live = useRef(props);
   live.current = props;
 
-  const editedPolygon = () => (draw.current?.getSnapshot().find((f) => f.geometry.type === 'Polygon')?.geometry as Polygon) ?? null;
-
   useImperativeHandle(props.ref, () => ({
-    fit: (fields) => {
-      const b = boundsOf(fields);
+    fit: (fields, route = []) => {
+      const b = boundsOf(fields, route);
       if (b) map.current?.fitBounds(b, { padding: 56, maxZoom: 16, duration: 900 });
     },
     goTo: (center, zoom) => map.current?.flyTo({ center, zoom }),
-    edited: editedPolygon,
+    undoPoint: () => sketch.current?.undo(),
+    locate: () => { gps.current?.trigger(); },
   }), []);
+
+  const setData = (id: string, features: FeatureCollection['features']) => (map.current?.getSource(id) as maplibregl.GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features });
+  const lines = (paths: Path[]): FeatureCollection['features'] => paths.map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }));
 
   function syncFields() {
     const m = map.current;
     if (!m?.getSource('fields')) return;
-    const { items, tool, selectedId, opacity, places } = live.current;
-    // durante a edição o talhão é desenhado pelo Terra Draw
-    const shown = items.filter((i) => !(tool === 'edit' && i.field.id === selectedId));
-    const props = (i: MapField) => ({ id: i.field.id, number: i.field.number, color: i.color, dim: i.dim });
-    (m.getSource('fields') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: shown.map((i) => ({ type: 'Feature', properties: props(i), geometry: i.field.geometry })) });
-    (m.getSource('labels') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: shown.map((i) => ({ type: 'Feature', properties: props(i), geometry: { type: 'Point', coordinates: labelPoint(i.field.geometry) } })) });
+    const { items, tool, selectedId, opacity, places, route, guide } = live.current;
+    // ao criar um talhão some tudo o que já existe; ao ajustar, some só o que está em edição
+    const shown = tool === 'draw' ? [] : items.filter((i) => !(tool === 'edit' && i.field.id === selectedId));
+    const p = (i: MapField) => ({ id: i.field.id, number: i.field.number, color: i.color, dim: i.dim });
+    setData('fields', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: i.field.geometry })));
+    setData('labels', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: { type: 'Point', coordinates: labelPoint(i.field.geometry) } })));
+    setData('route', tool === 'draw' ? [] : lines(route));
+    setData('guide', guide && guide.length > 1 ? lines([guide]) : []);
+    if (tool !== 'erase') setData('erase', []);
+    const strength = tool === 'route' || tool === 'erase' ? opacity * 0.35 : opacity;
     m.setFilter('selected', ['==', ['get', 'id'], selectedId ?? '']);
-    m.setPaintProperty('fill', 'fill-opacity', ['case', ['get', 'dim'], opacity * 0.12, opacity]);
+    m.setPaintProperty('fill', 'fill-opacity', ['case', ['get', 'dim'], strength * 0.12, strength]);
     for (const id of ['roads', 'places']) m.setLayoutProperty(id, 'visibility', places ? 'visible' : 'none');
   }
 
+  const pixels = (a: Position, b: Position) => {
+    const s = map.current!.project(a as [number, number]), t = map.current!.project(b as [number, number]);
+    return Math.hypot(s.x - t.x, s.y - t.y);
+  };
+
+  /** Regras do trajeto: começa e se liga em cima da linha existente, sem cruzar nada. */
+  function acceptRoute(p: Position, points: Position[]): Position | null {
+    const { route, onNotice } = live.current;
+    const n = nearest(route, p);
+    const at = n && pixels(n.point, p) < 14 ? n.point : p;
+    if (!points.length) {
+      if (route.length && at === p) { onNotice('Comece em cima da linha vermelha, para o novo caminho ficar ligado ao trajeto.'); return null; }
+      return at;
+    }
+    const why = blocked(route, points, at);
+    if (why && why !== 'curto') onNotice(why);
+    return why ? null : at;
+  }
+
   function syncTool() {
-    const d = draw.current;
-    if (!d?.enabled) return;
+    const m = map.current;
+    if (!m?.getSource('sketch')) return;
+    sketch.current?.stop();
+    sketch.current = null;
     const { tool, items, selectedId } = live.current;
-    d.setMode('static');
-    d.clear();
-    if (tool === 'draw') d.setMode('polygon');
-    if (tool === 'split') d.setMode('linestring');
+    live.current.onPoints([]);
+    tip.current!.hidden = true;
+    m.getCanvas().style.cursor = '';
+    const onChange = (points: Position[]) => live.current.onPoints(points);
+    if (tool === 'draw') sketch.current = new Sketch(m, { shape: 'polygon', color: '#ff7a00', points: [], append: true, drag: true, onChange });
+    if (tool === 'split') sketch.current = new Sketch(m, { shape: 'line', color: '#ff7a00', points: [], append: true, drag: true, onChange });
+    if (tool === 'route') sketch.current = new Sketch(m, { shape: 'line', color: RED, points: [], append: true, drag: false, accept: acceptRoute, onChange });
     if (tool === 'edit') {
       const field = items.find((i) => i.field.id === selectedId)?.field;
       if (!field) return;
-      const [res] = d.addFeatures([{ type: 'Feature', properties: { mode: 'polygon' }, geometry: { type: 'Polygon', coordinates: [field.geometry.coordinates[0]] } }]);
-      if (!res?.valid || res.id === undefined) return live.current.onCancel();
-      d.setMode('select');
-      d.selectFeature(res.id);
+      const points = field.geometry.coordinates[0].slice(0, -1);
+      sketch.current = new Sketch(m, { shape: 'polygon', color: '#ff7a00', points, append: false, drag: true, onChange });
+      onChange(points);
     }
   }
 
   useEffect(() => {
+    const { items, route } = live.current;
     const m = new maplibregl.Map({
       container: box.current!, style: STYLE, maxZoom: 20, maxPitch: 70, attributionControl: { compact: true },
-      bounds: boundsOf(live.current.items.map((i) => i.field)) ?? [-61, -28, -44, -8], fitBoundsOptions: { padding: 56 },
+      bounds: boundsOf(items.map((i) => i.field), route) ?? [-61, -28, -44, -8], fitBoundsOptions: { padding: 56 },
     });
     map.current = m;
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
-    m.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'bottom-right');
+    const g = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true, maximumAge: 2000 }, trackUserLocation: true, showUserLocation: true, fitBoundsOptions: { maxZoom: 17 } });
+    gps.current = g;
+    m.addControl(g, 'bottom-right');
+    g.on('geolocate', (e: any) => live.current.onPosition([e.coords.longitude, e.coords.latitude]));
+    g.on('error', (e: any) => live.current.onNotice(e.code === 1 ? 'Permita o acesso à localização para navegar.' : 'Sem sinal de GPS. Tente em local aberto.'));
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
-    // gruda nos vértices dos talhões vizinhos, para divisas sem fresta
-    const toCustom: SnapToCustom = (e, ctx) => {
-      let best: Position | undefined, min = 14;
-      for (const { field } of live.current.items) {
-        if (live.current.tool === 'edit' && field.id === live.current.selectedId) continue;
-        for (const p of field.geometry.coordinates[0]) {
-          const s = ctx.project(p[0], p[1]);
-          const dist = Math.hypot(s.x - e.containerX, s.y - e.containerY);
-          if (dist < min) { min = dist; best = p; }
-        }
-      }
-      return best;
+    m.once('style.load', () => { syncFields(); syncTool(); });
+
+    const target = (e: maplibregl.MapMouseEvent) => {
+      const p: Position = [e.lngLat.lng, e.lngLat.lat];
+      const n = nearest(live.current.route, p);
+      return n && pixels(n.point, p) < 14 ? n : null;
     };
-
-    m.once('style.load', () => {
-      const d = new TerraDraw({
-        adapter: new TerraDrawMapLibreGLAdapter({ map: m }),
-        modes: [
-          new TerraDrawPolygonMode({
-            snapping: { toCustom },
-            styles: { fillColor: '#ff7a00', fillOpacity: 0.35, outlineColor: '#ffffff', outlineWidth: 3, closingPointColor: '#ff7a00', closingPointWidth: 7, closingPointOutlineColor: '#ffffff', closingPointOutlineWidth: 2 },
-          }),
-          new TerraDrawLineStringMode({ styles: { lineStringColor: '#ffffff', lineStringWidth: 4, closingPointColor: '#ff7a00', closingPointWidth: 7 } }),
-          new TerraDrawSelectMode({
-            flags: { polygon: { feature: { draggable: false, coordinates: { midpoints: true, draggable: true, deletable: true, snappable: { toCustom } } } } },
-            allowManualDeselection: false,
-            styles: { selectedPolygonColor: '#ff7a00', selectedPolygonFillOpacity: 0.35, selectedPolygonOutlineColor: '#ffffff', selectedPolygonOutlineWidth: 3, selectionPointColor: '#ff7a00', selectionPointWidth: 7, selectionPointOutlineColor: '#ffffff', selectionPointOutlineWidth: 2, midPointColor: '#ffffff', midPointWidth: 5, midPointOutlineColor: '#ff7a00', midPointOutlineWidth: 2 },
-          }),
-        ],
-      });
-      d.start();
-      d.on('finish', (id, ctx) => {
-        if (ctx.action !== 'draw') return;
-        const g = d.getSnapshotFeature(id)?.geometry;
-        // o Terra Draw ainda está encerrando o desenho neste ponto
-        setTimeout(() => {
-          if (g?.type === 'Polygon') live.current.onDraw(g);
-          if (g?.type === 'LineString') live.current.onSplit(g);
-        });
-      });
-      draw.current = d;
-      syncFields();
-      syncTool();
-    });
-
     m.on('click', (e) => {
-      if (live.current.tool !== 'pan') return;
+      const { tool } = live.current;
+      if (tool === 'erase') {
+        const n = target(e);
+        if (n) { setData('erase', []); live.current.onErase(n.line, n.seg); }
+      }
+      if (tool !== 'pan') return;
       const hit = m.queryRenderedFeatures(e.point, { layers: ['fill'] })[0];
       live.current.onSelect((hit?.properties.id as string) ?? null);
     });
     m.on('mousemove', (e) => {
-      const t = tip.current!;
-      const hit = live.current.tool === 'pan' && m.getLayer('fill') ? m.queryRenderedFeatures(e.point, { layers: ['fill'] })[0] : undefined;
-      const item = hit && live.current.items.find((i) => i.field.id === hit.properties.id);
-      if (live.current.tool === 'pan') m.getCanvas().style.cursor = item ? 'pointer' : '';
+      const t = tip.current!, { tool, route, items } = live.current;
+      if (tool === 'erase') {
+        const n = target(e);
+        m.getCanvas().style.cursor = n ? 'pointer' : '';
+        setData('erase', n ? lines([[route[n.line][n.seg], route[n.line][n.seg + 1]]]) : []);
+      }
+      if (tool !== 'pan') return;
+      const hit = m.getLayer('fill') ? m.queryRenderedFeatures(e.point, { layers: ['fill'] })[0] : undefined;
+      const item = hit && items.find((i) => i.field.id === hit.properties.id);
+      m.getCanvas().style.cursor = item ? 'pointer' : '';
       t.hidden = !item;
       if (item) {
         t.textContent = item.title;
@@ -184,10 +217,10 @@ export function MapView(props: Props) {
     });
     m.on('mouseout', () => { tip.current!.hidden = true; });
 
-    return () => { draw.current?.stop(); draw.current = null; m.remove(); };
+    return () => { sketch.current?.stop(); sketch.current = null; m.remove(); };
   }, []);
 
-  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.places]);
+  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.places, props.route, props.guide]);
   useEffect(syncTool, [props.tool, props.tool === 'edit' ? props.selectedId : null]);
 
   return (
@@ -197,3 +230,4 @@ export function MapView(props: Props) {
     </div>
   );
 }
+

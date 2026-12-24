@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import type { LineString, Polygon } from 'geojson';
+import type { Position } from 'geojson';
 import { MapView, type MapField, type MapHandle } from './MapView';
 import { FieldForm } from './FieldForm';
 import { Icon } from './Icon';
 import { Account } from './Account';
-import { LoginScreen, PasswordDialog, SupportScreen, TeamDialog } from './Access';
+import { LoginScreen, Modal, PasswordDialog, TeamDialog } from './Access';
+import { Audit } from './Audit';
+import { FieldInfo } from './FieldInfo';
+import { Notices } from './Notices';
+import { SupportScreen } from './Support';
+import { addPath, buildRoute, formatMeters, guideTo, nearest, removeSegment, routeLength } from './route';
 import { useSession, type User } from './session';
 import { cloud } from './cloud';
 import { isApp } from './native';
-import { cleanPolygon, formatHa, hectares, parseGeoJson, parseKml, splitPolygon, toKml, type Imported } from './geo';
+import { cleanPolygon, formatHa, hectares, geoJsonLines, parseGeoJson, parseKml, parseLines, splitPolygon, toKml, type Imported } from './geo';
 import { isData, useStore } from './store';
-import { NO_CROP, NO_CROP_COLOR, plantingKey, uid, type Data, type Field, type Planting, type Tool } from './types';
+import { NO_CROP, NO_CROP_COLOR, plantingKey, uid, type Data, type Field, type Path, type Planting, type Tool } from './types';
 
 type Dialog = { title: string; label?: string; value?: string; text?: string; ok: string; run: (value: string) => void };
 type Toast = { text: string; undo?: boolean };
@@ -19,10 +24,14 @@ const nextNumber = (fields: Field[]) => String(fields.reduce((m, f) => Math.max(
 const byNumber = (a: Field, b: Field) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true });
 
 const HELP: Record<Exclude<Tool, 'pan'>, string> = {
-  draw: 'Clique para marcar os cantos do talhão. Para fechar, clique no primeiro ponto ou tecle Enter.',
-  edit: 'Arraste os pontos laranja. Arraste um ponto branco para criar um canto. Botão direito apaga um canto.',
-  split: 'Clique de um lado ao outro do talhão, cruzando-o. Clique de novo no último ponto ou tecle Enter para dividir.',
+  draw: 'Clique para marcar os cantos do talhão. Arraste um ponto para corrigir; botão direito apaga.',
+  edit: 'Arraste os pontos laranja. Arraste um ponto branco para criar um canto. Botão direito apaga.',
+  split: 'Marque a linha de corte, de um lado ao outro do talhão.',
+  route: 'Clique para marcar o caminho. Para ligar ao trajeto que já existe, clique em cima da linha vermelha.',
+  erase: 'Clique no trecho do trajeto que você quer apagar.',
 };
+const SAVE: Record<string, [string, number]> = { draw: ['Salvar polígono', 3], edit: ['Salvar contorno', 3], split: ['Dividir talhão', 2], route: ['Salvar trajeto', 2] };
+const NO_ROUTE: Path[] = [];
 
 export function App() {
   const session = useSession();
@@ -61,10 +70,18 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
   const [team, setTeam] = useState(false);
+  const [audit, setAudit] = useState(false);
+  const [points, setPoints] = useState<Position[]>([]);
+  const [here, setHere] = useState<Position | null>(null);
+  const [goal, setGoal] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
 
+  const narrow = matchMedia('(max-width: 760px)').matches;
   const farm = data.farms.find((f) => f.id === data.farmId)!;
   const fields = useMemo(() => data.fields.filter((f) => f.farmId === data.farmId).sort(byNumber), [data.fields, data.farmId]);
+  const route = farm.route ?? NO_ROUTE;
+  /** Há um desenho em andamento: nada na tela pode descartá-lo sem querer. */
+  const busy = tool !== 'pan' && tool !== 'erase' && points.length > 0;
   const selected = fields.find((f) => f.id === selectedId) ?? null;
   const plantingOf = (f: Field): Planting => data.plantings[plantingKey(f.id, data.seasonId)] ?? {};
   const cropOf = (f: Field) => data.crops.find((c) => c.id === plantingOf(f).cropId);
@@ -114,15 +131,16 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
     if (dialog || document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') {
       if (menu) setMenu(false);
-      else if (tool !== 'pan') setTool('pan');
+      else if (tool !== 'pan') { if (!busy || tool === 'edit') setTool('pan'); }
       else setSelectedId(null);
       return;
     }
     if ((e.target as HTMLElement).closest('input, textarea, select')) return;
     const k = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
-      if (k === 'z' && tool === 'pan') { e.preventDefault(); e.shiftKey ? store.redo() : store.undo(); }
-      if (k === 'y' && tool === 'pan') { e.preventDefault(); store.redo(); }
+      if (k === 'z' && busy && tool !== 'edit') { e.preventDefault(); map.current?.undoPoint(); return; }
+      if (k === 'z' && (tool === 'pan' || tool === 'erase')) { e.preventDefault(); e.shiftKey ? store.redo() : store.undo(); }
+      if (k === 'y' && (tool === 'pan' || tool === 'erase')) { e.preventDefault(); store.redo(); }
     } else if (e.key === 'Delete' && selected && tool === 'pan' && !reader) removeField(selected);
   };
   useEffect(() => {
@@ -131,30 +149,36 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
     return () => removeEventListener('keydown', on);
   }, []);
 
-  function addField(g: Polygon) {
-    const geometry = cleanPolygon(g);
+  /** Só o botão da tela salva um desenho. Se algo estiver errado, ele continua aberto para corrigir. */
+  function saveSketch() {
+    if (tool === 'route') {
+      setRoute(addPath(route, points));
+      setTool('pan');
+      return;
+    }
+    if (tool === 'split') return splitField(points);
+    const ring = [...points, points[0]];
+    const geometry = cleanPolygon({ type: 'Polygon', coordinates: tool === 'edit' && selected ? [ring, ...selected.geometry.coordinates.slice(1)] : [ring] });
+    if (!geometry) return setToast({ text: 'O contorno cruza a si mesmo. Arraste os pontos para corrigir antes de salvar.' });
+    if (tool === 'edit' && selected) patchField(selected.id, { geometry });
+    else {
+      const id = uid();
+      change((d) => ({ ...d, fields: [...d.fields, { id, farmId: d.farmId, number: nextNumber(fields), name: '', soil: '', geometry }] }));
+      setOnly(null);
+      setSelectedId(id);
+    }
     setTool('pan');
-    if (!geometry) return setToast({ text: 'O contorno cruza a si mesmo. Desenhe de novo sem cruzar as linhas.' });
-    const id = uid();
-    change((d) => ({ ...d, fields: [...d.fields, { id, farmId: d.farmId, number: nextNumber(fields), name: '', soil: '', geometry }] }));
-    setOnly(null);
-    setSelectedId(id);
   }
 
-  function finishEdit() {
-    const g = map.current?.edited();
-    if (!g || !selected) return setTool('pan');
-    const geometry = cleanPolygon({ type: 'Polygon', coordinates: [g.coordinates[0], ...selected.geometry.coordinates.slice(1)] });
-    if (!geometry) return setToast({ text: 'O contorno cruza a si mesmo. Ajuste os pontos antes de concluir.' });
-    patchField(selected.id, { geometry });
-    setTool('pan');
+  function setRoute(next: Path[]) {
+    change((d) => ({ ...d, farms: d.farms.map((f) => (f.id === d.farmId ? { ...f, route: next.length ? next : undefined } : f)) }));
   }
 
-  function splitField(line: LineString) {
-    setTool('pan');
+  function splitField(line: Position[]) {
     if (!selected) return;
-    const parts = splitPolygon(selected.geometry, line);
-    if (parts.length < 2) return setToast({ text: 'A linha não cruzou o talhão. Tente de novo, de um lado ao outro.' });
+    const parts = splitPolygon(selected.geometry, { type: 'LineString', coordinates: line });
+    if (parts.length < 2) return setToast({ text: 'A linha não cruza o talhão. Marque de um lado ao outro.' });
+    setTool('pan');
     const base = selected;
     const made = parts.map((geometry, i): Field => ({ ...base, id: uid(), number: base.number + String.fromCharCode(65 + i), geometry }));
     change((d) => {
@@ -192,8 +216,28 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
     setSelectedId(null);
     setOnly(null);
     setTool('pan');
+    setGoal(null);
     if (id === data.farmId) map.current?.fit(d.fields.filter((f) => f.farmId === id));
   }
+
+  // navegação pelo trajeto, a partir da bolinha azul
+  const goalField = fields.find((f) => f.id === goal);
+  const guide = useMemo(() => (here && goalField && route.length ? guideTo(route, here, goalField.geometry.coordinates[0]) : null), [here, goalField, route]);
+  const offRoute = here && route.length ? nearest(route, here)!.dist : null;
+  function navigateTo(f: Field) {
+    setGoal(f.id);
+    setSelectedId(null);
+    map.current?.locate();
+  }
+  // a tela não apaga durante a navegação
+  useEffect(() => {
+    if (!goal) return;
+    let lock: WakeLockSentinel | undefined, on = true;
+    const ask = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (on) lock = l; else l.release(); }, () => {}); };
+    ask();
+    document.addEventListener('visibilitychange', ask);
+    return () => { on = false; document.removeEventListener('visibilitychange', ask); lock?.release(); };
+  }, [goal]);
 
   const newFarm = () => setDialog({
     title: 'Nova fazenda', label: 'Nome da fazenda', ok: 'Criar fazenda',
@@ -245,9 +289,11 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
     setMenu(false);
     try {
       const text = await f.text();
-      let found: Imported[];
-      if (/\.kml$/i.test(f.name)) found = parseKml(text);
-      else {
+      let found: Imported[] = [], lines: Path[];
+      if (/\.(kml|gpx)$/i.test(f.name)) {
+        lines = parseLines(text);
+        found = parseKml(text);
+      } else {
         const json = JSON.parse(text);
         if (isData(json)) {
           return setDialog({
@@ -256,15 +302,26 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
           });
         }
         found = parseGeoJson(json);
+        lines = geoJsonLines(json);
       }
-      if (!found.length) return setToast({ text: 'Nenhum polígono encontrado no arquivo.' });
+      if (!found.length && !lines.length) return setToast({ text: 'Nenhum talhão ou trajeto encontrado no arquivo.' });
       let n = Number(nextNumber(fields));
       const made = found.map((x): Field => ({ id: uid(), farmId: data.farmId, ...(x.name && x.name.length <= 8 ? { number: x.name, name: '' } : { number: String(n++), name: x.name }), soil: '', geometry: x.geometry }));
-      change((d) => ({ ...d, fields: [...d.fields, ...made] }));
-      map.current?.fit(made);
-      setToast({ text: `${made.length} ${made.length === 1 ? 'talhão importado' : 'talhões importados'}.`, undo: true });
+      const imported = buildRoute(lines);
+      const apply = (withRoute: boolean) => {
+        change((d) => ({ ...d, fields: [...d.fields, ...made], farms: withRoute ? d.farms.map((x) => (x.id === d.farmId ? { ...x, route: imported } : x)) : d.farms }));
+        map.current?.fit(made, withRoute ? imported : []);
+        const parts = [made.length && `${made.length} ${made.length === 1 ? 'talhão' : 'talhões'}`, withRoute && `trajeto de ${formatMeters(routeLength(imported))}`].filter(Boolean);
+        setToast({ text: `Importado: ${parts.join(' e ')}.`, undo: true });
+      };
+      if (!imported.length) return apply(false);
+      if (!route.length) return apply(true);
+      setDialog({
+        title: 'Substituir o trajeto?', text: `A fazenda tem um só trajeto. O atual, de ${formatMeters(routeLength(route))}, será trocado pelo do arquivo, de ${formatMeters(routeLength(imported))}.`, ok: 'Substituir',
+        run: () => apply(true),
+      });
     } catch {
-      setToast({ text: 'Não consegui ler o arquivo. Use KML, GeoJSON ou um backup deste app.' });
+      setToast({ text: 'Não consegui ler o arquivo. Use KML, GPX, GeoJSON ou um backup deste app.' });
     }
   }
 
@@ -288,8 +345,22 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
     }
   }
 
-  const toolButton = (t: Tool, icon: ReactNode, label: string, disabled = false) => (
-    <button className={tool === t ? 'on' : ''} aria-pressed={tool === t} disabled={disabled} title={disabled ? 'Selecione um talhão primeiro' : label} onClick={() => setTool(tool === t ? 'pan' : t)}>
+  const season = data.seasons.find((s) => s.id === data.seasonId)!;
+  // no aplicativo e em tela de celular a ficha é só consulta
+  const viewOnly = reader || narrow;
+  const canNavigate = route.length > 0;
+  const history = !selected ? [] : data.seasons.filter((s) => s.id !== data.seasonId).flatMap((s) => {
+              const p = data.plantings[plantingKey(selected.id, s.id)];
+              const crop = data.crops.find((c) => c.id === p?.cropId);
+              return crop ? [{ season: s.name, crop, yield: p.yield }] : [];
+            });
+
+  const toolButton = (t: Tool, icon: ReactNode, label: string, disabled = false, hint = 'Selecione um talhão primeiro') => (
+    <button className={tool === t ? 'on' : ''} aria-pressed={tool === t} disabled={disabled || (busy && tool !== t)} title={disabled ? hint : label} onClick={() => {
+      if (busy) return;
+      if (t === 'draw' || t === 'route' || t === 'erase') setSelectedId(null);
+      setTool(tool === t ? 'pan' : t);
+    }}>
       {icon}<span>{label}</span>
     </button>
   );
@@ -300,7 +371,7 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
         <img src="./icon.svg" alt="" width="30" height="30" />
         <h1>Syncronag Maps</h1>
         <label className="pick"><span>Fazenda</span>
-          <select value={data.farmId} onChange={(e) => (e.target.value === '+' ? newFarm() : openFarm(e.target.value))}>
+          <select disabled={busy} value={data.farmId} onChange={(e) => (e.target.value === '+' ? newFarm() : openFarm(e.target.value))}>
             {data.farms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
             {!reader && <option value="+">+ Nova fazenda</option>}
           </select>
@@ -316,11 +387,11 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
           <button aria-label="Buscar" disabled={searching}><Icon name="search" /></button>
         </form>
         <div className="menu desk">
-          <button aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="file" /> Arquivo</button>
+          <button disabled={tool !== 'pan'} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="file" /> Arquivo</button>
           {menu && <>
             <div className="shade" onClick={() => setMenu(false)} />
             <div className="menu-list">
-              <button onClick={() => file.current?.click()}>Importar KML, GeoJSON ou backup</button>
+              <button onClick={() => file.current?.click()}>Importar talhões, trajeto ou backup</button>
               <button onClick={() => download('talhoes.kml', 'application/vnd.google-earth.kml+xml', toKml(data, fields, (f) => cropOf(f)?.color ?? NO_CROP_COLOR, (f) => cropOf(f)?.name ?? 'Sem cultura'))}>Exportar KML para o Google Earth</button>
               <button onClick={() => download('syncronag-maps-backup.json', 'application/json', JSON.stringify(data))}>Baixar backup completo</button>
               <hr />
@@ -328,31 +399,49 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
               <button disabled={data.farms.length < 2} onClick={() => { setMenu(false); deleteFarm(); }}>Excluir esta fazenda</button>
             </div>
           </>}
-          <input ref={file} type="file" accept=".kml,.json,.geojson" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importFile(f); }} />
+          <input ref={file} type="file" accept=".kml,.gpx,.json,.geojson" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importFile(f); }} />
         </div>
-        <Account user={user} sync={store.sync} dirty={store.dirty} onSync={store.syncNow} onSignOut={onSignOut} onLogin={onLogin} onTeam={() => setTeam(true)} onPassword={onPassword} notify={(text) => setToast({ text })} />
+        {user && <Notices user={user} quiet={tool !== 'pan' || !!goal || !!dialog || !!store.guest} />}
+        <Account user={user} sync={store.sync} dirty={store.dirty} onSync={store.syncNow} onSignOut={onSignOut} onLogin={onLogin} onTeam={() => setTeam(true)} onAudit={() => setAudit(true)} onPassword={onPassword} notify={(text) => setToast({ text })} />
       </header>
 
       <main>
-        <MapView ref={map} items={items} selectedId={selectedId} tool={tool} opacity={opacity} places={places} onSelect={setSelectedId} onDraw={addField} onSplit={splitField} onCancel={() => setTool('pan')} />
+        <MapView ref={map} items={items} route={route} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} places={places} onSelect={setSelectedId} onPoints={setPoints} onErase={(line, seg) => setRoute(removeSegment(route, line, seg))} onPosition={setHere} onNotice={(text) => setToast({ text })} />
 
         <nav className="tools desk" aria-label="Ferramentas">
           {toolButton('pan', <Icon name="cursor" />, 'Navegar')}
           {toolButton('draw', <Icon name="draw" />, 'Desenhar')}
           {toolButton('edit', <Icon name="edit" />, 'Contorno', !selected)}
           {toolButton('split', <Icon name="split" />, 'Dividir', !selected)}
+          {toolButton('route', <Icon name="route" />, 'Trajeto')}
+          {toolButton('erase', <Icon name="erase" />, 'Apagar', !route.length, 'Ainda não há trajeto')}
           <hr />
-          <button disabled={!store.canUndo || tool !== 'pan'} title="Desfazer (Ctrl+Z)" onClick={store.undo}><Icon name="undo" /><span>Desfazer</span></button>
-          <button disabled={!store.canRedo || tool !== 'pan'} title="Refazer (Ctrl+Y)" onClick={store.redo}><Icon name="redo" /><span>Refazer</span></button>
+          <button disabled={!store.canUndo || (tool !== 'pan' && tool !== 'erase')} title="Desfazer (Ctrl+Z)" onClick={store.undo}><Icon name="undo" /><span>Desfazer</span></button>
+          <button disabled={!store.canRedo || (tool !== 'pan' && tool !== 'erase')} title="Refazer (Ctrl+Y)" onClick={store.redo}><Icon name="redo" /><span>Refazer</span></button>
           <hr />
-          <button disabled={!fields.length} title="Enquadrar a fazenda" onClick={() => map.current?.fit(fields)}><Icon name="fit" /><span>Enquadrar</span></button>
+          <button disabled={!fields.length && !route.length} title="Enquadrar a fazenda" onClick={() => map.current?.fit(fields, route)}><Icon name="fit" /><span>Enquadrar</span></button>
         </nav>
 
         {tool !== 'pan' && (
           <div className="help" role="status">
             <p>{HELP[tool]}</p>
-            {tool === 'edit' && <button className="primary" onClick={finishEdit}>Salvar contorno</button>}
-            <button onClick={() => setTool('pan')}>Cancelar</button>
+            <div className="row">
+              {SAVE[tool] && <button className="primary" disabled={points.length < SAVE[tool][1]} onClick={saveSketch}>{SAVE[tool][0]}</button>}
+              {busy && tool !== 'edit' && <button onClick={() => map.current?.undoPoint()}>Desfazer ponto</button>}
+              {tool === 'erase' ? <>
+                <button className="danger" onClick={() => { setRoute([]); setTool('pan'); setToast({ text: 'Trajeto apagado.', undo: true }); }}>Apagar tudo</button>
+                <button className="primary" onClick={() => setTool('pan')}>Concluir</button>
+              </> : <button onClick={() => setTool('pan')}>Cancelar</button>}
+            </div>
+          </div>
+        )}
+        {goalField && (
+          <div className="help nav" role="status">
+            <p>
+              <b>Talhão {goalField.number}{guide && guide.remaining + guide.gap > 40 ? `: ${formatMeters(guide.remaining + guide.gap)}` : ''}</b>
+              {!here ? 'Procurando sua localização' : guide && guide.off > 40 ? `Você está a ${formatMeters(guide.off)} da linha vermelha.` : guide && guide.remaining < 25 ? (guide.gap > 25 ? `Fim do trajeto. O talhão está a ${formatMeters(guide.gap)}.` : 'Você chegou.') : guide && guide.gap > 25 ? `Siga a linha vermelha. Ela termina a ${formatMeters(guide.gap)} do talhão.` : 'Siga a linha vermelha.'}
+            </p>
+            <button onClick={() => setGoal(null)}>Encerrar</button>
           </div>
         )}
         {toast && (
@@ -363,22 +452,20 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
         )}
       </main>
 
-      <aside>
+      <aside inert={busy}>
         {!store.saved && <p className="warn">O navegador não está salvando. Baixe um backup em Arquivo antes de fechar.</p>}
-        {selected ? (
+        {selected && viewOnly ? (
+          <FieldInfo field={selected} planting={plantingOf(selected)} crop={cropOf(selected)} season={season.name} history={history} onClose={() => setSelectedId(null)} onNavigate={canNavigate ? () => navigateTo(selected) : undefined} />
+        ) : selected ? (
           <FieldForm
             key={selected.id + data.seasonId}
             field={selected} planting={plantingOf(selected)} crops={data.crops}
-            season={data.seasons.find((s) => s.id === data.seasonId)!.name}
-            history={data.seasons.filter((s) => s.id !== data.seasonId).flatMap((s) => {
-              const p = data.plantings[plantingKey(selected.id, s.id)];
-              const crop = data.crops.find((c) => c.id === p?.cropId);
-              return crop ? [{ season: s.name, crop, yield: p.yield }] : [];
-            })}
-            locked={reader}
+            season={season.name}
+            history={history}
             duplicate={fields.some((f) => f.id !== selected.id && f.number === selected.number)}
             onField={(p, tag) => patchField(selected.id, p, tag)}
             onPlanting={(p, tag) => patchPlanting(selected.id, p, tag)}
+            onNavigate={canNavigate ? () => navigateTo(selected) : undefined}
             onClose={() => setSelectedId(null)} onDelete={() => removeField(selected)}
           />
         ) : <>
@@ -406,6 +493,7 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
             <h2>Mapa</h2>
             <label className="slider">Intensidade das cores<input type="range" min="0" max="1" step="0.05" value={opacity} onChange={(e) => setOpacity(+e.target.value)} /></label>
             <label className="check"><input type="checkbox" checked={places} onChange={(e) => setPlaces(e.target.checked)} />Estradas e nomes de lugares</label>
+            {route.length > 0 && <p className="track"><i />Trajeto de {formatMeters(routeLength(route))}{here && offRoute !== null && `, a ${formatMeters(offRoute)} de você`}</p>}
           </section>
           <section>
             <h2>Talhões</h2>
@@ -422,6 +510,7 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
         </>}
       </aside>
 
+      {audit && user && <Modal title="Auditoria da empresa" onClose={() => setAudit(false)}><Audit company={{ codigo: user.empresa, nome: user.empresaNome }} /><div className="row"><button onClick={() => setAudit(false)}>Fechar</button></div></Modal>}
       {team && user && <TeamDialog me={user} onClose={() => setTeam(false)} />}
       {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Há ${store.guest.fields.length} talhões desenhados na demonstração deste navegador. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}
       {dialog && <AskDialog {...dialog} onClose={() => setDialog(null)} />}

@@ -3,16 +3,15 @@ import { cloud } from './cloud';
 import { SITE } from './native';
 import { access, code, PAPEL, signIn, type User } from './session';
 
-type Company = { codigo: string; nome: string; responsavel: string; telefone: string; ativa: boolean };
-type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; ativo: boolean };
-type Ticket = { empresa: string; login: string; senha: string };
+export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; ativo: boolean };
+export type Ticket = { empresa: string; login: string; senha: string };
 
-const newPassword = () => {
+export const newPassword = () => {
   const set = 'abcdefghjkmnpqrstuvwxyz23456789';
   const s = [...crypto.getRandomValues(new Uint32Array(8))].map((n) => set[n % set.length]).join('');
   return `${s.slice(0, 4)}-${s.slice(4)}-${10 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90)}`;
 };
-const values = (e: FormEvent<HTMLFormElement>) => Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+export const values = (e: FormEvent<HTMLFormElement>) => Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
 
 export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -41,7 +40,7 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
   );
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose?: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose?: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (!ref.current?.open) ref.current?.showModal(); }, []);
   return <dialog ref={ref} onCancel={(e) => { if (!onClose) e.preventDefault(); }} onClose={() => onClose?.()}><h2>{title}</h2>{children}</dialog>;
@@ -76,7 +75,7 @@ export function PasswordDialog({ forced, onDone, onClose }: { forced: boolean; o
   );
 }
 
-function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
+export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const text = `Syncronag Maps\n${SITE}\nAplicativo Android: ${SITE}syncronag-maps.apk\nEmpresa: ${ticket.empresa}\nUsuário: ${ticket.login}\nSenha: ${ticket.senha}`;
   return (
@@ -91,19 +90,25 @@ function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void
   );
 }
 
-/** Usuários de uma empresa. O suporte cuida de todos; o ADM, só dos técnicos e visitantes. */
-export function Users({ me, company, profiles, reload }: { me: User; company: { codigo: string; nome: string }; profiles: Profile[]; reload: () => Promise<void> }) {
-  const [adding, setAdding] = useState(false);
-  const [ticket, setTicket] = useState<Ticket | null>(null);
+/** Executa uma ação do servidor, mostra o erro e recarrega a tela. */
+export function useAction(reload: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const support = me.papel === 'SUPORTE';
-
   async function act(fn: () => Promise<void>) {
     setBusy(true);
     setError('');
     try { await fn(); await reload(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   }
+  return { busy, error, act };
+}
+
+/** Usuários de uma empresa. O suporte cuida de todos; o ADM, só dos técnicos e visitantes. */
+export function Users({ me, company, profiles, reload }: { me: User; company: { codigo: string; nome: string }; profiles: Profile[]; reload: () => Promise<void> }) {
+  const [adding, setAdding] = useState(false);
+  const [ticket, setTicket] = useState<Ticket | null>(null);
+  const { busy, error, act } = useAction(reload);
+  const support = me.papel === 'SUPORTE';
+
   function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const v = values(e);
@@ -121,17 +126,17 @@ export function Users({ me, company, profiles, reload }: { me: User; company: { 
 
   return (
     <div className="users">
-      <ul>
+      {!adding && <ul>
         {profiles.map((p) => (
           <li key={p.id} className={p.ativo ? '' : 'blocked'}>
             <div><b>{p.nome}</b><span>{p.login} · {PAPEL[p.papel]}{p.ativo ? '' : ' · bloqueado'}</span></div>
             {p.id !== me.id && (support || p.papel === 'TECNICO') && <>
               <button disabled={busy} onClick={() => reset(p)}>Nova senha</button>
-              <button disabled={busy} onClick={() => act(() => access({ acao: 'ativar_usuario', id: p.id, ativo: !p.ativo }))}>{p.ativo ? 'Bloquear' : 'Liberar'}</button>
+              <button disabled={busy} onClick={() => act(() => access({ acao: 'ativar_usuario', id: p.id, ativo: !p.ativo }))}>{p.ativo ? 'Bloquear' : 'Desbloquear'}</button>
             </>}
           </li>
         ))}
-      </ul>
+      </ul>}
       {error && <p className="warn" role="alert">{error}</p>}
       {adding ? (
         <form onSubmit={add} className="sheet">
@@ -147,100 +152,19 @@ export function Users({ me, company, profiles, reload }: { me: User; company: { 
   );
 }
 
-function useAccess() {
-  const [companies, setCompanies] = useState<Company[] | null>(null);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
+export function TeamDialog({ me, onClose }: { me: User; onClose: () => void }) {
+  const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [failed, setFailed] = useState(false);
   const reload = useCallback(async () => {
-    const [c, p] = await Promise.all([cloud!.from('empresas').select('codigo,nome,responsavel,telefone,ativa').order('nome'), cloud!.from('perfis').select('id,empresa,login,nome,papel,ativo').order('papel').order('nome')]);
-    setFailed(!!(c.error || p.error));
-    if (c.data && p.data) { setCompanies(c.data); setProfiles(p.data as Profile[]); }
+    const { data, error } = await cloud!.from('perfis').select('id,empresa,login,nome,papel,ativo').order('papel').order('nome');
+    setFailed(!!error);
+    if (data) setProfiles(data as Profile[]);
   }, []);
   useEffect(() => { reload(); }, []);
-  return { companies, profiles, failed, reload };
-}
-
-export function TeamDialog({ me, onClose }: { me: User; onClose: () => void }) {
-  const { companies, profiles, failed, reload } = useAccess();
   return (
     <Modal title="Usuários da empresa" onClose={onClose}>
-      {failed ? <p className="warn">Não consegui carregar os usuários. Verifique a internet.</p> : companies && <Users me={me} company={{ codigo: me.empresa, nome: me.empresaNome }} profiles={profiles} reload={reload} />}
+      {failed ? <p className="warn">Não consegui carregar os usuários. Verifique a internet.</p> : profiles && <Users me={me} company={{ codigo: me.empresa, nome: code(me.empresaNome) === me.empresa ? me.empresaNome : me.empresa }} profiles={profiles} reload={reload} />}
       <div className="row"><button onClick={onClose}>Fechar</button></div>
     </Modal>
-  );
-}
-
-export function SupportScreen({ me, onSignOut, onPassword }: { me: User; onSignOut: () => Promise<void>; onPassword: () => void }) {
-  const { companies, profiles, failed, reload } = useAccess();
-  const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [query, setQuery] = useState('');
-  const [ticket, setTicket] = useState<Ticket | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function act(fn: () => Promise<void>) {
-    setBusy(true);
-    setError('');
-    try { await fn(); await reload(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
-  }
-  function add(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const v = values(e);
-    act(async () => {
-      const r = await access({ acao: 'criar_empresa', nome: v.nome, responsavel: v.responsavel, telefone: v.telefone, adm: { nome: v.responsavel, login: v.login, senha: v.senha } });
-      setTicket({ empresa: v.nome.trim(), login: r.login, senha: v.senha });
-      setAdding(false);
-      setOpen(r.empresa);
-    });
-  }
-  const shown = (companies ?? []).filter((c) => code(c.nome).includes(code(query)));
-
-  return (
-    <div className="support">
-      <header>
-        <img src="./icon.svg" alt="" width="30" height="30" />
-        <h1>Syncronag Maps, suporte</h1>
-        <span className="who">{me.nome}</span>
-        <button onClick={onPassword}>Trocar minha senha</button>
-        <button onClick={() => onSignOut().catch(() => setError('Não consegui sair. Verifique a internet.'))}>Sair</button>
-      </header>
-      <main>
-        <div className="bar">
-          <h2>Empresas</h2>
-          <input aria-label="Buscar empresa" placeholder="Buscar empresa" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <button className="primary" onClick={() => setAdding(true)}>Nova empresa</button>
-        </div>
-        {error && <p className="warn" role="alert">{error}</p>}
-        {failed && <p className="warn">Não consegui carregar. Verifique a internet. <button onClick={reload}>Tentar de novo</button></p>}
-        {adding && (
-          <form onSubmit={add} className="sheet">
-            <label>Nome da empresa<input name="nome" maxLength={80} required autoFocus /></label>
-            <label>Telefone<input name="telefone" type="tel" maxLength={30} /></label>
-            <label>Responsável (administrador)<input name="responsavel" maxLength={80} required /></label>
-            <label>Usuário do administrador<input name="login" maxLength={40} autoCapitalize="none" autoComplete="off" required /></label>
-            <label>Senha inicial<input name="senha" defaultValue={newPassword()} minLength={8} maxLength={72} autoComplete="off" required /></label>
-            <div className="row"><button className="primary" disabled={busy}>Liberar empresa</button><button type="button" onClick={() => setAdding(false)}>Cancelar</button></div>
-          </form>
-        )}
-        <ul className="companies">
-          {shown.map((c) => {
-            const mine = profiles.filter((p) => p.empresa === c.codigo);
-            return (
-              <li key={c.codigo} className={c.ativa ? '' : 'blocked'}>
-                <div className="company">
-                  <button className="name" aria-expanded={open === c.codigo} onClick={() => setOpen(open === c.codigo ? null : c.codigo)}>
-                    <b>{c.nome}</b><span>{[`${mine.length} ${mine.length === 1 ? 'usuário' : 'usuários'}`, c.responsavel, c.telefone, c.ativa ? '' : 'bloqueada'].filter(Boolean).join(' · ')}</span>
-                  </button>
-                  {c.codigo !== 'syncronag' && <button disabled={busy} onClick={() => act(() => access({ acao: 'ativar_empresa', empresa: c.codigo, ativa: !c.ativa }))}>{c.ativa ? 'Bloquear empresa' : 'Liberar empresa'}</button>}
-                </div>
-                {open === c.codigo && <Users me={me} company={c} profiles={mine} reload={reload} />}
-              </li>
-            );
-          })}
-        </ul>
-      </main>
-      {ticket && <TicketDialog ticket={ticket} onClose={() => setTicket(null)} />}
-    </div>
   );
 }

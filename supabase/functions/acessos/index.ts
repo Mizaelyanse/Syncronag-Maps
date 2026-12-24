@@ -10,7 +10,15 @@ const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 // mesma regra de src/session.ts
 const codigo = (v: unknown, extra = '') => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(new RegExp(`[^a-z0-9${extra}]+`, 'g'), '-').replace(/^[-.]+|[-.]+$/g, '');
 
-type Perfil = { id: string; empresa: string; papel: string };
+type Perfil = { id: string; empresa: string; papel: string; nome: string; login: string };
+
+const FICHA = { responsavel: 80, cargo: 60, telefone: 30, email: 120, cnpj: 20, observacoes: 2000 };
+const ficha = (b: any) => Object.fromEntries(Object.entries(FICHA).map(([k, max]) => [k, texto(b[k], max)]));
+
+async function auditar(eu: Perfil, empresa: string, alvo: string, antes?: unknown, depois?: unknown) {
+  const { error } = await db.from('auditoria').insert({ empresa, por: eu.id, por_nome: eu.nome, papel: eu.papel, tipo: 'acesso', alvo: alvo.slice(0, 200), antes, depois });
+  if (error) console.error(error);
+}
 
 async function criarUsuario(empresa: string, papel: string, u: any) {
   const login = codigo(u?.login, '.'), nome = texto(u?.nome, 80), senha = String(u?.senha ?? '');
@@ -26,7 +34,7 @@ async function criarUsuario(empresa: string, papel: string, u: any) {
     await db.auth.admin.deleteUser(data.user.id);
     throw e2;
   }
-  return { empresa, login };
+  return { empresa, login, nome };
 }
 
 async function executar(eu: Perfil, b: any) {
@@ -38,20 +46,47 @@ async function executar(eu: Perfil, b: any) {
     const nome = texto(b.nome, 80), cod = codigo(nome).slice(0, 60).replace(/-+$/, '');
     exige(cod, 'Informe o nome da empresa.');
     exige(!/^syncronag-?maps$/.test(cod), 'Este nome é reservado ao suporte.');
-    const { error } = await db.from('empresas').insert({ codigo: cod, nome, responsavel: texto(b.responsavel, 80), telefone: texto(b.telefone, 30) });
-    if (error) throw error.code === '23505' ? new Recusa('Já existe uma empresa com este nome.') : error;
+    const { error } = await db.from('empresas').insert({ codigo: cod, nome, ...ficha(b) });
+    if (error) throw error.code === '23505' ? new Recusa('Já existe uma empresa com este nome. Veja também as excluídas.') : error;
     try {
-      return await criarUsuario(cod, 'ADM', b.adm);
+      const novo = await criarUsuario(cod, 'ADM', b.adm);
+      await auditar(eu, cod, `Empresa liberada, com o administrador ${novo.nome} (${novo.login})`);
+      return novo;
     } catch (e) {
       await db.from('empresas').delete().eq('codigo', cod);
       throw e;
     }
   }
-  if (b.acao === 'ativar_empresa') {
-    exige(suporte, 'Só o suporte bloqueia empresas.');
-    exige(b.empresa !== 'syncronag', 'A empresa do suporte não pode ser bloqueada.');
-    const { error } = await db.from('empresas').update({ ativa: b.ativa === true }).eq('codigo', String(b.empresa));
+  if (['ativar_empresa', 'editar_empresa', 'excluir_empresa', 'restaurar_empresa', 'enviar_aviso'].includes(b.acao)) {
+    exige(suporte, 'Só o suporte pode fazer isso.');
+    const { data: e } = await db.from('empresas').select('*').eq('codigo', String(b.empresa)).maybeSingle<any>();
+    exige(e, 'Empresa não encontrada.');
+    exige(e.codigo !== 'syncronag', 'A pasta do suporte não pode ser alterada.');
+
+    if (b.acao === 'enviar_aviso') {
+      const titulo = texto(b.titulo, 100), corpo = texto(b.texto, 2000), para = b.para === 'ADM' ? 'ADM' : 'TODOS';
+      exige(titulo && corpo, 'Preencha o título e a mensagem.');
+      const { error } = await db.from('avisos').insert({ empresa: e.codigo, titulo, texto: corpo, para, por_nome: eu.nome });
+      if (error) throw error;
+      await auditar(eu, e.codigo, `Notificação enviada: ${titulo}`);
+      return {};
+    }
+    let novo: Record<string, unknown>, texto_: string;
+    if (b.acao === 'ativar_empresa') [novo, texto_] = [{ ativa: b.ativa === true }, b.ativa === true ? 'Empresa desbloqueada' : 'Empresa bloqueada'];
+    else if (b.acao === 'excluir_empresa') [novo, texto_] = [{ excluida: true }, 'Empresa excluída'];
+    else if (b.acao === 'restaurar_empresa') [novo, texto_] = [{ excluida: false }, 'Empresa restaurada'];
+    else {
+      const nome = texto(b.nome, 80);
+      exige(nome, 'Informe o nome da empresa.');
+      [novo, texto_] = [{ nome, ...ficha(b) }, 'Informações da empresa alteradas'];
+    }
+    const mudou = Object.keys(novo).filter((k) => novo[k] !== e[k]);
+    if (!mudou.length) return {};
+    const { error } = await db.from('empresas').update(novo).eq('codigo', e.codigo);
     if (error) throw error;
+    // as observações são internas do suporte e o ADM lê a auditoria: registra só que mudaram
+    const lado = (o: any) => Object.fromEntries(mudou.map((k) => [k, k === 'observacoes' ? '(interno)' : o[k]]));
+    await auditar(eu, e.codigo, texto_, b.acao === 'editar_empresa' ? lado(e) : undefined, b.acao === 'editar_empresa' ? lado(novo) : undefined);
     return {};
   }
   if (b.acao === 'criar_usuario') {
@@ -59,15 +94,18 @@ async function executar(eu: Perfil, b: any) {
     const papel = empresa === 'syncronag' ? 'SUPORTE' : suporte && b.papel === 'ADM' ? 'ADM' : 'TECNICO';
     const { data } = await db.from('empresas').select('codigo').eq('codigo', empresa).maybeSingle();
     exige(data, 'Empresa não encontrada.');
-    return await criarUsuario(empresa, papel, b);
+    const novo = await criarUsuario(empresa, papel, b);
+    await auditar(eu, empresa, `Usuário ${novo.nome} (${novo.login}) liberado como ${papel === 'TECNICO' ? 'técnico / visitante' : papel === 'ADM' ? 'administrador' : 'suporte'}`);
+    return novo;
   }
   if (b.acao === 'ativar_usuario' || b.acao === 'trocar_senha') {
-    const { data: alvo } = await db.from('perfis').select('id,empresa,papel').eq('id', String(b.id)).maybeSingle<Perfil>();
+    const { data: alvo } = await db.from('perfis').select('id,empresa,papel,nome,login').eq('id', String(b.id)).maybeSingle<Perfil>();
     exige(alvo && (suporte || (alvo.empresa === eu.empresa && alvo.papel === 'TECNICO')), 'Usuário não encontrado.');
     exige(alvo!.id !== eu.id, 'Use "Trocar minha senha" para a sua própria conta.');
     if (b.acao === 'ativar_usuario') {
       const { error } = await db.from('perfis').update({ ativo: b.ativo === true }).eq('id', alvo!.id);
       if (error) throw error;
+      await auditar(eu, alvo!.empresa, `Usuário ${alvo!.nome} (${alvo!.login}) ${b.ativo === true ? 'desbloqueado' : 'bloqueado'}`);
       return {};
     }
     const senha = String(b.senha ?? '');
@@ -75,6 +113,7 @@ async function executar(eu: Perfil, b: any) {
     const { error } = await db.auth.admin.updateUserById(alvo!.id, { password: senha });
     if (error) throw error.code === 'weak_password' ? new Recusa('Senha fraca. Misture letras e números.') : error;
     await db.from('perfis').update({ trocar_senha: true }).eq('id', alvo!.id);
+    await auditar(eu, alvo!.empresa, `Nova senha gerada para ${alvo!.nome} (${alvo!.login})`);
     return {};
   }
   throw new Recusa('Ação desconhecida.');
@@ -87,8 +126,8 @@ Deno.serve(async (req) => {
   try {
     const { data } = await db.auth.getUser((req.headers.get('Authorization') ?? '').replace(/^Bearer /, ''));
     if (!data?.user) return responde(401, { erro: 'Entre de novo na sua conta.' });
-    const { data: eu } = await db.from('perfis').select('id,empresa,papel,ativo,empresas(ativa)').eq('id', data.user.id).maybeSingle<any>();
-    if (!eu?.ativo || !eu.empresas?.ativa) return responde(403, { erro: 'Acesso bloqueado.' });
+    const { data: eu } = await db.from('perfis').select('id,empresa,papel,nome,login,ativo,empresas(ativa,excluida)').eq('id', data.user.id).maybeSingle<any>();
+    if (!eu?.ativo || !eu.empresas?.ativa || eu.empresas.excluida) return responde(403, { erro: 'Acesso bloqueado.' });
     return responde(200, await executar(eu, await req.json()));
   } catch (e) {
     if (e instanceof Recusa) return responde(400, { erro: e.message });
