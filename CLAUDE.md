@@ -7,4 +7,5 @@
 - A chave de assinatura não está no repositório, que é público. Sem ela, pedir o arquivo ao dono. Nunca criar outra: quem já instalou não conseguiria atualizar.
 - Banco: só acrescentar, em arquivo novo e numerado em `supabase/`. Há empresas reais usando. Testar com empresa temporária de prefixo `zz-` e apagar no fim.
 - No celular o Editor tem as mesmas ferramentas do computador, em Editar mapa. Todos os outros só consultam e navegam. Ferramenta nova precisa funcionar com toque.
+- Laudos de solo de clientes nunca entram no repositório: os testes usam laudos inventados. Formato novo de laboratório: acrescentar um caso em `testes/unidade.ts`.
 - Novo recurso opcional entra como plugin: `src/pluginCatalog.ts` e `supabase/functions/acessos`.

@@ -214,6 +214,33 @@ async function main() {
 
   await Promise.all([lockout(sup, adm, admB, A), passwords(A, sup), copies(sup, adm, ed, A), staff(adm, A), older(sup, B, admB), recovery(sup, adm, A, `Zz Auto A ${tag}`), billing(sup, adm, B), reports(sup, adm)]);
 
+  // análise de solo: o laudo e o PDF são do ADM; o resultado, de toda a empresa; sem talhão nada entra
+  const soil = (t, campo, extra = {}) => call(t, 'solo_salvar', { p_laudo: { laboratorio: 'Zz Lab', numero: '1', data: '2026-01-10', arquivo: 'l.pdf' }, p_amostras: [{ campo, de: 0, ate: 20, valores: { ph: 5.1, v: 55 } }], p_pdf: Buffer.from('%PDF-1.4 teste').toString('base64'), ...extra });
+  const call = (t, name, body) => req(`/rest/v1/rpc/${name}`, { t, method: 'POST', body });
+  const list = async (t, table) => { const { j } = await req(`/rest/v1/${table}?select=*`, { t }); return Array.isArray(j) ? j.length : -1; };
+  await sql(`insert into public.maps_items (empresa, kind, id, data) values ('${A}', 'fields', 'zz-solo', '{"id":"zz-solo","number":"77"}'), ('${B}', 'fields', 'zz-alheio', '{"id":"zz-alheio","number":"88"}') on conflict do nothing; select 1`);
+  check('solo: sem o plugin nem o ADM envia', /SOLO_ACESSO/.test((await soil(adm, 'zz-solo')).j?.message));
+  await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'solo', ativo: true });
+  check('solo: editor não envia', /SOLO_ACESSO/.test((await soil(ed, 'zz-solo')).j?.message));
+  check('solo: sem talhão não salva', /SOLO_TALHAO/.test((await soil(adm, 'nao-existe')).j?.message) && /SOLO_TALHAO/.test((await soil(adm, null)).j?.message));
+  check('solo: talhão de outra empresa não vale', /SOLO_TALHAO/.test((await soil(adm, 'zz-alheio')).j?.message));
+  check('solo: o que falhou não deixou resto', (await list(adm, 'solo_laudos')) === 0);
+  const laudo = (await soil(adm, 'zz-solo')).j;
+  check('solo: ADM salva', typeof laudo === 'string', laudo);
+  const sees = async (t) => (await Promise.all(['solo_laudos', 'solo_arquivos', 'solo_amostras'].map((x) => list(t, x)))).join();
+  check('solo: ADM vê tudo', (await sees(adm)) === '1,1,1');
+  check('solo: editor só vê o resultado', (await sees(ed)) === '0,0,1', await sees(ed));
+  check('solo: outra empresa não vê nada', (await sees(admB)) === '0,0,0', await sees(admB));
+  check('solo: gravar direto na tabela é recusado', (await req('/rest/v1/solo_amostras', { t: adm, method: 'POST', body: { laudo, empresa: A, campo: 'x', data: '2026-01-01', de: 0, ate: 20, valores: {} } })).s >= 400);
+  const amostra = (await req('/rest/v1/solo_amostras?select=id', { t: adm })).j[0].id;
+  check('solo: editor não troca o talhão', /SOLO_ACESSO/.test((await call(ed, 'solo_vincular', { p_amostra: amostra, p_campo: 'zz-solo' })).j?.message));
+  await req(`/rest/v1/solo_laudos?id=eq.${laudo}`, { t: ed, method: 'DELETE' });
+  check('solo: editor não exclui', (await list(adm, 'solo_laudos')) === 1);
+  await req(`/rest/v1/solo_laudos?id=eq.${laudo}`, { t: adm, method: 'DELETE' });
+  check('solo: excluir leva PDF e resultado', (await sees(adm)) === '0,0,0');
+  check('solo: fica na auditoria', (await req('/rest/v1/auditoria?select=tipo&alvo=ilike.*solo*', { t: adm })).j.map((x) => x.tipo).sort().join().includes('criou,excluiu'));
+  await soil(adm, 'zz-solo'); // fica para provar que apagar a empresa leva junto
+
   // limite: 2 administradores e 2 editores. A empresa A está com 1 ADM, e com 2 editores depois dos testes acima
   const add = (login, funcao, t = sup) => fn(t, { acao: 'criar_usuario', empresa: A, nome: login, login, senha: S, funcao });
   const two = await Promise.all([add('adm2', 'ADM'), add('adm3', 'ADM')]);
@@ -232,7 +259,7 @@ async function main() {
   await fn(sup, { acao: 'ativar_empresa', empresa: A, ativa: false });
   check('empresa bloqueada não vê mais', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 0);
   await fn(sup, { acao: 'ativar_empresa', empresa: A, ativa: true });
-  check('desbloqueada volta a ver', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 2);
+  check('desbloqueada volta a ver', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 3);
 
   await clean();
   const after = await sql(`select (select count(*) from public.empresas) e, (select count(*) from public.perfis) p, (select md5(coalesce(string_agg(empresa||kind||id||data::text||deleted, '' order by empresa, kind, id), '')) from public.maps_items) m`);

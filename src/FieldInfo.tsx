@@ -1,14 +1,15 @@
+import type { ReactNode } from 'react';
 import type { Crop, Field, Planting } from './types';
 import { NO_CROP_COLOR } from './types';
 import { formatHa, hectares, labelPoint } from './geo';
 import { Icon } from './Icon';
 
-type Props = { field: Field; planting: Planting; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose?: () => void; onNavigate?: () => void; /** Só para o Editor, no celular. */ edit?: { form: () => void; shape: () => void; split: () => void } };
+type Props = { field: Field; planting: Planting; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose?: () => void; onNavigate?: () => void; /** Só para o Editor, no celular. */ edit?: { form: () => void; shape: () => void; split: () => void }; /** Partes que vêm de plugins. */ extra?: ReactNode };
 
 const date = (v?: string) => v?.split('-').reverse().join('/');
 
 /** Ficha do talhão para consulta: de quem não edita, e do Editor no celular, onde um toque sem querer não pode mudar nada. */
-export function FieldInfo({ field, planting: p, crop, season, history, onClose, onNavigate, edit }: Props) {
+export function FieldInfo({ field, planting: p, crop, season, history, onClose, onNavigate, edit, extra }: Props) {
   const ha = hectares(field.geometry);
   const perHa = parseFloat((p.yield ?? '').replace(',', '.'));
   const unit = crop?.unit ?? 'sc/ha';
@@ -31,6 +32,7 @@ export function FieldInfo({ field, planting: p, crop, season, history, onClose, 
       </div>
       {edit && <div className="row edit-row"><button onClick={edit.form}>Editar ficha</button><button onClick={edit.shape}>Contorno</button><button onClick={edit.split}>Dividir</button></div>}
       <dl>{rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {extra}
       {history.length > 0 && (
         <section>
           <h3>Outras safras</h3>

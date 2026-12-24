@@ -28,7 +28,7 @@ export function PluginsDialog({ user, canAsk, canUse, uses, phone, onChange, onC
               <div>
                 <b>{p.name}</b><span>{p.where}</span><p>{p.text}</p>
                 {!active && !canAsk ? <em>Não liberado. Peça ao administrador da empresa.</em> : !active ? <button disabled={busy || asked || !rows} onClick={() => act(() => access({ acao: 'pedir_plugin', plugin: p.id }))}>{asked ? 'Pedido enviado ao suporte' : 'Pedir ativação'}</button>
-                  : !canUse ? <em>Ativo. Quem usa é o Editor.</em> : typeof use === 'string' ? <em>{use}</em> : use && <button className="primary" onClick={() => { onClose(); use.run(); }}>{use.label}</button>}
+                  : !(p.adm ? canAsk : canUse) ? <em>Ativo. Quem usa é o {p.adm ? 'administrador' : 'Editor'}.</em> : typeof use === 'string' ? <em>{use}</em> : use && <button className="primary" onClick={() => { onClose(); use.run(); }}>{use.label}</button>}
               </div>
             </li>
           );

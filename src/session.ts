@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from './cloud';
 import { isApp, VERSION } from './native';
-import { drop, keyOf, read, write } from './storage';
+import { drop, keyOf, read, soilKey, write } from './storage';
 
 export type Role = 'SUPORTE' | 'ADM' | 'TI' | 'EDITOR' | 'TECNICO' | 'VISITANTE';
 export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; papel: 'SUPORTE' | 'ADM' | 'EDITOR' | 'TECNICO'; funcao?: Role; /** Grava nos mapas. Quem decide é o servidor. */ editaMapa?: boolean; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
@@ -83,6 +83,7 @@ export function useSession() {
     const old = now.current;
     await cloud!.auth.signOut({ scope: 'local' });
     // quem só consulta não fica com cópia; quem edita pode ter alterações não enviadas
+    if (old) drop(soilKey(old.id));
     if (old && !canEdit(old)) drop(keyOf(old.id));
     set(null);
     setNotice('Acesso bloqueado. Fale com o administrador da empresa ou com o suporte.');
@@ -115,7 +116,7 @@ export function useSession() {
     const id = now.current?.id;
     const { error } = await cloud!.auth.signOut({ scope: 'local' });
     if (error) throw error;
-    if (id) drop(keyOf(id));
+    if (id) { drop(keyOf(id)); drop(soilKey(id)); }
     set(null);
   }, []);
 

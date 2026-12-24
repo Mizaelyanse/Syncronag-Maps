@@ -14,7 +14,7 @@ const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 const codigo = (v: unknown, extra = '') => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(new RegExp(`[^a-z0-9${extra}]+`, 'g'), '-').replace(/^[-.]+|[-.]+$/g, '');
 
 // mesmos códigos de src/pluginCatalog.ts
-const PLUGINS: Record<string, string> = { trajeto: 'Rotas', locais: 'Locais e áreas especiais' };
+const PLUGINS: Record<string, string> = { trajeto: 'Rotas', locais: 'Locais e áreas especiais', solo: 'Análise de solo' };
 // função é o nome; papel é o poder. Mesma lista de src/session.ts
 const FUNCOES: Record<string, { papel: string; nome: string }> = {
   ADM: { papel: 'ADM', nome: 'administrador' }, TI: { papel: 'ADM', nome: 'TI' },

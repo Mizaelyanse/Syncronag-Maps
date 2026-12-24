@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Crop, Field, Planting } from './types';
 import { NO_CROP_COLOR, STATUS } from './types';
 import { formatHa, hectares, labelPoint } from './geo';
@@ -15,9 +16,11 @@ type Props = {
   onPlanting: (p: Partial<Planting>, tag: string) => void;
   onClose: () => void;
   onDelete: () => void;
+  /** Partes que vêm de plugins. */
+  extra?: ReactNode;
 };
 
-export function FieldForm({ field, planting, crops, season, history, duplicate, onNavigate, onField, onPlanting, onClose, onDelete }: Props) {
+export function FieldForm({ field, planting, crops, season, history, duplicate, onNavigate, onField, onPlanting, onClose, onDelete, extra }: Props) {
   const crop = crops.find((c) => c.id === planting.cropId);
   const ha = hectares(field.geometry);
   const perHa = parseFloat((planting.yield ?? '').replace(',', '.'));
@@ -65,6 +68,7 @@ export function FieldForm({ field, planting, crops, season, history, duplicate, 
         {perHa > 0 && <p className="calc">Produção total: <b>{Math.round(perHa * ha).toLocaleString('pt-BR')} {(crop?.unit ?? 'sc/ha').split('/')[0]}</b></p>}
         <label>Observações<textarea rows={4} maxLength={2000} value={planting.notes ?? ''} onChange={set('notes')} /></label>
       </fieldset>
+      {extra}
       {history.length > 0 && (
         <section>
           <h3>Outras safras</h3>

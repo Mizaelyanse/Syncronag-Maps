@@ -27,6 +27,8 @@ Excluir uma pessoa ou empresa corta o acesso na hora e apaga os dados 30 dias de
 
 A entrada passa pela função `acessos`, que conta as senhas erradas: no 5º erro espera, no 10º trava até alguém liberar (o suporte só espera). Por trás, cada conta usa um e-mail interno aleatório, trocado na primeira entrada pela 1.11 ou mais nova.
 
+**Análise de solo** (`src/solo/`) é o único plugin do administrador. O PDF do laudo é lido no aparelho (`parse.ts`, que não depende do laboratório) e interpretado com as faixas do Sistema IAC (`interpret.ts`). Nenhuma amostra é salva sem um talhão. O laudo e o PDF (`solo_laudos`, `solo_arquivos`) só o administrador lê; o resultado (`solo_amostras`) aparece para a empresa na ficha do talhão.
+
 Cada empresa tem no máximo 2 administradores e 2 editores. A regra fica no banco (`perfis_limite`), e `LIMIT` em `src/NewUser.tsx` só avisa antes.
 
 Quem esquece a senha pede um acesso novo na tela de entrada. O pedido (`recuperacoes`) cai na caixa do suporte, que confere quem é e gera a senha: nada muda sozinho, e a resposta não revela se a empresa ou a pessoa existem.
@@ -37,7 +39,7 @@ O trajeto mudado em dois aparelhos é juntado por `src/mergeRoute.ts`, e a fazen
 
 O selo de auditoria é conferido em `?selo=CÓDIGO`, sem login.
 
-As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql`, `012_editor.sql`, `013_recuperar_acesso.sql` e `014_limites.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
+As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql`, `012_editor.sql`, `013_recuperar_acesso.sql`, `014_limites.sql` e `015_solo.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
 Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
 
 ## Plugins

@@ -7,6 +7,8 @@ import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { mergeRoute } from '../src/mergeRoute';
 import { addPath, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from '../src/route';
+import { advice, lime, readings, status } from '../src/solo/interpret';
+import { complete, describe, parseReport, problems, type Piece } from '../src/solo/parse';
 import type { Data } from '../src/types';
 
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
@@ -140,4 +142,54 @@ test('quem deixa de editar: só avisa se sobrou desenho por enviar', () => {
   assert.equal(leftover({ data: normalize({ ...d, farms: [], fields: [], places: [], plantings: {} }), base: { 'crops:soja': base['crops:soja'], ...Object.fromEntries(Object.entries(base).filter(([k]) => /^(crops|seasons):/.test(k))) } }), false, 'só a fazenda criada pelo app');
   assert.equal(leftover({ data: { ...d, fields: d.fields.map((f, i) => (i ? f : { ...f, name: 'x' })) }, base }), true, 'talhão mudado');
   assert.equal(leftover({ data: { ...d, farms: d.farms.map((f) => ({ ...f, name: 'x' })) }, base }), true, 'fazenda mudada');
+});
+
+// laudos inventados, com o desenho de dois laboratórios de verdade
+const line = (y: number, ...cells: [number, string][]): Piece[] => cells.map(([x, t]) => ({ s: t, x: x - t.length * 2, y, w: t.length * 4 }));
+const heads = 'pH MO P K Ca Mg H+Al Al S Na SB CTC V% m%'.split(' ').map((h, i): [number, string] => [80 + 24 * i, h]);
+const cells = (vals: string) => vals.split(' ').map((v, i): [number, string] => [80 + 24 * i, v]).filter(([, v]) => v !== '_');
+test('solo: laudo com o nome da amostra em cima dos números', () => {
+  const r = parseReport([...line(700, [60, 'Aprovação : 01/02/2026'], [200, 'Saída :'], [240, '09/02/2026']), ...line(600, [40, 'AMOSTRA'], ...heads), ...line(588, [70, '000101 | Q 3 | MILHO | 0-20']), ...line(576, ...cells('4,5 21 5 1,2 12 3 40 4,0 _ _ 16,2 56,2 29 20')), ...line(564, [70, '000102 | Q 3 | MILHO | 20-40']), ...line(552, ...cells('4,2 15 2 0,6 3 2 44 <7,0 _ _ 5,6 49,6 11 56'))]);
+  assert.equal(r.data, '2026-02-09');
+  assert.equal(r.amostras.length, 2);
+  const [a, b] = r.amostras;
+  assert.deepEqual([a.codigo, a.ponto, a.cultura, a.de, a.ate, b.de, b.ate], ['000101', 'Q 3', 'MILHO', 0, 20, 20, 40]);
+  assert.deepEqual([a.valores.ph, a.valores.p, a.valores.k, a.valores.hal, a.valores.sb, a.valores.s], [4.5, 5, 1.2, 40, 16.2, undefined]);
+  assert.deepEqual(b.abaixo, ['al']);
+  assert.deepEqual([...problems(a.valores), ...problems(b.valores)], []);
+});
+test('solo: laudo em três tabelas junta a mesma amostra, sem trocar as colunas de relação', () => {
+  const name: [number, string][] = [[31, '501'], [90, '00-25 cm - P.02']];
+  const r = parseReport([
+    ...line(634, [223, 'pH'], [297, 'P (res.)'], [363, 'S'], [396, 'K (res)'], [441, 'Ca'], [461, 'Mg'], [480, 'Al'], [503, 'H + Al'], [532, 'M. O.']), ...line(618, [180, 'H2O'], [210, 'SMP'], [250, 'CaCl'], [320, 'mg / dm'], [328, '-3']),
+    ...line(600, ...name, [180, 'n.s.'], [210, '6.40'], [250, '5.30'], [297, '18.0'], [363, '9.5'], [396, '2.10'], [441, '30.0'], [461, '9.0'], [480, '0.5'], [503, '25.0'], [532, '22.0']),
+    ...line(466, [180, 'SB'], [207, 't'], [237, 'CTC'], [266, 'V'], [290, 'm'], [324, 'Ca/T'], [476, 'Ca/Mg']), ...line(438, ...name, [180, '41.10'], [207, '41.60'], [237, '66.10'], [266, '62.18'], [290, '1.20'], [324, '45.39'], [476, '3.3']),
+    ...line(309, [440, 'Areia Total'], [480, 'Argila'], [515, 'Silte']), ...line(302, [184, 'B'], [220, 'Cu'], [257, 'Fe'], [295, 'Mn'], [332, 'Zn']), ...line(275, ...name, [184, '0.15'], [220, '1.0'], [257, '20'], [295, '3.0'], [332, 'n.s.'], [440, '300'], [480, '500'], [515, '200']),
+  ]);
+  assert.equal(r.amostras.length, 1);
+  assert.deepEqual(r.amostras[0].valores, { ph: 5.3, p: 18, s: 9.5, k: 2.1, ca: 30, mg: 9, al: 0.5, hal: 25, mo: 22, sb: 41.1, ctc: 66.1, v: 62.18, m: 1.2, b: 0.15, cu: 1, fe: 20, mn: 3, areia: 300, argila: 500, silte: 200 });
+});
+test('solo: unidades de fora de São Paulo são convertidas', () => {
+  const r = parseReport([...line(620, [80, 'cmolc/dm3 Mehlich']), ...line(600, [40, 'Amostra'], ...heads), ...line(580, [40, 'Gleba 1'], ...cells('5,0 25 8 78,2 2,0 0,8 3,0 0,2 _ _ 3,0 6,0 50 6'))]);
+  const v = r.amostras[0].valores;
+  assert.deepEqual([v.k, v.ca, v.hal, v.ctc, v.p, v.pMeh], [2, 20, 30, 60, undefined, 8]);
+  assert.deepEqual(problems(v), []);
+});
+test('solo: PDF sem texto não inventa amostra, e número trocado é avisado', () => {
+  assert.deepEqual(parseReport([]).amostras, []);
+  assert.equal(problems({ k: 2, ca: 20, mg: 8, sb: 45 }).length, 1);
+  assert.deepEqual(describe('Talhão 7 soja 0 a 20 cm'), { ponto: 'Talhão 7', cultura: 'soja', de: 0, ate: 20 });
+});
+test('solo: interpretação segue as faixas do IAC', () => {
+  const l = (cultura: string, valores: any, de = 0) => ({ de, ate: de + 20, cultura, valores }), level = (x: any, k: string) => readings(x).find((r) => r.key === k)?.level;
+  assert.deepEqual([4.3, 4.4, 5.0, 5.1, 5.6, 6.1].map((ph) => level(l('Soja', { ph }), 'ph')), ['Muito ácida', 'Ácida', 'Ácida', 'Acidez média', 'Pouco ácida', 'Quase sem acidez']);
+  assert.deepEqual([0.7, 0.8, 1.6, 3.1, 6.1].map((k) => level(l('Soja', { k }), 'k')), ['Muito baixo', 'Baixo', 'Médio', 'Alto', 'Muito alto']);
+  assert.deepEqual([level(l('Café', { p: 35 }), 'p'), level(l('Milho', { p: 35 }), 'p'), level(l('Eucalipto', { p: 35 }), 'p')], ['Alto', 'Médio', 'Muito alto']);
+  assert.equal(level(l('Soja', { p: 3 }, 20), 'p'), undefined);
+  assert.equal(lime({ ctc: 100, v: 40 }, 60, 100), 2);
+  assert.equal(lime({ ctc: 100, v: 70 }, 60, 100), 0);
+  assert.equal(complete({ k: 2, ca: 20, mg: 8, hal: 30 }).v, 50);
+  assert.equal(status(l('Soja', { ph: 4.1, v: 20 })).tone, 'bad');
+  assert.equal(status(l('Soja', { ph: 5.8, v: 72, k: 4 })).tone, 'good');
+  assert.ok(advice([l('Soja', { ph: 5.8, v: 72 }), l('Soja', { ca: 2, al: 9, k: 1, mg: 1, argila: 400 }, 20)]).some((a) => a.title === 'Avaliar gesso' && a.text.includes('2400 kg')));
 });

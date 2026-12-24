@@ -22,6 +22,9 @@ import { FieldInfo } from './FieldInfo';
 import { useLogo } from './logo';
 import { PrintMapDialog } from './PrintMap';
 import { Summary } from './Summary';
+import { SoilPage } from './solo/SoilPage';
+import { SoilCard } from './solo/SoilView';
+import { latest, useSoil } from './solo/store';
 import { useSun } from './sun';
 import { Notices } from './Notices';
 import { SupportScreen } from './Support';
@@ -124,7 +127,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
-  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'edit' | null>(null);
+  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'edit' | 'solo' | null>(null);
   const logo = useLogo(user);
   const [sun, setSun] = useSun();
   /** Safra que está à direita, ao comparar duas. */
@@ -530,9 +533,14 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     },
   });
   const adm = user?.papel === 'ADM';
+  const soil = useSoil(user);
+  const [soilField, setSoilField] = useState<string>();
+  const soilNow = useMemo(() => (selected ? latest(soil.rows, selected.id) : null), [soil.rows, selected?.id]);
+  const soilCard = soil.on && soilNow && <SoilCard key={selected?.id} current={soilNow} onOpen={adm ? () => { setSoilField(selected!.id); setPanel('solo'); } : undefined} />;
   const menuItems: MenuItem[] = [
     ...(user && !reader ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
     ...(adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
+    ...(adm && soil.on ? [{ icon: 'soil', label: 'Análise de solo', run: () => { setSoilField(undefined); setPanel('solo'); } } as const] : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
     { icon: 'chart', label: 'Resumo da fazenda', run: () => setPanel('summary') },
     { icon: 'sun', label: sun ? 'Desligar modo sol' : 'Modo sol', run: () => setSun(!sun) },
@@ -723,11 +731,11 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           ? <PlaceInfo place={place} onEdit={reader ? undefined : () => setEditing(true)} onClose={narrow ? undefined : () => setSelectedId(null)} onNavigate={canNavigate ? () => navigateTo(place.id) : undefined} />
           : <PlaceForm key={place.id} place={place} onPatch={(p, tag) => patchPlace(place.id, p, tag)} onReshape={() => setTool(isArea(place) ? 'edit' : 'place')} onDelete={() => removePlace(place)} onNavigate={canNavigate ? () => navigateTo(place.id) : undefined} onClose={() => setSelectedId(null)} />
         ) : selected && viewOnly ? (
-          <FieldInfo edit={reader ? undefined : { form: () => setEditing(true), shape: () => { setSheet(false); setTool('edit'); }, split: () => { setSheet(false); setTool('split'); } }} field={selected} planting={plantingOf(selected)} crop={cropOf(selected)} season={season.name} history={history} onClose={narrow ? undefined : () => setSelectedId(null)} onNavigate={canNavigate ? () => navigateTo(selected.id) : undefined} />
+          <FieldInfo extra={soilCard} edit={reader ? undefined : { form: () => setEditing(true), shape: () => { setSheet(false); setTool('edit'); }, split: () => { setSheet(false); setTool('split'); } }} field={selected} planting={plantingOf(selected)} crop={cropOf(selected)} season={season.name} history={history} onClose={narrow ? undefined : () => setSelectedId(null)} onNavigate={canNavigate ? () => navigateTo(selected.id) : undefined} />
         ) : selected ? (
           <FieldForm
             key={selected.id + data.seasonId}
-            field={selected} planting={plantingOf(selected)} crops={data.crops}
+            extra={soilCard} field={selected} planting={plantingOf(selected)} crops={data.crops}
             season={season.name}
             history={history}
             duplicate={fields.some((f) => f.id !== selected.id && f.number === selected.number)}
@@ -804,10 +812,13 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {panel === 'summary' && <Summary farm={farm.name} season={season.name} legend={legend} fields={fields} plantingOf={plantingOf} onClose={() => setPanel(null)} />}
       {panel === 'print' && <PrintMapDialog title={farm.name} season={season.name} legend={legend} fields={fields} logo={logo} plantingOf={plantingOf} cropOf={cropOf}
         snapshot={(w, h) => map.current!.snapshot(w, h, fields, showRoute ? route : NO_ROUTE, showPlaces ? places : NO_PLACES)} onClose={() => setPanel(null)} />}
+      {adm && soil.on && panel === 'solo' && <SoilPage data={data} rows={soil.rows} reload={soil.reload} first={soilField} onClose={() => setPanel(null)}
+        onShow={(id) => { const f = data.fields.find((x) => x.id === id)!; setPanel(null); setGoal(null); if (f.farmId !== data.farmId) store.view({ farmId: f.farmId }); setSelectedId(id); setSheet(narrow); setTimeout(() => map.current?.fit([f])); }} />}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
       {user && panel === 'plugins' && (
         <PluginsDialog user={user} canAsk={adm} canUse={canEdit(user)} phone={narrow || isApp} onChange={onAccount} onClose={() => setPanel(null)} uses={{
           trajeto: !isApp ? { label: 'Desenhar trajeto', run: startRoute } : rec ? 'Já há uma gravação aberta no mapa.' : { label: 'Gravar trajeto', run: record },
+          solo: { label: 'Abrir', run: () => { setSoilField(undefined); setPanel('solo'); } },
           locais: { label: 'Marcar no mapa', run: () => setPanel('picker') },
         }} />
       )}
