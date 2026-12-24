@@ -19,6 +19,8 @@ sed -i "s/^  \"version\": \".*\"/  \"version\": \"$V\"/" package.json
 sed -i "s/versionCode [0-9]*/versionCode $COD/; s/versionName \".*\"/versionName \"$V\"/" android/app/build.gradle
 
 npm run --silent build > /dev/null
+# nada vai para os clientes se algo que funcionava parou de funcionar
+testes/tudo.sh || { desfaz; exit 1; }
 npx cap sync android > /dev/null
 (cd android && ./gradlew assembleRelease -q --console=plain ${GRADLE_INIT:+-I "$GRADLE_INIT"} 2> >(grep -v '^Picked up' >&2))
 APK=android/app/build/outputs/apk/release/app-release.apk
