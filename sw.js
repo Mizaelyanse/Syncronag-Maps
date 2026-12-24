@@ -5,7 +5,7 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {
   const { request } = e;
-  if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;
+  if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope) || request.url.endsWith('.apk')) return;
   const store = async (res) => {
     if (res.ok) await (await caches.open(CACHE)).put(request, res.clone());
     return res;
