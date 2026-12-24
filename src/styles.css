@@ -123,12 +123,13 @@ dialog p { margin-top: 8px; color: var(--soft); }
 header > .primary { flex: none; }
 .reader .desk { display: none !important; }
 .who { margin-left: auto; color: var(--soft); }
-.login { height: 100dvh; display: grid; place-items: center; padding: 20px; overflow: auto; background: linear-gradient(#2a242099, #2a2420dd), url(https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-55.80,-12.72,-55.70,-12.64&bboxSR=4326&size=1250,1000&format=jpg&f=image) center / cover var(--bg); }
+.login { height: 100dvh; display: grid; place-items: center; padding: 20px; overflow: auto; background: linear-gradient(#2a242099, #2a2420dd), url(./login-fundo.jpg) center / cover var(--bg); }
 .login form { width: 340px; max-width: 100%; display: grid; gap: 14px; padding: 28px; background: var(--bg); border-radius: 12px; }
 .login h1 { font-size: 26px; }
 .login label { display: grid; gap: 4px; }
 .login .primary { padding: 11px; }
 .login .link { padding: 0; }
+.login small { position: fixed; right: 8px; bottom: 6px; font-size: 11px; color: #f5efe699; }
 .login .warn { margin: 0; }
 .support { height: 100dvh; overflow: auto; }
 .support main { overflow: visible; max-width: 860px; margin: 0 auto; padding: 24px 16px; }

@@ -35,6 +35,7 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
         <button className="primary" disabled={busy}>{busy ? 'Entrando' : 'Entrar'}</button>
         <button type="button" className="link" onClick={onDemo}>Ver demonstração sem entrar</button>
       </form>
+      <small>Imagem: Esri, Maxar, Earthstar Geographics</small>
     </div>
   );
 }
