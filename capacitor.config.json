@@ -1,0 +1,14 @@
+{
+  "appId": "br.com.syncronag.maps",
+  "appName": "Syncronag Maps",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#2a2420"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "insetsHandling": "native"
+    }
+  }
+}

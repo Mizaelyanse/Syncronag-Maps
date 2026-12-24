@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { cloud } from './cloud';
+import { SITE } from './native';
 import { access, code, PAPEL, signIn, type User } from './session';
 
 type Company = { codigo: string; nome: string; responsavel: string; telefone: string; ativa: boolean };
@@ -77,7 +78,7 @@ export function PasswordDialog({ forced, onDone, onClose }: { forced: boolean; o
 
 function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
-  const text = `Syncronag Maps\n${location.origin}${location.pathname}\nEmpresa: ${ticket.empresa}\nUsuário: ${ticket.login}\nSenha: ${ticket.senha}`;
+  const text = `Syncronag Maps\n${SITE}\nEmpresa: ${ticket.empresa}\nUsuário: ${ticket.login}\nSenha: ${ticket.senha}`;
   return (
     <Modal title="Acesso liberado" onClose={onClose}>
       <p>Envie estes dados para a pessoa. A senha não aparece de novo, e será trocada no primeiro acesso.</p>

@@ -3,10 +3,11 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { App } from './App';
+import { isApp } from './native';
 
 createRoot(document.getElementById('root')!).render(<App />);
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && !isApp && 'serviceWorker' in navigator) {
   addEventListener('load', async () => {
     try {
       await navigator.serviceWorker.register('./sw.js');

@@ -7,6 +7,7 @@ import { Account } from './Account';
 import { LoginScreen, PasswordDialog, SupportScreen, TeamDialog } from './Access';
 import { useSession, type User } from './session';
 import { cloud } from './cloud';
+import { isApp } from './native';
 import { cleanPolygon, formatHa, hectares, parseGeoJson, parseKml, splitPolygon, toKml, type Imported } from './geo';
 import { isData, useStore } from './store';
 import { NO_CROP, NO_CROP_COLOR, plantingKey, uid, type Data, type Field, type Planting, type Tool } from './types';
@@ -46,7 +47,8 @@ type MapAppProps = { user: User | null; onSignOut: () => Promise<void>; onPasswo
 
 function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
   const store = useStore(user);
-  const { data, change, reader } = store;
+  const { data, change } = store;
+  const reader = store.reader || isApp;
   const map = useRef<MapHandle>(null);
   const file = useRef<HTMLInputElement>(null);
   const [tool, setTool] = useState<Tool>('pan');
@@ -421,7 +423,7 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
       </aside>
 
       {team && user && <TeamDialog me={user} onClose={() => setTeam(false)} />}
-      {store.guest && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Há ${store.guest.fields.length} talhões desenhados na demonstração deste navegador. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}
+      {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Há ${store.guest.fields.length} talhões desenhados na demonstração deste navegador. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}
       {dialog && <AskDialog {...dialog} onClose={() => setDialog(null)} />}
     </div>
   );

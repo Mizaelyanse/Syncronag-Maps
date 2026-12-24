@@ -38,3 +38,19 @@ npm run dev
 - `src/App.tsx`, `src/FieldForm.tsx`: interface.
 
 Imagens de satélite: Esri World Imagery. Conferir a licença antes do uso comercial.
+
+## Android
+
+O aplicativo usa o mesmo código, só para consulta e navegação (`src/native.ts`).
+
+```bash
+npm run build && npx cap sync android
+cd android && SYNCRONAG_CHAVE=/caminho/chave.properties ./gradlew assembleRelease
+```
+
+A chave de assinatura (`syncronag-maps.jks` e `chave.properties`) **não fica no repositório**. Sem ela não é possível atualizar o aplicativo já instalado.
+A cada versão nova, aumente `versionCode` e `versionName` em `android/app/build.gradle`.
+
+## Logo
+
+Em `logo/`: SVG e PNG de 4096 px, com fundo escuro e transparente. `node logo/gerar.cjs` refaz tudo, inclusive os ícones do Android.
