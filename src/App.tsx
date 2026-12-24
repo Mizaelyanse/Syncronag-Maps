@@ -25,10 +25,9 @@ import { Summary } from './Summary';
 import { SoilPage } from './solo/SoilPage';
 import { useSoil } from './solo/store';
 import { FieldFolders, OrdersPage, SoilFolder } from './os/Folders';
-import { OperatorAccount, OperatorButton } from './os/Operator';
-import { OrderForm } from './os/OrderForm';
+import { OperatorAccount } from './os/Operator';
 import { useOrders } from './os/store';
-import { isHere, setPresent, splitHere, startHere } from './presence';
+import { isHere, seasonOf, setPresent, splitHere, startHere } from './presence';
 import { RecoverForm } from './Recover';
 import { TvDialog } from './tv/TvDialog';
 import { TvScreen } from './tv/TvScreen';
@@ -142,7 +141,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
-  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-nova' | 'operador' | 'tv' | null>(() => (LINK_TV ? 'tv' : null));
+  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'operador' | 'tv' | null>(() => (LINK_TV ? 'tv' : null));
   const logo = useLogo(user);
   const [sun, setSun] = useSun();
   /** Safra que está à direita, ao comparar duas. */
@@ -540,7 +539,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   }
 
   const signOut = () => setDialog({
-    title: 'Sair da conta?', text: orders.waiting ? `${orders.waiting === 1 ? 'Uma OS ainda não foi enviada' : `${orders.waiting} OS ainda não foram enviadas`} e vai se perder se você sair agora. Espere a internet voltar.` : user?.venceEm ? `Para voltar, use o mesmo número. Ele vale até ${until(user.venceEm)}.` : 'Os mapas continuam salvos na empresa. Para voltar, você vai precisar da empresa, do usuário e da senha.', ok: 'Sair',
+    title: 'Sair da conta?', text: user?.venceEm ? `Para voltar, use o mesmo número. Ele vale até ${until(user.venceEm)}.` : 'Os mapas continuam salvos na empresa. Para voltar, você vai precisar da empresa, do usuário e da senha.', ok: 'Sair',
     run: async () => {
       try {
         if (!(await store.syncNow()) && !store.reader) return setToast({ text: 'Ainda há alterações não enviadas. Conecte-se à internet antes de sair.' });
@@ -554,14 +553,18 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   /** Só vê e navega: sem menu, sem notificações e sem exportar. */
   const visitor = user?.funcao === 'VISITANTE';
   const soil = useSoil(user);
+  // análises e ordens são da safra em que foram feitas: a safra nova começa limpa
+  const soilRows = useMemo(() => soil.rows.filter((r) => seasonOf(data, r) === data.seasonId), [soil.rows, data.seasons, data.seasonId]);
   const [soilField, setSoilField] = useState<string>();
   const orders = useOrders(user);
+  const seasonOrders = useMemo(() => orders.list.filter((o) => seasonOf(data, o) === data.seasonId), [orders.list, data.seasons, data.seasonId]);
+  const recorded = useMemo(() => new Set([...soil.rows, ...orders.list].map((x) => seasonOf(data, x))), [soil.rows, orders.list, data.seasons]);
   /** Vazio mostra as ordens de todos os talhões. */
   const [orderField, setOrderField] = useState<string>();
   const [forgot, setForgot] = useState(false);
-  /** Tela própria: sem menu, com o botão de serviço no meio. Técnico é o nome antigo. */
+  /** Tela própria: sem menu, só a conta dele. Técnico é o nome antigo. */
   const operator = user?.funcao === 'OPERADOR' || user?.funcao === 'TECNICO';
-  const folders = selected && <FieldFolders key={selected.id} soil={soil.on ? soil.rows.filter((r) => r.campo === selected.id) : undefined} orders={orders.on ? orders.list.filter((o) => o.campo === selected.id) : undefined}
+  const folders = selected && <FieldFolders key={selected.id} soil={soil.on ? soilRows.filter((r) => r.campo === selected.id) : undefined} orders={orders.on ? seasonOrders.filter((o) => o.campo === selected.id) : undefined}
     onSoil={() => { setSoilField(selected.id); setPanel(adm ? 'solo' : 'solo-ver'); }} onOrders={() => { setOrderField(selected.id); setPanel('os'); }} />;
   const menuItems: MenuItem[] = [
     ...(user && !reader ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
@@ -627,10 +630,10 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   );
 
   return (
-    <div className={`app${reader ? ' reader' : ''}${rec || target ? ' going' : ''}${drawing ? ' drawing' : ''}${sideOpen ? '' : ' folded'}${user?.papel === 'ADM' ? ' adm' : ''}${operator ? ' has-op' : ''}`}>
+    <div className={`app${reader ? ' reader' : ''}${rec || target ? ' going' : ''}${drawing ? ' drawing' : ''}${sideOpen ? '' : ' folded'}${user?.papel === 'ADM' ? ' adm' : ''}`}>
       <header>
         {visitor && <button className="burger" aria-label="Sair" title="Sair" disabled={busy} onClick={signOut}><Icon name="exit" /></button>}
-        {operator && <button className="burger" aria-label="Minha conta" title="Minha conta" disabled={busy} onClick={() => setPanel('operador')}><Icon name="user" />{narrow && <i className={orders.waiting ? 'busy' : store.sync} />}</button>}
+        {operator && <button className="burger" aria-label="Minha conta" title="Minha conta" disabled={busy} onClick={() => setPanel('operador')}><Icon name="user" />{narrow && <i className={store.sync} />}</button>}
         {user && !visitor && !operator && <button className="burger" aria-label="Abrir menu" disabled={busy} onClick={() => setPanel('menu')}><Icon name="menu" />{narrow && <i className={store.sync === 'ok' && store.dirty ? 'busy' : store.sync} />}</button>}
         <img src="./icon.svg" alt="" width="30" height="30" />
         <h1>Syncronag Maps</h1>
@@ -747,7 +750,6 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
 
       {narrow && !reader && !sheet && !drawing && !goal && !rec && !other && <button className="edit-map" onClick={() => setPanel('edit')}><Icon name="draw" />Editar mapa</button>}
       {panel === 'edit' && <EditSheet tools={editTools} undo={store.canUndo ? store.undo : undefined} redo={store.canRedo ? store.redo : undefined} onClose={() => setPanel(null)} />}
-      {operator && orders.on && !(narrow && sheet) && !goal && !other && !user!.trocarSenha && <OperatorButton waiting={orders.waiting} onOrder={() => setPanel('os-nova')} />}
       {narrow && !sheet && !drawing && <button className="info" aria-label={selected ? `Informações do talhão ${selected.number}` : place ? `Informações: ${placeTitle(place)}` : 'Informações da fazenda'} onClick={() => setSheet(true)}>i</button>}
       {!narrow && <button className="fold" disabled={busy} aria-expanded={sideOpen} aria-label={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} title={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} onClick={() => fold(sideOpen)}><Icon name={sideOpen ? 'next' : 'back'} /></button>}
       <aside inert={busy || !sideOpen} className={sheet ? 'open' : ''}>
@@ -848,13 +850,12 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {panel === 'summary' && <Summary farm={farm.name} season={season.name} legend={legend} fields={fields} plantingOf={plantingOf} onClose={() => setPanel(null)} />}
       {panel === 'print' && <PrintMapDialog title={farm.name} season={season.name} legend={legend} fields={fields} logo={logo} plantingOf={plantingOf} cropOf={cropOf}
         snapshot={(w, h) => map.current!.snapshot(w, h, fields, showRoute ? route : NO_ROUTE, showPlaces ? places : NO_PLACES)} onClose={() => setPanel(null)} />}
-      {adm && soil.on && panel === 'solo' && <SoilPage data={data} rows={soil.rows} reload={soil.reload} first={soilField} onClose={() => setPanel(null)}
+      {adm && soil.on && panel === 'solo' && <SoilPage data={data} rows={soilRows} reload={soil.reload} first={soilField} onClose={() => setPanel(null)}
         onShow={(id) => { const f = data.fields.find((x) => x.id === id)!; setPanel(null); setGoal(null); if (f.farmId !== data.farmId) store.view({ farmId: f.farmId }); setSelectedId(id); setSheet(narrow); setTimeout(() => map.current?.fit([f])); }} />}
       {adm && hasPlugin(user, 'tv') && panel === 'tv' && <TvDialog user={user!} data={data} code={new URLSearchParams(location.search).get('ligartv') ?? undefined} onClose={() => { setPanel(null); if (LINK_TV) window.history.replaceState(null, '', location.pathname); }} />}
-      {soil.on && !adm && panel === 'solo-ver' && soilField && <SoilFolder rows={soil.rows} campo={soilField} title={`Talhão ${data.fields.find((f) => f.id === soilField)?.number ?? ''}`} onBack={() => setPanel(null)} />}
-      {user && orders.on && panel === 'os' && <OrdersPage data={data} me={user} orders={orders} field={orderField} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
-      {user && panel === 'os-nova' && <OrderForm data={{ ...data, fields: data.fields.filter((f) => isHere(data, f.id, data.seasonId)) }} orders={orders} field={selected?.id} onDone={(text) => setToast({ text })} onClose={() => setPanel(null)} />}
-      {user && panel === 'operador' && <OperatorAccount user={user} data={data} orders={orders} onProfile={() => setPanel('account')} onPassword={() => { setPanel(null); onPassword(); }} onForgot={() => { setPanel(null); setForgot(true); }} onExit={() => { setPanel(null); signOut(); }} onClose={() => setPanel(null)} />}
+      {soil.on && !adm && panel === 'solo-ver' && soilField && <SoilFolder season={season.name} rows={soilRows} campo={soilField} title={`Talhão ${data.fields.find((f) => f.id === soilField)?.number ?? ''}`} onBack={() => setPanel(null)} />}
+      {user && orders.on && panel === 'os' && <OrdersPage data={data} orders={seasonOrders} season={season.name} field={orderField} onBack={() => setPanel(null)} />}
+      {user && panel === 'operador' && <OperatorAccount user={user} onProfile={() => setPanel('account')} onPassword={() => { setPanel(null); onPassword(); }} onForgot={() => { setPanel(null); setForgot(true); }} onExit={() => { setPanel(null); signOut(); }} onClose={() => setPanel(null)} />}
       {user && forgot && <div className="over-app"><RecoverForm company={user.empresaNome} known={user} onBack={() => setForgot(false)} /></div>}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
       {user && panel === 'plugins' && (
@@ -865,7 +866,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           locais: { label: 'Marcar no mapa', run: () => setPanel('picker') },
         }} />
       )}
-      {panel === 'registry' && <Registry data={data} change={change} onNewFarm={() => { setPanel(null); newFarm(); }} onOpenFarm={(id) => { setPanel(null); openFarm(id); }} onDeleteFarm={(id) => { setPanel(null); deleteFarm(id); }} onClose={() => setPanel(null)} />}
+      {panel === 'registry' && <Registry data={data} recorded={recorded} change={change} onNewFarm={() => { setPanel(null); newFarm(); }} onOpenFarm={(id) => { setPanel(null); openFarm(id); }} onDeleteFarm={(id) => { setPanel(null); deleteFarm(id); }} onClose={() => setPanel(null)} />}
       {store.unsent && <AskDialog title="Você tem mudanças que não foram enviadas" text="Agora só o Editor grava nos mapas. Baixe o arquivo com as suas mudanças e passe a quem é Editor, que pode importar em Arquivo." ok="Baixar" run={() => download('mudancas-nao-enviadas.json', 'application/json', JSON.stringify(store.unsent))} onClose={store.forgetUnsent} />}
       {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Talhões desenhados na demonstração deste navegador: ${store.guest.fields.length}. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}
       {dialog && <AskDialog key={dialog.title} {...dialog} onClose={() => setDialog(null)} />}

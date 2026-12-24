@@ -1,3 +1,4 @@
+import { seasonOf } from '../presence';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, useAction } from '../Access';
 import { cloud } from '../cloud';
@@ -50,7 +51,7 @@ function Trend({ current }: { current: Latest }) {
 }
 
 /** Aba própria do plugin Análise de solo. Só o administrador entra; quem garante isso é o banco. */
-export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data: Data; rows: SoilRow[]; reload: () => Promise<void>; /** Talhão que já abre. */ first?: string; onShow: (field: string) => void; onClose: () => void }) {
+export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data: Data; /** Só as da safra aberta. */ rows: SoilRow[]; reload: () => Promise<void>; /** Talhão que já abre. */ first?: string; onShow: (field: string) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null), body = useRef<HTMLDivElement>(null);
   const [reports, setReports] = useState<ReportRow[] | null>(null);
   const [offline, setOffline] = useState(false);
@@ -65,7 +66,7 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
   const [note, setNote] = useState('');
 
   const load = useCallback(async () => {
-    const { data, error } = await cloud!.from('solo_laudos').select('id,laboratorio,numero,data,arquivo,por_nome').order('data', { ascending: false }).order('criado_em', { ascending: false });
+    const { data, error } = await cloud!.from('solo_laudos').select('id,laboratorio,numero,data,arquivo,por_nome,safra').order('data', { ascending: false }).order('criado_em', { ascending: false });
     setOffline(!!error);
     if (data) setReports(data as ReportRow[]);
     await reload();
@@ -102,6 +103,7 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
   const show = (id: string | null, date?: string) => { setOpen(id); setWhen(date); body.current?.scrollTo(0, 0); };
   const linked = data.fields.map((f) => ({ f, l: latest(rows, f.id) })).filter((x): x is { f: Field; l: Latest } => !!x.l).sort((a, b) => a.f.number.localeCompare(b.f.number, 'pt-BR', { numeric: true }));
   const lost = rows.filter((r) => !data.fields.some((f) => f.id === r.campo));
+  const season = data.seasons.find((s) => s.id === data.seasonId)!.name, sent = reports?.filter((r) => seasonOf(data, r) === data.seasonId);
   const farmOf = (f: Field) => (data.farms.length > 1 ? data.farms.find((x) => x.id === f.farmId)?.name : '');
 
   return (
@@ -112,7 +114,7 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
         {draft ? (
           <Review data={data} first={open ?? undefined} report={draft.report} file={draft.file} onView={() => setPdf(draft.file)} onCancel={() => setLeaving(true)} onSaved={async (campo) => { await load(); setDraft(null); show(campo); }} />
         ) : field ? <>
-          <div className="solo-title"><div><h2>Talhão {field.number}{field.name && `, ${field.name}`}</h2><p className="solo-soft">{[formatHa(hectares(field.geometry)), current?.main.cultura, farmOf(field)].filter(Boolean).join(', ')}</p></div>
+          <div className="solo-title"><div><h2>Talhão {field.number}{field.name && `, ${field.name}`}</h2><p className="solo-soft">{[season, formatHa(hectares(field.geometry)), current?.main.cultura, farmOf(field)].filter(Boolean).join(', ')}</p></div>
             <div className="acts"><button className="primary" disabled={reading} onClick={() => input.current?.click()}>{reading ? 'Lendo o PDF' : current ? 'Adicionar outra análise' : 'Adicionar análise'}</button><button onClick={() => onShow(field.id)}><Icon name="pin" />Ver no mapa</button></div></div>
           {note && <p className="warn" role="alert">{note}</p>}
           {dates.length > 1 && <div className="chips solo-dates" role="group" aria-label="Análises deste talhão">{dates.map((d, i) => <button key={d} aria-pressed={d === current?.data} onClick={() => setWhen(i ? d : undefined)}>{br(d)}{i === 0 && ', atual'}</button>)}</div>}
@@ -122,7 +124,7 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
           </>}
           <div className="solo-columns">
             <div>
-              {current ? <details className="solo-numbers"><summary>Ver número por número</summary>{current.layers.map((l) => <LayerView key={l.id} layer={l} />)}</details> : <p className="solo-soft">Este talhão ainda não tem análise de solo.</p>}
+              {current ? <details className="solo-numbers"><summary>Ver número por número</summary>{current.layers.map((l) => <LayerView key={l.id} layer={l} />)}</details> : <p className="solo-soft">Este talhão não tem análise de solo nesta safra.</p>}
             </div>
             {current && <div>
               <section><h3>O que fazer</h3><ToDo current={current} /></section>
@@ -133,7 +135,7 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
           </div>
         </> : <>
           <div className="solo-send">
-            <div><h2>Envie o laudo do laboratório</h2><p>O sistema lê o PDF aqui mesmo, explica cada número e guarda no talhão que você escolher.</p></div>
+            <div><h2>Envie o laudo do laboratório</h2><p>O sistema lê o PDF aqui mesmo, explica cada número e guarda no talhão que você escolher, em {season}.</p></div>
             <button className="primary" disabled={reading || !data.fields.length} onClick={() => input.current?.click()}>{reading ? 'Lendo o PDF' : 'Enviar laudo em PDF'}</button>
           </div>
           {!data.fields.length && <p className="warn">Antes, o Editor precisa desenhar os talhões: cada análise fica ligada a um deles.</p>}
@@ -144,12 +146,12 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
           <section><h2>Talhões analisados</h2>
             {linked.length ? <ul className="solo-fields">{linked.map(({ f, l }) => { const s = status(l.main); return (
               <li key={f.id}><button className={`v-${s.tone}`} onClick={() => show(f.id)}><b>Talhão {f.number}</b><em>{s.title}</em><span>{s.text}</span><small>{[br(l.data), farmOf(f)].filter(Boolean).join(', ')}</small></button></li>); })}</ul>
-              : <p className="solo-soft">Nenhum ainda. Envie o primeiro laudo.</p>}
+              : <p className="solo-soft">Nenhum nesta safra. Os laudos das outras aparecem ao trocar a safra no mapa.</p>}
             {data.fields.length > 0 && <label className="solo-other">Abrir outro talhão<FieldSelect data={data} value="" label="Abrir outro talhão" onChange={(id) => show(id)} /></label>}</section>
           <section><h2>Laudos enviados</h2>
-            {offline ? <p className="warn">Não consegui carregar os laudos. Verifique a internet.</p> : reports?.length ? <ul className="solo-list">{reports.map((r) => (
+            {offline ? <p className="warn">Não consegui carregar os laudos. Verifique a internet.</p> : sent?.length ? <ul className="solo-list">{sent.map((r) => (
               <li key={r.id}><div><b>{r.laboratorio || 'Laudo'}{r.numero && ` nº ${r.numero}`}</b><span>{br(r.data)}, enviado por {r.por_nome}</span></div><div className="acts"><button disabled={busy} onClick={() => openPdf(r)}>Ver PDF</button><button className="danger" disabled={busy} onClick={() => setRemoving(r)}>Excluir</button></div></li>))}</ul>
-              : <p className="solo-soft">{reports ? 'Nenhum laudo.' : 'Carregando.'}</p>}</section>
+              : <p className="solo-soft">{reports ? 'Nenhum laudo nesta safra.' : 'Carregando.'}</p>}</section>
         </>}
       </div></div>
       {pdf && <PdfView bytes={pdf.bytes} name={pdf.name} onClose={() => setPdf(null)} />}

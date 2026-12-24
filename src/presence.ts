@@ -11,6 +11,8 @@ export function isHere(d: Seasons, fieldId: string, seasonId: string): boolean {
   }
   return true;
 }
+/** Safra de uma análise ou de uma ordem de serviço. Sem marca, ou de safra que não existe mais, é da primeira: nada fica escondido. */
+export const seasonOf = (d: Pick<Data, 'seasons'>, x: { safra?: string | null }) => (d.seasons.some((s) => s.id === x.safra) ? x.safra! : d.seasons[0].id);
 const mark = (d: Data, fieldId: string, seasonId: string, here: boolean): Data => {
   const key = plantingKey(fieldId, seasonId);
   return { ...d, plantings: { ...d.plantings, [key]: { ...d.plantings[key], fora: !here } } };

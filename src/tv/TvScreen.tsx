@@ -1,4 +1,4 @@
-import { isHere } from '../presence';
+import { isHere, seasonOf } from '../presence';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapView, type MapField, type MapHandle } from '../MapView';
 import { formatHa, hectares } from '../geo';
@@ -115,7 +115,8 @@ function Show({ screen, offline }: { screen: Screen; offline: Date | null }) {
   const plantingOf = (f: Field) => plantingAt(data, f.id, data.seasonId);
   const cropOf = (f: Field) => data.crops.find((c) => c.id === plantingOf(f).cropId);
   const area = (f: Field) => hectares(f.geometry);
-  const soil = useMemo(() => new Map(fields.map((f) => [f.id, latest(screen.solo, f.id)] as const).filter(([, l]) => l)), [fields, screen]);
+  const soilRows = useMemo(() => screen.solo.filter((x) => seasonOf(data, x) === data.seasonId), [data]);
+  const soil = useMemo(() => new Map(fields.map((f) => [f.id, latest(soilRows, f.id)] as const).filter(([, l]) => l)), [fields, soilRows]);
 
   const [at, setAt] = useState({ i: 0, round: 0 });
   const scenes = useMemo<Scene[]>(() => {

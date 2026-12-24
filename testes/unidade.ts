@@ -6,7 +6,7 @@ import { docProblem, formatDoc, formatPhone } from '../src/doc';
 import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { isPerennial, patched, plantingAt } from '../src/planting';
-import { isHere, setPresent, splitHere, startHere, withoutSeason } from '../src/presence';
+import { isHere, seasonOf, setPresent, splitHere, startHere, withoutSeason } from '../src/presence';
 import { mergeRoute } from '../src/mergeRoute';
 import { addPath, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from '../src/route';
 import { advice, lime, readings, status } from '../src/solo/interpret';
@@ -246,4 +246,9 @@ test('dividir numa safra deixa o talhão inteiro nas anteriores e leva a cultura
   assert.deepEqual(['b', 'c'].map((s) => plantingAt(cut, 'p', s).cropId), ['cafe', 'cafe']);
   const first = splitHere({ ...d, seasonId: 'a' }, base, made);
   assert.deepEqual([first.fields.map((f) => f.id), see(first, 'p'), first.plantings['x|a'], first.plantings['p|a'].yield], [['p', 'q'], '111', undefined, '40']);
+});
+
+test('análise ou ordem sem safra é da primeira, e nunca some', () => {
+  const d = three();
+  assert.deepEqual([{ safra: 'b' }, {}, { safra: null }, { safra: 'apagada' }].map((x) => seasonOf(d, x)), ['b', 'a', 'a', 'a']);
 });

@@ -80,7 +80,7 @@ export function Review({ data, report, file, first, onView, onSaved, onCancel }:
     if (blocked) return;
     act(async () => {
       const { error } = await cloud!.rpc('solo_salvar', {
-        p_laudo: { ...head, arquivo: file.name.slice(0, 200) },
+        p_laudo: { ...head, arquivo: file.name.slice(0, 200), safra: data.seasonId },
         p_amostras: used.flatMap((g) => g.layers.map((d) => ({ campo: g.campo, descricao: [g.ponto, d.codigo && `amostra ${d.codigo}`].filter(Boolean).join(', ').slice(0, 120), de: parse(d.de), ate: parse(d.ate), cultura: g.cultura.slice(0, 60), valores: numbers(d), abaixo: d.abaixo.filter((k) => d.valores[k]) }))),
         p_pdf: base64(file.bytes),
       });

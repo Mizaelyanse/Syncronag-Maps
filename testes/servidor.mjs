@@ -292,6 +292,8 @@ async function main() {
   const os = (t, extra = {}) => req('/rest/v1/solo_tratos', { t, method: 'POST', headers: { Prefer: 'return=representation' }, body: { campo: 'zz-solo', tipo: 'Gradagem', data: '2026-02-01', inicio: '07:00', fim: '11:30', ...extra } });
   const feita = await os(tec), o1 = feita.j?.[0];
   check('OS: operador registra, com número, nome e horário', feita.s === 201 && /^\d{6}$/.test(o1.numero) && o1.empresa === A && o1.por_nome === 'TECNICO' && o1.inicio === '07:00:00', feita);
+  check('OS: guarda a safra em que foi feita', ((r) => r.j?.[0]?.safra === 'zz-s2')(await os(tec, { safra: 'zz-s2', tipo: 'Plantio' })));
+  await req('/rest/v1/solo_tratos?safra=eq.zz-s2', { t: adm, method: 'DELETE' });
   check('OS: ADM registra', (await os(adm, { tipo: 'Calagem' })).s === 201);
   check('OS: Editor não registra', (await os(ed)).s >= 400);
   check('OS: visitante e outra empresa não registram aqui', (await os(vis)).s >= 400 && (await os(admB)).s >= 400);

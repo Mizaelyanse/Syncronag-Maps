@@ -6,6 +6,8 @@ import { isPerennial } from './planting';
 import { uid, type Crop, type Data } from './types';
 
 type Props = {
+  /** Safras com análise de solo ou ordem de serviço. */
+  recorded: Set<string>;
   data: Data;
   change: (fn: (d: Data) => Data, tag?: string) => void;
   onNewFarm: () => void;
@@ -16,7 +18,7 @@ type Props = {
 const TABS = { farms: 'Fazendas', seasons: 'Safras', crops: 'Culturas' };
 
 /** Cadastros da empresa. O nome da fazenda não muda depois de criado. */
-export function Registry({ data, change, onNewFarm, onOpenFarm, onDeleteFarm, onClose }: Props) {
+export function Registry({ data, recorded, change, onNewFarm, onOpenFarm, onDeleteFarm, onClose }: Props) {
   const [tab, setTab] = useState<keyof typeof TABS>('farms');
   const [note, setNote] = useState('');
   const used = (test: (cropId: string | undefined, seasonId: string) => boolean) => Object.entries(data.plantings).some(([k, p]) => p.cropId && test(p.cropId, k.split('|')[1]));
@@ -24,6 +26,7 @@ export function Registry({ data, change, onNewFarm, onOpenFarm, onDeleteFarm, on
 
   function removeSeason(id: string) {
     if (used((_, s) => s === id)) return setNote('Esta safra tem talhões preenchidos e não pode ser excluída.');
+    if (recorded.has(id)) return setNote('Esta safra tem análises de solo ou ordens de serviço e não pode ser excluída.');
     change((d) => withoutSeason(d, id));
   }
   function removeCrop(id: string) {

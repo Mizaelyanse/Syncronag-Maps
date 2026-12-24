@@ -6,10 +6,10 @@ import { read, soilKey, write } from '../storage';
 import { isTop, status, type Layer } from './interpret';
 import type { Key, Values } from './parse';
 
-export type SoilRow = { id: string; laudo: string; campo: string; data: string; laboratorio: string; descricao: string; de: number; ate: number; cultura: string; valores: Values; abaixo: Key[] };
-export type ReportRow = { id: string; laboratorio: string; numero: string; data: string; arquivo: string; por_nome: string };
+export type SoilRow = { id: string; laudo: string; campo: string; safra?: string | null; data: string; laboratorio: string; descricao: string; de: number; ate: number; cultura: string; valores: Values; abaixo: Key[] };
+export type ReportRow = { id: string; laboratorio: string; numero: string; data: string; arquivo: string; por_nome: string; safra?: string | null };
 
-const COLUMNS = 'id,laudo,campo,data,laboratorio,descricao,de,ate,cultura,valores,abaixo';
+const COLUMNS = 'id,laudo,campo,safra,data,laboratorio,descricao,de,ate,cultura,valores,abaixo';
 
 /** Resultados ligados aos talhões. Toda a empresa vê; quem envia e muda é o administrador. */
 export function useSoil(user: User | null) {
