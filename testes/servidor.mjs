@@ -141,7 +141,10 @@ async function billing(sup, adm, B) {
 async function reports(sup, adm) {
   await rpc('registrar_erro', adm, { p_mensagem: 'zz erro de teste', p_onde: 'x', p_versao: '1.0.0', p_aplicativo: false, p_agente: 'teste' });
   check('erro chega ao suporte, e só a ele', (await req('/rest/v1/erros?mensagem=eq.zz erro de teste', { t: sup })).j.length === 1 && (await req('/rest/v1/erros', { t: adm })).j.length === 0);
+  const asks = async (t) => (await rpc('meu_perfil', t)).j.aceitarTermos;
+  check('termos: o ADM novo precisa aceitar', (await asks(adm)) === true && (await asks(sup)) === false);
   await rpc('registrar_aceite', adm, { versao: '2026-01-01' });
+  check('termos: aceitou uma vez, não pede mais', (await asks(adm)) === false);
   await rpc('registrar_entrada', adm, { aplicativo: false });
   const log = (await req('/rest/v1/auditoria?por_nome=eq.ADM&select=tipo,alvo', { t: sup })).j;
   check('aceite dos termos fica na auditoria', log.some((a) => a.alvo.endsWith('versão 2026-01-01')), log);
@@ -164,6 +167,7 @@ async function main() {
   check('criar empresas', !!A && !!B, [A, B]);
   const [adm, ti, ed, tec, vis, admB, edB] = await Promise.all([[A, 'adm'], [A, 'ti'], [A, 'editor'], [A, 'tecnico'], [A, 'visitante'], [B, 'adm'], [B, 'editor']].map(([e, l]) => signIn(e, l, S)));
   check('todos entram', adm && ti && ed && tec && vis && admB && edB);
+  check('termos: só o ADM é perguntado', (await Promise.all([ti, ed, tec, vis].map(async (t) => (await rpc('meu_perfil', t)).j.aceitarTermos))).every((x) => x === false));
   const people = (await req(`/rest/v1/perfis?empresa=eq.${A}&select=id,login`, { t: sup })).j, id = (l) => people.find((p) => p.login === l).id;
 
   // mapas

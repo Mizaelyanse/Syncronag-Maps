@@ -4,10 +4,11 @@ import { APK, isMobile, SITE, VERSION } from './native';
 import { Icon } from './Icon';
 import { LIMIT, NewUser } from './NewUser';
 import { RecoverForm } from './Recover';
+import { TermsDialog } from './Terms';
 import { access, canEdit, code, ROLE, ROLE_HINT, signIn, type Role, type User } from './session';
 
-export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null; visto_em: string | null; versao: string | null; aplicativo: boolean | null };
-export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em,visto_em,versao,aplicativo';
+export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null; visto_em: string | null; versao: string | null; aplicativo: boolean | null; aceitou_em: string | null };
+export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em,visto_em,versao,aplicativo,aceitou_em';
 /** Acessos recém-criados, para enviar às pessoas. */
 export type Ticket = { empresa: string; /** Para onde mandar, quando a pessoa pediu pela tela de entrada. */ to?: { whatsapp: string; email: string }; people: { nome: string; funcao: string; login: string; senha: string }[] };
 
@@ -23,6 +24,7 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
   const [error, setError] = useState('');
   const [company, setCompany] = useState('');
   const [recovering, setRecovering] = useState(false);
+  const [terms, setTerms] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const v = values(e);
@@ -43,9 +45,11 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
         <button className="primary" disabled={busy}>{busy ? 'Entrando' : 'Entrar'}</button>
         <button type="button" className="link" onClick={() => setRecovering(true)}>Esqueci a senha ou o usuário</button>
         {!isMobile && <button type="button" className="link" onClick={onDemo}>Ver demonstração sem entrar</button>}
+        <button type="button" className="link" onClick={() => setTerms(true)}>Termos e privacidade</button>
         {APK && <a className="apk" href={APK}>Baixar o aplicativo Android</a>}
       </form>
       <small>Imagem: Esri, Maxar, Earthstar Geographics</small>
+      {terms && <TermsDialog onClose={() => setTerms(false)} />}
     </div>
   );
 }
@@ -224,7 +228,7 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
             <ul>
               {group.map((p) => (
                 <li key={p.id} className={p.ativo ? '' : 'blocked'}>
-                  <div><b>{p.nome}</b><span>{p.login}{p.id === me.id ? ', você' : ''}{p.excluir_em ? `, excluído. Os dados saem em ${dayOf(p.excluir_em)}` : p.ativo ? '' : ', bloqueado'}{support && asked.includes(p.id) ? ', exclusão pedida' : ''}{locked.includes(p.id) ? ', travado por senhas erradas' : ''}</span>{support && !p.excluir_em && <span className="use">{useOf(p)}</span>}</div>
+                  <div><b>{p.nome}</b><span>{p.login}{p.id === me.id ? ', você' : ''}{p.excluir_em ? `, excluído. Os dados saem em ${dayOf(p.excluir_em)}` : p.ativo ? '' : ', bloqueado'}{support && asked.includes(p.id) ? ', exclusão pedida' : ''}{p.funcao === 'ADM' && !own ? (p.aceitou_em ? `, aceitou os termos em ${dayOf(p.aceitou_em)}` : ', ainda não aceitou os termos') : ''}{locked.includes(p.id) ? ', travado por senhas erradas' : ''}</span>{support && !p.excluir_em && <span className="use">{useOf(p)}</span>}</div>
                   <div className="acts">{buttons(p)}</div>
                 </li>
               ))}

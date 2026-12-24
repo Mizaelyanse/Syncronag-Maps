@@ -1,22 +1,9 @@
 import { useState } from 'react';
 import { Modal } from './Access';
 import { cloud } from './cloud';
-import type { User } from './session';
-import { read, write } from './storage';
 
-/** Mudar a data faz o aplicativo pedir o aceite de novo. */
-const EDITION = '2026-12-28';
-const ACCEPTED = 'syncronag-maps:termos';
-
-export const termsAccepted = () => read(ACCEPTED) === EDITION;
-
-/** Depois do login, registra o aceite na auditoria da empresa, uma vez por usuário. */
-export async function recordAcceptance(user: User) {
-  const key = `${ACCEPTED}:${user.id}`;
-  if (!cloud || !termsAccepted() || read(key) === EDITION) return;
-  const { error } = await cloud.rpc('registrar_aceite', { versao: EDITION });
-  if (!error) write(key, EDITION);
-}
+/** Versão do texto, gravada junto com o aceite. Mudar não pede aceite de novo. */
+const EDITION = '2026-12-24';
 
 function Text() {
   return (
@@ -74,21 +61,33 @@ function Text() {
         <li>E-mail: blvckbloc@outlook.com</li>
         <li>WhatsApp: (19) 99517-1628</li>
       </ul>
-      <p>Se este texto mudar, pediremos um novo aceite. Versão de 26/12/2026.</p>
+      <p>O administrador aceita uma vez, em nome da empresa, e orienta as pessoas que cadastrar. Se este texto mudar, avisamos nas novidades da atualização, e a versão atual fica sempre no menu e na tela de entrada. Versão de {EDITION.split('-').reverse().join('/')}.</p>
     </div>
   );
 }
 
-/** Tela antes do login, na primeira vez em cada aparelho. */
-export function TermsScreen({ onAccept }: { onAccept: () => void }) {
+/** Aparece uma vez para cada administrador, no primeiro acesso. O aceite fica no usuário, no servidor, e vale em qualquer aparelho. */
+export function TermsScreen({ onDone, onExit }: { onDone: () => Promise<void>; onExit: () => void }) {
   const [ok, setOk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function accept() {
+    setBusy(true);
+    setError('');
+    const { error } = await cloud!.rpc('registrar_aceite', { versao: EDITION });
+    if (error) setError('Não consegui registrar. Verifique a internet e tente de novo.');
+    else await onDone();
+    setBusy(false);
+  }
   return (
     <div className="login">
-      <form className="wide" onSubmit={(e) => { e.preventDefault(); write(ACCEPTED, EDITION); onAccept(); }}>
+      <form className="wide" onSubmit={(e) => { e.preventDefault(); accept(); }}>
         <div className="terms-head"><img src="./icon.svg" alt="" width="44" height="44" /><h1>Antes de começar</h1></div>
         <Text />
-        <label className="check"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />Li e aceito os termos de uso e a política de privacidade</label>
-        <button className="primary" disabled={!ok}>Aceitar e continuar</button>
+        <label className="check"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />Li e aceito os termos de uso e a política de privacidade, em nome da empresa</label>
+        {error && <p className="warn" role="alert">{error}</p>}
+        <button className="primary" disabled={!ok || busy}>{busy ? 'Registrando' : 'Aceitar e continuar'}</button>
+        <button type="button" className="link" disabled={busy} onClick={onExit}>Sair</button>
       </form>
     </div>
   );

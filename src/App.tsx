@@ -12,7 +12,7 @@ import { isArea, placeCenter, placeTitle, placeType } from './placeTypes';
 import { Registry } from './Registry';
 import { findUpdate, UpdateDialog, UpdateNotice, type Release } from './Update';
 import { Intro, useIntro } from './Intro';
-import { recordAcceptance, termsAccepted, TermsDialog, TermsScreen } from './Terms';
+import { TermsDialog, TermsScreen } from './Terms';
 import { VerifyScreen } from './Seal';
 import { LoginScreen, Modal, PasswordDialog, TeamDialog } from './Access';
 import { Audit } from './Audit';
@@ -93,12 +93,10 @@ function Main() {
   const intro = useIntro();
   const [demo, setDemo] = useState(!cloud);
   const [password, setPassword] = useState(false);
-  const [accepted, setAccepted] = useState(termsAccepted);
-  useEffect(() => { if (user && accepted) recordAcceptance(user); }, [user?.id, accepted]);
 
   let screen;
-  if (!accepted) screen = <TermsScreen onAccept={() => setAccepted(true)} />;
-  else if (session.waiting) screen = <CodeScreen onDone={session.refresh} onExit={() => { session.signOut().catch(() => {}); }} />;
+  if (session.waiting) screen = <CodeScreen onDone={session.refresh} onExit={() => { session.signOut().catch(() => {}); }} />;
+  else if (user?.aceitarTermos) screen = <TermsScreen onDone={session.refresh} onExit={() => { session.signOut().catch(() => {}); }} />;
   else if (user?.papel === 'SUPORTE') screen = <SupportScreen key={user.id} me={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} />;
   else if (user) screen = <MapApp key={user.id + user.papel + canEdit(user) + user.trocarSenha} user={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} onLogin={() => {}} />;
   else if (demo) screen = <MapApp key="demo" user={null} onSignOut={session.signOut} onPassword={() => {}} onAccount={() => {}} onLogin={() => setDemo(false)} />;
@@ -107,8 +105,8 @@ function Main() {
   const done = () => { setPassword(false); session.refresh(); };
   return <>
     {screen}
-    {intro ? <Intro stage={intro} /> : accepted && <UpdateNotice />}
-    {user && accepted && (user.trocarSenha || password) && <PasswordDialog key={String(user.trocarSenha)} forced={user.trocarSenha} onDone={done} onClose={() => setPassword(false)} />}
+    {intro ? <Intro stage={intro} /> : <UpdateNotice />}
+    {user && !user.aceitarTermos && (user.trocarSenha || password) && <PasswordDialog key={String(user.trocarSenha)} forced={user.trocarSenha} onDone={done} onClose={() => setPassword(false)} />}
   </>;
 }
 

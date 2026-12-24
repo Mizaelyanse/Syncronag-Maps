@@ -4,7 +4,7 @@ import { isApp, VERSION } from './native';
 import { drop, keyOf, read, soilKey, write } from './storage';
 
 export type Role = 'SUPORTE' | 'ADM' | 'TI' | 'EDITOR' | 'TECNICO' | 'VISITANTE';
-export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; papel: 'SUPORTE' | 'ADM' | 'EDITOR' | 'TECNICO'; funcao?: Role; /** Grava nos mapas. Quem decide é o servidor. */ editaMapa?: boolean; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
+export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; /** Administrador que ainda não aceitou os termos. */ aceitarTermos?: boolean; papel: 'SUPORTE' | 'ADM' | 'EDITOR' | 'TECNICO'; funcao?: Role; /** Grava nos mapas. Quem decide é o servidor. */ editaMapa?: boolean; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
 /** `papel` é o poder; a função é o nome de quem o tem. Mesma lista de supabase/functions/acessos. */
 export const ROLE: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administrador', TI: 'TI', EDITOR: 'Editor', TECNICO: 'Técnico', VISITANTE: 'Visitante' };
 export const ROLE_HINT: Record<string, string> = { ADM: 'cuida das pessoas e dos plugins, sem editar mapas', TI: 'mesmo acesso do administrador', EDITOR: 'edita mapas, trajetos e plugins', TECNICO: 'só visualiza', VISITANTE: 'só visualiza' };

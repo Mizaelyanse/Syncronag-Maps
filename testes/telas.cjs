@@ -4,7 +4,6 @@ const { chromium, devices } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const root = path.resolve(process.argv[2] ?? path.join(__dirname, '../dist'));
 const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
-const EDITION = fs.readFileSync(path.join(__dirname, '../src/Terms.tsx'), 'utf8').match(/EDITION = '([^']+)'/)[1];
 const server = http.createServer((q, r) => {
   const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'));
   fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TYPE[path.extname(f)] ?? 'application/octet-stream' }); r.end(e ? '' : d); });
@@ -17,12 +16,12 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
   const url = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors = [];
-  const open = async (options, terms = true) => {
+  const open = async (options) => {
     const page = await (await browser.newContext(options)).newPage();
     page.setDefaultTimeout(15000);
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (/Content Security Policy|Refused to/.test(m.text())) errors.push(m.text().slice(0, 200)); });
-    await page.addInitScript((t) => { if (t) localStorage['syncronag-maps:termos'] = JSON.stringify(t); window.print = () => { window.printed = document.querySelector('.print-sheet').innerText; }; }, terms && EDITION);
+    await page.addInitScript(() => { window.print = () => { window.printed = document.querySelector('.print-sheet').innerText; }; });
     await page.goto(url);
     return page;
   };
@@ -119,8 +118,10 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
   };
 
   const others = async () => {
-    const t = await open({ viewport: { width: 1324, height: 700 } }, false);
-    check('termos antes do login', await t.locator('.terms').isVisible() && !(await t.locator('[name=senha]').count()));
+    const t = await open({ viewport: { width: 1324, height: 700 } });
+    check('login sem pedir aceite', await t.locator('[name=senha]').isVisible() && !(await t.locator('.terms').count()));
+    await t.click('.login >> text=Termos e privacidade');
+    check('termos para ler na entrada', await t.locator('dialog .terms').isVisible());
     const m = await open({ ...devices['Pixel 7'], deviceScaleFactor: 1 });
     await m.locator('[name=senha]').waitFor();
     check('celular sem demonstração', (await m.locator('text=Ver demonstração').count()) === 0);
@@ -135,7 +136,6 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     const c = await browser.newContext({ viewport: { width: 1000, height: 600 } });
     await c.route('https://server.arcgisonline.com/**', (r) => r.abort());
     const off = await c.newPage();
-    await off.addInitScript((t) => { localStorage['syncronag-maps:termos'] = JSON.stringify(t); }, EDITION);
     await off.goto(url);
     await off.click('text=Ver demonstração');
     await off.waitForTimeout(4500);
