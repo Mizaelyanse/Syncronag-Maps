@@ -1,5 +1,7 @@
 # Syncronag Maps
 
+**[Baixar o aplicativo Android (APK)](https://mizaelyanse.github.io/Syncronag-Maps/syncronag-maps.apk)** · **[Abrir no computador](https://mizaelyanse.github.io/Syncronag-Maps/)**
+
 Mapa da fazenda com talhões numerados e coloridos por cultura, sobre imagem de satélite.
 
 - **Desktop:** desenha, edita e divide talhões, preenche a ficha por safra, importa KML/GeoJSON, exporta KML e backup.
