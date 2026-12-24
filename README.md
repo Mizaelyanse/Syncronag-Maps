@@ -57,7 +57,7 @@ A cada versão nova, aumente `versionCode` e `versionName` em `android/app/build
 
 O APK é publicado na branch `gh-pages` como `syncronag-maps.apk`, endereço fixo para os clientes. Não o coloque em `public/`: ele entraria dentro do próprio aplicativo.
 
-O aplicativo compara a própria versão com `versao.json` do site e avisa quando há uma nova (`src/Update.tsx`). Tirar esse aviso ao publicar na Play Store.
+O aplicativo se atualiza por dentro: lê `versao.json` do site (versão, nome do APK, SHA-256 e novidades), baixa, confere e abre o instalador (`src/Update.tsx` e `Atualizador.java`). Cada publicação precisa do `versao.json` completo e do APK com o nome da versão, além de `syncronag-maps.apk`. Tirar tudo isso, com a permissão `REQUEST_INSTALL_PACKAGES`, ao publicar na Play Store.
 
 ## Logo
 

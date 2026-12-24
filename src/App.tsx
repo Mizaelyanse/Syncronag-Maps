@@ -6,7 +6,7 @@ import { Icon } from './Icon';
 import { SyncStatus } from './SyncStatus';
 import { MyAccount, Plugins, SideMenu, type MenuItem } from './Menu';
 import { Registry } from './Registry';
-import { UpdateNotice } from './Update';
+import { findUpdate, UpdateDialog, UpdateNotice, type Release } from './Update';
 import { Intro, useIntro } from './Intro';
 import { LoginScreen, Modal, PasswordDialog, TeamDialog } from './Access';
 import { Audit } from './Audit';
@@ -87,6 +87,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
 
   // no celular o mapa ocupa a tela toda e as informações abrem pelo botão "i"
   const narrow = useSyncExternalStore((on) => { const q = matchMedia(COMPACT); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, () => matchMedia(COMPACT).matches);
+  const [release, setRelease] = useState<Release | null>(null);
   const [sheet, setSheet] = useState(false);
   const [finding, setFinding] = useState(false);
   const farm = data.farms.find((f) => f.id === data.farmId)!;
@@ -428,6 +429,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
     ...(narrow ? [{ icon: 'sync', label: 'Sincronizar agora', run: () => { store.syncNow().then((ok) => setToast({ text: ok ? 'Tudo sincronizado.' : 'Não consegui sincronizar. Verifique a internet.' })); } } as const] : []),
     { icon: 'plugin', label: 'Plugins', run: () => setPanel('plugins') },
+    ...(isApp ? [{ icon: 'down', label: 'Procurar atualização', run: () => { findUpdate().then((r) => (r ? setRelease(r) : setToast({ text: 'Você já está na versão mais nova.' })), () => setToast({ text: 'Não consegui verificar. Confira a internet.' })); } } as const] : []),
     'line',
     { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
     { icon: 'key', label: 'Trocar senha', run: onPassword },
@@ -629,6 +631,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {user && panel === 'account' && <MyAccount user={user} onPassword={() => { setPanel(null); onPassword(); }} onSaved={onAccount} onClose={() => setPanel(null)} />}
       {user && panel === 'team' && <TeamDialog me={user} onClose={() => setPanel(null)} />}
       {user && panel === 'audit' && <Modal title="Auditoria da empresa" onClose={() => setPanel(null)}><Audit company={{ codigo: user.empresa, nome: user.empresaNome }} /><div className="row"><button onClick={() => setPanel(null)}>Fechar</button></div></Modal>}
+      {release && <UpdateDialog release={release} onClose={() => setRelease(null)} />}
       {canRecord && panel === 'tools' && (
         <Modal title="Ferramentas" onClose={() => setPanel(null)}>
           <button className="tool" disabled={!!rec} onClick={() => { setPanel(null); record(); }}>
