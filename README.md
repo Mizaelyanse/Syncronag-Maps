@@ -43,7 +43,7 @@ Imagens de satélite: Esri World Imagery. Conferir a licença antes do uso comer
 
 ## Android
 
-O aplicativo usa o mesmo código, só para consulta e navegação (`src/native.ts`).
+O aplicativo usa o mesmo código, para consulta e navegação (`src/native.ts`). A única criação permitida é gravar o trajeto andando, e só para o administrador (`src/recorder.ts`). A gravação continua com a tela apagada por meio do plugin `@capacitor-community/background-geolocation`, que exige `useLegacyBridge` em `capacitor.config.json`.
 
 ```bash
 npm run build && npx cap sync android
@@ -51,7 +51,7 @@ cd android && SYNCRONAG_CHAVE=/caminho/chave.properties ./gradlew assembleReleas
 ```
 
 A chave de assinatura (`syncronag-maps.jks` e `chave.properties`) **não fica no repositório**. Sem ela não é possível atualizar o aplicativo já instalado.
-A cada versão nova, aumente `versionCode` e `versionName` em `android/app/build.gradle`.
+A cada versão nova, aumente `versionCode` e `versionName` em `android/app/build.gradle` e `version` em `package.json`.
 
 O APK é publicado na branch `gh-pages` como `syncronag-maps.apk`, endereço fixo para os clientes. Não o coloque em `public/`: ele entraria dentro do próprio aplicativo.
 

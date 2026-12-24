@@ -37,6 +37,7 @@ const STYLE: maplibregl.StyleSpecification = {
     labels: { type: 'geojson', data: empty },
     route: { type: 'geojson', data: empty },
     guide: { type: 'geojson', data: empty },
+    track: { type: 'geojson', data: empty },
     erase: { type: 'geojson', data: empty },
     sketch: { type: 'geojson', data: empty },
   },
@@ -53,6 +54,8 @@ const STYLE: maplibregl.StyleSpecification = {
     { id: 'route', type: 'line', source: 'route', layout: round, paint: { 'line-color': RED, 'line-width': wide(2, 5) } },
     { id: 'guide-edge', type: 'line', source: 'guide', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(7, 14) } },
     { id: 'guide', type: 'line', source: 'guide', layout: round, paint: { 'line-color': RED, 'line-width': wide(5, 10) } },
+    { id: 'track-edge', type: 'line', source: 'track', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(6, 10) } },
+    { id: 'track', type: 'line', source: 'track', layout: round, paint: { 'line-color': RED, 'line-width': wide(4, 6) } },
     { id: 'erase', type: 'line', source: 'erase', layout: round, paint: { 'line-color': '#ffd400', 'line-width': wide(6, 11) } },
     {
       id: 'number', type: 'symbol', source: 'labels', minzoom: 9.5,
@@ -72,6 +75,8 @@ type Props = {
   ref: Ref<MapHandle>;
   items: MapField[];
   route: Path[];
+  /** Percurso sendo gravado agora. */
+  track: Path;
   guide: Path | null;
   selectedId: string | null;
   tool: Tool;
@@ -90,6 +95,7 @@ export function MapView(props: Props) {
   const tip = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map>(null);
   const gps = useRef<maplibregl.GeolocateControl>(null);
+  const following = useRef(false);
   const sketch = useRef<Sketch>(null);
   const live = useRef(props);
   live.current = props;
@@ -101,7 +107,8 @@ export function MapView(props: Props) {
     },
     goTo: (center, zoom) => map.current?.flyTo({ center, zoom }),
     undoPoint: () => sketch.current?.undo(),
-    locate: () => { gps.current?.trigger(); },
+    // acionar de novo com o acompanhamento ligado o desligaria
+    locate: () => { if (!following.current) gps.current?.trigger(); },
   }), []);
 
   const setData = (id: string, features: FeatureCollection['features']) => (map.current?.getSource(id) as maplibregl.GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features });
@@ -177,11 +184,18 @@ export function MapView(props: Props) {
     const g = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true, maximumAge: 2000 }, trackUserLocation: true, showUserLocation: true, fitBoundsOptions: { maxZoom: 17 } });
     gps.current = g;
     m.addControl(g, 'bottom-right');
+    g.on('trackuserlocationstart', () => { following.current = true; });
+    g.on('trackuserlocationend', () => { following.current = false; });
     g.on('geolocate', (e: any) => live.current.onPosition([e.coords.longitude, e.coords.latitude]));
     g.on('error', (e: any) => live.current.onNotice(e.code === 1 ? 'Permita o acesso à localização para navegar.' : 'Sem sinal de GPS. Tente em local aberto.'));
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
-    m.once('style.load', () => { syncFields(); syncTool(); });
+    m.once('style.load', () => {
+      syncFields();
+      syncTool();
+      const { track } = live.current;
+      if (track.length > 1) setData('track', lines([track]));
+    });
 
     const target = (e: maplibregl.MapMouseEvent) => {
       const p: Position = [e.lngLat.lng, e.lngLat.lat];
@@ -221,6 +235,7 @@ export function MapView(props: Props) {
   }, []);
 
   useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.places, props.route, props.guide]);
+  useEffect(() => { setData('track', props.track.length > 1 ? lines([props.track]) : []); }, [props.track]);
   useEffect(syncTool, [props.tool, props.tool === 'edit' ? props.selectedId : null]);
 
   return (

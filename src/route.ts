@@ -83,31 +83,79 @@ export function removeSegment(route: Path[], line: number, seg: number): Path[] 
   return route.flatMap((p, i) => (i === line ? [p.slice(0, seg + 1), p.slice(seg + 1)].filter((x) => x.length > 1) : [p]));
 }
 
-/** Prepara linhas importadas (GPS costuma ter pontos demais) e liga as que se cruzam ou quase se tocam. */
-export function buildRoute(lines: Path[]): Path[] {
-  let out = lines
-    .map((coordinates) => simplify({ type: 'LineString', coordinates }, { tolerance: 0.000015, highQuality: true }).coordinates.map(round).filter((p, i, a) => !i || key(p) !== key(a[i - 1])))
-    .filter((p) => p.length > 1);
-  // pontas a menos de 8 m de outra linha encostam nela
-  out = out.map((path, i) => {
-    const others = out.filter((_, j) => j !== i);
-    const fix = (p: Position) => { const n = nearest(others, p); return n && n.dist > 0 && n.dist < 8 ? n.point : p; };
-    return [fix(path[0]), ...path.slice(1, -1), fix(path[path.length - 1])];
+const NEAR = 8; // mesma estrada: o GPS erra alguns metros
+const REACH = 25; // início e fim do percurso encostam na linha até esta distância
+const thin = (path: Path): Path => simplify({ type: 'LineString', coordinates: path }, { tolerance: 0.000025, highQuality: true }).coordinates.map(round);
+
+function dense(path: Path, step: number): Path {
+  return path.flatMap((p, i) => {
+    if (!i) return [p];
+    const n = Math.max(1, Math.ceil(meters(path[i - 1], p) / step));
+    return Array.from({ length: n }, (_, k) => (k === n - 1 ? p : mix(path[i - 1], p, (k + 1) / n)));
   });
-  const cuts = new Map<string, { t: number; p: Position }[]>();
-  const add = (l: number, s: number, t: number, p: Position) => cuts.set(`${l}:${s}`, [...(cuts.get(`${l}:${s}`) ?? []), { t, p }]);
-  const segs = out.flatMap((path, l) => path.slice(1).map((b, s) => ({ l, s, a: path[s], b })));
-  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
-    const x = segs[i], y = segs[j];
-    if (Math.max(x.a[0], x.b[0]) < Math.min(y.a[0], y.b[0]) || Math.max(y.a[0], y.b[0]) < Math.min(x.a[0], x.b[0])
-      || Math.max(x.a[1], x.b[1]) < Math.min(y.a[1], y.b[1]) || Math.max(y.a[1], y.b[1]) < Math.min(x.a[1], x.b[1])) continue;
-    const m = meet(x.a, x.b, y.a, y.b);
-    if (!m) continue;
-    const p = mix(x.a, x.b, m.t);
-    add(x.l, x.s, m.t, p);
-    add(y.l, y.s, m.u, p);
+}
+
+/** Junta um percurso ao trajeto. Onde passa por cima do que já existe não duplica; onde encosta ou cruza, liga. */
+function mergeTrack(base: Path[], track: Path): { route: Path[]; touched: boolean; added: boolean } {
+  let out = base, touched = false, added = false;
+  const commit = (piece: Path) => {
+    if (piece.length < 2 || pathLength(piece) < 5) return;
+    out = [...joinAt(out, [piece[0], piece[piece.length - 1]]), thin(piece)];
+    added = true;
+  };
+  const points = dense(track, 6);
+  let piece: Path = [], anchor: Position | null = null;
+  points.forEach((p, i) => {
+    const n = nearest(out, p);
+    if (n && n.dist < (i === 0 ? REACH : NEAR)) {
+      touched = true;
+      if (piece.length) commit([...piece, n.point]);
+      piece = i === 0 && n.dist > NEAR ? [n.point, p] : [];
+      anchor = n.point;
+      return;
+    }
+    if (!piece.length && anchor) piece = [anchor];
+    // voltou a passar pelo próprio percurso, fora os últimos metros
+    let back = 0, k = piece.length - 1;
+    while (k > 0 && back < 40) { back += meters(piece[k], piece[k - 1]); k--; }
+    const own = k > 0 ? nearest([piece.slice(0, k + 1)], p) : null;
+    if (own && own.dist < NEAR) {
+      commit([...piece.slice(0, own.seg + 1), own.point].filter((q, x, a) => !x || key(q) !== key(a[x - 1])));
+      commit([own.point, ...piece.slice(own.seg + 1), own.point].filter((q, x, a) => !x || key(q) !== key(a[x - 1])));
+      piece = [];
+      anchor = own.point;
+      return;
+    }
+    piece.push(round(p));
+  });
+  if (piece.length) {
+    const end = nearest(out, piece[piece.length - 1]);
+    if (end && end.dist < REACH && pathLength(piece) > REACH) { piece.push(end.point); touched = true; }
+    commit(piece);
   }
-  return out.map((path, l) => path.flatMap((p, s) => [p, ...(cuts.get(`${l}:${s}`) ?? []).sort((a, b) => a.t - b.t).map((c) => c.p)]).filter((p, i, a) => !i || key(p) !== key(a[i - 1])));
+  return { route: out, touched, added };
+}
+
+/**
+ * Junta percursos gravados ou importados num trajeto só.
+ * `gap`: maior distância entre um percurso e o resto, quando ele não encosta. Com `link`, liga em linha reta.
+ */
+export function mergeTracks(base: Path[], tracks: Path[], link = false): { route: Path[]; gap: number; added: boolean } {
+  let route = base, gap = 0, added = false;
+  for (const track of tracks) {
+    if (track.length < 2) continue;
+    const before = route;
+    const m = mergeTrack(before, track);
+    route = m.route;
+    added ||= m.added;
+    if (!m.added || m.touched || !before.length) continue;
+    const fresh = route.slice(before.length);
+    let best: { p: Position; n: Near } | null = null;
+    for (const p of fresh.flat()) { const n = nearest(before, p)!; if (!best || n.dist < best.n.dist) best = { p, n }; }
+    gap = Math.max(gap, best!.n.dist);
+    if (link) route = [...joinAt(route, [best!.n.point]), [best!.p, best!.n.point]];
+  }
+  return { route, gap, added };
 }
 
 export type Guide = { path: Path; remaining: number; off: number; gap: number };

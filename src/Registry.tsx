@@ -1,0 +1,66 @@
+import { useState } from 'react';
+import { Modal } from './Access';
+import { formatHa, hectares } from './geo';
+import { uid, type Crop, type Data } from './types';
+
+type Props = {
+  data: Data;
+  change: (fn: (d: Data) => Data, tag?: string) => void;
+  onNewFarm: () => void;
+  onOpenFarm: (id: string) => void;
+  onDeleteFarm: (id: string) => void;
+  onClose: () => void;
+};
+const TABS = { farms: 'Fazendas', seasons: 'Safras', crops: 'Culturas' };
+
+/** Cadastros da empresa. O nome da fazenda não muda depois de criado. */
+export function Registry({ data, change, onNewFarm, onOpenFarm, onDeleteFarm, onClose }: Props) {
+  const [tab, setTab] = useState<keyof typeof TABS>('farms');
+  const [note, setNote] = useState('');
+  const used = (test: (cropId: string | undefined, seasonId: string) => boolean) => Object.entries(data.plantings).some(([k, p]) => p.cropId && test(p.cropId, k.split('|')[1]));
+  const patchCrop = (id: string, patch: Partial<Crop>) => change((d) => ({ ...d, crops: d.crops.map((c) => (c.id === id ? { ...c, ...patch } : c)) }), 'crop' + id + Object.keys(patch)[0]);
+
+  function removeSeason(id: string) {
+    if (used((_, s) => s === id)) return setNote('Esta safra tem talhões preenchidos e não pode ser excluída.');
+    change((d) => {
+      const seasons = d.seasons.filter((s) => s.id !== id);
+      return { ...d, seasons, seasonId: d.seasonId === id ? seasons[0].id : d.seasonId, plantings: Object.fromEntries(Object.entries(d.plantings).filter(([k]) => k.split('|')[1] !== id)) };
+    });
+  }
+  function removeCrop(id: string) {
+    if (used((c) => c === id)) return setNote('Esta cultura está em uso em algum talhão e não pode ser excluída.');
+    change((d) => ({ ...d, crops: d.crops.filter((c) => c.id !== id) }));
+  }
+
+  return (
+    <Modal title="Cadastros" onClose={onClose}>
+      <div className="registry">
+        <div className="tabs" role="tablist">{(Object.keys(TABS) as (keyof typeof TABS)[]).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setNote(''); }}>{TABS[t]}</button>)}</div>
+        {note && <p className="warn" role="alert">{note}</p>}
+        {tab === 'farms' && <>
+          <ul>{data.farms.map((f) => {
+            const own = data.fields.filter((x) => x.farmId === f.id);
+            return <li key={f.id}><div><b>{f.name}</b><span>{own.length} {own.length === 1 ? 'talhão' : 'talhões'}, {formatHa(own.reduce((s, x) => s + hectares(x.geometry), 0))}</span></div><button onClick={() => onOpenFarm(f.id)}>Abrir no mapa</button><button disabled={data.farms.length < 2} onClick={() => onDeleteFarm(f.id)}>Excluir</button></li>;
+          })}</ul>
+          <button onClick={onNewFarm}>Nova fazenda</button>
+        </>}
+        {tab === 'seasons' && <>
+          <ul>{data.seasons.map((s) => <li key={s.id}><input aria-label="Nome da safra" maxLength={60} value={s.name} onChange={(e) => change((d) => ({ ...d, seasons: d.seasons.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)) }), 'season' + s.id)} /><button disabled={data.seasons.length < 2} onClick={() => removeSeason(s.id)}>Excluir</button></li>)}</ul>
+          <button onClick={() => change((d) => ({ ...d, seasons: [...d.seasons, { id: uid(), name: 'Nova safra' }] }))}>Nova safra</button>
+        </>}
+        {tab === 'crops' && <>
+          <ul>{data.crops.map((c) => (
+            <li key={c.id}>
+              <input type="color" aria-label={`Cor de ${c.name}`} value={c.color} onChange={(e) => patchCrop(c.id, { color: e.target.value })} />
+              <input aria-label="Nome da cultura" maxLength={60} value={c.name} onChange={(e) => patchCrop(c.id, { name: e.target.value })} />
+              <input aria-label={`Unidade de produtividade de ${c.name}`} className="unit" maxLength={12} value={c.unit} onChange={(e) => patchCrop(c.id, { unit: e.target.value })} />
+              <button onClick={() => removeCrop(c.id)}>Excluir</button>
+            </li>
+          ))}</ul>
+          <button onClick={() => change((d) => ({ ...d, crops: [...d.crops, { id: uid(), name: 'Nova cultura', color: '#c94f7c', unit: 'sc/ha' }] }))}>Nova cultura</button>
+        </>}
+      </div>
+      <div className="row"><button className="primary" onClick={onClose}>Concluir</button></div>
+    </Modal>
+  );
+}

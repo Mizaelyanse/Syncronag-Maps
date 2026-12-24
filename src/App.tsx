@@ -3,13 +3,17 @@ import type { Position } from 'geojson';
 import { MapView, type MapField, type MapHandle } from './MapView';
 import { FieldForm } from './FieldForm';
 import { Icon } from './Icon';
-import { Account } from './Account';
+import { SyncStatus } from './SyncStatus';
+import { MyAccount, Plugins, SideMenu, type MenuItem } from './Menu';
+import { Registry } from './Registry';
 import { LoginScreen, Modal, PasswordDialog, TeamDialog } from './Access';
 import { Audit } from './Audit';
 import { FieldInfo } from './FieldInfo';
 import { Notices } from './Notices';
 import { SupportScreen } from './Support';
-import { addPath, buildRoute, formatMeters, guideTo, nearest, removeSegment, routeLength } from './route';
+import { addPath, formatMeters, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from './route';
+import { useRecorder } from './recorder';
+import { read, write } from './storage';
 import { useSession, type User } from './session';
 import { cloud } from './cloud';
 import { isApp } from './native';
@@ -17,7 +21,7 @@ import { cleanPolygon, formatHa, hectares, geoJsonLines, parseGeoJson, parseKml,
 import { isData, useStore } from './store';
 import { NO_CROP, NO_CROP_COLOR, plantingKey, uid, type Data, type Field, type Path, type Planting, type Tool } from './types';
 
-type Dialog = { title: string; label?: string; value?: string; text?: string; ok: string; run: (value: string) => void };
+type Dialog = { title: string; label?: string; value?: string; text?: string; ok: string; run: (value: string) => void; alt?: { label: string; run: () => void }; /** Chave para não mostrar de novo. */ mute?: string };
 type Toast = { text: string; undo?: boolean };
 
 const nextNumber = (fields: Field[]) => String(fields.reduce((m, f) => Math.max(m, parseInt(f.number) || 0), 0) + 1);
@@ -32,6 +36,8 @@ const HELP: Record<Exclude<Tool, 'pan'>, string> = {
 };
 const SAVE: Record<string, [string, number]> = { draw: ['Salvar polígono', 3], edit: ['Salvar contorno', 3], split: ['Dividir talhão', 2], route: ['Salvar trajeto', 2] };
 const NO_ROUTE: Path[] = [];
+const NO_TRACK: Path = [];
+const ROUTE_TIP = 'syncronag-maps:dica-trajeto';
 
 export function App() {
   const session = useSession();
@@ -40,9 +46,9 @@ export function App() {
   const [password, setPassword] = useState(false);
 
   let screen;
-  if (user?.papel === 'SUPORTE') screen = <SupportScreen key={user.id} me={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} />;
-  else if (user) screen = <MapApp key={user.id + user.papel + user.trocarSenha} user={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onLogin={() => {}} />;
-  else if (demo) screen = <MapApp key="demo" user={null} onSignOut={session.signOut} onPassword={() => {}} onLogin={() => setDemo(false)} />;
+  if (user?.papel === 'SUPORTE') screen = <SupportScreen key={user.id} me={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} />;
+  else if (user) screen = <MapApp key={user.id + user.papel + user.trocarSenha} user={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} onLogin={() => {}} />;
+  else if (demo) screen = <MapApp key="demo" user={null} onSignOut={session.signOut} onPassword={() => {}} onAccount={() => {}} onLogin={() => setDemo(false)} />;
   else screen = <LoginScreen notice={session.notice} onDemo={() => setDemo(true)} />;
 
   const done = () => { setPassword(false); session.refresh(); };
@@ -52,9 +58,9 @@ export function App() {
   </>;
 }
 
-type MapAppProps = { user: User | null; onSignOut: () => Promise<void>; onPassword: () => void; onLogin: () => void };
+type MapAppProps = { user: User | null; onSignOut: () => Promise<void>; onPassword: () => void; onAccount: () => void; onLogin: () => void };
 
-function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
+function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps) {
   const store = useStore(user);
   const { data, change } = store;
   const reader = store.reader || isApp;
@@ -69,8 +75,7 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
-  const [team, setTeam] = useState(false);
-  const [audit, setAudit] = useState(false);
+  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | null>(null);
   const [points, setPoints] = useState<Position[]>([]);
   const [here, setHere] = useState<Position | null>(null);
   const [goal, setGoal] = useState<string | null>(null);
@@ -119,10 +124,10 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
   useEffect(() => { if (!selected && (tool === 'edit' || tool === 'split')) setTool('pan'); }, [selected, tool]);
 
   // os talhões da empresa podem chegar depois de o mapa abrir
-  const empty = !fields.length;
+  const empty = !fields.length && !route.length;
   const wasEmpty = useRef(empty);
   useEffect(() => {
-    if (wasEmpty.current && !empty && !selectedId) map.current?.fit(fields);
+    if (wasEmpty.current && !empty && !selectedId) map.current?.fit(fields, route);
     wasEmpty.current = empty;
   }, [empty, data.farmId]);
 
@@ -171,7 +176,7 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
   }
 
   function setRoute(next: Path[]) {
-    change((d) => ({ ...d, farms: d.farms.map((f) => (f.id === d.farmId ? { ...f, route: next.length ? next : undefined } : f)) }));
+    setFarmRoute(data.farmId, next);
   }
 
   function splitField(line: Position[]) {
@@ -239,6 +244,54 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
     return () => { on = false; document.removeEventListener('visibilitychange', ask); lock?.release(); };
   }, [goal]);
 
+  // gravar andando: única ferramenta do aplicativo, e só para o administrador
+  const { rec, start: startRec, clear: clearRec } = useRecorder(isApp && user?.papel === 'ADM' ? user.id : undefined, (text) => setToast({ text }));
+  const canRecord = isApp && user?.papel === 'ADM';
+  function record() {
+    setGoal(null);
+    setSelectedId(null);
+    map.current?.locate();
+    startRec(rec?.farmId ?? data.farmId);
+  }
+
+  /** Junta percursos ao trajeto da fazenda. Se não encostarem, pergunta antes de ligar em linha reta. */
+  function joinTracks(base: Path[], tracks: Path[], finish: (next: Path[]) => void, keep: string) {
+    const m = mergeTracks(base, tracks);
+    if (!m.gap) return finish(m.route);
+    setDialog({
+      title: 'O caminho não encosta no trajeto', text: `Faltam ${formatMeters(m.gap)} para chegar à linha vermelha. A fazenda tem um trajeto só, então as partes precisam estar ligadas. ${keep}`,
+      ok: 'Ligar em linha reta', run: () => finish(mergeTracks(base, tracks, true).route),
+    });
+  }
+  const setFarmRoute = (farmId: string, next: Path[]) => change((d) => ({ ...d, farms: d.farms.map((f) => (f.id === farmId ? { ...f, route: next.length ? next : undefined } : f)) }));
+
+  function saveRecording() {
+    if (!rec) return;
+    const base = data.farms.find((f) => f.id === rec.farmId)?.route ?? [];
+    joinTracks(base, [rec.points], (next) => {
+      const more = routeLength(next) - routeLength(base);
+      if (more < 5) { clearRec(); return setToast({ text: 'Este caminho já estava no trajeto. Nada mudou.' }); }
+      setFarmRoute(rec.farmId, next);
+      clearRec();
+      setToast({ text: `Trajeto salvo, com mais ${formatMeters(more)}.`, undo: true });
+    }, 'Para ligar pelo caminho certo, cancele e continue andando até a linha.');
+  }
+  const dropRecording = () => {
+    if (!rec || pathLength(rec.points) < 20) return clearRec();
+    setDialog({ title: 'Descartar a gravação?', text: `Os ${formatMeters(pathLength(rec.points))} gravados serão perdidos.`, ok: 'Descartar', run: clearRec });
+  };
+
+  /** No desktop, sugere gravar em campo antes de desenhar à mão. */
+  function startRoute() {
+    const draw = () => { setSelectedId(null); setTool('route'); };
+    if (read(ROUTE_TIP)) return draw();
+    setDialog({
+      title: 'O caminho fica melhor gravado andando',
+      text: 'Para navegar com precisão depois, percorra o caminho de verdade. No aplicativo Android, entre como administrador e toque em Gravar trajeto. Ou grave com um GPS tipo Garmin e importe o arquivo GPX. Desenhado à mão, ele pode ficar alguns metros fora do lugar.',
+      ok: 'Importar do GPS', run: () => file.current?.click(), alt: { label: 'Desenhar mesmo assim', run: draw }, mute: ROUTE_TIP,
+    });
+  }
+
   const newFarm = () => setDialog({
     title: 'Nova fazenda', label: 'Nome da fazenda', ok: 'Criar fazenda',
     run: (name) => {
@@ -249,23 +302,23 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
       setToast({ text: 'Busque o município ou as coordenadas e desenhe o primeiro talhão.' });
     },
   });
-  const renameFarm = () => setDialog({
-    title: 'Renomear fazenda', label: 'Nome da fazenda', value: farm.name, ok: 'Renomear',
-    run: (name) => change((d) => ({ ...d, farms: d.farms.map((f) => (f.id === farm.id ? { ...f, name } : f)) })),
-  });
-  const deleteFarm = () => setDialog({
-    title: `Excluir ${farm.name}?`, text: `Os ${fields.length} talhões dela e o histórico de safras serão excluídos.`, ok: 'Excluir fazenda',
-    run: () => {
-      const rest = data.farms.filter((f) => f.id !== farm.id);
-      const gone = new Set(fields.map((f) => f.id));
-      change((d) => ({
-        ...d, farms: rest, farmId: rest[0].id, fields: d.fields.filter((f) => !gone.has(f.id)),
-        plantings: Object.fromEntries(Object.entries(d.plantings).filter(([k]) => !gone.has(k.split('|')[0]))),
-      }));
-      openFarm(rest[0].id);
-      setToast({ text: 'Fazenda excluída.', undo: true });
-    },
-  });
+  const deleteFarm = (id: string) => {
+    const gone = data.farms.find((f) => f.id === id)!;
+    const ids = new Set(data.fields.filter((f) => f.farmId === id).map((f) => f.id));
+    setDialog({
+      title: `Excluir ${gone.name}?`, text: `Os ${ids.size} talhões dela, o trajeto e o histórico de safras serão excluídos.`, ok: 'Excluir fazenda',
+      run: () => {
+        const rest = data.farms.filter((f) => f.id !== id);
+        const next = id === data.farmId ? rest[0].id : data.farmId;
+        change((d) => ({
+          ...d, farms: rest, farmId: next, fields: d.fields.filter((f) => !ids.has(f.id)),
+          plantings: Object.fromEntries(Object.entries(d.plantings).filter(([k]) => !ids.has(k.split('|')[0]))),
+        }));
+        if (next !== data.farmId) openFarm(next);
+        setToast({ text: 'Fazenda excluída.', undo: true });
+      },
+    });
+  };
   const newSeason = () => setDialog({
     title: 'Nova safra', label: 'Nome da safra', ok: 'Criar safra',
     run: (name) => {
@@ -307,18 +360,20 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
       if (!found.length && !lines.length) return setToast({ text: 'Nenhum talhão ou trajeto encontrado no arquivo.' });
       let n = Number(nextNumber(fields));
       const made = found.map((x): Field => ({ id: uid(), farmId: data.farmId, ...(x.name && x.name.length <= 8 ? { number: x.name, name: '' } : { number: String(n++), name: x.name }), soil: '', geometry: x.geometry }));
-      const imported = buildRoute(lines);
-      const apply = (withRoute: boolean) => {
-        change((d) => ({ ...d, fields: [...d.fields, ...made], farms: withRoute ? d.farms.map((x) => (x.id === d.farmId ? { ...x, route: imported } : x)) : d.farms }));
-        map.current?.fit(made, withRoute ? imported : []);
-        const parts = [made.length && `${made.length} ${made.length === 1 ? 'talhão' : 'talhões'}`, withRoute && `trajeto de ${formatMeters(routeLength(imported))}`].filter(Boolean);
+      const own = data.farmId;
+      const apply = (imported: Path[] | null) => {
+        const withRoute = !!imported;
+        change((d) => ({ ...d, fields: [...d.fields, ...made], farms: withRoute ? d.farms.map((x) => (x.id === own ? { ...x, route: imported ?? x.route } : x)) : d.farms }));
+        map.current?.fit(made, imported ?? []);
+        const parts = [made.length && `${made.length} ${made.length === 1 ? 'talhão' : 'talhões'}`, imported && `trajeto de ${formatMeters(routeLength(imported))}`].filter(Boolean);
         setToast({ text: `Importado: ${parts.join(' e ')}.`, undo: true });
       };
-      if (!imported.length) return apply(false);
-      if (!route.length) return apply(true);
+      if (!lines.length) return apply(null);
+      const join = (base: Path[]) => joinTracks(base, lines, apply, 'Você também pode cancelar e importar um percurso que chegue até ela.');
+      if (!route.length) return join([]);
       setDialog({
-        title: 'Substituir o trajeto?', text: `A fazenda tem um só trajeto. O atual, de ${formatMeters(routeLength(route))}, será trocado pelo do arquivo, de ${formatMeters(routeLength(imported))}.`, ok: 'Substituir',
-        run: () => apply(true),
+        title: 'Juntar ao trajeto?', text: `A fazenda já tem um trajeto de ${formatMeters(routeLength(route))}. O caminho do arquivo pode ser ligado a ele ou ficar no lugar dele.`,
+        ok: 'Juntar ao trajeto', run: () => join(route), alt: { label: 'Substituir', run: () => join([]) },
       });
     } catch {
       setToast({ text: 'Não consegui ler o arquivo. Use KML, GPX, GeoJSON ou um backup deste app.' });
@@ -345,10 +400,32 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
     }
   }
 
+  const signOut = () => setDialog({
+    title: 'Sair da conta?', text: 'Os mapas continuam salvos na empresa. Para voltar, você vai precisar da empresa, do usuário e da senha.', ok: 'Sair',
+    run: async () => {
+      try {
+        if (!(await store.syncNow()) && user?.papel === 'ADM') return setToast({ text: 'Ainda há alterações não enviadas. Conecte-se à internet antes de sair.' });
+        await onSignOut();
+      } catch {
+        setToast({ text: 'Não consegui sair. Verifique a internet e tente de novo.' });
+      }
+    },
+  });
+  const adm = user?.papel === 'ADM';
+  const menuItems: MenuItem[] = [
+    ...(adm && !reader && !narrow ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
+    ...(adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
+    { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
+    { icon: 'plugin', label: 'Plugins', run: () => setPanel('plugins') },
+    'line',
+    { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
+    { icon: 'key', label: 'Trocar senha', run: onPassword },
+    { icon: 'exit', label: 'Sair', run: signOut },
+  ];
   const season = data.seasons.find((s) => s.id === data.seasonId)!;
   // no aplicativo e em tela de celular a ficha é só consulta
   const viewOnly = reader || narrow;
-  const canNavigate = route.length > 0;
+  const canNavigate = route.length > 0 && !rec;
   const history = !selected ? [] : data.seasons.filter((s) => s.id !== data.seasonId).flatMap((s) => {
               const p = data.plantings[plantingKey(selected.id, s.id)];
               const crop = data.crops.find((c) => c.id === p?.cropId);
@@ -358,6 +435,7 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
   const toolButton = (t: Tool, icon: ReactNode, label: string, disabled = false, hint = 'Selecione um talhão primeiro') => (
     <button className={tool === t ? 'on' : ''} aria-pressed={tool === t} disabled={disabled || (busy && tool !== t)} title={disabled ? hint : label} onClick={() => {
       if (busy) return;
+      if (t === 'route' && tool !== 'route') return startRoute();
       if (t === 'draw' || t === 'route' || t === 'erase') setSelectedId(null);
       setTool(tool === t ? 'pan' : t);
     }}>
@@ -366,12 +444,13 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
   );
 
   return (
-    <div className={reader ? 'app reader' : 'app'}>
+    <div className={`app${reader ? ' reader' : ''}${rec || goalField ? ' going' : ''}`}>
       <header>
+        {user && <button className="burger" aria-label="Abrir menu" disabled={busy} onClick={() => setPanel('menu')}><Icon name="menu" /></button>}
         <img src="./icon.svg" alt="" width="30" height="30" />
         <h1>Syncronag Maps</h1>
         <label className="pick"><span>Fazenda</span>
-          <select disabled={busy} value={data.farmId} onChange={(e) => (e.target.value === '+' ? newFarm() : openFarm(e.target.value))}>
+          <select disabled={busy || !!rec} value={data.farmId} onChange={(e) => (e.target.value === '+' ? newFarm() : openFarm(e.target.value))}>
             {data.farms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
             {!reader && <option value="+">+ Nova fazenda</option>}
           </select>
@@ -394,19 +473,18 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
               <button onClick={() => file.current?.click()}>Importar talhões, trajeto ou backup</button>
               <button onClick={() => download('talhoes.kml', 'application/vnd.google-earth.kml+xml', toKml(data, fields, (f) => cropOf(f)?.color ?? NO_CROP_COLOR, (f) => cropOf(f)?.name ?? 'Sem cultura'))}>Exportar KML para o Google Earth</button>
               <button onClick={() => download('syncronag-maps-backup.json', 'application/json', JSON.stringify(data))}>Baixar backup completo</button>
-              <hr />
-              <button onClick={() => { setMenu(false); renameFarm(); }}>Renomear esta fazenda</button>
-              <button disabled={data.farms.length < 2} onClick={() => { setMenu(false); deleteFarm(); }}>Excluir esta fazenda</button>
             </div>
           </>}
           <input ref={file} type="file" accept=".kml,.gpx,.json,.geojson" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importFile(f); }} />
         </div>
-        {user && <Notices user={user} quiet={tool !== 'pan' || !!goal || !!dialog || !!store.guest} />}
-        <Account user={user} sync={store.sync} dirty={store.dirty} onSync={store.syncNow} onSignOut={onSignOut} onLogin={onLogin} onTeam={() => setTeam(true)} onAudit={() => setAudit(true)} onPassword={onPassword} notify={(text) => setToast({ text })} />
+        {user ? <>
+          <Notices user={user} quiet={tool !== 'pan' || !!goal || !!rec || !!panel || !!dialog || !!store.guest} open={panel === 'notices'} setOpen={(v) => setPanel(v ? 'notices' : null)} />
+          <SyncStatus sync={store.sync} dirty={store.dirty} onSync={store.syncNow} />
+        </> : <button className="primary" onClick={onLogin}>Entrar</button>}
       </header>
 
       <main>
-        <MapView ref={map} items={items} route={route} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} places={places} onSelect={setSelectedId} onPoints={setPoints} onErase={(line, seg) => setRoute(removeSegment(route, line, seg))} onPosition={setHere} onNotice={(text) => setToast({ text })} />
+        <MapView ref={map} items={items} route={route} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} places={places} onSelect={setSelectedId} onPoints={setPoints} onErase={(line, seg) => setRoute(removeSegment(route, line, seg))} onPosition={setHere} onNotice={(text) => { if (!rec || !text.startsWith('Sem sinal')) setToast({ text }); }} />
 
         <nav className="tools desk" aria-label="Ferramentas">
           {toolButton('pan', <Icon name="cursor" />, 'Navegar')}
@@ -442,6 +520,20 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
               {!here ? 'Procurando sua localização' : guide && guide.off > 40 ? `Você está a ${formatMeters(guide.off)} da linha vermelha.` : guide && guide.remaining < 25 ? (guide.gap > 25 ? `Fim do trajeto. O talhão está a ${formatMeters(guide.gap)}.` : 'Você chegou.') : guide && guide.gap > 25 ? `Siga a linha vermelha. Ela termina a ${formatMeters(guide.gap)} do talhão.` : 'Siga a linha vermelha.'}
             </p>
             <button onClick={() => setGoal(null)}>Encerrar</button>
+          </div>
+        )}
+        {canRecord && !rec && !goalField && <button className="primary record" onClick={record}><Icon name="route" />Gravar trajeto</button>}
+        {rec && (
+          <div className="help nav rec" role="status">
+            <p>
+              <b>{rec.state === 'on' && <i />}{formatMeters(pathLength(rec.points))}</b>
+              {rec.state === 'paused' ? 'Gravação interrompida' : rec.accuracy === null ? 'Procurando GPS' : rec.accuracy > 25 ? `Sinal fraco (${Math.round(rec.accuracy)} m). Procure um local aberto.` : `Gravando, precisão de ${Math.round(rec.accuracy)} m. A tela pode apagar.`}
+            </p>
+            <div className="row">
+              {rec.state === 'paused' && <button onClick={record}>Continuar</button>}
+              <button className="primary" disabled={rec.points.length < 2} onClick={saveRecording}>Salvar</button>
+              <button onClick={dropRecording}>Descartar</button>
+            </div>
           </div>
         )}
         {toast && (
@@ -510,25 +602,33 @@ function MapApp({ user, onSignOut, onPassword, onLogin }: MapAppProps) {
         </>}
       </aside>
 
-      {audit && user && <Modal title="Auditoria da empresa" onClose={() => setAudit(false)}><Audit company={{ codigo: user.empresa, nome: user.empresaNome }} /><div className="row"><button onClick={() => setAudit(false)}>Fechar</button></div></Modal>}
-      {team && user && <TeamDialog me={user} onClose={() => setTeam(false)} />}
-      {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Há ${store.guest.fields.length} talhões desenhados na demonstração deste navegador. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}
-      {dialog && <AskDialog {...dialog} onClose={() => setDialog(null)} />}
+      {user && panel === 'menu' && <SideMenu user={user} items={menuItems} onClose={() => setPanel(null)} />}
+      {user && panel === 'account' && <MyAccount user={user} onPassword={() => { setPanel(null); onPassword(); }} onSaved={onAccount} onClose={() => setPanel(null)} />}
+      {user && panel === 'team' && <TeamDialog me={user} onClose={() => setPanel(null)} />}
+      {user && panel === 'audit' && <Modal title="Auditoria da empresa" onClose={() => setPanel(null)}><Audit company={{ codigo: user.empresa, nome: user.empresaNome }} /><div className="row"><button onClick={() => setPanel(null)}>Fechar</button></div></Modal>}
+      {panel === 'plugins' && <Plugins onClose={() => setPanel(null)} />}
+      {panel === 'registry' && <Registry data={data} change={change} onNewFarm={() => { setPanel(null); newFarm(); }} onOpenFarm={(id) => { setPanel(null); openFarm(id); }} onDeleteFarm={(id) => { setPanel(null); deleteFarm(id); }} onClose={() => setPanel(null)} />}
+      {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Talhões desenhados na demonstração deste navegador: ${store.guest.fields.length}. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}
+      {dialog && <AskDialog key={dialog.title} {...dialog} onClose={() => setDialog(null)} />}
     </div>
   );
 }
 
-function AskDialog({ title, label, value = '', text, ok, run, onClose }: Dialog & { onClose: () => void }) {
+function AskDialog({ title, label, value = '', text, ok, run, alt, mute, onClose }: Dialog & { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [v, setV] = useState(value);
+  const [quiet, setQuiet] = useState(false);
   useEffect(() => { ref.current?.showModal(); }, []);
+  // fecha antes de agir: a ação pode abrir outra pergunta
+  const go = (fn: () => void) => { if (mute && quiet) write(mute, true); onClose(); fn(); };
   return (
-    <dialog ref={ref} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); if (label && !v.trim()) return; run(v.trim()); onClose(); }}>
+    <dialog ref={ref} onCancel={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); if (label && !v.trim()) return; go(() => run(v.trim())); }}>
         <h2>{title}</h2>
         {text && <p>{text}</p>}
         {label && <label>{label}<input autoFocus required maxLength={60} value={v} onChange={(e) => setV(e.target.value)} /></label>}
-        <div className="row"><button className="primary">{ok}</button><button type="button" onClick={onClose}>Cancelar</button></div>
+        {mute && <label className="check"><input type="checkbox" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />Não mostrar de novo</label>}
+        <div className="row"><button className="primary">{ok}</button>{alt && <button type="button" onClick={() => go(alt.run)}>{alt.label}</button>}<button type="button" onClick={onClose}>Cancelar</button></div>
       </form>
     </dialog>
   );

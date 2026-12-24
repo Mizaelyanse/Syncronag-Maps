@@ -1,7 +1,7 @@
 {
   "name": "syncronag-maps",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor-community/background-geolocation": "^2.0.1",
     "@capacitor/android": "^9.2.1",
     "@capacitor/core": "^9.2.1",
     "@supabase/supabase-js": "^2.121.0",

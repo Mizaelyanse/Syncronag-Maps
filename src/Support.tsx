@@ -4,6 +4,7 @@ import { access, code, type User } from './session';
 import { Modal, newPassword, TicketDialog, useAction, Users, values, type Profile, type Ticket } from './Access';
 import { Audit, when } from './Audit';
 import { Icon } from './Icon';
+import { MyAccount, Plugins, SideMenu } from './Menu';
 
 type Company = { codigo: string; nome: string; responsavel: string; cargo: string; telefone: string; email: string; cnpj: string; observacoes: string; ativa: boolean; excluida: boolean; criada_em: string };
 type Sent = { id: string; titulo: string; texto: string; para: string; por_nome: string; em: string; avisos_lidos: { usuario: string }[] };
@@ -11,13 +12,14 @@ type Sent = { id: string; titulo: string; texto: string; para: string; por_nome:
 /** Nome para digitar na entrada. Depois de renomear a empresa, o de entrada continua o original. */
 const entryName = (c: Company) => (code(c.nome) === c.codigo ? c.nome : c.codigo);
 
-export function SupportScreen({ me, onSignOut, onPassword }: { me: User; onSignOut: () => Promise<void>; onPassword: () => void }) {
+export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: User; onSignOut: () => Promise<void>; onPassword: () => void; onAccount: () => void }) {
   const [companies, setCompanies] = useState<Company[] | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [failed, setFailed] = useState(false);
   const [page, setPage] = useState<'list' | 'new' | { codigo: string }>('list');
   const [query, setQuery] = useState('');
   const [trash, setTrash] = useState(false);
+  const [panel, setPanel] = useState<'menu' | 'account' | 'plugins' | 'exit' | null>(null);
   const [ticket, setTicket] = useState<Ticket | null>(null);
 
   const reload = useCallback(async () => {
@@ -46,11 +48,10 @@ export function SupportScreen({ me, onSignOut, onPassword }: { me: User; onSignO
   return (
     <div className="support">
       <header>
+        <button className="burger" aria-label="Abrir menu" onClick={() => setPanel('menu')}><Icon name="menu" /></button>
         <img src="./icon.svg" alt="" width="30" height="30" />
         <h1>Syncronag Maps, suporte</h1>
         <span className="who">{me.nome}</span>
-        <button onClick={onPassword}>Trocar minha senha</button>
-        <button onClick={() => act(onSignOut)}>Sair</button>
       </header>
       <main>
         {failed && <p className="warn">Não consegui carregar. Verifique a internet. <button onClick={reload}>Tentar de novo</button></p>}
@@ -95,6 +96,18 @@ export function SupportScreen({ me, onSignOut, onPassword }: { me: User; onSignO
           ) : <p className="empty">{trash ? 'Nenhuma empresa excluída.' : 'Nenhuma empresa encontrada.'}</p>}
         </>}
       </main>
+      {panel === 'menu' && <SideMenu user={me} onClose={() => setPanel(null)} items={[
+        { icon: 'file', label: 'Empresas', run: () => { setTrash(false); setPage('list'); } },
+        { icon: 'users', label: 'Equipe de suporte', run: () => setPage({ codigo: 'syncronag' }) },
+        { icon: 'plugin', label: 'Plugins', run: () => setPanel('plugins') },
+        'line',
+        { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
+        { icon: 'key', label: 'Trocar senha', run: onPassword },
+        { icon: 'exit', label: 'Sair', run: () => setPanel('exit') },
+      ]} />}
+      {panel === 'account' && <MyAccount user={me} onPassword={() => { setPanel(null); onPassword(); }} onSaved={() => { onAccount(); reload(); }} onClose={() => setPanel(null)} />}
+      {panel === 'plugins' && <Plugins onClose={() => setPanel(null)} />}
+      {panel === 'exit' && <Modal title="Sair da conta?" onClose={() => setPanel(null)}><div className="row"><button className="primary" onClick={() => { setPanel(null); act(onSignOut); }}>Sair</button><button onClick={() => setPanel(null)}>Cancelar</button></div></Modal>}
       {ticket && <TicketDialog ticket={ticket} onClose={() => setTicket(null)} />}
     </div>
   );

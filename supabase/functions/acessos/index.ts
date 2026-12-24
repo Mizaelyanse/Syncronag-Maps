@@ -39,6 +39,27 @@ async function criarUsuario(empresa: string, papel: string, u: any) {
 
 async function executar(eu: Perfil, b: any) {
   const suporte = eu.papel === 'SUPORTE';
+
+  // cada um muda o próprio nome e usuário; a empresa não muda
+  if (b.acao === 'minha_conta') {
+    const login = codigo(b.login, '.'), nome = texto(b.nome, 80);
+    exige(nome, 'Informe o seu nome.');
+    exige(/^[a-z0-9]+([.-][a-z0-9]+)*$/.test(login) && login.length <= 40, 'Usuário inválido. Use letras, números, ponto ou hífen.');
+    if (login === eu.login && nome === eu.nome) return { login };
+    if (login !== eu.login) {
+      const { data: ja } = await db.from('perfis').select('id').eq('empresa', eu.empresa).eq('login', login).maybeSingle();
+      exige(!ja, 'Este usuário já existe na empresa. Escolha outro.');
+      const { error } = await db.auth.admin.updateUserById(eu.id, { email: `${login}@${eu.empresa}.syncronag.app`, email_confirm: true });
+      if (error) throw error;
+    }
+    const { error } = await db.from('perfis').update({ login, nome }).eq('id', eu.id);
+    if (error) {
+      await db.auth.admin.updateUserById(eu.id, { email: `${eu.login}@${eu.empresa}.syncronag.app`, email_confirm: true });
+      throw error;
+    }
+    await auditar(eu, eu.empresa, 'Dados da própria conta alterados', { nome: eu.nome, usuario: eu.login }, { nome, usuario: login });
+    return { login };
+  }
   exige(suporte || eu.papel === 'ADM', 'Você não tem permissão para isso.');
 
   if (b.acao === 'criar_empresa') {

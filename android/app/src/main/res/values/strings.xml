@@ -4,4 +4,7 @@
     <string name="title_activity_main">Syncronag Maps</string>
     <string name="package_name">br.com.syncronag.maps</string>
     <string name="custom_url_scheme">br.com.syncronag.maps</string>
+    <string name="capacitor_background_geolocation_notification_channel_name">Gravação de trajeto</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_trajeto</string>
+    <string name="capacitor_background_geolocation_notification_color">#F08A1A</string>
 </resources>

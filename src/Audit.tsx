@@ -6,7 +6,7 @@ import { PAPEL, type User } from './session';
 type Entry = { id: number; em: string; por_nome: string; papel: User['papel']; tipo: string; alvo: string; antes: Record<string, any> | null; depois: Record<string, any> | null };
 
 const LABEL: Record<string, string> = {
-  number: 'número', name: 'nome', soil: 'solo', cultura: 'cultura', variety: 'variedade', planted: 'plantio', harvest: 'colheita', yield: 'produtividade', status: 'situação', notes: 'observações',
+  number: 'número', usuario: 'usuário', name: 'nome', soil: 'solo', cultura: 'cultura', variety: 'variedade', planted: 'plantio', harvest: 'colheita', yield: 'produtividade', status: 'situação', notes: 'observações',
   color: 'cor', unit: 'unidade', nome: 'nome', responsavel: 'responsável', cargo: 'cargo', telefone: 'telefone', email: 'e-mail', cnpj: 'CNPJ', observacoes: 'observações',
 };
 const VERB: Record<string, string> = { criou: 'Criou', alterou: 'Alterou', excluiu: 'Excluiu', entrou: 'Entrou', acesso: '' };

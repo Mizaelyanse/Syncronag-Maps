@@ -36,9 +36,8 @@ function useNotices(user: User) {
 }
 
 /** Sino do cabeçalho. Notificação nova abre sozinha, menos no meio de um desenho. */
-export function Notices({ user, quiet }: { user: User; quiet: boolean }) {
+export function Notices({ user, quiet, open, setOpen }: { user: User; quiet: boolean; open: boolean; setOpen: (v: boolean) => void }) {
   const { list, markRead } = useNotices(user);
-  const [open, setOpen] = useState(false);
   const fresh = list.filter((n) => !n.read);
   const popup = !open && !quiet && !user.trocarSenha && fresh.length > 0;
   const close = () => {

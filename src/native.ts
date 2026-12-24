@@ -1,4 +1,8 @@
 import { Capacitor } from '@capacitor/core';
+import { version } from '../package.json';
+
+/** Manter igual a versionName em android/app/build.gradle. */
+export const VERSION = version;
 
 /** App instalado no Android: só consulta e navegação, para todos os papéis. */
 export const isApp = Capacitor.isNativePlatform();
