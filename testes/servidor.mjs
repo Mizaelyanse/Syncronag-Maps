@@ -18,15 +18,88 @@ const clean = () => sql(`${['pedidos', 'auditoria_selos', 'auditoria', 'avisos',
   delete from public.empresas where codigo like 'zz-%'; select 1`);
 
 /** Entra como o aplicativo entra. */
-async function signIn(empresa, login, senha) {
-  const r = await req('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: `${login}@${empresa}.syncronag.app`, password: senha } });
-  return r.j.access_token ?? null;
+const enter = (empresa, usuario, senha) => fn(KEY, { acao: 'entrar', empresa, usuario, senha });
+const signIn = async (...a) => (await enter(...a)).j.access_token ?? null;
+
+const rpc = (name, t, body = {}) => req(`/rest/v1/rpc/${name}`, { t, method: 'POST', body });
+const S = 'Senha-forte-9';
+const newcomer = async (t, empresa, login, funcao = 'VISITANTE') => (await fn(t, { acao: 'criar_usuario', empresa, nome: login, login, senha: S, funcao })).j.id;
+
+async function lockout(sup, adm, admB, A) {
+  const who = await newcomer(adm, A, 'erra'), wrong = async () => (await enter(A, 'erra', 'errada-99')).j.erro;
+  const said = [];
+  for (let i = 0; i < 5; i++) said.push(await wrong());
+  check('quatro erros não travam', said.slice(0, 4).every((m) => m === 'Empresa, usuário ou senha incorretos.'), said);
+  check('no quinto erro, espera', /Espere 5 minutos/.test(said[4]), said[4]);
+  check('durante a espera, nem a senha certa entra', /Muitas tentativas/.test((await enter(A, 'erra', S)).j.erro));
+  check('quem não existe recebe a mesma resposta', (await enter(A, 'ninguem', 'x')).j.erro === said[0] && (await enter('zz-nada', 'x', 'x')).j.erro === said[0]);
+  check('ADM vê quem travou, o de outra empresa não', (await rpc('travados', adm)).j.length === 1 && (await rpc('travados', admB)).j.length === 0);
+  check('ADM de outra empresa não libera', (await fn(admB, { acao: 'liberar_acesso', id: who })).s >= 400);
+  check('ADM libera', (await fn(adm, { acao: 'liberar_acesso', id: who })).s === 200 && !!(await signIn(A, 'erra', S)));
+  check('ficou na auditoria', (await req(`/rest/v1/auditoria?empresa=eq.${A}&alvo=like.*senhas erradas*&select=alvo`, { t: sup })).j.length >= 2);
+}
+
+async function passwords(A, sup) {
+  await newcomer(sup, A, 'troca');
+  const t = await signIn(A, 'troca', S), profile = async (x) => (await rpc('meu_perfil', x)).j;
+  check('primeiro acesso pede troca', (await profile(t)).trocarSenha === true);
+  await rpc('senha_trocada', t);
+  check('não dá para dizer que trocou sem trocar', (await profile(t)).trocarSenha === true);
+  check('provisória não vale como nova', (await fn(t, { acao: 'trocar_minha_senha', nova: S })).s >= 400);
+  check('primeira troca não pede a atual', (await fn(t, { acao: 'trocar_minha_senha', nova: 'Outra-senha-1' })).s === 200 && (await profile(t)).trocarSenha === false);
+  const other = await signIn(A, 'troca', 'Outra-senha-1');
+  check('depois, a atual é exigida', (await fn(t, { acao: 'trocar_minha_senha', nova: 'Mais-uma-22' })).j.erro === 'Senha atual incorreta.');
+  check('com a atual, troca', (await fn(t, { acao: 'trocar_minha_senha', atual: 'Outra-senha-1', nova: 'Mais-uma-22' })).s === 200);
+  check('quem trocou continua dentro', !!(await profile(t))?.id);
+  check('o outro aparelho sai na hora', (await profile(other)) === null && (await req('/rest/v1/maps_items?select=id', { t: other })).j.length === 0);
+  const [x, y] = [await signIn(A, 'troca', 'Mais-uma-22'), await signIn(A, 'troca', 'Mais-uma-22')];
+  const list = (await rpc('meus_aparelhos', x)).j;
+  check('lista de aparelhos', list.length === 3 && list.filter((d) => d.atual).length === 1, list);
+  const mine = (await rpc('meus_aparelhos', y)).j.find((d) => d.atual);
+  await rpc('encerrar_aparelho', x, { p_id: mine.id });
+  check('encerrar um aparelho corta só ele', (await profile(y)) === null && !!(await profile(x))?.id);
+}
+
+async function copies(sup, adm, A) {
+  const names = async () => (await req(`/rest/v1/maps_items?deleted=eq.false&select=id,data&order=id`, { t: adm })).j.map((i) => `${i.id}:${i.data.name}`).join();
+  const start = await names();
+  check('copiar agora', (await fn(sup, { acao: 'copiar_agora', empresa: A })).s === 200);
+  const list = (await req(`/rest/v1/copias?empresa=eq.${A}&select=id,itens,motivo`, { t: sup })).j;
+  check('ADM não vê cópias, nem copia, nem volta', (await req('/rest/v1/copias?select=id', { t: adm })).j.length === 0 && (await fn(adm, { acao: 'copiar_agora', empresa: A })).s >= 400 && (await fn(adm, { acao: 'voltar_copia', empresa: A, copia: list[0].id })).s >= 400);
+  await req('/rest/v1/maps_items?id=eq.f1', { t: adm, method: 'PATCH', body: { data: { id: 'f1', name: 'estragado' } } });
+  await req('/rest/v1/maps_items?id=eq.f2', { t: adm, method: 'PATCH', body: { deleted: true, data: {} } });
+  check('estragou de verdade', (await names()) !== start);
+  check('voltar para a cópia', (await fn(sup, { acao: 'voltar_copia', empresa: A, copia: list[0].id })).s === 200 && (await names()) === start, await names());
+  const undo = (await req(`/rest/v1/copias?empresa=eq.${A}&motivo=eq.antes de voltar&select=id`, { t: sup })).j;
+  check('dá para desfazer a volta', undo.length === 1);
+}
+
+async function billing(sup, adm, B) {
+  const save = (x) => fn(sup, { acao: 'salvar_financeiro', empresa: B, plano: 'Básico', valor: '1.149,90', periodo: 'mensal', vence_em: '2027-01-31', avisar: true, dias: [-5, 1], ...x });
+  check('salvar financeiro', (await save()).s === 200);
+  const row = async () => (await req(`/rest/v1/financeiro?empresa=eq.${B}`, { t: sup })).j[0];
+  check('valor em reais', Number((await row()).valor) === 1149.9, await row());
+  check('ADM não vê o financeiro', (await req('/rest/v1/financeiro', { t: adm })).j.length === 0 && (await fn(adm, { acao: 'salvar_financeiro', empresa: B })).s >= 400);
+  const pay = async () => fn(sup, { acao: 'registrar_pagamento', empresa: B, referente: (await row()).vence_em });
+  await pay();
+  check('31/01 vira 28/02', (await row()).vence_em === '2027-02-28', await row());
+  await pay();
+  check('e volta a 31/03', (await row()).vence_em === '2027-03-31', await row());
+  check('clique repetido não pula mês', (await fn(sup, { acao: 'registrar_pagamento', empresa: B, referente: '2027-02-28' })).s >= 400);
+  check('aviso sem data é recusado', (await save({ vence_em: '' })).s >= 400);
+}
+
+async function reports(sup, adm) {
+  await rpc('registrar_erro', adm, { p_mensagem: 'zz erro de teste', p_onde: 'x', p_versao: '1.0.0', p_aplicativo: false, p_agente: 'teste' });
+  check('erro chega ao suporte, e só a ele', (await req('/rest/v1/erros?mensagem=eq.zz erro de teste', { t: sup })).j.length === 1 && (await req('/rest/v1/erros', { t: adm })).j.length === 0);
+  await rpc('registrar_uso', adm, { p_versao: '1.0.0', p_aplicativo: true });
+  check('versão em uso', (await req('/rest/v1/perfis?versao=eq.1.0.0&aplicativo=eq.true&select=login', { t: sup })).j.length === 1);
 }
 
 async function main() {
   const before = await sql(`select (select count(*) from public.empresas where codigo not like 'zz-%') e, (select count(*) from public.perfis where empresa not like 'zz-%' and login <> 'zzauto') p, (select md5(coalesce(string_agg(empresa||kind||id||data::text||deleted, '' order by empresa, kind, id), '')) from public.maps_items where empresa not like 'zz-%') m`);
   const service = (await json(await fetch(`${API}/api-keys?reveal=true`))).find((k) => k.name === 'service_role').api_key;
-  const senha = `t-${randomBytes(12).toString('hex')}-A7`, S = 'Senha-forte-9';
+  const senha = `t-${randomBytes(12).toString('hex')}-A7`;
   const made = await json(await fetch(`${URL_}/auth/v1/admin/users`, { method: 'POST', headers: { apikey: service, Authorization: `Bearer ${service}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'zzauto@syncronag.syncronag.app', password: senha, email_confirm: true }) }));
   await sql(`insert into public.perfis (id, empresa, login, nome, papel, funcao, trocar_senha) values ('${made.id}', 'syncronag', 'zzauto', 'Teste automático', 'SUPORTE', 'SUPORTE', false); select 1`);
   const sup = await signIn('syncronag', 'zzauto', senha);
@@ -78,6 +151,8 @@ async function main() {
   check('selo é verdadeiro', (await req('/rest/v1/rpc/verificar_selo', { method: 'POST', body: { p_codigo: seal.j.codigo } })).j?.integro === true, seal);
   await sql(`update public.auditoria set alvo = 'mexido' where id = (select id from public.auditoria where empresa = '${A}' order by em limit 1); select 1`);
   check('selo acusa adulteração', (await req('/rest/v1/rpc/verificar_selo', { method: 'POST', body: { p_codigo: seal.j.codigo } })).j?.integro === false);
+
+  await Promise.all([lockout(sup, adm, admB, A), passwords(A, sup), copies(sup, adm, A), billing(sup, adm, B), reports(sup, adm)]);
 
   // bloqueio vale na hora, mesmo com a sessão aberta
   await fn(sup, { acao: 'ativar_usuario', id: id('tecnico'), ativo: false });

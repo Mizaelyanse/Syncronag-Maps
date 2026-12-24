@@ -2,7 +2,8 @@
 // Três camadas: qualquer usuário cuida da própria conta; o ADM (ou TI) cuida da empresa; o suporte cuida de tudo.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+const BASE = Deno.env.get('SUPABASE_URL')!, PUBLICA = Deno.env.get('SUPABASE_ANON_KEY')!;
+const db = createClient(BASE, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-supabase-api-version', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 
 class Recusa extends Error {}
@@ -66,11 +67,78 @@ function conferirPessoa(u: any) {
   return { login, nome };
 }
 
+// ---------- Entrar ----------
+/** O login usa por trás um e-mail interno aleatório: sem conhecê-lo, não dá para tentar senhas direto no Supabase, sem passar pelo limite daqui. */
+const emailInterno = () => [...crypto.getRandomValues(new Uint8Array(12))].map((n) => n.toString(16).padStart(2, '0')).join('') + '@u.syncronag.app';
+/** Enquanto houver gente em versão anterior à 1.11, que entra direto pelo Supabase, o e-mail segue previsível. */
+const TRANSICAO = true;
+const emailDe = (login: string, empresa: string) => (TRANSICAO ? `${login}@${empresa}.syncronag.app` : emailInterno());
+const ERRADO = 'Empresa, usuário ou senha incorretos.';
+const zerarFalhas = async (id: string) => { certo(await db.from('tentativas').update({ falhas: 0, espera_ate: null }).eq('usuario', id)); };
+
+/** Confere a senha, contando os erros. Devolve a sessão nova, ou recusa com o motivo. */
+async function conferirSenha(p: Perfil, senha: unknown, agente: string, errado = ERRADO) {
+  const { data: t } = await db.from('tentativas').select('espera_ate').eq('usuario', p.id).maybeSingle();
+  const travado = 'Acesso travado por muitas senhas erradas. Peça para liberar: o administrador da empresa libera técnicos e visitantes, e o suporte libera os outros.';
+  const espera = (ate: string) => { const min = Math.max(1, Math.ceil((Date.parse(ate) - Date.now()) / 60000)); return `Muitas tentativas. Espere ${min} ${min === 1 ? 'minuto' : 'minutos'}.`; };
+  if (t?.espera_ate === 'infinity') throw new Recusa(travado);
+  if (t?.espera_ate && Date.parse(t.espera_ate) > Date.now()) throw new Recusa(espera(t.espera_ate));
+  const { data: u } = await db.auth.admin.getUserById(p.id);
+  exige(u?.user?.email, errado);
+  const cliente = createClient(BASE, PUBLICA, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { 'User-Agent': agente } } });
+  const { data, error } = await cliente.auth.signInWithPassword({ email: u!.user!.email!, password: String(senha ?? '') });
+  if (!error && data.session) {
+    if (t) await zerarFalhas(p.id);
+    return { sessao: data.session, email: u!.user!.email!, sair: () => cliente.auth.signOut({ scope: 'local' }) };
+  }
+  if (error?.code !== 'invalid_credentials') throw error ?? new Error('sem sessão');
+  const f = certo(await db.rpc('registrar_falha', { p_usuario: p.id }))?.[0];
+  const trava = f?.espera_ate === 'infinity';
+  if (f && (f.falhas === 5 || (trava && f.falhas === 10))) {
+    const alvo = `${f.falhas} senhas erradas seguidas para ${marca(p)}${trava ? '. Acesso travado' : ''}`;
+    await db.from('auditoria').insert({ empresa: p.empresa, por_nome: 'Sistema', papel: 'SUPORTE', tipo: 'acesso', alvo });
+  }
+  throw new Recusa(trava ? travado : f?.espera_ate ? `${errado} ${espera(f.espera_ate)}` : errado);
+}
+
+async function entrar(b: any, agente: string) {
+  // o suporte pode entrar como "Syncronag" ou "Syncronag Maps". Mesma regra de src/session.ts
+  const empresa = codigo(b.empresa).replace(/^syncronag-?maps$/, 'syncronag'), login = codigo(b.usuario, '.');
+  const { data: p } = await db.from('perfis').select(COLUNAS).eq('empresa', empresa).eq('login', login).maybeSingle<Perfil>();
+  if (!p) throw new Recusa(ERRADO);
+  const { sessao, email } = await conferirSenha(p, b.senha, agente);
+  if (!TRANSICAO && !email.endsWith('@u.syncronag.app')) {
+    const { error } = await db.auth.admin.updateUserById(p.id, { email: emailInterno(), email_confirm: true });
+    if (error) console.error(error);
+  }
+  return { access_token: sessao.access_token, refresh_token: sessao.refresh_token };
+}
+
+/** Troca a própria senha. No primeiro acesso a provisória acabou de ser digitada; depois, a atual é pedida. Os outros aparelhos saem. */
+async function trocarMinhaSenha(eu: Perfil, b: any, token: string, agente: string) {
+  const nova = senhaValida(b.nova);
+  const { data: p } = await db.from('perfis').select('trocar_senha').eq('id', eu.id).single();
+  if (!p?.trocar_senha) {
+    const { sair } = await conferirSenha(eu, b.atual, agente, 'Senha atual incorreta.');
+    await sair();
+  }
+  const r = await fetch(`${BASE}/auth/v1/user`, { method: 'PUT', headers: { apikey: PUBLICA, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: nova }) });
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}));
+    if (e.error_code === 'same_password') throw new Recusa('Escolha uma senha diferente da atual.');
+    throw fraca({ ...e, code: e.error_code });
+  }
+  certo(await db.from('perfis').update({ trocar_senha: false }).eq('id', eu.id));
+  await zerarFalhas(eu.id);
+  await auditar(eu, eu.empresa, 'Trocou a própria senha');
+  return {};
+}
+
 async function criarUsuario(empresa: string, funcao: string, u: any) {
   const { login, nome } = conferirPessoa(u), senha = senhaValida(u?.senha), papel = FUNCOES[funcao].papel;
   const { data: ja } = await db.from('perfis').select('id').eq('empresa', empresa).eq('login', login).maybeSingle();
   exige(!ja, `O usuário ${login} já existe na empresa.`);
-  const { data, error } = await db.auth.admin.createUser({ email: `${login}@${empresa}.syncronag.app`, password: senha, email_confirm: true });
+  const { data, error } = await db.auth.admin.createUser({ email: emailDe(login, empresa), password: senha, email_confirm: true });
   if (error) throw fraca(error);
   const { error: e2 } = await db.from('perfis').insert({ id: data.user.id, empresa, login, nome, papel, funcao });
   if (e2) {
@@ -88,13 +156,11 @@ async function daConta(eu: Perfil, b: any) {
     if (login !== eu.login) {
       const { data: ja } = await db.from('perfis').select('id').eq('empresa', eu.empresa).eq('login', login).maybeSingle();
       exige(!ja, 'Este usuário já existe na empresa. Escolha outro.');
-      certo(await db.auth.admin.updateUserById(eu.id, { email: `${login}@${eu.empresa}.syncronag.app`, email_confirm: true }));
+      const { error } = await db.auth.admin.updateUserById(eu.id, { email: emailDe(login, eu.empresa), email_confirm: true });
+      if (error) throw error;
     }
     const { error } = await db.from('perfis').update({ login, nome }).eq('id', eu.id);
-    if (error) {
-      await db.auth.admin.updateUserById(eu.id, { email: `${eu.login}@${eu.empresa}.syncronag.app`, email_confirm: true });
-      throw error;
-    }
+    if (error) throw error;
     await auditar(eu, eu.empresa, 'Dados da própria conta alterados', { nome: eu.nome, usuario: eu.login }, { nome, usuario: login });
     return { login };
   }
@@ -176,10 +242,16 @@ async function dosUsuarios(eu: Perfil, b: any) {
     await auditar(eu, alvo.empresa, `Usuário ${marca(alvo)} ${b.ativo === true ? 'desbloqueado' : 'bloqueado'}`);
     return {};
   }
+  if (b.acao === 'liberar_acesso') {
+    await zerarFalhas(alvo.id);
+    await auditar(eu, alvo.empresa, `Acesso de ${marca(alvo)} liberado depois de senhas erradas`);
+    return {};
+  }
   if (b.acao === 'trocar_senha') {
     const { error } = await db.auth.admin.updateUserById(alvo.id, { password: senhaValida(b.senha) });
     if (error) throw fraca(error);
     certo(await db.from('perfis').update({ trocar_senha: true }).eq('id', alvo.id));
+    await zerarFalhas(alvo.id);
     await auditar(eu, alvo.empresa, `Nova senha gerada para ${marca(alvo)}`);
     return {};
   }
@@ -273,6 +345,46 @@ async function doSuporte(eu: Perfil, b: any) {
   }
 
   exige(e.codigo !== 'syncronag', 'A pasta do suporte não pode ser alterada.');
+
+  if (b.acao === 'copiar_agora') {
+    exige(certo(await db.rpc('copiar_mapas', { p_empresa: e.codigo, p_motivo: 'pedida' })), 'Esta empresa ainda não tem mapas para copiar.');
+    return {};
+  }
+  if (b.acao === 'voltar_copia') {
+    const { data: c } = await db.from('copias').select('id,ate').eq('id', Number(b.copia)).eq('empresa', e.codigo).maybeSingle<any>();
+    exige(c, 'Esta cópia não existe mais.');
+    const mudou = certo(await db.rpc('voltar_copia', { p_id: c.id }));
+    const quando = new Date(c.ate).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+    await auditar(eu, e.codigo, `Mapas voltaram para a cópia de ${quando}`);
+    await avisarAdm(eu, e.codigo, 'Mapas restaurados', `Os mapas da empresa voltaram para como estavam em ${quando}. Se notar algo errado, fale com o suporte.`);
+    return { mudou };
+  }
+  // o ADM lê a auditoria da empresa: o que é do financeiro fica registrado na pasta do suporte
+  if (b.acao === 'salvar_financeiro') {
+    const valor = String(b.valor ?? '').trim() === '' ? null : Number(String(b.valor).replace(/\./g, '').replace(',', '.'));
+    exige(valor === null || (Number.isFinite(valor) && valor >= 0 && valor < 1e9), 'Valor inválido. Exemplo: 149,90.');
+    const vence = String(b.vence_em ?? '');
+    exige(!vence || (/^\d{4}-\d{2}-\d{2}$/.test(vence) && !Number.isNaN(Date.parse(vence))), 'Data de vencimento inválida.');
+    const dias = [...new Set((Array.isArray(b.dias) ? b.dias : []).map(Number))].filter((d) => Number.isInteger(d) && d >= -30 && d <= 60).slice(0, 10).sort((x, y) => x - y);
+    exige(!b.avisar || (vence && dias.length), 'Para avisar sozinho, informe o vencimento e escolha pelo menos um dia.');
+    certo(await db.from('financeiro').upsert({ empresa: e.codigo, plano: texto(b.plano, 60), valor, periodo: b.periodo === 'anual' ? 'anual' : 'mensal', vence_em: vence || null, dia: vence ? Number(vence.slice(8)) : null, avisar: b.avisar === true, dias }));
+    await auditar(eu, 'syncronag', `Financeiro de ${e.nome} alterado`);
+    return {};
+  }
+  if (b.acao === 'registrar_pagamento') {
+    const { data: f } = await db.from('financeiro').select('*').eq('empresa', e.codigo).maybeSingle<any>();
+    exige(f?.vence_em, 'Informe o vencimento antes de registrar um pagamento.');
+    // clicar duas vezes não pode pular um mês
+    exige(b.referente === f.vence_em, 'Este vencimento já foi registrado como pago.');
+    const [ano, mes] = f.vence_em.split('-').map(Number), total = ano * 12 + mes - 1 + (f.periodo === 'anual' ? 12 : 1);
+    const a = Math.floor(total / 12), m = (total % 12) + 1, ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+    const proximo = `${a}-${String(m).padStart(2, '0')}-${String(Math.min(f.dia ?? 1, ultimo)).padStart(2, '0')}`;
+    const { data: ok } = await db.from('financeiro').update({ vence_em: proximo, ultimo_aviso: null }).match({ empresa: e.codigo, vence_em: f.vence_em }).select('empresa');
+    exige(ok?.length, 'Este vencimento já foi registrado como pago.');
+    certo(await db.from('pagamentos').insert({ empresa: e.codigo, referente: f.vence_em, valor: f.valor, por_nome: eu.nome }));
+    await auditar(eu, 'syncronag', `Pagamento de ${e.nome} registrado, vencimento ${br(f.vence_em)}`);
+    return { proximo };
+  }
   if (b.acao === 'definir_plugin') {
     const plugin = String(b.plugin), nome = PLUGINS[plugin], ativo = b.ativo === true;
     exige(nome, 'Plugin desconhecido.');
@@ -381,12 +493,13 @@ const nivel = (token: string) => {
 const CONTA = ['minha_conta', 'pedir_exclusao'];
 const CELULAR = ['ativar_celular', 'novos_codigos', 'remover_celular'];
 const EMPRESA = ['pedir_plugin', 'pedir_selo'];
-const USUARIOS = ['criar_usuario', 'ativar_usuario', 'trocar_senha', 'mudar_funcao', 'excluir_usuario', 'restaurar_usuario'];
+const USUARIOS = ['criar_usuario', 'ativar_usuario', 'liberar_acesso', 'trocar_senha', 'mudar_funcao', 'excluir_usuario', 'restaurar_usuario'];
 
-async function executar(eu: Perfil, b: any) {
+async function executar(eu: Perfil, b: any, token: string, agente: string) {
   const acao = String(b?.acao ?? '');
   let r: unknown;
   if (CONTA.includes(acao)) r = await daConta(eu, b);
+  else if (acao === 'trocar_minha_senha') r = await trocarMinhaSenha(eu, b, token, agente);
   else if (CELULAR.includes(acao)) {
     exige(eu.papel === 'SUPORTE', 'O código no celular é só para o suporte.');
     r = await doCodigo(eu, b);
@@ -414,16 +527,19 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return responde(405, { erro: 'Método não permitido.' });
   try {
     const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
+    const b = await req.json();
+    // o nome do aparelho, para a lista de aparelhos conectados
+    const agente = `${(req.headers.get('User-Agent') ?? '').slice(0, 250)}${b?.aplicativo === true ? ' SyncronagMapsApp' : ''}`;
+    if (b?.acao === 'entrar') return responde(200, await entrar(b, agente));
     const { data } = await db.auth.getUser(token);
     if (!data?.user) return responde(401, { erro: 'Entre de novo na sua conta.' });
     const { data: eu } = await db.from('perfis').select(`${COLUNAS},ativo,empresas(ativa,excluida)`).eq('id', data.user.id).maybeSingle<any>();
     if (!eu?.ativo || !eu.empresas?.ativa || eu.empresas.excluida) return responde(403, { erro: 'Acesso bloqueado.' });
-    const b = await req.json();
     if (nivel(token) !== 'aal2' && (await celulares(eu.id)).length) {
       if (b?.acao === 'usar_codigo_reserva') return responde(200, await usarReserva(eu, b));
       return responde(403, { erro: 'Digite o código do celular.' });
     }
-    return responde(200, await executar(eu, b));
+    return responde(200, await executar(eu, b, token, agente));
   } catch (e) {
     if (e instanceof Recusa) return responde(400, { erro: e.message });
     console.error(e);
