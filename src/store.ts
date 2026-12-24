@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Data } from './types';
 import type { User } from './session';
 import { CROPS, demoData } from './demo';
-import { applyItems, merge, normalize, pending, toItems, withoutDemo } from './items';
+import { applyItems, merge, normalize, pending, toItems } from './items';
 import { cloud, pull, push } from './cloud';
 import { drop, GUEST, keyOf, read, write } from './storage';
 
@@ -33,12 +33,19 @@ function open(user: User | null): Box {
   return b && isData(b.data) && b.base ? b : { data: blank(user), base: {}, cursor: null };
 }
 
-/** Desenhos próprios feitos na demonstração, sem a fazenda de exemplo intacta. */
-function guestDrawings(): Data | null {
+/** Desenhos próprios feitos na demonstração, sem nada da fazenda de exemplo. Só é oferecido uma vez por usuário neste navegador. */
+function guestDrawings(user: User): Data | null {
+  const asked = `syncronag-maps:perguntou:${user.id}`;
   const d = read(GUEST);
-  if (!isData(d)) return null;
-  const mine = withoutDemo(d, demoData());
-  return mine.fields.length ? mine : null;
+  if (read(asked) || !isData(d)) return null;
+  const example = new Set(demoData().fields.map((f) => f.id));
+  const fields = d.fields.filter((f) => !example.has(f.id));
+  if (!fields.length || !write(asked, true)) return null;
+  const ids = new Set(fields.map((f) => f.id));
+  return {
+    ...d, fields, farms: d.farms.filter((f) => fields.some((x) => x.farmId === f.id)),
+    plantings: Object.fromEntries(Object.entries(d.plantings).filter(([k]) => ids.has(k.split('|')[0]))),
+  };
 }
 
 /** Dados do app: salvamento local, desfazer/refazer e sincronização com a empresa. `user` nulo é a demonstração. */
@@ -50,7 +57,7 @@ export function useStore(user: User | null) {
   const [saved, setSaved] = useState(true);
   const [sync, setSync] = useState<SyncState>('off');
   const [dirty, setDirty] = useState(false);
-  const [guest, setGuest] = useState(() => (user?.papel === 'ADM' ? guestDrawings() : null));
+  const [guest, setGuest] = useState(() => (user?.papel === 'ADM' && !user.trocarSenha ? guestDrawings(user) : null));
   const past = useRef<Data[]>([]);
   const future = useRef<Data[]>([]);
   const last = useRef({ tag: '', at: 0 });

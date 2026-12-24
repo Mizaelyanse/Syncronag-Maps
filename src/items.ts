@@ -89,18 +89,3 @@ export function merge(d: Data, base: Record<string, string>, rows: Row[], remote
   }
   return { changes, base: next };
 }
-
-/** Tira a fazenda de exemplo intacta, para ela não se misturar com uma conta que já tem dados. */
-export function withoutDemo(d: Data, demo: Data): Data {
-  const part = (x: Data) => {
-    const fields = x.fields.filter((f) => f.farmId === 'demo');
-    const ids = new Set(fields.map((f) => f.id));
-    return { ids, h: hash([x.farms.filter((f) => f.id === 'demo'), fields, Object.fromEntries(Object.entries(x.plantings).filter(([k]) => ids.has(k.split('|')[0])))]) };
-  };
-  const mine = part(d);
-  if (mine.h !== part(demo).h) return d;
-  return {
-    ...d, farms: d.farms.filter((f) => f.id !== 'demo'), fields: d.fields.filter((f) => !mine.ids.has(f.id)),
-    plantings: Object.fromEntries(Object.entries(d.plantings).filter(([k]) => !mine.ids.has(k.split('|')[0]))),
-  };
-}

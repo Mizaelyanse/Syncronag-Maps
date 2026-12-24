@@ -41,7 +41,7 @@ export function App() {
 
   let screen;
   if (user?.papel === 'SUPORTE') screen = <SupportScreen key={user.id} me={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} />;
-  else if (user) screen = <MapApp key={user.id + user.papel} user={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onLogin={() => {}} />;
+  else if (user) screen = <MapApp key={user.id + user.papel + user.trocarSenha} user={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onLogin={() => {}} />;
   else if (demo) screen = <MapApp key="demo" user={null} onSignOut={session.signOut} onPassword={() => {}} onLogin={() => setDemo(false)} />;
   else screen = <LoginScreen notice={session.notice} onDemo={() => setDemo(true)} />;
 
