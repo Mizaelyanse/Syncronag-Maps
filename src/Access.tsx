@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { cloud } from './cloud';
-import { SITE } from './native';
+import { APK, isMobile, SITE } from './native';
 import { access, code, PAPEL, signIn, type User } from './session';
 
 export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; ativo: boolean };
@@ -33,7 +33,8 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
         <label>Usuário<input name="usuario" autoComplete="username" autoCapitalize="none" required /></label>
         <label>Senha<input name="senha" type="password" autoComplete="current-password" required /></label>
         <button className="primary" disabled={busy}>{busy ? 'Entrando' : 'Entrar'}</button>
-        <button type="button" className="link" onClick={onDemo}>Ver demonstração sem entrar</button>
+        {!isMobile && <button type="button" className="link" onClick={onDemo}>Ver demonstração sem entrar</button>}
+        {APK && <a className="apk" href={APK}>Baixar o aplicativo Android</a>}
       </form>
       <small>Imagem: Esri, Maxar, Earthstar Geographics</small>
     </div>

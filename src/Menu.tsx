@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Modal, values } from './Access';
 import { Icon, type IconName } from './Icon';
-import { isApp, SITE, VERSION } from './native';
+import { APK, VERSION } from './native';
 import { access, code, PAPEL, type User } from './session';
 
 export type MenuItem = { icon: IconName; label: string; run: () => void; count?: number } | 'line';
@@ -23,7 +23,7 @@ export function SideMenu({ user, items, onClose }: { user: User; items: MenuItem
             <button key={i.label} onClick={() => { onClose(); i.run(); }}><Icon name={i.icon} /><span>{i.label}</span>{!!i.count && <i>{i.count}</i>}</button>
           )))}
         </nav>
-        <p>{!isApp && <><a href={`${SITE}syncronag-maps.apk`}>Baixar o aplicativo Android</a><br /></>}Versão {VERSION}</p>
+        <p>{APK && <><a href={APK}>Baixar o aplicativo Android</a><br /></>}Versão {VERSION}</p>
       </div>
     </dialog>
   );

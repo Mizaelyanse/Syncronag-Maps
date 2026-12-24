@@ -192,6 +192,7 @@ header > .primary { flex: none; }
 .login .primary { padding: 11px; }
 .login .link { padding: 0; }
 .login small { position: fixed; right: 8px; bottom: 6px; font-size: 11px; color: #f5efe699; }
+.login .apk { text-align: center; padding: 6px; }
 .login .warn { margin: 0; }
 .support { height: 100dvh; overflow: auto; }
 .support main { overflow: visible; max-width: 860px; margin: 0 auto; padding: 24px 16px; }
