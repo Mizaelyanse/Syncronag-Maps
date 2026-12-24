@@ -1,0 +1,32 @@
+/* Plugin TV da fazenda. Tudo em em, a partir da largura da tela, para ler de longe em qualquer TV. */
+.tv { position: fixed; inset: 0; overflow: hidden; background: #15110e; color: #f7f1e8; font-size: clamp(12px, min(1.25vw, 2.2vh), 48px); line-height: 1.3; }
+.tv h1, .tv h2 { font-weight: 700; margin: 0; } .tv p { margin: 0; } .tv button { font-size: .9em; padding: .6em 1.1em; }
+.tv-code { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; text-align: center; padding: 2em; font-size: clamp(13px, min(1.5vw, 2.5vh), 50px); }
+.tv-code > img { width: 4em; } .tv-code h1 { font-size: 2em; } .tv-code strong { font-size: 5em; line-height: 1; letter-spacing: .08em; color: #ffae57; }
+.tv-qr { background: #fff; padding: .7em; border-radius: .6em; } .tv-qr svg { display: block; width: 11em; height: 11em; }
+.tv-show { display: grid; grid: auto minmax(0, 1fr) auto / minmax(0, 1fr) 31%; }
+.tv-show > header { grid-column: 1 / -1; display: flex; align-items: center; gap: .9em; padding: .7em 1.4em; background: #1f1a17; } .tv-show > header img { width: 2.3em; }
+.tv-show > header h1 { font-size: 1.7em; margin: 0; } .tv-show > header span { color: #c5b9ab; font-size: 1.15em; }
+.tv-show time { margin-left: auto; display: flex; align-items: baseline; gap: 1em; color: #c5b9ab; } .tv-show time b { font-size: 1.9em; color: #f7f1e8; font-variant-numeric: tabular-nums; }
+.tv-show > main { grid-area: 2 / 1; position: relative; } .tv-show > aside { grid-area: 2 / 2; } .tv-show .maplibregl-ctrl-group, .tv-show .maplibregl-ctrl-scale { display: none !important; } .tv-nomap { padding: 3em; }
+.tv-show > aside { overflow: hidden; padding: 1.6em 1.6em 2.2em; background: #2a2420; animation: tv-in .7s ease-out; border: 0; }
+@keyframes tv-in { from { opacity: 0; transform: translateX(1.5em); } }
+.tv-show aside h2 { font-size: 3em; line-height: 1.1; } .tv-show aside > p { font-size: 1.25em; color: #c5b9ab; }
+.tv-bars { display: grid; gap: .8em; margin-top: 1.6em; } .tv-bars li { display: grid; grid-template-columns: 1fr auto; font-size: 1.25em; } .tv-bars i { grid-column: 1 / -1; height: .55em; margin-top: .25em; border-radius: .3em; background: #453b34; overflow: hidden; } .tv u { display: block; height: 100%; }
+.tv-show aside .tv-crop { margin-top: .8em; padding: .5em .8em; border-left: .4em solid; background: #3a322c; color: #f7f1e8; font-size: 1.4em; } .tv-crop b, .tv-soil b { display: block; }
+.tv-show aside dl { padding: 0; margin: 1em 0; } .tv-show aside dl > div { grid-template-columns: 9em 1fr; font-size: 1.2em; padding: .55em 0; } .tv-show dd { font-weight: 600; }
+.tv-show aside .tv-soil { padding: .6em .9em; border-left: .4em solid; background: #3a322c; font-size: 1.1em; } .tv-soil b { color: #f7f1e8; }
+.tv-keys { display: grid; gap: .6em; margin: 1.3em 0; } .tv-keys li { display: flex; align-items: center; gap: .7em; font-size: 1.35em; } .tv-keys i { width: 1.1em; height: 1.1em; border-radius: .25em; } .tv-keys b { margin-left: auto; font-size: 1.4em; }
+.tv-list { display: grid; gap: .7em; } .tv-list li { padding: .5em .9em; border-left: .4em solid; background: #3a322c; color: #d8cdbf; } .tv-list b { display: block; font-size: 1.2em; color: #f7f1e8; }
+.tv-season { grid-area: 2 / 1 / 3 / -1; z-index: 3; padding: 2em 4em; background: #2a2420; overflow: hidden; animation: tv-in .7s ease-out; border: 0; } .tv-season h2 { font-size: 2.4em; } .tv-season > p { color: #c5b9ab; font-size: 1.2em; margin-top: 1em; }
+.tv-big { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3em; margin: 1em 0 2em; } .tv-big > div { font-size: 1.5em; color: #c5b9ab; } .tv-big b { display: block; font-size: 3.2em; line-height: 1.1; color: #f7f1e8; } .tv-big i { display: block; height: .7em; margin-top: .5em; border-radius: .35em; background: #453b34; overflow: hidden; } .tv-big u { background: #f08a1a; }
+.tv-crops { display: grid; gap: .9em; } .tv-crops li { display: grid; grid-template-columns: 11em 1fr 17em; gap: 1.2em; align-items: center; font-size: 1.2em; } .tv-crops span { padding-left: .7em; border-left: .4em solid; font-weight: 600; } .tv-crops i { position: relative; height: 1.3em; border-radius: .3em; background: #453b34; overflow: hidden; } .tv-crops u { position: absolute; inset: 0 auto 0 0; } .tv-crops u.a { opacity: .45; } .tv-crops b { font-weight: 400; color: #d8cdbf; }
+.tv-show > footer { grid-area: 3 / 1 / 4 / -1; height: 3.2em; display: flex; align-items: center; overflow: hidden; background: #f08a1a; color: #1f1206; font-weight: 600; } .tv-show > footer p { padding: 0 1.4em; font-size: 1.2em; } .tv-show > footer:has(.tv-off) { background: #6b2f13; color: #fff; }
+.tv-run { display: flex; flex: none; white-space: nowrap; font-size: 1.25em; padding-left: 100vw; animation: tv-run linear infinite; will-change: transform; } .tv-run span { padding-right: 4em; }
+@keyframes tv-run { to { transform: translateX(-100%); } }
+.tv-flash { position: absolute; z-index: 4; left: 50%; top: 1.4em; translate: -50% 0; max-width: 90%; padding: .8em 1.3em; border-radius: .6em; background: #f7f1e8; color: #1f1206; font-size: 1.4em; box-shadow: 0 .4em 2em #000a; animation: tv-in .5s; } .tv-flash b { margin-right: .7em; color: #b8560a; }
+.tv-dots { position: absolute; right: 1.6em; bottom: 4.1em; z-index: 4; display: flex; gap: .4em; } .tv-dots i { width: .5em; height: .5em; border-radius: 50%; background: #6a5d53; } .tv-dots .on { background: #f08a1a; }
+.tv-full { position: absolute; z-index: 5; left: 1.4em; bottom: 4.2em; }
+.tv-link { padding: 9px 12px; border-radius: 6px; background: var(--bar); color: var(--ink) !important; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+.tv-rows { display: grid; gap: 8px; margin-top: 16px; } .tv-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px 13px; border-radius: 8px; background: var(--raise); } .tv-rows li > div { flex: 1 1 130px; } .tv-rows b, .tv-rows span { display: block; } .tv-rows span { color: var(--soft); font-size: 14px; } .tv-rows .on { color: #8fd052; }
+.tv-form fieldset { padding: 14px 0 0; border: 0; } .tv-form .check { clear: both; margin-top: 8px; } .tv-form .check input { flex: none; }

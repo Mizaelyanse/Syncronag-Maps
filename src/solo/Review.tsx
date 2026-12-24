@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useAction } from '../Access';
 import { cloud } from '../cloud';
-import { plantingKey, type Data } from '../types';
+import { plantingAt } from '../planting';
+import type { Data } from '../types';
 import { INFO } from './interpret';
 import { KEYS, problems, type Key, type Report, type Sample, type Values } from './parse';
 import { check } from './store';
@@ -47,7 +48,7 @@ export function Review({ data, report, file, onView, onSaved, onCancel }: { data
 
   const cropFor = (d: Draft, campo: string) => {
     const said = data.crops.find((c) => d.cultura && plain(c.name) === plain(d.cultura));
-    return said?.name ?? (d.cultura || (data.crops.find((c) => c.id === data.plantings[plantingKey(campo, data.seasonId)]?.cropId)?.name ?? ''));
+    return said?.name ?? (d.cultura || (data.crops.find((c) => c.id === plantingAt(data, campo, data.seasonId).cropId)?.name ?? ''));
   };
   /** As outras profundidades do mesmo ponto vão para o mesmo talhão. */
   const link = (d: Draft, campo: string) => setList((l) => l.map((x) => (x.id === d.id || (d.ponto && x.ponto === d.ponto && (!x.campo || x.campo === d.campo)) ? { ...x, campo, cultura: cropFor(x, campo) } : x)));

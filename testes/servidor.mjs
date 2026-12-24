@@ -239,6 +239,35 @@ async function main() {
   await req(`/rest/v1/solo_laudos?id=eq.${laudo}`, { t: adm, method: 'DELETE' });
   check('solo: excluir leva PDF e resultado', (await sees(adm)) === '0,0,0');
   check('solo: fica na auditoria', (await req('/rest/v1/auditoria?select=tipo&alvo=ilike.*solo*', { t: adm })).j.map((x) => x.tipo).sort().join().includes('criou,excluiu'));
+  // TV: chave própria, só leitura, e só depois que o ADM aprova
+  const tv = async (name, body, t) => (await call(t, name, body)).j, look = (segredo, versao = '') => tv('tv_dados', { p_segredo: segredo, p_versao: versao });
+  const ask = await tv('tv_pedir', {}), set = { cenas: ['mapa', 'novidades'], fundo: 'branco' };
+  check('TV: recebe código e segredo sem login', /^[A-Z2-9]{6}$/.test(ask.codigo) && ask.segredo?.length === 64, ask);
+  check('TV: antes da aprovação não vê nada', JSON.stringify(await look(ask.segredo)) === '{"estado":"espera"}');
+  check('TV: segredo inventado não abre', (await look('x'.repeat(64))).estado === 'fim' && (await look('')).estado === 'fim');
+  check('TV: sem o plugin o ADM não liga', /TV_ACESSO/.test((await tv('tv_ligar', { p_codigo: ask.codigo, p_nome: 'Sala', p_ajustes: set }, adm)).message));
+  await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'tv', ativo: true });
+  check('TV: editor não liga', /TV_ACESSO/.test((await tv('tv_ligar', { p_codigo: ask.codigo, p_nome: 'Sala', p_ajustes: set }, ed)).message));
+  check('TV: sem login ninguém liga', (await call(undefined, 'tv_ligar', { p_codigo: ask.codigo, p_nome: 'x', p_ajustes: set })).s >= 400);
+  check('TV: código errado', /TV_CODIGO/.test((await tv('tv_ligar', { p_codigo: 'ZZZZZZ', p_nome: 'Sala', p_ajustes: set }, adm)).message));
+  const tela = await tv('tv_ligar', { p_codigo: ask.codigo.toLowerCase().replace(/^(...)/, '$1 '), p_nome: 'Sala', p_ajustes: set }, adm);
+  check('TV: ADM liga, aceitando minúscula e espaço', typeof tela === 'string', tela);
+  check('TV: o código não vale duas vezes', /TV_CODIGO/.test((await tv('tv_ligar', { p_codigo: ask.codigo, p_nome: 'Sala', p_ajustes: set }, adm)).message));
+  const seen1 = await look(ask.segredo), text = JSON.stringify(seen1);
+  check('TV: vê os mapas da empresa dela e de mais ninguém', seen1.estado === 'ok' && text.includes('zz-solo') && !text.includes('zz-alheio'));
+  check('TV: sem mudança, resposta curta', JSON.stringify(await look(ask.segredo, seen1.versao)) === '{"estado":"igual"}');
+  await sql(`update public.maps_items set data = data || '{"name":"ao vivo"}' where empresa = '${A}' and id = 'zz-solo'; select 1`);
+  check('TV: mudança no mapa chega', JSON.stringify(await look(ask.segredo, seen1.versao)).includes('ao vivo'));
+  check('TV: as entradas e os acessos não vão para a tela', seen1.novidades.every((n) => ['criou', 'alterou', 'excluiu'].includes(n.tipo)));
+  check('TV: ADM não lê segredo nem código', (await req('/rest/v1/tvs?select=segredo', { t: adm })).s >= 400 && (await req('/rest/v1/tvs?select=id,nome', { t: adm })).j.length === 1);
+  check('TV: editor, outra empresa e visitante da internet não veem a lista', (await Promise.all([ed, admB].map((t) => req('/rest/v1/tvs?select=id', { t })))).every((r) => r.j.length === 0) && (await req('/rest/v1/tvs?select=id')).s >= 400);
+  await tv('tv_desligar', { p_id: tela }, admB);
+  check('TV: outra empresa não desliga', (await look(ask.segredo)).estado === 'ok');
+  await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'tv', ativo: false });
+  check('TV: sem o plugin a tela para', (await look(ask.segredo)).estado === 'parada');
+  await tv('tv_desligar', { p_id: tela }, adm);
+  check('TV: desligada, a chave não abre mais', (await look(ask.segredo)).estado === 'fim');
+
   await soil(adm, 'zz-solo'); // fica para provar que apagar a empresa leva junto
 
   // limite: 2 administradores e 2 editores. A empresa A está com 1 ADM, e com 2 editores depois dos testes acima

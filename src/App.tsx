@@ -25,6 +25,8 @@ import { Summary } from './Summary';
 import { SoilPage } from './solo/SoilPage';
 import { SoilCard } from './solo/SoilView';
 import { latest, useSoil } from './solo/store';
+import { TvDialog } from './tv/TvDialog';
+import { TvScreen } from './tv/TvScreen';
 import { useSun } from './sun';
 import { Notices } from './Notices';
 import { SupportScreen } from './Support';
@@ -34,6 +36,7 @@ import { read, write } from './storage';
 import { canEdit, useSession, type User } from './session';
 import { cloud } from './cloud';
 import { COMPACT, isApp, isMobile } from './native';
+import { patched, plantingAt } from './planting';
 import { cleanPolygon, formatHa, hectares, geoJsonLines, parseGeoJson, parseKml, parseLines, splitPolygon, toKml, type Imported, labelPoint } from './geo';
 import { isData, useStore } from './store';
 import { NO_CROP, NO_CROP_COLOR, plantingKey, uid, type Data, type Field, type Path, type Place, type Planting, type Tool } from './types';
@@ -70,13 +73,17 @@ const NO_PLACES: Place[] = [];
 const FOLDED = 'syncronag-maps:painel-recolhido';
 const ROUTE_TIP = 'syncronag-maps:dica-trajeto';
 
-/** Endereço ?selo=CÓDIGO, do documento de auditoria: abre a conferência, com ou sem login. */
 /** Escolha de cada aparelho. */
 const GROUND = 'syncronag-maps:fundo';
 const GROUNDS: [Ground, string][] = [['satelite', 'Satélite'], ['branco', 'Branco']];
-const SEAL = new URLSearchParams(location.search).get('selo');
+const ADDRESS = new URLSearchParams(location.search);
+/** Endereço ?selo=CÓDIGO, do documento de auditoria: abre a conferência, com ou sem login. */
+const SEAL = ADDRESS.get('selo');
+/** ?tv é a tela da TV; ?ligartv=CÓDIGO vem do QR Code dela, para o administrador aprovar. */
+const TV = ADDRESS.has('tv'), LINK_TV = ADDRESS.get('ligartv');
 
 export function App() {
+  if (TV && cloud) return <TvScreen />;
   return SEAL !== null && cloud ? <VerifyScreen code={SEAL} /> : <Main />;
 }
 
@@ -131,7 +138,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
-  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'edit' | 'solo' | null>(null);
+  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'edit' | 'solo' | 'tv' | null>(() => (LINK_TV ? 'tv' : null));
   const logo = useLogo(user);
   const [sun, setSun] = useSun();
   /** Safra que está à direita, ao comparar duas. */
@@ -159,7 +166,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const withRoutes = hasPlugin(user, 'trajeto');
   const places = useMemo(() => (withPlaces ? data.places.filter((p) => p.farmId === data.farmId).sort((a, b) => placeTitle(a).localeCompare(placeTitle(b), 'pt-BR', { numeric: true })) : NO_PLACES), [data.places, data.farmId, withPlaces]);
   const place = places.find((p) => p.id === selectedId) ?? null;
-  const plantingOf = (f: Field, seasonId = data.seasonId): Planting => data.plantings[plantingKey(f.id, seasonId)] ?? {};
+  const plantingOf = (f: Field, seasonId = data.seasonId) => plantingAt(data, f.id, seasonId);
   const cropOf = (f: Field, seasonId = data.seasonId) => data.crops.find((c) => c.id === plantingOf(f, seasonId).cropId);
   const itemsOf = (seasonId: string): MapField[] => fields.map((field) => {
     const crop = cropOf(field, seasonId);
@@ -171,7 +178,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     };
   });
 
-  const items = useMemo(() => itemsOf(data.seasonId), [fields, data.plantings, data.crops, data.seasonId, only]);
+  const items = useMemo(() => itemsOf(data.seasonId), [fields, data.plantings, data.crops, data.seasons, data.seasonId, only]);
   const nameOf = (seasonId: string) => data.seasons.find((x) => x.id === seasonId)?.name ?? '';
   const other = versus && versus !== data.seasonId && nameOf(versus) ? versus : null;
   const compare = useMemo(() => (other ? { items: itemsOf(other), left: nameOf(data.seasonId), right: nameOf(other) } : null), [other, fields, data.plantings, data.crops, data.seasons, data.seasonId, only]);
@@ -192,7 +199,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     return [...data.crops, { id: NO_CROP, name: 'Sem cultura', color: NO_CROP_COLOR, unit: '' }]
       .map((c) => ({ ...c, ha: 0, n: 0, ...sum.get(c.id) }))
       .sort((a, b) => b.ha - a.ha);
-  }, [fields, data.plantings, data.crops, data.seasonId]);
+  }, [fields, data.plantings, data.crops, data.seasons, data.seasonId]);
   const total = legend.reduce((s, c) => s + c.ha, 0);
 
   useEffect(() => {
@@ -318,10 +325,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   }
 
   function patchPlanting(id: string, patch: Partial<Planting>, tag?: string) {
-    change((d) => {
-      const key = plantingKey(id, d.seasonId);
-      return { ...d, plantings: { ...d.plantings, [key]: { ...d.plantings[key], ...patch } } };
-    }, tag);
+    change((d) => patched(d, id, patch), tag);
   }
 
   function removeField(f: Field) {
@@ -545,6 +549,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     ...(user && !reader ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
     ...(adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
     ...(adm && soil.on ? [{ icon: 'soil', label: 'Análise de solo', run: () => { setSoilField(undefined); setPanel('solo'); } } as const] : []),
+    ...(adm && hasPlugin(user, 'tv') ? [{ icon: 'tv', label: 'TV da fazenda', run: () => setPanel('tv') } as const] : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
     { icon: 'chart', label: 'Resumo da fazenda', run: () => setPanel('summary') },
     { icon: 'sun', label: sun ? 'Desligar modo sol' : 'Modo sol', run: () => setSun(!sun) },
@@ -571,8 +576,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const drawing = tool !== 'pan';
   const canNavigate = route.length > 0 && !rec;
   const history = !selected ? [] : data.seasons.filter((s) => s.id !== data.seasonId).flatMap((s) => {
-              const p = data.plantings[plantingKey(selected.id, s.id)];
-              const crop = data.crops.find((c) => c.id === p?.cropId);
+              const p = plantingAt(data, selected.id, s.id);
+              const crop = data.crops.find((c) => c.id === p.cropId);
               return crop ? [{ season: s.name, crop, yield: p.yield }] : [];
             });
 
@@ -821,10 +826,12 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         snapshot={(w, h) => map.current!.snapshot(w, h, fields, showRoute ? route : NO_ROUTE, showPlaces ? places : NO_PLACES)} onClose={() => setPanel(null)} />}
       {adm && soil.on && panel === 'solo' && <SoilPage data={data} rows={soil.rows} reload={soil.reload} first={soilField} onClose={() => setPanel(null)}
         onShow={(id) => { const f = data.fields.find((x) => x.id === id)!; setPanel(null); setGoal(null); if (f.farmId !== data.farmId) store.view({ farmId: f.farmId }); setSelectedId(id); setSheet(narrow); setTimeout(() => map.current?.fit([f])); }} />}
+      {adm && hasPlugin(user, 'tv') && panel === 'tv' && <TvDialog user={user!} data={data} code={new URLSearchParams(location.search).get('ligartv') ?? undefined} onClose={() => { setPanel(null); if (LINK_TV) window.history.replaceState(null, '', location.pathname); }} />}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
       {user && panel === 'plugins' && (
         <PluginsDialog user={user} canAsk={adm} canUse={canEdit(user)} phone={narrow || isApp} onChange={onAccount} onClose={() => setPanel(null)} uses={{
           trajeto: !isApp ? { label: 'Desenhar trajeto', run: startRoute } : rec ? 'Já há uma gravação aberta no mapa.' : { label: 'Gravar trajeto', run: record },
+          tv: { label: 'Abrir', run: () => setPanel('tv') },
           solo: { label: 'Abrir', run: () => { setSoilField(undefined); setPanel('solo'); } },
           locais: { label: 'Marcar no mapa', run: () => setPanel('picker') },
         }} />

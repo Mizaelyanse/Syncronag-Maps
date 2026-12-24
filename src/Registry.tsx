@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal } from './Access';
 import { formatHa, hectares } from './geo';
+import { isPerennial } from './planting';
 import { uid, type Crop, type Data } from './types';
 
 type Props = {
@@ -45,15 +46,18 @@ export function Registry({ data, change, onNewFarm, onOpenFarm, onDeleteFarm, on
           <button onClick={onNewFarm}>Nova fazenda</button>
         </>}
         {tab === 'seasons' && <>
+          <p>Os talhões, áreas especiais, locais e trajetos continuam em todas as safras. As culturas perenes também. Só as outras são escolhidas de novo.</p>
           <ul>{data.seasons.map((s) => <li key={s.id}><input aria-label="Nome da safra" maxLength={60} value={s.name} onChange={(e) => change((d) => ({ ...d, seasons: d.seasons.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)) }), 'season' + s.id)} /><button disabled={data.seasons.length < 2} onClick={() => removeSeason(s.id)}>Excluir</button></li>)}</ul>
           <button onClick={() => change((d) => ({ ...d, seasons: [...d.seasons, { id: uid(), name: 'Nova safra' }] }))}>Nova safra</button>
         </>}
         {tab === 'crops' && <>
+          <p>Perene é a que não se replanta todo ano, como café e citros. Ela segue sozinha para as próximas safras, até você trocar.</p>
           <ul>{data.crops.map((c) => (
             <li key={c.id}>
               <input type="color" aria-label={`Cor de ${c.name}`} value={c.color} onChange={(e) => patchCrop(c.id, { color: e.target.value })} />
               <input aria-label="Nome da cultura" maxLength={60} value={c.name} onChange={(e) => patchCrop(c.id, { name: e.target.value })} />
               <input aria-label={`Unidade de produtividade de ${c.name}`} className="unit" maxLength={12} value={c.unit} onChange={(e) => patchCrop(c.id, { unit: e.target.value })} />
+              <label className="check"><input type="checkbox" checked={isPerennial(c)} onChange={(e) => patchCrop(c.id, { perene: e.target.checked })} />Perene</label>
               <button onClick={() => removeCrop(c.id)}>Excluir</button>
             </li>
           ))}</ul>

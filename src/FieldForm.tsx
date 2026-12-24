@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { Effective } from './planting';
 import type { Crop, Field, Planting } from './types';
 import { NO_CROP_COLOR, STATUS } from './types';
 import { formatHa, hectares, labelPoint } from './geo';
@@ -6,7 +7,7 @@ import { Icon } from './Icon';
 
 type Props = {
   field: Field;
-  planting: Planting;
+  planting: Effective;
   crops: Crop[];
   season: string;
   history: { season: string; crop: Crop; yield?: string }[];
@@ -53,6 +54,7 @@ export function FieldForm({ field, planting, crops, season, history, duplicate, 
             {crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
+        {planting.herdada && <p className="calc">Cultura perene, continua da {planting.herdada}.</p>}
         <label>Variedade ou híbrido<input maxLength={80} value={planting.variety ?? ''} onChange={set('variety')} /></label>
         <label>Situação
           <select value={planting.status ?? ''} onChange={set('status')}>

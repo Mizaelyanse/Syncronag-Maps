@@ -5,6 +5,7 @@ import { demoData } from '../src/demo';
 import { docProblem, formatDoc, formatPhone } from '../src/doc';
 import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
+import { isPerennial, patched, plantingAt } from '../src/planting';
 import { mergeRoute } from '../src/mergeRoute';
 import { addPath, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from '../src/route';
 import { advice, lime, readings, status } from '../src/solo/interpret';
@@ -192,4 +193,27 @@ test('solo: interpretação segue as faixas do IAC', () => {
   assert.equal(status(l('Soja', { ph: 4.1, v: 20 })).tone, 'bad');
   assert.equal(status(l('Soja', { ph: 5.8, v: 72, k: 4 })).tone, 'good');
   assert.ok(advice([l('Soja', { ph: 5.8, v: 72 }), l('Soja', { ca: 2, al: 9, k: 1, mg: 1, argila: 400 }, 20)]).some((a) => a.title === 'Avaliar gesso' && a.text.includes('2400 kg')));
+});
+
+const three = (): Data => ({ ...demoData(), seasons: ['a', 'b', 'c'].map((id) => ({ id, name: `Safra ${id}` })), seasonId: 'b', crops: [{ id: 'cafe', name: 'Café', color: '#000', unit: 'sc/ha' }, { id: 'soja', name: 'Soja', color: '#000', unit: 'sc/ha' }], plantings: { 'x|a': { cropId: 'cafe', variety: 'Catuaí', yield: '40', status: 'Colhido' }, 'y|a': { cropId: 'soja' } } });
+test('perene segue para as próximas safras, rotativa não', () => {
+  const d = three();
+  assert.deepEqual(plantingAt(d, 'x', 'c'), { variety: 'Catuaí', planted: undefined, cropId: 'cafe', herdada: 'Safra a' });
+  assert.equal(plantingAt(d, 'y', 'b').cropId, undefined);
+  assert.equal(plantingAt({ ...d, plantings: { 'x|b': { cropId: 'cafe' } } }, 'x', 'a').cropId, undefined);
+});
+test('anotar algo na safra nova não perde a perene, e tirar ou trocar vale dali para a frente', () => {
+  const d = three(), noted = patched(d, 'x', { yield: '50' });
+  assert.deepEqual([noted.plantings['x|b'], plantingAt(noted, 'x', 'b').cropId, plantingAt(noted, 'x', 'c').yield], [{ yield: '50' }, 'cafe', undefined]);
+  const off = patched(d, 'x', { cropId: undefined });
+  assert.deepEqual(['a', 'b', 'c'].map((s) => plantingAt(off, 'x', s).cropId), ['cafe', '', undefined]);
+  const swap = patched(d, 'x', { cropId: 'soja' });
+  assert.deepEqual(['a', 'b', 'c'].map((s) => plantingAt(swap, 'x', s).cropId), ['cafe', 'soja', undefined]);
+  assert.deepEqual(patched(d, 'y', { cropId: undefined }).plantings['y|b'], {});
+});
+test('o nome diz se é perene, e a marca do cadastro manda', () => {
+  const crop = (name: string, perene?: boolean) => isPerennial({ id: '', name, color: '', unit: '', perene });
+  assert.deepEqual(['Café', 'Laranja', 'Abacate', 'Citros', 'Cana-de-açúcar'].map((n) => crop(n)), [true, true, true, true, true]);
+  assert.deepEqual(['Soja', 'Milho', 'Sorgo', 'Batata', 'Feijão', 'Canola', 'Trigo'].map((n) => crop(n)), [false, false, false, false, false, false, false]);
+  assert.deepEqual([crop('Café', false), crop('Soja', true)], [false, true]);
 });

@@ -4,7 +4,7 @@ export type Path = Position[];
 /** `route` é o trajeto da fazenda: uma única rede de linhas, que se ligam mas não se cruzam. */
 export type Farm = { id: string; name: string; route?: Path[] };
 export type Season = { id: string; name: string };
-export type Crop = { id: string; name: string; color: string; unit: string };
+export type Crop = { id: string; name: string; color: string; unit: string; /** Acompanha as safras. Sem valor, decide o nome: src/planting.ts. */ perene?: boolean };
 export type Field = { id: string; farmId: string; number: string; name: string; soil: string; geometry: Polygon };
 
 /** Local ou área especial da fazenda, do plugin Locais. `type` é um id de PLACE_TYPES. */

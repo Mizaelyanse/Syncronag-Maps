@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import type { Crop, Field, Planting } from './types';
+import type { Effective } from './planting';
+import type { Crop, Field } from './types';
 import { NO_CROP_COLOR } from './types';
 import { formatHa, hectares, labelPoint } from './geo';
 import { Icon } from './Icon';
 
-type Props = { field: Field; planting: Planting; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose?: () => void; onNavigate?: () => void; /** Só para o Editor, no celular. */ edit?: { form: () => void; shape: () => void; split: () => void }; /** Partes que vêm de plugins. */ extra?: ReactNode };
+type Props = { field: Field; planting: Effective; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose?: () => void; onNavigate?: () => void; /** Só para o Editor, no celular. */ edit?: { form: () => void; shape: () => void; split: () => void }; /** Partes que vêm de plugins. */ extra?: ReactNode };
 
 const date = (v?: string) => v?.split('-').reverse().join('/');
 
@@ -15,7 +16,7 @@ export function FieldInfo({ field, planting: p, crop, season, history, onClose, 
   const unit = crop?.unit ?? 'sc/ha';
   const [lng, lat] = labelPoint(field.geometry);
   const rows: [string, string | undefined][] = [
-    ['Cultura', crop?.name ?? 'Sem cultura'], ['Variedade', p.variety], ['Situação', p.status], ['Plantio', date(p.planted)], ['Colheita', date(p.harvest)],
+    ['Cultura', crop ? `${crop.name}${p.herdada ? `, perene, desde a ${p.herdada}` : ''}` : 'Sem cultura'], ['Variedade', p.variety], ['Situação', p.status], ['Plantio', date(p.planted)], ['Colheita', date(p.harvest)],
     ['Produtividade', p.yield && `${p.yield} ${unit}`], ['Produção total', perHa > 0 ? `${Math.round(perHa * ha).toLocaleString('pt-BR')} ${unit.split('/')[0]}` : ''],
     ['Solo', field.soil], ['Observações', p.notes],
   ];

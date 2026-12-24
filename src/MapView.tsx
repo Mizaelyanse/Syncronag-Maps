@@ -23,7 +23,7 @@ const PAINT = {
 };
 export type Snapshot = { url: string; metersPerPixel: number };
 export type MapHandle = {
-  fit: (fields: Field[], route?: Path[], places?: Place[]) => void;
+  fit: (fields: Field[], route?: Path[], places?: Place[], duration?: number) => void;
   goTo: (center: [number, number], zoom: number) => void;
   undoPoint: () => void;
   /** Apaga o ponto tocado, onde não há botão direito. */
@@ -211,10 +211,10 @@ export function MapView(props: Props) {
   const soon = (fn: () => void) => { setTimeout(() => { if (map.current) fn(); }, 60); };
 
   useImperativeHandle(props.ref, () => ({
-    fit: (fields, route = [], places = []) => soon(() => {
+    fit: (fields, route = [], places = [], duration = 900) => soon(() => {
       const b = boundsOf(fields, route, places), c = covered();
       const edge = matchMedia(COMPACT).matches ? 34 : 56;
-      if (b) map.current!.fitBounds(b, { padding: { top: edge, left: edge, bottom: edge + c.bottom, right: edge + c.right }, maxZoom: 16, duration: 900 });
+      if (b) map.current!.fitBounds(b, { padding: { top: edge, left: edge, bottom: edge + c.bottom, right: edge + c.right }, maxZoom: 16, duration });
     }),
     reveal: (at) => soon(() => {
       const m = map.current!, c = covered(), size = box.current!.getBoundingClientRect();
