@@ -4,6 +4,9 @@ import { access, code, type User } from './session';
 import { Modal, PROFILE_COLUMNS, TicketDialog, useAction, Users, values, type Profile, type Ticket } from './Access';
 import { Audit } from './Audit';
 import { when } from './auditLog';
+import { Billing, billText, daysLate, type Bill } from './Billing';
+import { Copies } from './Copies';
+import { ErrorsDialog } from './Errors';
 import { Icon } from './Icon';
 import { fetchLogo, LogoField } from './logo';
 import { Inbox, requestTitle, type Request, useRequests } from './Inbox';
@@ -26,7 +29,7 @@ const dayOf = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 /** Para a busca ignorar acento, ponto, barra e traço. */
 const flat = (v: string) => code(v).replace(/-/g, '');
 
-const FILTERS = { all: 'Todas', on: 'Ativas', idle: 'Paradas', off: 'Bloqueadas', gone: 'Excluídas' };
+const FILTERS = { all: 'Todas', on: 'Ativas', idle: 'Paradas', late: 'Em atraso', off: 'Bloqueadas', gone: 'Excluídas' };
 /** Dias sem ninguém da empresa usar o sistema para ela contar como parada. */
 const IDLE = 30;
 
@@ -36,16 +39,18 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   const [plugins, setPlugins] = useState<PluginRow[]>([]);
   /** Último uso de cada empresa. `null` enquanto não se sabe. */
   const [used, setUsed] = useState<Record<string, string | null> | null>(null);
+  const [bills, setBills] = useState<Record<string, Bill>>({});
   const [failed, setFailed] = useState(false);
   const [page, setPage] = useState<'home' | 'new' | { codigo: string }>('home');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<keyof typeof FILTERS>('all');
-  const [panel, setPanel] = useState<'menu' | 'account' | 'phones' | 'terms' | 'exit' | null>(null);
+  const [panel, setPanel] = useState<'menu' | 'account' | 'phones' | 'errors' | 'terms' | 'exit' | null>(null);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const { list: requests, load: loadRequests } = useRequests();
   const { phones, load: loadPhones } = usePhones();
 
   const loadAll = useCallback(async () => {
+    cloud!.from('financeiro').select('empresa,plano,valor,periodo,vence_em,avisar,dias').then(({ data }) => { if (data) setBills(Object.fromEntries((data as Bill[]).map((b) => [b.empresa, b]))); });
     cloud!.rpc('uso_das_empresas').then(({ data }) => { if (data) setUsed(Object.fromEntries((data as { empresa: string; ultimo: string | null }[]).map((u) => [u.empresa, u.ultimo]))); });
     const [c, p, g] = await Promise.all([cloud!.from('empresas').select('*').order('nome'), cloud!.from('perfis').select(PROFILE_COLUMNS).order('nome'), cloud!.from('plugins').select('empresa,plugin,status,pedido_por')]);
     if (g.data) setPlugins(g.data as PluginRow[]);
@@ -64,7 +69,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   const current = typeof page === 'object' ? all.find((c) => c.codigo === page.codigo) : undefined;
   const clients = all.filter((c) => c.codigo !== 'syncronag');
   const idle = (c: Company) => !!used && c.ativa && Date.now() - Date.parse(used[c.codigo] ?? c.criada_em) > IDLE * 864e5;
-  const inFilter = (c: Company, f: keyof typeof FILTERS) => (f === 'gone' ? c.excluida : !c.excluida && (f === 'all' || (f === 'idle' ? idle(c) : (f === 'on') === c.ativa)));
+  const inFilter = (c: Company, f: keyof typeof FILTERS) => (f === 'gone' ? c.excluida : !c.excluida && (f === 'all' || (f === 'idle' ? idle(c) : f === 'late' ? (daysLate(bills[c.codigo]) ?? 0) > 0 : (f === 'on') === c.ativa)));
   const countOf = (f: keyof typeof FILTERS) => clients.filter((c) => inFilter(c, f)).length;
   const peopleOf = (codigo: string) => profiles.filter((p) => p.empresa === codigo);
   const asked = (codigo: string) => requests?.filter((r) => r.empresa === codigo && r.status === 'aberto').length ?? 0;
@@ -94,7 +99,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
           <div className="bar"><button className="back" onClick={() => go('home')}><Icon name="back" />Início</button><h2>Nova empresa</h2></div>
           <NewCompany onCancel={() => go('home')} onDone={(codigo, t) => { setTicket(t); reload().then(() => go({ codigo })); }} />
         </> : current ? (
-          <Folder key={current.codigo} me={me} company={current} requests={(requests ?? []).filter((r) => r.empresa === current.codigo && r.status === 'aberto')} plugins={plugins.filter((g) => g.empresa === current.codigo)} profiles={peopleOf(current.codigo)} reload={reload} used={used?.[current.codigo] ?? null} onBack={() => go('home')} />
+          <Folder key={current.codigo} me={me} company={current} requests={(requests ?? []).filter((r) => r.empresa === current.codigo && r.status === 'aberto')} plugins={plugins.filter((g) => g.empresa === current.codigo)} profiles={peopleOf(current.codigo)} reload={reload} used={used?.[current.codigo] ?? null} bill={bills[current.codigo]} onBack={() => go('home')} />
         ) : companies && <>
           <ul className="tiles" aria-label="Situação dos clientes">
             {([['on', countOf('on'), 'empresas ativas'], [null, openCount, openCount === 1 ? 'pedido aberto' : 'pedidos abertos'], ['off', countOf('off'), 'bloqueadas'], ['idle', used ? countOf('idle') : '…', `sem uso há ${IDLE} dias`]] as const).map(([f, n, label]) => (
@@ -120,6 +125,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
                       <b>{c.nome}</b>
                       <span>{c.proprietario || c.responsavel || 'Sem responsável'}</span>
                       <span>{[c.cidade && `${c.cidade}${c.uf ? `, ${c.uf}` : ''}`, `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`].filter(Boolean).join(' · ')}</span>
+                      {!c.excluida && (daysLate(bills[c.codigo]) ?? 0) > 0 && <span>{billText(bills[c.codigo])}</span>}
                       {c.excluida ? <span>Excluída{c.excluir_em && `, sai em ${dayOf(c.excluir_em)}`}</span> : !c.ativa && <span>Bloqueada</span>}
                     </button></li>
                   );
@@ -137,11 +143,13 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
         { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
         { icon: 'key', label: 'Trocar senha', run: onPassword },
         { icon: 'phone', label: 'Código no celular', run: () => setPanel('phones') },
+        { icon: 'tool', label: 'Erros do sistema', run: () => setPanel('errors') },
         { icon: 'audit', label: 'Termos e privacidade', run: () => setPanel('terms') },
         { icon: 'exit', label: 'Sair', run: () => setPanel('exit') },
       ]} />}
       {panel === 'account' && <MyAccount user={me} onPassword={() => { setPanel(null); onPassword(); }} onSaved={() => { onAccount(); reload(); }} onClose={() => setPanel(null)} />}
       {panel === 'phones' && phones && <PhonesDialog me={me} phones={phones} onChange={loadPhones} onClose={() => setPanel(null)} />}
+      {panel === 'errors' && <ErrorsDialog names={names} onClose={() => setPanel(null)} />}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
       {panel === 'exit' && <Modal title="Sair da conta?" onClose={() => setPanel(null)}><div className="row"><button className="primary" onClick={() => { setPanel(null); act(onSignOut); }}>Sair</button><button onClick={() => setPanel(null)}>Cancelar</button></div></Modal>}
       {ticket && <TicketDialog ticket={ticket} onClose={() => setTicket(null)} />}
@@ -149,9 +157,9 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   );
 }
 
-const TABS = { info: 'Informações', users: 'Usuários', plugins: 'Plugins', notices: 'Notificações', audit: 'Auditoria' };
+const TABS = { info: 'Informações', users: 'Usuários', plugins: 'Plugins', notices: 'Notificações', billing: 'Financeiro', copies: 'Cópias', audit: 'Auditoria' };
 
-function Folder({ me, company: c, profiles, plugins, requests, used, reload, onBack }: { me: User; used: string | null; company: Company; profiles: Profile[]; plugins: PluginRow[]; requests: Request[]; reload: () => Promise<void>; onBack: () => void }) {
+function Folder({ me, company: c, profiles, plugins, requests, used, bill, reload, onBack }: { me: User; used: string | null; bill?: Bill; company: Company; profiles: Profile[]; plugins: PluginRow[]; requests: Request[]; reload: () => Promise<void>; onBack: () => void }) {
   const own = c.codigo === 'syncronag';
   const [tab, setTab] = useState<keyof typeof TABS>(own ? 'users' : 'info');
   const [removing, setRemoving] = useState(false);
@@ -199,6 +207,8 @@ function Folder({ me, company: c, profiles, plugins, requests, used, reload, onB
     {tab === 'users' && <Users me={me} company={{ codigo: c.codigo, nome: entryName(c) }} profiles={profiles} reload={reload} />}
     {tab === 'plugins' && <CompanyPlugins company={c.codigo} rows={plugins} reload={reload} />}
     {tab === 'notices' && <SentNotices company={c} people={profiles.filter((p) => p.ativo)} />}
+    {tab === 'billing' && <Billing key={c.codigo} company={c.codigo} bill={bill} reload={reload} />}
+    {tab === 'copies' && <Copies company={c} />}
     {tab === 'audit' && <Audit me={me} company={c} />}
 
     {removing && (

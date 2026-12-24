@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from './cloud';
-import { isApp } from './native';
+import { isApp, VERSION } from './native';
 import { drop, keyOf, read, write } from './storage';
 
 export type Role = 'SUPORTE' | 'ADM' | 'TI' | 'TECNICO' | 'VISITANTE';
@@ -15,20 +15,22 @@ const USER = 'syncronag-maps:user';
 /** "Fazenda Boa Vista" vira "fazenda-boa-vista". Mesma regra de supabase/functions/acessos. */
 export const code = (v: string, extra = '') => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(new RegExp(`[^a-z0-9${extra}]+`, 'g'), '-').replace(/^[-.]+|[-.]+$/g, '');
 
-export async function signIn(empresa: string, login: string, password: string): Promise<string | null> {
-  // o suporte pode entrar como "Syncronag" ou "Syncronag Maps"
-  const company = code(empresa).replace(/^syncronag-?maps$/, 'syncronag');
-  const email = `${code(login, '.')}@${company}.syncronag.app`;
-  let { error } = await cloud!.auth.signInWithPassword({ email, password });
-  // senha copiada de uma mensagem costuma vir com espaço sobrando
-  if (error?.code === 'invalid_credentials' && password !== password.trim()) ({ error } = await cloud!.auth.signInWithPassword({ email, password: password.trim() }));
-  if (!error) {
-    cloud!.rpc('registrar_entrada', { aplicativo: isApp }).then(() => {});
-    return null;
-  }
-  if (error.code === 'over_request_rate_limit') return 'Muitas tentativas. Espere alguns minutos.';
-  if (error.code === 'invalid_credentials' || error.code === 'validation_failed') return 'Empresa, usuário ou senha incorretos.';
-  return 'Não consegui conectar. Verifique a internet e tente de novo.';
+export async function signIn(empresa: string, usuario: string, password: string): Promise<string | null> {
+  // quem confere é o servidor, que limita as tentativas
+  const enter = async (senha: string) => {
+    const s = await access({ acao: 'entrar', empresa, usuario, senha, aplicativo: isApp });
+    const { error } = await cloud!.auth.setSession(s);
+    if (error) throw new Error('Não consegui conectar. Verifique a internet e tente de novo.');
+  };
+  try {
+    await enter(password).catch((e) => {
+      // senha copiada de uma mensagem costuma vir com espaço sobrando
+      if (password === password.trim() || !/incorretos/.test(e.message)) throw e;
+      return enter(password.trim());
+    });
+  } catch (e: any) { return e.message; }
+  cloud!.rpc('registrar_entrada', { aplicativo: isApp }).then(() => {});
+  return null;
 }
 
 /** Chama a função de servidor que cria e bloqueia acessos. Lança a mensagem pronta para a tela. */
@@ -64,14 +66,14 @@ export function useSession() {
       setNotice('');
       setWaiting(false);
       // o suporte vê quais empresas pararam de usar
-      if (Date.now() - used.current > 6 * 36e5) { used.current = Date.now(); cloud!.rpc('registrar_uso').then(() => {}); }
+      if (Date.now() - used.current > 6 * 36e5) { used.current = Date.now(); cloud!.rpc('registrar_uso', { p_versao: VERSION, p_aplicativo: isApp }).then(() => {}); }
       return set(data as User);
     }
+    // sessão encerrada em outro aparelho, por troca de senha ou por ativar o código: volta para o login, sem aviso de bloqueio
+    if ((await cloud!.auth.getUser()).error) return;
     const { data: code, error: e2 } = await cloud!.rpc('falta_codigo');
     if (e2) return;
     if (code) {
-      // ativar o código encerra as sessões abertas só com a senha: nesse caso volta para o login
-      if ((await cloud!.auth.getUser()).error) return;
       setNotice('');
       set(null);
       return setWaiting(true);

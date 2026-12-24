@@ -335,6 +335,21 @@ export function MapView(props: Props) {
     m.addControl(new maplibregl.AttributionControl({ compact: !small }), small ? 'bottom-left' : 'bottom-right');
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
+    // sem internet ou com a cota do satélite no fim, o fundo preto esconderia os talhões: fica claro até as imagens voltarem
+    const lately: boolean[] = [];
+    let bare = false;
+    const ground = (ok: boolean) => {
+      lately.push(ok);
+      if (lately.length > 8) lately.shift();
+      const now = lately.length >= 4 && lately.filter((x) => !x).length >= lately.length * 0.75;
+      if (now === bare || !m.getLayer('bg')) return;
+      bare = now;
+      m.setPaintProperty('bg', 'background-color', bare ? '#ddd6c9' : '#10130f');
+      m.setPaintProperty('line', 'line-color', bare ? '#4a4038' : '#fffdf7');
+    };
+    m.on('error', (e: any) => { if (e.sourceId === 'sat') ground(false); else if (!/fetch|network|abort/i.test(e.error?.message ?? '')) console.error(e.error); });
+    m.on('sourcedata', (e: any) => { if (e.sourceId === 'sat' && e.tile?.state === 'loaded') ground(true); });
+
     m.once('style.load', () => {
       loadImages(m).catch(() => {}); // o mapa coloca cada figura quando ela chega
       syncFields();

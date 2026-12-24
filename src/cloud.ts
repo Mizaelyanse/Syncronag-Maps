@@ -25,6 +25,24 @@ export async function pull(table: Table, since: string | null): Promise<Row[]> {
   }
 }
 
+/** As fazendas como estão agora, para quem sincronizava antes de o trajeto ser guardado à parte. */
+export async function pullFarms(): Promise<Row[]> {
+  const { data, error } = await cloud!.from('maps_items').select('kind,id,data,deleted,created_at,updated_at').eq('kind', 'farms').retry(false);
+  if (error) throw error;
+  return data as Row[];
+}
+
+/** Outro aparelho gravou a mesma fazenda entre a nossa leitura e a nossa gravação. */
+export class Conflict extends Error {}
+
+/** Grava a fazenda só se ela ainda for a que lemos. Devolve a hora nova no servidor. */
+export async function pushFarm(empresa: string, id: string, data: unknown, seen: string): Promise<string> {
+  const { data: rows, error } = await cloud!.from('maps_items').update({ data, deleted: false }).match({ empresa, kind: 'farms', id, updated_at: seen }).select('updated_at').retry(false);
+  if (error) throw error;
+  if (!rows.length) throw new Conflict('fazenda mudou no servidor');
+  return rows[0].updated_at;
+}
+
 export async function push(empresa: string, rows: { key: string; data: unknown; deleted: boolean }[]) {
   for (const table of ['maps_items', 'maps_plugin_items'] as const) {
     const part = rows.filter((r) => tableOf(r.key) === table);

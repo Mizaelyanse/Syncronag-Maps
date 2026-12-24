@@ -1,4 +1,5 @@
-import type { Data } from './types';
+import { mergeRoute } from './mergeRoute';
+import type { Data, Farm, Path } from './types';
 import { uid } from './types';
 
 /** Os dados do app vistos como registros soltos, a unidade da sincronização. Chave: `tipo:id`. */
@@ -77,7 +78,7 @@ export function pending(d: Data, base: Record<string, string>, places: boolean):
  * Registro alterado aqui e ainda não enviado prevalece, a menos que `remoteWins` (primeira entrada neste aparelho).
  * Em `base`, texto vazio marca um registro apagado no servidor.
  */
-export function merge(d: Data, base: Record<string, string>, rows: Row[], remoteWins: boolean) {
+export function merge(d: Data, base: Record<string, string>, rows: Row[], remoteWins: boolean, /** Trajeto de cada fazenda na última sincronização. */ routes: Record<string, Path[]> = {}) {
   const items = toItems(d);
   const next = { ...base };
   const changes = new Map<string, any>();
@@ -87,6 +88,12 @@ export function merge(d: Data, base: Record<string, string>, rows: Row[], remote
     const here = items.has(key) ? hash(items.get(key)) : '';
     const there = r.deleted ? '' : hash(r.data);
     if (here !== there && (remoteWins || here === (base[key] ?? ''))) changes.set(key, r.deleted ? null : r.data);
+    // trajeto mudado aqui e em outro aparelho: junta os dois. O resto da fazenda segue a regra de sempre
+    else if (r.kind === 'farms' && !r.deleted && here && here !== there && there !== (base[key] ?? '')) {
+      const mine = items.get(key) as Farm, theirs = r.data as Farm;
+      const route = mergeRoute(routes[r.id] ?? [], mine.route ?? [], theirs.route ?? []);
+      if (routes[r.id] && hash(route) !== hash(mine.route ?? [])) changes.set(key, { ...mine, route });
+    }
     next[key] = there;
   }
   return { changes, base: next };

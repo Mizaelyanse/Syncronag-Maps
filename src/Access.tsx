@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { cloud } from './cloud';
-import { APK, isMobile, SITE } from './native';
+import { APK, isMobile, SITE, VERSION } from './native';
 import { access, code, ROLE, ROLE_HINT, signIn, type Role, type User } from './session';
 
-export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null };
-export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em';
+export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null; visto_em: string | null; versao: string | null; aplicativo: boolean | null };
+export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em,visto_em,versao,aplicativo';
 /** Acessos recém-criados, para enviar às pessoas. */
 export type Ticket = { empresa: string; people: { nome: string; funcao: string; login: string; senha: string }[] };
 
@@ -57,19 +57,20 @@ export function PasswordDialog({ forced, onDone, onClose }: { forced: boolean; o
     const v = values(e);
     if (v.senha !== v.repetir) return setError('As senhas não são iguais.');
     setBusy(true);
-    const { error } = await cloud!.auth.updateUser({ password: v.senha });
-    if (error) {
+    try {
+      await access({ acao: 'trocar_minha_senha', atual: v.atual, nova: v.senha });
+    } catch (e: any) {
       setBusy(false);
-      return setError(error.code === 'same_password' ? 'Escolha uma senha diferente da atual.' : error.code === 'weak_password' ? 'Senha fraca. Misture letras e números.' : 'Não consegui trocar a senha. Verifique a internet e tente de novo.');
+      return setError(e.message);
     }
-    await cloud!.rpc('senha_trocada');
     onDone();
   }
   return (
     <Modal title={forced ? 'Crie a sua senha' : 'Trocar minha senha'} onClose={forced ? undefined : onClose}>
       <form onSubmit={submit}>
-        {forced && <p>A senha que você recebeu serve só para o primeiro acesso.</p>}
-        <label>Nova senha<input name="senha" type="password" minLength={8} maxLength={72} autoComplete="new-password" required autoFocus /></label>
+        <p>{forced ? 'A senha que você recebeu serve só para o primeiro acesso.' : 'Os outros aparelhos em que a sua conta está aberta vão precisar entrar de novo.'}</p>
+        {!forced && <label>Senha atual<input name="atual" type="password" autoComplete="current-password" required autoFocus /></label>}
+        <label>Nova senha<input name="senha" type="password" minLength={8} maxLength={72} autoComplete="new-password" required autoFocus={forced} /></label>
         <label>Repita a senha<input name="repetir" type="password" autoComplete="new-password" required /></label>
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className="primary" disabled={busy}>Salvar senha</button>{!forced && <button type="button" onClick={onClose}>Cancelar</button>}</div>
@@ -134,6 +135,12 @@ export function useAction(reload: () => Promise<void>) {
 
 const ORDER: Role[] = ['SUPORTE', 'ADM', 'TI', 'TECNICO', 'VISITANTE'];
 const HEADING: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administradores', TI: 'TI', TECNICO: 'Técnicos', VISITANTE: 'Visitantes' };
+/** "Aplicativo 1.10.0, desatualizado. Último uso em 24/12/2026" */
+const useOf = (p: Profile) => {
+  if (!p.visto_em) return 'Ainda não usou';
+  const old = !!p.versao && p.versao !== VERSION;
+  return `${p.versao ? `${p.aplicativo ? 'Aplicativo' : 'Site'} ${p.versao}${old ? ', desatualizado' : ''}. ` : ''}Último uso em ${dayOf(p.visto_em)}`;
+};
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 
 export function RoleSelect({ value, options, short, ...p }: { value?: string; options: string[]; /** Só o nome, sem explicar o que pode. */ short?: boolean; name?: string; disabled?: boolean; onChange?: (v: string) => void }) {
@@ -146,10 +153,14 @@ export function Users({ me, company, profiles, reload }: { me: User; company: { 
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [asking, setAsking] = useState<Profile | null>(null);
   const [asked, setAsked] = useState<string[]>([]);
+  /** Quem errou a senha vezes demais e está esperando ou travado. */
+  const [locked, setLocked] = useState<string[]>([]);
   const support = me.papel === 'SUPORTE', own = company.codigo === 'syncronag';
   const loadAsked = useCallback(async () => {
     const { data } = await cloud!.from('pedidos').select('perfil').eq('empresa', company.codigo).eq('tipo', 'excluir_perfil').eq('status', 'aberto');
     if (data) setAsked(data.map((x) => x.perfil));
+    const stuck = await cloud!.rpc('travados');
+    if (stuck.data) setLocked((stuck.data as { usuario: string }[]).map((x) => x.usuario));
   }, [company.codigo]);
   useEffect(() => { loadAsked(); }, [loadAsked]);
   const { busy, error, act } = useAction(async () => { await Promise.all([reload(), loadAsked()]); });
@@ -176,6 +187,7 @@ export function Users({ me, company, profiles, reload }: { me: User; company: { 
     return <>
       {manage && <>
         {support && !own && <RoleSelect short value={p.funcao} options={['ADM', 'TI', 'TECNICO', 'VISITANTE']} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} />}
+        {locked.includes(p.id) && <button className="primary" disabled={busy} onClick={() => run({ acao: 'liberar_acesso', id: p.id })}>Liberar</button>}
         <button disabled={busy} onClick={() => reset(p)}>Nova senha</button>
         <button disabled={busy} onClick={() => run({ acao: 'ativar_usuario', id: p.id, ativo: !p.ativo })}>{p.ativo ? 'Bloquear' : 'Desbloquear'}</button>
       </>}
@@ -193,7 +205,7 @@ export function Users({ me, company, profiles, reload }: { me: User; company: { 
             <ul>
               {group.map((p) => (
                 <li key={p.id} className={p.ativo ? '' : 'blocked'}>
-                  <div><b>{p.nome}</b><span>{p.login}{p.id === me.id ? ', você' : ''}{p.excluir_em ? `, excluído. Os dados saem em ${dayOf(p.excluir_em)}` : p.ativo ? '' : ', bloqueado'}{support && asked.includes(p.id) ? ', exclusão pedida' : ''}</span></div>
+                  <div><b>{p.nome}</b><span>{p.login}{p.id === me.id ? ', você' : ''}{p.excluir_em ? `, excluído. Os dados saem em ${dayOf(p.excluir_em)}` : p.ativo ? '' : ', bloqueado'}{support && asked.includes(p.id) ? ', exclusão pedida' : ''}{locked.includes(p.id) ? ', travado por senhas erradas' : ''}</span>{support && !p.excluir_em && <span className="use">{useOf(p)}</span>}</div>
                   <div className="acts">{buttons(p)}</div>
                 </li>
               ))}

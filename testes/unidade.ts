@@ -5,6 +5,7 @@ import { demoData } from '../src/demo';
 import { docProblem, formatDoc, formatPhone } from '../src/doc';
 import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
 import { applyItems, hash, merge, normalize, pending, toItems, type Row } from '../src/items';
+import { mergeRoute } from '../src/mergeRoute';
 import { addPath, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from '../src/route';
 import type { Data } from '../src/types';
 
@@ -79,4 +80,55 @@ test('CNPJ, CPF e telefone', () => {
   assert.equal(formatDoc('11222333000181'), '11.222.333/0001-81');
   assert.ok(!docProblem('11.222.333/0001-81') && !!docProblem('11.222.333/0001-82') && !docProblem(''));
   assert.equal(formatPhone('19995551234'), '(19) 99555-1234');
+});
+
+// ---------- trajeto mudado em dois aparelhos ----------
+const road = [[0, 0], [0.01, 0], [0.02, 0]], north = [[0, 0.01], [0.01, 0.01]], text = (r: any) => r.map((l: any) => l.map((p: any) => p.join()).join(' ')).sort();
+test('trajeto: sem conflito, vale quem mudou', () => {
+  assert.deepEqual(mergeRoute([road], [road], [road, north]), [road, north]);
+  assert.deepEqual(mergeRoute([road], [road, north], [road]), [road, north]);
+  assert.deepEqual(mergeRoute([road], [road], [road]), [road]);
+});
+test('trajeto: cada um criou um caminho, ficam os dois', () => {
+  const south = [[0, -0.01], [0.01, -0.01]];
+  assert.deepEqual(text(mergeRoute([road], [road, north], [road, south])), text([road, north, south]));
+});
+test('trajeto: os dois criaram o mesmo caminho, fica um', () => { assert.deepEqual(mergeRoute([road], [road, north], [road, north]), [road, north]); });
+test('trajeto: um apagou, o outro criou', () => {
+  assert.deepEqual(mergeRoute([road, north], [road], [road, north, [[1, 1], [2, 2]]]), [road, [[1, 1], [2, 2]]]);
+  assert.deepEqual(mergeRoute([road], [], [road]), []);
+});
+test('trajeto: os dois ligaram caminhos na mesma estrada', () => {
+  const mine = addPath([road], [[0.004, 0], [0.004, 0.01]]), theirs = addPath([road], [[0.014, 0], [0.014, 0.01]]);
+  const out = mergeRoute([road], mine, theirs);
+  assert.equal(out.length, 3);
+  assert.deepEqual(out[0].map((p) => p[0]), [0, 0.004, 0.01, 0.014, 0.02]);
+  assert.ok(guideTo(out, [0.004, 0.0099], [[0.0135, 0.0095], [0.0145, 0.0095], [0.0145, 0.0105], [0.0135, 0.0105], [0.0135, 0.0095]])!.path.length > 3);
+});
+test('trajeto: um apagou a estrada em que o outro ligou um caminho, a estrada fica', () => {
+  const theirs = addPath([road], [[0.004, 0], [0.004, 0.01]]);
+  assert.equal(mergeRoute([road], [], theirs).length, 2);
+});
+test('trajeto: apagar um trecho não duplica nem perde o resto', () => {
+  const long = [[0, 0], [0.01, 0], [0.02, 0], [0.03, 0]];
+  const cut = removeSegment([long], 0, 1);
+  assert.deepEqual(text(mergeRoute([long], cut, [long])), text(cut));
+  const both = mergeRoute([long], cut, [long, north]);
+  assert.deepEqual(text(both), text([...cut, north]));
+});
+test('trajeto: juntar não muda conforme a ordem de quem sincroniza', () => {
+  const a = addPath([road, north], [[0.004, 0], [0.004, 0.005]]), b = addPath([road], [[0.016, 0], [0.016, 0.005]]);
+  assert.deepEqual(text(mergeRoute([road, north], a, b)), text(mergeRoute([road, north], b, a)));
+});
+test('sincronizar: trajeto junta, nome segue a regra de sempre, e o resultado é enviado', () => {
+  const d = demoData(), farm = { ...d.farms[0], route: [road] as any }, start = { ...d, farms: [farm, ...d.farms.slice(1)] }, base = baseOf(start);
+  const mine = { ...start, farms: [{ ...farm, name: 'meu nome', route: [road, north] as any }, ...d.farms.slice(1)] };
+  const theirs = { ...farm, route: [road, [[5, 5], [6, 6]]] };
+  const m = merge(mine, base, [row(`farms:${farm.id}`, theirs)], false, { [farm.id]: farm.route });
+  const now = applyItems(mine, m.changes).farms[0];
+  assert.equal(now.name, 'meu nome');
+  assert.equal(now.route!.length, 3);
+  assert.equal(pending(applyItems(mine, m.changes), m.base, true).length, 1);
+  const old = merge(mine, base, [row(`farms:${farm.id}`, theirs)], false);
+  assert.equal(applyItems(mine, old.changes).farms[0].route!.length, 2, 'sem ponto de partida, vale o daqui, como antes');
 });

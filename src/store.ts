@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Data } from './types';
+import type { Data, Farm, Path } from './types';
 import type { User } from './session';
 import { CROPS, demoData } from './demo';
-import { applyItems, merge, normalize, pending, toItems, type Row } from './items';
-import { cloud, pull, push } from './cloud';
+import { applyItems, hash, merge, normalize, pending, toItems, type Row } from './items';
+import { cloud, Conflict, pull, pullFarms, push, pushFarm } from './cloud';
 import { drop, GUEST, keyOf, read, write } from './storage';
 
 export type SyncState = 'off' | 'busy' | 'ok' | 'offline' | 'error';
 /** `base` guarda a impressão digital de cada registro na última sincronização; `cursor`, a hora dela no servidor. */
-type Box = { data: Data; base: Record<string, string>; cursor: string | null; /** O mesmo, para o que os plugins criam. */ pluginCursor?: string | null };
+type Box = { data: Data; base: Record<string, string>; cursor: string | null; /** O mesmo, para o que os plugins criam. */ pluginCursor?: string | null; /** Trajeto e hora no servidor de cada fazenda, na última sincronização: permitem juntar mudanças de dois aparelhos. */ farms?: Record<string, { route: Path[]; at: string }> };
 
 /** Dados guardados por versões anteriores aos plugins não têm locais. */
 const upgrade = (d: Data): Data => (Array.isArray(d.places) ? d : { ...d, places: [] });
@@ -115,7 +115,7 @@ export function useStore(user: User | null) {
     });
   };
 
-  async function run(u: User): Promise<boolean> {
+  async function run(u: User, tries = 0): Promise<boolean> {
     setSync('busy');
     try {
       const { data: auth } = await cloud!.auth.getSession();
@@ -124,16 +124,23 @@ export function useStore(user: User | null) {
       // um minuto de sobreposição cobre gravações que terminaram fora de ordem
       const back = (c?: string | null) => (c ? new Date(Date.parse(c) - 60000).toISOString() : null);
       const newest = (list: Row[], c?: string | null) => list.reduce((t, r) => (Date.parse(r.updated_at) > Date.parse(t) ? r.updated_at : t), c ?? '1970-01-01T00:00:00Z');
+      if (cursor && !reader && !box.current.farms) {
+        const now = await pullFarms();
+        // só serve de ponto de partida o que é igual ao que já tínhamos sincronizado
+        box.current = { ...box.current, farms: Object.fromEntries(now.filter((r) => !r.deleted && hash(r.data) === box.current.base[`farms:${r.id}`]).map((r) => [r.id, { route: (r.data as Farm).route ?? [], at: r.updated_at }])) };
+      }
       const [main, extra] = await Promise.all([pull('maps_items', back(cursor)), pull('maps_plugin_items', back(box.current.pluginCursor))]);
       if (!alive.current) return false;
       const rows = [...main, ...extra];
-      const m = merge(box.current.data, box.current.base, rows, !cursor || reader);
+      const farms = { ...box.current.farms };
+      const m = merge(box.current.data, box.current.base, rows, !cursor || reader, Object.fromEntries(Object.entries(farms).map(([id, f]) => [id, f.route])));
+      for (const r of main) if (r.kind === 'farms') r.deleted ? delete farms[r.id] : (farms[r.id] = { route: (r.data as Farm).route ?? [], at: r.updated_at });
       // quem só consulta fica exatamente com o que está no servidor
       if (reader) for (const k of toItems(box.current.data).keys()) if (!m.base[k]) m.changes.set(k, null);
       // o desfazer não pode reverter o que veio de outro aparelho
       past.current = past.current.map((d) => applyItems(d, m.changes));
       future.current = future.current.map((d) => applyItems(d, m.changes));
-      box.current = { ...box.current, base: m.base, cursor: newest(main, cursor), pluginCursor: newest(extra, box.current.pluginCursor) };
+      box.current = { ...box.current, base: m.base, farms, cursor: newest(main, cursor), pluginCursor: newest(extra, box.current.pluginCursor) };
       show(m.changes.size ? normalize(applyItems(box.current.data, m.changes)) : box.current.data);
       // no primeiro acesso, abre uma fazenda que já tenha talhões
       const now = box.current.data;
@@ -143,7 +150,16 @@ export function useStore(user: User | null) {
         return true;
       }
 
-      const out = pending(box.current.data, box.current.base, places.current);
+      const all = pending(box.current.data, box.current.base, places.current);
+      const checked = (p: (typeof all)[number]) => p.key.startsWith('farms:') && !p.deleted && !!box.current.farms?.[p.key.slice(6)];
+      for (const p of all.filter(checked)) {
+        const id = p.key.slice(6);
+        const at = await pushFarm(u.empresa, id, p.data, box.current.farms![id].at);
+        if (!alive.current) return false;
+        box.current = { ...box.current, base: { ...box.current.base, [p.key]: p.hash }, farms: { ...box.current.farms, [id]: { route: (p.data as Farm).route ?? [], at } } };
+        persist();
+      }
+      const out = all.filter((p) => !checked(p));
       for (let i = 0; i < out.length; i += 100) {
         const part = out.slice(i, i + 100);
         await push(u.empresa, part);
@@ -157,6 +173,8 @@ export function useStore(user: User | null) {
       setSync('ok');
       return !left;
     } catch (e: any) {
+      // alguém gravou a mesma fazenda agora: relê, junta e tenta de novo
+      if (e instanceof Conflict && alive.current && tries < 5) return run(u, tries + 1);
       if (alive.current) setSync(!navigator.onLine || e instanceof TypeError || /fetch|network/i.test(e?.message ?? '') ? 'offline' : 'error');
       if (alive.current && navigator.onLine) timer.current = window.setTimeout(syncNow, 10000);
       return false;

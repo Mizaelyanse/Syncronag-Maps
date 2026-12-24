@@ -5,7 +5,7 @@ import type { User } from './session';
 import { read, write } from './storage';
 
 /** Mudar a data faz o aplicativo pedir o aceite de novo. */
-const EDITION = '2026-12-24';
+const EDITION = '2026-12-25';
 const ACCEPTED = 'syncronag-maps:termos';
 
 export const termsAccepted = () => read(ACCEPTED) === EDITION;
@@ -38,6 +38,8 @@ function Text() {
         <li><b>Cadastro:</b> nome, usuário e empresa. Da empresa, também proprietário, responsável, telefone, e-mail, endereço e CNPJ ou CPF, quando informados.</li>
         <li><b>Mapas:</b> talhões, culturas, safras, observações e trajetos.</li>
         <li><b>Registro de atividades:</b> entradas no sistema, criações, alterações e exclusões, com nome, data e hora. O administrador da empresa e o nosso suporte podem consultar.</li>
+        <li><b>Uso e aparelhos:</b> data do último uso, versão do sistema e em quais aparelhos a conta está aberta. Você vê e encerra os seus em Minha conta.</li>
+        <li><b>Relatório de erro:</b> quando o sistema falha, a mensagem técnica, a versão e o modelo do aparelho vão para o suporte, sem dados da fazenda. Saem em 30 dias.</li>
         <li><b>Leitura de notificações:</b> quais avisos cada usuário já abriu.</li>
       </ul>
       <h3>Localização</h3>
@@ -56,7 +58,7 @@ function Text() {
       </ul>
       <p>Não vendemos dados e não mostramos anúncios.</p>
       <h3>Por quanto tempo</h3>
-      <p>Os dados ficam guardados enquanto a empresa usar o sistema. O aparelho mantém uma cópia para funcionar sem internet, apagada ao sair da conta.</p>
+      <p>Os dados ficam guardados enquanto a empresa usar o sistema. O aparelho mantém uma cópia para funcionar sem internet, apagada ao sair da conta. Também guardamos cópias de segurança dos mapas por 14 dias, para recuperar algo perdido.</p>
       <h3>Exclusão</h3>
       <ul>
         <li>Você pede a exclusão do seu perfil em <b>Minha conta</b>. O administrador também pode pedir a de outra pessoa ou a da empresa.</li>
@@ -69,7 +71,7 @@ function Text() {
         <li>E-mail: blvckbloc@outlook.com</li>
         <li>WhatsApp: (19) 99517-1628</li>
       </ul>
-      <p>Se este texto mudar, pediremos um novo aceite. Versão de 24/12/2026.</p>
+      <p>Se este texto mudar, pediremos um novo aceite. Versão de 25/12/2026.</p>
     </div>
   );
 }

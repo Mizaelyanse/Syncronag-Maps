@@ -255,6 +255,12 @@ dialog:has(.picker) { width: 800px; }
 .stages i { flex: 1 1 0; min-width: 3px; border-radius: 3px; }
 .keys li { grid-template-columns: 14px minmax(0, 1fr) 84px 38px; padding: 3px 0; }
 .keys li > i { width: 14px; height: 14px; border-radius: 3px; }
+.bill { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 13px 16px; margin: 14px 0; background: var(--raise); border-left: 4px solid #7fae2e; border-radius: 8px; }
+.bill.late { border-color: #ff5b3a; }
+.bill p { flex: 1 1 240px; margin: 0; } .bill b, .bill span { display: block; } .bill span { color: var(--soft); }
+.remind { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 0; border: 0; } .remind legend { padding: 0 0 6px; } .sheet .check { display: flex; align-items: center; gap: 8px; } .sheet .check input { flex: none; } .remind .check { margin: 0; }
+.users .use { font-size: 13px; color: var(--soft); }
+.errors details pre { font-size: 12px; max-height: 180px; overflow: auto; }
 .st0 { background: var(--st0); } .st1 { background: var(--st1); } .st2 { background: var(--st2); } .st3 { background: var(--st3); } .st4 { background: var(--st4); }
 .st5 { background: repeating-linear-gradient(45deg, var(--soft) 0 2px, transparent 2px 6px); box-shadow: inset 0 0 0 1px var(--soft); }
 

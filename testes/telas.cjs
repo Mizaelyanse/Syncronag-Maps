@@ -106,6 +106,16 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     check('celular sem demonstração', (await m.locator('text=Ver demonstração').count()) === 0);
     check('celular oferece o aplicativo', (await m.locator('text=Baixar o aplicativo Android').count()) === 1);
     check('celular sem rolagem lateral', await m.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth));
+    // sem satélite, o fundo clareia para os talhões continuarem legíveis
+    const c = await browser.newContext({ viewport: { width: 1000, height: 600 } });
+    await c.route('https://server.arcgisonline.com/**', (r) => r.abort());
+    const off = await c.newPage();
+    await off.addInitScript((t) => { localStorage['syncronag-maps:termos'] = JSON.stringify(t); }, EDITION);
+    await off.goto(url);
+    await off.click('text=Ver demonstração');
+    await off.waitForTimeout(4500);
+    const { data } = await off.evaluate(async (b64) => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()); const g = new OffscreenCanvas(1, 1).getContext('2d'); g.drawImage(i, 0, 0); return { data: [...g.getImageData(0, 0, 1, 1).data] }; }, (await off.screenshot({ clip: { x: 640, y: 80, width: 1, height: 1 } })).toString('base64'));
+    check('fundo claro sem satélite', data[0] > 180, data.join());
     const s = await open({ viewport: { width: 1324, height: 700 } });
     await s.goto(url + '?selo=');
     check('conferir selo sem login', await s.locator('text=Conferir selo').isVisible());

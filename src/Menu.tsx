@@ -4,6 +4,7 @@ import { Icon, type IconName } from './Icon';
 import { APK, VERSION } from './native';
 import { access, code, roleOf, type User } from './session';
 import { cloud } from './cloud';
+import { DevicesDialog } from './Devices';
 import { LogoField } from './logo';
 
 export type MenuItem = { icon: IconName; label: string; run: () => void; count?: number } | 'line';
@@ -35,6 +36,7 @@ export function MyAccount({ user, logo = null, onPassword, onSaved, onClose }: {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<'perfil' | 'empresa' | null>(null);
   const [open, setOpen] = useState<string[]>([]);
+  const [devices, setDevices] = useState(false);
   const client = user.papel !== 'SUPORTE';
   useEffect(() => {
     if (!client) return;
@@ -65,6 +67,8 @@ export function MyAccount({ user, logo = null, onPassword, onSaved, onClose }: {
         {note && <p className={note.ok ? 'done' : 'warn'} role="status">{note.text}</p>}
         <div className="row"><button className="primary" disabled={busy}>Salvar</button><button type="button" onClick={onPassword}>Trocar senha</button><button type="button" onClick={onClose}>Fechar</button></div>
       </form>
+      <div className="row"><button onClick={() => setDevices(true)}>Aparelhos conectados</button></div>
+      {devices && <DevicesDialog onClose={() => setDevices(false)} />}
       {user.papel === 'ADM' && <LogoField image={logo} onChange={onSaved} />}
       {client && (
         <div className="leave">
