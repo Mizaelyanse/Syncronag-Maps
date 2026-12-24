@@ -77,7 +77,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
-  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | null>(null);
+  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'tools' | null>(null);
   const [points, setPoints] = useState<Position[]>([]);
   const [here, setHere] = useState<Position | null>(null);
   const [goal, setGoal] = useState<string | null>(null);
@@ -294,7 +294,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     if (read(ROUTE_TIP)) return draw();
     setDialog({
       title: 'O caminho fica melhor gravado andando',
-      text: 'Para navegar com precisão depois, percorra o caminho de verdade. No aplicativo Android, entre como administrador e toque em Gravar trajeto. Ou grave com um GPS tipo Garmin e importe o arquivo GPX. Desenhado à mão, ele pode ficar alguns metros fora do lugar.',
+      text: 'Para navegar com precisão depois, percorra o caminho de verdade. No aplicativo Android, entre como administrador e abra o menu, Ferramentas, Gravar trajeto. Ou grave com um GPS tipo Garmin e importe o arquivo GPX. Desenhado à mão, ele pode ficar alguns metros fora do lugar.',
       ok: 'Importar do GPS', run: () => file.current?.click(), alt: { label: 'Desenhar mesmo assim', run: draw }, mute: ROUTE_TIP,
     });
   }
@@ -422,6 +422,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const menuItems: MenuItem[] = [
     ...(adm && !reader && !narrow ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
     ...(adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
+    ...(canRecord ? [{ icon: 'tool', label: 'Ferramentas', run: () => setPanel('tools') } as const] : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
     ...(narrow ? [{ icon: 'sync', label: 'Sincronizar agora', run: () => { store.syncNow().then((ok) => setToast({ text: ok ? 'Tudo sincronizado.' : 'Não consegui sincronizar. Verifique a internet.' })); } } as const] : []),
     { icon: 'plugin', label: 'Plugins', run: () => setPanel('plugins') },
@@ -536,7 +537,6 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           </div>
         )}
         {narrow && only && !sheet && <button className="chip" onClick={() => setOnly(null)}>Só {legend.find((c) => c.id === only)?.name}<Icon name="close" /></button>}
-        {canRecord && !rec && !goalField && <button className="primary record" onClick={record}><Icon name="route" />Gravar trajeto</button>}
         {rec && (
           <div className="help nav rec" role="status">
             <p>
@@ -627,6 +627,14 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {user && panel === 'account' && <MyAccount user={user} onPassword={() => { setPanel(null); onPassword(); }} onSaved={onAccount} onClose={() => setPanel(null)} />}
       {user && panel === 'team' && <TeamDialog me={user} onClose={() => setPanel(null)} />}
       {user && panel === 'audit' && <Modal title="Auditoria da empresa" onClose={() => setPanel(null)}><Audit company={{ codigo: user.empresa, nome: user.empresaNome }} /><div className="row"><button onClick={() => setPanel(null)}>Fechar</button></div></Modal>}
+      {canRecord && panel === 'tools' && (
+        <Modal title="Ferramentas" onClose={() => setPanel(null)}>
+          <button className="tool" disabled={!!rec} onClick={() => { setPanel(null); record(); }}>
+            <Icon name="route" /><span><b>Gravar trajeto</b>{rec ? 'Já há uma gravação aberta no mapa.' : 'Ande pelo caminho com o celular e ele vira a linha vermelha do mapa.'}</span>
+          </button>
+          <div className="row"><button onClick={() => setPanel(null)}>Fechar</button></div>
+        </Modal>
+      )}
       {panel === 'plugins' && <Plugins onClose={() => setPanel(null)} />}
       {panel === 'registry' && <Registry data={data} change={change} onNewFarm={() => { setPanel(null); newFarm(); }} onOpenFarm={(id) => { setPanel(null); openFarm(id); }} onDeleteFarm={(id) => { setPanel(null); deleteFarm(id); }} onClose={() => setPanel(null)} />}
       {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Talhões desenhados na demonstração deste navegador: ${store.guest.fields.length}. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}

@@ -109,7 +109,10 @@ dialog p { margin-top: 8px; color: var(--soft); }
 .nav b { font-size: 20px; }
 .track { display: flex; align-items: center; gap: 9px; margin-top: 12px; }
 .track i { width: 26px; height: 5px; border-radius: 3px; background: #ff1a1a; }
-.record { position: absolute; left: 10px; bottom: 44px; display: flex; align-items: center; gap: 8px; padding: 11px 16px; box-shadow: 0 4px 18px #0009; }
+.tool { width: 100%; display: flex; gap: 14px; align-items: center; text-align: left; padding: 14px; margin-top: 14px; }
+.tool svg { flex: none; width: 28px; height: 28px; color: var(--accent); }
+.tool span { display: grid; color: var(--soft); }
+.tool b { color: var(--ink); font-size: 17px; }
 .rec b { display: flex; align-items: center; gap: 8px; }
 .rec i { width: 13px; height: 13px; border-radius: 50%; background: #ff1a1a; }
 dialog .check { display: flex; }
@@ -249,7 +252,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; backgrou
   .maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out, .maplibregl-ctrl-scale { display: none !important; }
   .maplibregl-ctrl-group button { width: 40px; height: 40px; }
   .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib { font-size: 10px; background: #ffffff99; }
-  .record { left: 12px; bottom: 26px; }
   .chip { display: inline-flex; align-items: center; gap: 6px; position: absolute; left: 12px; top: 12px; z-index: 3; box-shadow: 0 4px 16px #0009; }
   .chip svg { width: 17px; height: 17px; }
 
