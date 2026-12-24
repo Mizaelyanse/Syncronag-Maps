@@ -252,16 +252,16 @@ async function main() {
   await sql(`update public.auditoria set em = em - interval '1 day' where empresa = '${A}'; select 1`);
   const day = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10), seal = await fn(sup, { acao: 'emitir_selo', empresa: A, de: day(-5), ate: day(1) });
   // auditoria enviada pelo WhatsApp: o cliente só é avisado depois do "já enviei"
-  const pedido = async () => (await req(`/rest/v1/pedidos?empresa=eq.${A}&tipo=eq.selo&select=id,status,whatsapp,selo&order=em.desc&limit=1`, { t: sup })).j[0];
-  const sent = async () => (await req('/rest/v1/avisos?titulo=like.Auditoria enviada*&select=texto', { t: adm })).j;
+  const ultimo = async () => (await req(`/rest/v1/pedidos?empresa=eq.${A}&tipo=eq.selo&select=id,status,whatsapp,selo&order=em.desc&limit=1`, { t: sup })).j[0];
+  const enviados = async () => (await req('/rest/v1/avisos?titulo=like.Auditoria enviada*&select=texto', { t: adm })).j;
   check('auditoria: WhatsApp inválido é recusado', (await fn(adm, { acao: 'pedir_selo', de: day(-4), ate: day(0), whatsapp: '123' })).s >= 400);
   await fn(adm, { acao: 'pedir_selo', de: day(-4), ate: day(0), whatsapp: '(19) 98888-7777' });
-  const p1 = await pedido(), made = (await fn(sup, { acao: 'emitir_selo', empresa: A, de: day(-4), ate: day(0), pedido: p1.id, enviar: true })).j;
-  check('auditoria: emitir não encerra nem avisa', p1.whatsapp === '19988887777' && (await pedido()).status === 'aberto' && (await pedido()).selo === made.codigo && (await sent()).length === 0, made);
-  check('auditoria: ADM não marca como enviada', (await fn(adm, { acao: 'avisar_selo', empresa: A, codigo: made.codigo, whatsapp: '19988887777' })).s >= 400);
-  check('auditoria: selo de uma empresa não vale em outra', (await fn(sup, { acao: 'avisar_selo', empresa: B, codigo: made.codigo, whatsapp: '19988887777' })).s >= 400);
-  await fn(sup, { acao: 'avisar_selo', empresa: A, codigo: made.codigo, whatsapp: '19988887777', pedido: p1.id });
-  check('auditoria: enviada encerra o pedido e avisa o ADM', (await pedido()).status === 'atendido' && /\(19\) 98888-7777/.test((await sent())[0]?.texto));
+  const p1 = await ultimo(), emitido = (await fn(sup, { acao: 'emitir_selo', empresa: A, de: day(-4), ate: day(0), pedido: p1.id, enviar: true })).j;
+  check('auditoria: emitir não encerra nem avisa', p1.whatsapp === '19988887777' && (await ultimo()).status === 'aberto' && (await ultimo()).selo === emitido.codigo && (await enviados()).length === 0, emitido);
+  check('auditoria: ADM não marca como enviada', (await fn(adm, { acao: 'avisar_selo', empresa: A, codigo: emitido.codigo, whatsapp: '19988887777' })).s >= 400);
+  check('auditoria: selo de uma empresa não vale em outra', (await fn(sup, { acao: 'avisar_selo', empresa: B, codigo: emitido.codigo, whatsapp: '19988887777' })).s >= 400);
+  await fn(sup, { acao: 'avisar_selo', empresa: A, codigo: emitido.codigo, whatsapp: '19988887777', pedido: p1.id });
+  check('auditoria: enviada encerra o pedido e avisa o ADM', (await ultimo()).status === 'atendido' && /\(19\) 98888-7777/.test((await enviados())[0]?.texto));
   check('selo é verdadeiro', (await req('/rest/v1/rpc/verificar_selo', { method: 'POST', body: { p_codigo: seal.j.codigo } })).j?.integro === true, seal);
   await sql(`update public.auditoria set alvo = 'mexido' where id = (select id from public.auditoria where empresa = '${A}' order by em limit 1); select 1`);
   check('selo acusa adulteração', (await req('/rest/v1/rpc/verificar_selo', { method: 'POST', body: { p_codigo: seal.j.codigo } })).j?.integro === false);
