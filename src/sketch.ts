@@ -14,6 +14,8 @@ export type SketchOptions = {
   /** Ajusta ou recusa (null) um ponto novo. */
   accept?: (p: Position, points: Position[]) => Position | null;
   onChange: (points: Position[]) => void;
+  /** No toque: um ponto foi escolhido, ou deixou de ser. */
+  onPick?: (picked: boolean) => void;
 };
 
 /** Desenho sobre o mapa. Nunca termina sozinho: quem salva é o botão da tela. */
@@ -21,6 +23,10 @@ export class Sketch {
   points: Position[];
   private cursor: Position | null = null;
   private dragging = -1;
+  /** Ponto tocado por último, que o botão da tela pode apagar. */
+  private picked = -1;
+  /** Hora do último toque: o navegador repete o toque como se fosse mouse, e isso não pode contar duas vezes. */
+  private touched = 0;
   private off: (() => void)[] = [];
 
   constructor(private map: maplibregl.Map, private o: SketchOptions) {
@@ -34,16 +40,54 @@ export class Sketch {
     on('mousedown', (e) => this.down(e));
     on('mousemove', (e) => this.move(e));
     on('mouseup', () => { if (this.dragging >= 0) { this.dragging = -1; this.changed(); } });
+    on('touchstart', (e) => this.touch(e as any));
+    on('touchmove', (e) => { if (this.dragging >= 0) { e.preventDefault(); this.touched = Date.now(); this.pick(-1); this.points[this.dragging] = [e.lngLat.lng, e.lngLat.lat]; this.draw(); } });
+    for (const end of ['touchend', 'touchcancel']) on(end, () => { this.touched = Date.now(); if (this.dragging >= 0) { this.dragging = -1; this.changed(); } });
     on('mouseout', () => { this.cursor = null; this.draw(); });
     on('contextmenu', (e) => {
+      // segurar o dedo num ponto, para arrastar, não é pedir para apagar
+      if (this.byTouch()) return;
       const i = this.at(e.point);
       if (o.drag && i >= 0 && this.points.length > (o.append ? 0 : 3)) { this.points.splice(i, 1); this.changed(); }
     });
     this.draw();
   }
 
+  private byTouch() { return Date.now() - this.touched < 1200; }
+  private pick(i: number) {
+    if (i === this.picked) return;
+    this.picked = i;
+    this.o.onPick?.(i >= 0);
+  }
+
+  /** O dedo encostou: em cima de um ponto, arrasta em vez de mover o mapa. */
+  private touch(e: maplibregl.MapTouchEvent) {
+    this.touched = Date.now();
+    this.cursor = null;
+    if (!this.o.drag || e.points.length !== 1) { this.dragging = -1; return; }
+    let i = this.at(e.point);
+    if (i < 0) {
+      const m = this.middles(), k = this.hit(m, e.point, 20);
+      if (k < 0) return this.pick(-1);
+      this.points.splice(k + 1, 0, m[k]);
+      i = k + 1;
+    }
+    e.preventDefault();
+    this.dragging = i;
+    this.pick(this.o.shape !== 'point' && this.points.length > (this.o.append ? 0 : 3) ? i : -1);
+    this.draw();
+  }
+
+  removePicked() {
+    if (this.picked < 0) return;
+    this.points.splice(this.picked, 1);
+    this.pick(-1);
+    this.changed();
+  }
+
   undo() {
     if (!this.points.length) return;
+    this.pick(-1);
     this.points.pop();
     this.changed();
   }
@@ -67,7 +111,7 @@ export class Sketch {
     });
     return best;
   }
-  private at(p: maplibregl.Point) { return this.hit(this.points, this.o.shape === 'point' ? p.add(new (p.constructor as any)(0, 22)) : p, this.o.shape === 'point' ? 24 : 11); }
+  private at(p: maplibregl.Point) { return this.hit(this.points, this.o.shape === 'point' ? p.add(new (p.constructor as any)(0, 22)) : p, (this.o.shape === 'point' ? 24 : 11) * (this.byTouch() ? 2 : 1)); }
 
   /** Meio de cada lado. No desenho novo, o lado que fecha o contorno ainda não conta. */
   private middles(): Position[] {
@@ -92,7 +136,7 @@ export class Sketch {
   }
 
   private down(e: maplibregl.MapMouseEvent) {
-    if (!this.o.drag || e.originalEvent.button !== 0) return;
+    if (!this.o.drag || e.originalEvent.button !== 0 || this.byTouch()) return;
     let i = this.at(e.point);
     if (i < 0) {
       const m = this.middles(), k = this.hit(m, e.point, 9);
@@ -105,6 +149,7 @@ export class Sketch {
   }
 
   private move(e: maplibregl.MapMouseEvent) {
+    if (this.byTouch()) return;
     const p: Position = [e.lngLat.lng, e.lngLat.lat];
     this.cursor = p;
     if (this.dragging >= 0) this.points[this.dragging] = p;
@@ -126,7 +171,7 @@ export class Sketch {
     if (n > 1) add('line', { type: 'LineString', coordinates: shape === 'polygon' && !append ? [...pts, pts[0]] : pts });
     if (append && this.cursor && n && this.dragging < 0) add('next', { type: 'LineString', coordinates: [pts[n - 1], this.cursor, ...(shape === 'polygon' && n > 1 ? [pts[0]] : [])] });
     for (const p of this.middles()) add('middle', { type: 'Point', coordinates: p });
-    pts.forEach((p) => add('point', { type: 'Point', coordinates: p }));
+    pts.forEach((p, i) => f.push({ type: 'Feature', properties: { role: 'point', color, picked: i === this.picked }, geometry: { type: 'Point', coordinates: p } }));
     this.source()?.setData({ type: 'FeatureCollection', features: f });
   }
 }

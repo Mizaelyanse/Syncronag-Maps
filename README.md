@@ -5,7 +5,7 @@
 Mapa da fazenda com talhões numerados e coloridos por cultura, sobre imagem de satélite.
 
 - **Desktop:** desenha, edita e divide talhões, preenche a ficha por safra, importa KML/GeoJSON, exporta KML e backup.
-- **Celular:** consulta e navegação.
+- **Celular:** consulta e navegação para todos; o Editor também desenha e cadastra, pelo botão Editar mapa.
 
 ## Acessos
 
@@ -27,6 +27,8 @@ Excluir uma pessoa ou empresa corta o acesso na hora e apaga os dados 30 dias de
 
 A entrada passa pela função `acessos`, que conta as senhas erradas: no 5º erro espera, no 10º trava até alguém liberar (o suporte só espera). Por trás, cada conta usa um e-mail interno aleatório, trocado na primeira entrada pela 1.11 ou mais nova.
 
+Cada empresa tem no máximo 2 administradores e 2 editores. A regra fica no banco (`perfis_limite`), e `LIMIT` em `src/NewUser.tsx` só avisa antes.
+
 Quem esquece a senha pede um acesso novo na tela de entrada. O pedido (`recuperacoes`) cai na caixa do suporte, que confere quem é e gera a senha: nada muda sozinho, e a resposta não revela se a empresa ou a pessoa existem.
 
 Toda madrugada `rotina_diaria` guarda os mapas que mudaram, por 14 dias. O suporte volta uma cópia na pasta da empresa, aba Cópias. Isso cobre erro humano; não substitui a cópia do próprio Supabase.
@@ -35,7 +37,7 @@ O trajeto mudado em dois aparelhos é juntado por `src/mergeRoute.ts`, e a fazen
 
 O selo de auditoria é conferido em `?selo=CÓDIGO`, sem login.
 
-As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql`, `012_editor.sql` e `013_recuperar_acesso.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
+As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql`, `012_editor.sql`, `013_recuperar_acesso.sql` e `014_limites.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
 Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
 
 ## Plugins
@@ -47,7 +49,7 @@ O administrador pede em **menu, Plugins**; o suporte libera na pasta da empresa.
 | Rotas (`trajeto`) | Computador e Android | Desenhar, importar e apagar o trajeto; gravar andando no aplicativo |
 | Locais e áreas especiais (`locais`) | Computador | Marcar pontos e delimitar APP, mata, represa e outras áreas (`src/placeTypes.ts`, `src/Places.tsx`) |
 
-No celular só Rotas tem ferramenta; os locais aparecem no mapa para consulta. O que os plugins criam fica em `maps_plugin_items`, separado de `maps_items`, porque versões antigas do aplicativo não conhecem esses tipos.
+No celular as ferramentas ficam em Editar mapa (`src/EditSheet.tsx`), e o toque é tratado em `src/sketch.ts`. O que os plugins criam fica em `maps_plugin_items`, separado de `maps_items`, porque versões antigas do aplicativo não conhecem esses tipos.
 
 ## Rodar
 
@@ -76,7 +78,7 @@ Imagens de satélite: Esri World Imagery. Conferir a licença antes do uso comer
 
 ## Android
 
-O aplicativo usa o mesmo código, para consulta e navegação (`src/native.ts`). A única criação permitida é gravar o trajeto andando, e só para o administrador (`src/recorder.ts`). A gravação continua com a tela apagada por meio do plugin `@capacitor-community/background-geolocation`, que exige `useLegacyBridge` em `capacitor.config.json`.
+O aplicativo usa o mesmo código (`src/native.ts`). Só ele grava o trajeto andando, e só para quem edita (`src/recorder.ts`). A gravação continua com a tela apagada por meio do plugin `@capacitor-community/background-geolocation`, que exige `useLegacyBridge` em `capacitor.config.json`.
 
 ```bash
 npm run build && npx cap sync android

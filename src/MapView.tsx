@@ -18,6 +18,8 @@ export type MapHandle = {
   fit: (fields: Field[], route?: Path[], places?: Place[]) => void;
   goTo: (center: [number, number], zoom: number) => void;
   undoPoint: () => void;
+  /** Apaga o ponto tocado, onde não há botão direito. */
+  removePoint: () => void;
   /** Move o mapa se o talhão ficar atrás do painel de informações. */
   reveal: (at: Position) => void;
   /** Foto da fazenda inteira, com o norte para cima, no tamanho pedido. */
@@ -32,6 +34,8 @@ const empty: FeatureCollection = { type: 'FeatureCollection', features: [] };
 const RED = '#ff1a1a';
 const round = { 'line-join': 'round', 'line-cap': 'round' } as const;
 const wide = (a: number, b: number): any => ['interpolate', ['linear'], ['zoom'], 11, a, 17, b];
+/** Distância, em pontos de tela, para grudar no trajeto. O dedo precisa de mais folga que o mouse. */
+const REACH = matchMedia('(pointer: coarse)').matches ? 26 : 14;
 const role = (r: string): any => ['==', ['get', 'role'], r];
 
 /** Áreas especiais: transparentes e por baixo dos talhões, para não disputar com as culturas. Só a que fica dentro de um talhão vem por cima. */
@@ -100,12 +104,12 @@ const STYLE: maplibregl.StyleSpecification = {
     { id: 'names', type: 'raster', source: 'names' },
     { id: 'selected', type: 'line', source: 'fields', filter: ['==', ['get', 'id'], ''], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 5 } },
     // borda clara fina: o vermelho se perde sobre terra vermelha
-    { id: 'route-edge', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(3, 8), 'line-opacity': 0.75 } },
-    { id: 'route', type: 'line', source: 'route', layout: round, paint: { 'line-color': RED, 'line-width': wide(2, 5) } },
-    { id: 'guide-edge', type: 'line', source: 'guide', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(7, 14) } },
-    { id: 'guide', type: 'line', source: 'guide', layout: round, paint: { 'line-color': RED, 'line-width': wide(5, 10) } },
-    { id: 'track-edge', type: 'line', source: 'track', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(6, 10) } },
-    { id: 'track', type: 'line', source: 'track', layout: round, paint: { 'line-color': RED, 'line-width': wide(4, 6) } },
+    { id: 'route-edge', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(2.3, 4.6), 'line-opacity': 0.75 } },
+    { id: 'route', type: 'line', source: 'route', layout: round, paint: { 'line-color': RED, 'line-width': wide(1.5, 2.8) } },
+    { id: 'guide-edge', type: 'line', source: 'guide', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(4.6, 9) } },
+    { id: 'guide', type: 'line', source: 'guide', layout: round, paint: { 'line-color': RED, 'line-width': wide(3.2, 6.4) } },
+    { id: 'track-edge', type: 'line', source: 'track', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(4, 7) } },
+    { id: 'track', type: 'line', source: 'track', layout: round, paint: { 'line-color': RED, 'line-width': wide(2.6, 4.4) } },
     { id: 'erase', type: 'line', source: 'erase', layout: round, paint: { 'line-color': '#ffd400', 'line-width': wide(6, 11) } },
     {
       id: 'number', type: 'symbol', source: 'labels', minzoom: 9.5,
@@ -120,7 +124,7 @@ const STYLE: maplibregl.StyleSpecification = {
     { id: 'sk-next', type: 'line', source: 'sketch', filter: role('next'), paint: { 'line-color': '#fff', 'line-width': 2, 'line-dasharray': [2, 2] } },
     { id: 'sk-middle', type: 'circle', source: 'sketch', filter: role('middle'), paint: { 'circle-radius': 4.5, 'circle-color': '#fff', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 2 } },
     { id: 'sk-pin', type: 'symbol', source: 'sketch', filter: role('pin'), layout: { 'icon-image': ['get', 'icon'], 'icon-size': 1.1, 'icon-anchor': 'bottom', 'icon-offset': [0, 5], 'icon-allow-overlap': true } },
-    { id: 'sk-point', type: 'circle', source: 'sketch', filter: role('point'), paint: { 'circle-radius': 6.5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } },
+    { id: 'sk-point', type: 'circle', source: 'sketch', filter: role('point'), paint: { 'circle-radius': ['case', ['==', ['get', 'picked'], true], 11, 6.5], 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } },
   ],
 };
 
@@ -146,6 +150,8 @@ type Props = {
   onSelect: (id: string | null) => void;
   /** Pontos do desenho em andamento, que só é salvo pelo botão. */
   onPoints: (points: Position[]) => void;
+  /** Um ponto do desenho foi tocado e pode ser apagado. */
+  onPicked: (picked: boolean) => void;
   onErase: (line: number, seg: number) => void;
   onPosition: (p: Position | null) => void;
   onNotice: (text: string) => void;
@@ -220,6 +226,7 @@ export function MapView(props: Props) {
     },
     goTo: (center, zoom) => map.current?.flyTo({ center, zoom }),
     undoPoint: () => sketch.current?.undo(),
+    removePoint: () => sketch.current?.removePicked(),
     // acionar de novo com o acompanhamento ligado o desligaria
     locate: () => { if (!following.current) gps.current?.trigger(); },
   }), []);
@@ -276,7 +283,7 @@ export function MapView(props: Props) {
   function acceptRoute(p: Position, points: Position[]): Position | null {
     const { route, onNotice } = live.current;
     const n = nearest(route, p);
-    const at = n && pixels(n.point, p) < 14 ? n.point : p;
+    const at = n && pixels(n.point, p) < REACH ? n.point : p;
     if (!points.length) {
       if (route.length && at === p) { onNotice('Comece em cima da linha vermelha, para o novo caminho ficar ligado ao trajeto.'); return null; }
       return at;
@@ -297,20 +304,22 @@ export function MapView(props: Props) {
     tip.current!.hidden = true;
     m.getCanvas().style.cursor = '';
     const onChange = (points: Position[]) => live.current.onPoints(points);
-    if (tool === 'draw') sketch.current = new Sketch(m, { shape: 'polygon', color: '#ff7a00', points: [], append: true, drag: true, onChange });
-    if (tool === 'split') sketch.current = new Sketch(m, { shape: 'line', color: '#ff7a00', points: [], append: true, drag: true, onChange });
-    if (tool === 'route') sketch.current = new Sketch(m, { shape: 'line', color: RED, points: [], append: true, drag: false, accept: acceptRoute, onChange });
-    if (tool === 'zone') sketch.current = new Sketch(m, { shape: 'polygon', color: placeType(placing ?? '').color, points: [], append: true, drag: true, onChange });
+    live.current.onPicked(false);
+    const onPick = (picked: boolean) => live.current.onPicked(picked);
+    if (tool === 'draw') sketch.current = new Sketch(m, { shape: 'polygon', color: '#ff7a00', points: [], append: true, drag: true, onChange, onPick });
+    if (tool === 'split') sketch.current = new Sketch(m, { shape: 'line', color: '#ff7a00', points: [], append: true, drag: true, onChange, onPick });
+    if (tool === 'route') sketch.current = new Sketch(m, { shape: 'line', color: RED, points: [], append: true, drag: false, accept: acceptRoute, onChange, onPick });
+    if (tool === 'zone') sketch.current = new Sketch(m, { shape: 'polygon', color: placeType(placing ?? '').color, points: [], append: true, drag: true, onChange, onPick });
     if (tool === 'place') {
       const points = place?.geometry.type === 'Point' ? [place.geometry.coordinates] : [];
-      sketch.current = new Sketch(m, { shape: 'point', color: '', icon: `pin-${place?.type ?? placing}`, points, append: true, drag: true, onChange });
+      sketch.current = new Sketch(m, { shape: 'point', color: '', icon: `pin-${place?.type ?? placing}`, points, append: true, drag: true, onChange, onPick });
       onChange(points);
     }
     if (tool === 'edit') {
       const shape = items.find((i) => i.field.id === selectedId)?.field.geometry ?? (place?.geometry.type === 'Polygon' ? place.geometry : null);
       if (!shape) return;
       const points = shape.coordinates[0].slice(0, -1);
-      sketch.current = new Sketch(m, { shape: 'polygon', color: '#ff7a00', points, append: false, drag: true, onChange });
+      sketch.current = new Sketch(m, { shape: 'polygon', color: '#ff7a00', points, append: false, drag: true, onChange, onPick });
       onChange(points);
     }
   }
@@ -361,7 +370,7 @@ export function MapView(props: Props) {
     const target = (e: maplibregl.MapMouseEvent) => {
       const p: Position = [e.lngLat.lng, e.lngLat.lat];
       const n = nearest(live.current.route, p);
-      return n && pixels(n.point, p) < 14 ? n : null;
+      return n && pixels(n.point, p) < REACH ? n : null;
     };
     /** O que está debaixo do toque: local, depois talhão, depois área especial. */
     const pick = (p: maplibregl.Point): string | null => {

@@ -24,7 +24,7 @@ export function PlacePicker({ onPick, onClose }: { onPick: (type: string, area: 
   );
 }
 
-type CardProps = { place: Place; onClose?: () => void; onNavigate?: () => void };
+type CardProps = { place: Place; onClose?: () => void; onNavigate?: () => void; /** Só para o Editor, no celular. */ onEdit?: () => void };
 
 function Head({ place, onClose, onNavigate }: CardProps) {
   const t = placeType(place.type), [lng, lat] = placeCenter(place);
@@ -49,6 +49,7 @@ export function PlaceInfo(p: CardProps) {
   return (
     <div className="field">
       <Head {...p} />
+      {p.onEdit && <div className="row edit-row"><button onClick={p.onEdit}>Editar</button></div>}
       <dl>
         {place.phone && <div><dt>Telefone</dt><dd><a href={`tel:${tel(place.phone)}`}>{place.phone}</a></dd></div>}
         {place.notes && <div><dt>Observações</dt><dd>{place.notes}</dd></div>}

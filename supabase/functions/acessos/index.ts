@@ -597,6 +597,9 @@ Deno.serve(async (req) => {
     return responde(200, await executar(eu, b, token, agente));
   } catch (e) {
     if (e instanceof Recusa) return responde(400, { erro: e.message });
+    // regra do banco, em 014_limites.sql
+    const cheio = /LIMITE_(ADM|EDITOR)/.exec(String((e as any)?.message ?? ''));
+    if (cheio) return responde(400, { erro: `A empresa já tem 2 ${cheio[1] === 'ADM' ? 'administradores' : 'editores'}, que é o limite. Exclua um ou mude a função dele antes.` });
     console.error(e);
     return responde(500, { erro: 'Erro no servidor. Tente de novo.' });
   }

@@ -79,7 +79,7 @@ async function staff(adm, A) {
 
 /** Recuperar acesso, por quem não está logado. */
 async function recovery(sup, adm, A, name) {
-  const person = await newcomer(adm, A, 'perdido', 'EDITOR');
+  const person = await newcomer(adm, A, 'perdido');
   const before = await signIn(A, 'perdido', S);
   const ask = (x) => fn(KEY, { acao: 'recuperar_acesso', empresa: name, nome: 'Pessoa Perdida', cargo: 'Gerente', usuario: 'perdido', whatsapp: '(19) 98888-0001', email: 'p@zz-teste.com', ...x });
   const real = await ask(), fake = await ask({ empresa: 'Fazenda que não existe', whatsapp: '19988880002' });
@@ -213,6 +213,18 @@ async function main() {
   check('selo acusa adulteração', (await req('/rest/v1/rpc/verificar_selo', { method: 'POST', body: { p_codigo: seal.j.codigo } })).j?.integro === false);
 
   await Promise.all([lockout(sup, adm, admB, A), passwords(A, sup), copies(sup, adm, ed, A), staff(adm, A), older(sup, B, admB), recovery(sup, adm, A, `Zz Auto A ${tag}`), billing(sup, adm, B), reports(sup, adm)]);
+
+  // limite: 2 administradores e 2 editores. A empresa A está com 1 ADM, e com 2 editores depois dos testes acima
+  const add = (login, funcao, t = sup) => fn(t, { acao: 'criar_usuario', empresa: A, nome: login, login, senha: S, funcao });
+  const two = await Promise.all([add('adm2', 'ADM'), add('adm3', 'ADM')]);
+  check('dois ADM ao mesmo tempo: só cabe um', two.filter((r) => r.s === 200).length === 1 && /2 administradores/.test(two.find((r) => r.s !== 200)?.j.erro), two);
+  check('terceiro editor é recusado', /2 editores/.test((await add('ed3', 'EDITOR', adm)).j.erro));
+  const extra = (await add('visita', 'VISITANTE', adm)).j.id;
+  check('visitante não tem limite, mas não vira o terceiro editor', !!extra && /2 editores/.test((await fn(adm, { acao: 'mudar_funcao', id: extra, funcao: 'EDITOR' })).j.erro));
+  await fn(adm, { acao: 'excluir_usuario', id: id('editor') });
+  check('com um editor excluído, abre vaga', (await fn(adm, { acao: 'mudar_funcao', id: extra, funcao: 'EDITOR' })).s === 200);
+  check('e o excluído não volta sem vaga', /2 editores/.test((await fn(adm, { acao: 'restaurar_usuario', id: id('editor') })).j.erro));
+  check('cadastro novo com 3 editores é recusado inteiro', /2 editores/.test((await fn(sup, { acao: 'criar_empresa', nome: `Zz Cheia ${tag}`, pessoas: ['ADM', 'EDITOR', 'EDITOR', 'EDITOR'].map((funcao, i) => ({ funcao, nome: `p${i}`, login: `p${i}`, senha: S })) })).j.erro) && (await req(`/rest/v1/empresas?codigo=like.zz-cheia*&select=codigo`, { t: sup })).j.length === 0);
 
   // bloqueio vale na hora, mesmo com a sessão aberta
   await fn(sup, { acao: 'ativar_usuario', id: id('tecnico'), ativo: false });

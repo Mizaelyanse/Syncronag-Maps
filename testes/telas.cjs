@@ -51,12 +51,14 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     await p.click('.tools >> text=Enquadrar');
     await p.waitForTimeout(1300);
     await p.click('.tools >> text=Desenhar');
-    for (const [x, y] of [[130, 440], [210, 440], [210, 510], [130, 510]]) { await at(x, y); await p.waitForTimeout(380); }
+    for (const [x, y] of [[130, 390], [210, 390], [210, 460], [130, 460], [170, 425]]) { await at(x, y); await p.waitForTimeout(380); }
+    await p.mouse.click(box.x + 170, box.y + 425, { button: 'right' });
     await p.click('text=Salvar polígono');
     await p.waitForTimeout(300);
     const make = p.locator('dialog button.primary');
     if (await make.count()) await make.click();
     await p.click('.field-head button').catch(() => {});
+    check('botão direito apaga o ponto', (await p.evaluate(() => JSON.parse(localStorage['syncronag-maps:v1']).fields.at(-1).geometry.coordinates[0].length)) === 5);
     check('desenhar um talhão', (await rows.count()) === 18, `${await rows.count()} talhões`);
     await p.click('[title^="Desfazer"]');
     check('desfazer o desenho', (await rows.count()) === 17);
@@ -126,7 +128,40 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     check('conferir selo sem login', await s.locator('text=Conferir selo').isVisible());
   };
 
-  for (const r of await Promise.allSettled([desktop(), others()])) if (r.status === 'rejected') { bad++; console.log('FALHOU', r.reason.message.slice(0, 400)); }
+  // o Editor no celular: a demonstração abre no tamanho do computador e a tela encolhe depois
+  const touch = async () => {
+    const p = await open({ viewport: { width: 1324, height: 800 } });
+    await p.click('text=Ver demonstração');
+    await p.locator('.list button').first().waitFor();
+    const c = await p.context().newCDPSession(p);
+    await c.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await p.setViewportSize({ width: 412, height: 800 });
+    const fields = () => p.evaluate(() => JSON.parse(localStorage['syncronag-maps:v1'] ?? '{"fields":[]}').fields);
+    const send = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y, id: 1 }] : [] });
+    const tap = async (x, y) => { await send('touchStart', x, y); await send('touchEnd'); await p.waitForTimeout(420); };
+    await p.waitForTimeout(1200);
+    await p.click('.edit-map');
+    check('ferramentas do Editor no celular', (await p.locator('.edit-tools button').count()) >= 6);
+    await p.click('.edit-tools >> text=Desenhar talhão');
+    for (const [x, y] of [[100, 200], [300, 200], [300, 400], [100, 400]]) await tap(x, y);
+    await send('touchStart', 300, 400);
+    for (let i = 1; i <= 6; i++) { await send('touchMove', 300 + 5 * i, 400 + 10 * i); await p.waitForTimeout(30); }
+    await send('touchEnd');
+    await tap(100, 400);
+    check('tocar num ponto oferece apagar', await p.locator('text=Apagar ponto').isVisible());
+    await p.click('text=Apagar ponto');
+    await p.click('text=Salvar polígono');
+    await p.waitForTimeout(400);
+    const make = p.locator('dialog button.primary');
+    if (await make.count()) await make.click();
+    await p.locator('.sheet-bar').waitFor();
+    check('talhão novo abre para preencher', (await p.locator('.field input').count()) > 3);
+    await p.waitForTimeout(700);
+    check('desenhar com o dedo', (await fields()).at(-1).geometry.coordinates[0].length === 4);
+    check('sem rolagem lateral ao editar', await p.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth));
+  };
+
+  for (const r of await Promise.allSettled([desktop(), others(), touch()])) if (r.status === 'rejected') { bad++; console.log('FALHOU', r.reason.message.slice(0, 400)); }
   check('nenhum erro de página', !errors.length, errors.slice(0, 3).join(' | '));
   await browser.close();
   server.close();

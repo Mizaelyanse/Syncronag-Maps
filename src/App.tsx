@@ -17,6 +17,7 @@ import { VerifyScreen } from './Seal';
 import { LoginScreen, Modal, PasswordDialog, TeamDialog } from './Access';
 import { Audit } from './Audit';
 import { CodeScreen } from './Phone';
+import { EditSheet, type EditTool } from './EditSheet';
 import { FieldInfo } from './FieldInfo';
 import { useLogo } from './logo';
 import { PrintMapDialog } from './PrintMap';
@@ -29,7 +30,7 @@ import { useRecorder } from './recorder';
 import { read, write } from './storage';
 import { canEdit, useSession, type User } from './session';
 import { cloud } from './cloud';
-import { COMPACT, isApp } from './native';
+import { COMPACT, isApp, isMobile } from './native';
 import { cleanPolygon, formatHa, hectares, geoJsonLines, parseGeoJson, parseKml, parseLines, splitPolygon, toKml, type Imported, labelPoint } from './geo';
 import { isData, useStore } from './store';
 import { NO_CROP, NO_CROP_COLOR, plantingKey, uid, type Data, type Field, type Path, type Place, type Planting, type Tool } from './types';
@@ -48,6 +49,16 @@ const HELP: Record<Exclude<Tool, 'pan'>, string> = {
   place: 'Clique no mapa para colocar o símbolo. Clique de novo ou arraste para mudar de lugar.',
   zone: 'Clique para marcar o contorno da área. Arraste um ponto para corrigir; botão direito apaga.',
   erase: 'Clique no trecho do trajeto que você quer apagar.',
+};
+/** No celular não há clique nem botão direito. */
+const HELP_TOUCH: Partial<Record<Tool, string>> = {
+  draw: 'Toque em cada canto do talhão. Arraste um ponto para corrigir.',
+  edit: 'Arraste os pontos laranja. Arraste um ponto branco para criar um canto. Toque em um ponto para poder apagar.',
+  split: 'Toque para marcar a linha de corte, de um lado ao outro do talhão.',
+  route: 'Toque para marcar o caminho. Para ligar ao trajeto que já existe, toque em cima da linha vermelha.',
+  place: 'Toque no mapa para colocar o símbolo. Toque de novo para mudar de lugar.',
+  zone: 'Toque para marcar o contorno da área. Arraste um ponto para corrigir.',
+  erase: 'Toque no trecho do trajeto que você quer apagar.',
 };
 const SAVE: Record<string, [string, number]> = { draw: ['Salvar polígono', 3], edit: ['Salvar contorno', 3], split: ['Dividir talhão', 2], route: ['Salvar trajeto', 2], place: ['Salvar local', 1], zone: ['Salvar área', 3] };
 const NO_ROUTE: Path[] = [];
@@ -93,7 +104,11 @@ type MapAppProps = { user: User | null; onSignOut: () => Promise<void>; onPasswo
 function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps) {
   const store = useStore(user);
   const { data, change } = store;
-  const reader = store.reader || isApp;
+  const { reader } = store;
+  /** No celular: um ponto do desenho está escolhido, ou a ficha está aberta para mudar. */
+  const [picked, setPicked] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const fresh = useRef<string | null>(null);
   const map = useRef<MapHandle>(null);
   const file = useRef<HTMLInputElement>(null);
   const [tool, setTool] = useState<Tool>('pan');
@@ -109,7 +124,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
-  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | null>(null);
+  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'edit' | null>(null);
   const logo = useLogo(user);
   const [sun, setSun] = useSun();
   /** Safra que está à direita, ao comparar duas. */
@@ -235,6 +250,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       const id = uid();
       change((d) => ({ ...d, fields: [...d.fields, { id, farmId: d.farmId, number: nextNumber(fields), name: '', soil: '', geometry }] }));
       setOnly(null);
+      fresh.current = id;
+      setSheet(narrow);
       setSelectedId(id);
     }
     setTool('pan');
@@ -247,6 +264,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       const id = uid();
       change((d) => ({ ...d, places: [...d.places, { id, farmId: d.farmId, type: placing ?? 'outro', name: '', phone: '', notes: '', geometry }] }));
       setShowPlaces(true);
+      fresh.current = id;
+      setSheet(narrow);
       setSelectedId(id);
     }
     setPlacing(null);
@@ -512,7 +531,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   });
   const adm = user?.papel === 'ADM';
   const menuItems: MenuItem[] = [
-    ...(user && !reader && !narrow ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
+    ...(user && !reader ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
     ...(adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
     { icon: 'chart', label: 'Resumo da fazenda', run: () => setPanel('summary') },
@@ -533,14 +552,30 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     if (v) setSelectedId(null);
   }
   const season = data.seasons.find((s) => s.id === data.seasonId)!;
-  // no aplicativo e em tela de celular a ficha é só consulta
-  const viewOnly = reader || narrow;
+  // em tela de celular a ficha abre para consulta, e o Editor toca em Editar para mudar
+  const viewOnly = reader || (narrow && !editing);
+  // o que acabou de ser criado abre para preencher; o que já existia abre para consulta
+  useEffect(() => { setEditing(!!selectedId && sheet && fresh.current === selectedId); fresh.current = null; }, [selectedId, sheet]);
+  const drawing = tool !== 'pan';
   const canNavigate = route.length > 0 && !rec;
   const history = !selected ? [] : data.seasons.filter((s) => s.id !== data.seasonId).flatMap((s) => {
               const p = data.plantings[plantingKey(selected.id, s.id)];
               const crop = data.crops.find((c) => c.id === p?.cropId);
               return crop ? [{ season: s.name, crop, yield: p.yield }] : [];
             });
+
+  const begin = (t: Tool) => { setSelectedId(null); setSheet(false); setPlacing(null); setTool(t); };
+  const editTools: EditTool[] = [
+    { icon: 'draw', label: 'Desenhar talhão', text: 'Toque nos cantos, em cima da foto', run: () => begin('draw') },
+    ...(withRoutes ? [
+      ...(isApp && !rec ? [{ icon: 'tool', label: 'Gravar trajeto andando', text: 'O jeito mais preciso, com o GPS', run: record } as const] : []),
+      { icon: 'route', label: 'Desenhar trajeto', text: 'Marque o caminho com toques', run: () => { setSheet(false); isApp ? begin('route') : startRoute(); } },
+      { icon: 'erase', label: 'Apagar trajeto', text: 'Tire um trecho ou tudo', disabled: !route.length, run: () => begin('erase') },
+    ] as EditTool[] : []),
+    ...(withPlaces ? [{ icon: 'pin', label: 'Local ou área especial', text: 'Sede, porteira, represa, reserva', run: () => { setSheet(false); setPanel('picker'); } } as const] : []),
+    { icon: 'list', label: 'Fazendas, safras e culturas', text: 'Crie, renomeie e escolha cores', run: () => setPanel('registry') },
+    { icon: 'down', label: 'Importar arquivo', text: 'KML, GPX ou cópia baixada antes', run: () => file.current?.click() },
+  ];
 
   const toolButton = (t: Tool, icon: ReactNode, label: string, disabled = false, hint = 'Selecione um talhão primeiro') => (
     <button className={tool === t || (t === 'place' && tool === 'zone') ? 'on' : ''} aria-pressed={tool === t} disabled={disabled || (busy && tool !== t)} title={disabled ? hint : label} onClick={() => {
@@ -556,7 +591,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   );
 
   return (
-    <div className={`app${reader ? ' reader' : ''}${rec || target ? ' going' : ''}${sideOpen ? '' : ' folded'}${user?.papel === 'ADM' ? ' adm' : ''}`}>
+    <div className={`app${reader ? ' reader' : ''}${rec || target ? ' going' : ''}${drawing ? ' drawing' : ''}${sideOpen ? '' : ' folded'}${user?.papel === 'ADM' ? ' adm' : ''}`}>
       <header>
         {user && <button className="burger" aria-label="Abrir menu" disabled={busy} onClick={() => setPanel('menu')}><Icon name="menu" />{narrow && <i className={store.sync === 'ok' && store.dirty ? 'busy' : store.sync} />}</button>}
         <img src="./icon.svg" alt="" width="30" height="30" />
@@ -589,7 +624,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
               <button onClick={() => download('syncronag-maps-backup.json', 'application/json', JSON.stringify(data))}>Baixar backup completo</button>
             </div>
           </>}
-          <input ref={file} type="file" accept=".kml,.gpx,.json,.geojson" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importFile(f); }} />
+          <input ref={file} type="file" accept={isMobile ? undefined : '.kml,.gpx,.json,.geojson'} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importFile(f); }} />
         </div>
         {user ? <>
           <Notices user={user} quiet={tool !== 'pan' || !!goal || !!rec || !!panel || !!dialog || !!store.guest} open={panel === 'notices'} setOpen={(v) => setPanel(v ? 'notices' : null)} />
@@ -603,7 +638,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           setSheet(!!id);
           const f = fields.find((x) => x.id === id), p = places.find((x) => x.id === id);
           if (narrow && (f || p)) map.current?.reveal(f ? labelPoint(f.geometry) : placeCenter(p!));
-        }} onPoints={setPoints} onErase={(line, seg) => setRoute(removeSegment(route, line, seg))} onPosition={setHere} onNotice={(text) => { if (!rec || !text.startsWith('Sem sinal')) setToast({ text }); }} />
+        }} onPoints={setPoints} onPicked={setPicked} onErase={(line, seg) => setRoute(removeSegment(route, line, seg))} onPosition={setHere} onNotice={(text) => { if (!rec || !text.startsWith('Sem sinal')) setToast({ text }); }} />
 
         {!other && <nav className="tools desk" aria-label="Ferramentas">
           {toolButton('pan', <Icon name="cursor" />, 'Navegar')}
@@ -626,13 +661,14 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
             <button onClick={() => setVersus(null)}>Fechar</button>
           </div>
         )}
-        {narrow && <button className="sun" aria-pressed={sun} aria-label="Modo sol" onClick={() => setSun(!sun)}><Icon name="sun" /></button>}
+        {narrow && !drawing && <button className="sun" aria-pressed={sun} aria-label="Modo sol" onClick={() => setSun(!sun)}><Icon name="sun" /></button>}
         {tool !== 'pan' && (
           <div className="help" role="status">
-            <p>{HELP[tool]}</p>
+            <p>{(narrow && HELP_TOUCH[tool]) || HELP[tool]}</p>
             <div className="row">
               {SAVE[tool] && <button className="primary" disabled={points.length < SAVE[tool][1]} onClick={saveSketch}>{SAVE[tool][0]}</button>}
-              {busy && tool !== 'edit' && tool !== 'place' && <button onClick={() => map.current?.undoPoint()}>Desfazer ponto</button>}
+              {picked && <button className="danger" onClick={() => map.current?.removePoint()}>Apagar ponto</button>}
+              {!picked && busy && tool !== 'edit' && tool !== 'place' && <button onClick={() => map.current?.undoPoint()}>Desfazer ponto</button>}
               {tool === 'erase' ? <>
                 <button className="danger" onClick={() => { setRoute([]); setTool('pan'); setToast({ text: 'Trajeto apagado.', undo: true }); }}>Apagar tudo</button>
                 <button className="primary" onClick={() => setTool('pan')}>Concluir</button>
@@ -671,7 +707,9 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         )}
       </main>
 
-      {narrow && !sheet && <button className="info" aria-label={selected ? `Informações do talhão ${selected.number}` : place ? `Informações: ${placeTitle(place)}` : 'Informações da fazenda'} onClick={() => setSheet(true)}>i</button>}
+      {narrow && !reader && !sheet && !drawing && !goal && !rec && !other && <button className="edit-map" onClick={() => setPanel('edit')}><Icon name="draw" />Editar mapa</button>}
+      {panel === 'edit' && <EditSheet tools={editTools} undo={store.canUndo ? store.undo : undefined} redo={store.canRedo ? store.redo : undefined} onClose={() => setPanel(null)} />}
+      {narrow && !sheet && !drawing && <button className="info" aria-label={selected ? `Informações do talhão ${selected.number}` : place ? `Informações: ${placeTitle(place)}` : 'Informações da fazenda'} onClick={() => setSheet(true)}>i</button>}
       {!narrow && <button className="fold" disabled={busy} aria-expanded={sideOpen} aria-label={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} title={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} onClick={() => fold(sideOpen)}><Icon name={sideOpen ? 'next' : 'back'} /></button>}
       <aside inert={busy || !sideOpen} className={sheet ? 'open' : ''}>
         {narrow && (
@@ -682,10 +720,10 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         )}
         {!store.saved && <p className="warn">O navegador não está salvando. Baixe um backup em Arquivo antes de fechar.</p>}
         {place ? (viewOnly
-          ? <PlaceInfo place={place} onClose={narrow ? undefined : () => setSelectedId(null)} onNavigate={canNavigate ? () => navigateTo(place.id) : undefined} />
+          ? <PlaceInfo place={place} onEdit={reader ? undefined : () => setEditing(true)} onClose={narrow ? undefined : () => setSelectedId(null)} onNavigate={canNavigate ? () => navigateTo(place.id) : undefined} />
           : <PlaceForm key={place.id} place={place} onPatch={(p, tag) => patchPlace(place.id, p, tag)} onReshape={() => setTool(isArea(place) ? 'edit' : 'place')} onDelete={() => removePlace(place)} onNavigate={canNavigate ? () => navigateTo(place.id) : undefined} onClose={() => setSelectedId(null)} />
         ) : selected && viewOnly ? (
-          <FieldInfo field={selected} planting={plantingOf(selected)} crop={cropOf(selected)} season={season.name} history={history} onClose={narrow ? undefined : () => setSelectedId(null)} onNavigate={canNavigate ? () => navigateTo(selected.id) : undefined} />
+          <FieldInfo edit={reader ? undefined : { form: () => setEditing(true), shape: () => { setSheet(false); setTool('edit'); }, split: () => { setSheet(false); setTool('split'); } }} field={selected} planting={plantingOf(selected)} crop={cropOf(selected)} season={season.name} history={history} onClose={narrow ? undefined : () => setSelectedId(null)} onNavigate={canNavigate ? () => navigateTo(selected.id) : undefined} />
         ) : selected ? (
           <FieldForm
             key={selected.id + data.seasonId}
@@ -769,7 +807,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
       {user && panel === 'plugins' && (
         <PluginsDialog user={user} canAsk={adm} canUse={canEdit(user)} phone={narrow || isApp} onChange={onAccount} onClose={() => setPanel(null)} uses={{
-          trajeto: !isApp ? (narrow ? 'Ativo. Para gravar andando, use o aplicativo Android.' : { label: 'Desenhar trajeto', run: startRoute }) : rec ? 'Já há uma gravação aberta no mapa.' : { label: 'Gravar trajeto', run: record },
+          trajeto: !isApp ? { label: 'Desenhar trajeto', run: startRoute } : rec ? 'Já há uma gravação aberta no mapa.' : { label: 'Gravar trajeto', run: record },
           locais: { label: 'Marcar no mapa', run: () => setPanel('picker') },
         }} />
       )}

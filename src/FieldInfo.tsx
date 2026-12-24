@@ -3,12 +3,12 @@ import { NO_CROP_COLOR } from './types';
 import { formatHa, hectares, labelPoint } from './geo';
 import { Icon } from './Icon';
 
-type Props = { field: Field; planting: Planting; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose?: () => void; onNavigate?: () => void };
+type Props = { field: Field; planting: Planting; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose?: () => void; onNavigate?: () => void; /** Só para o Editor, no celular. */ edit?: { form: () => void; shape: () => void; split: () => void } };
 
 const date = (v?: string) => v?.split('-').reverse().join('/');
 
-/** Ficha do talhão só para consulta, usada no aplicativo e por técnicos e visitantes. */
-export function FieldInfo({ field, planting: p, crop, season, history, onClose, onNavigate }: Props) {
+/** Ficha do talhão para consulta: de quem não edita, e do Editor no celular, onde um toque sem querer não pode mudar nada. */
+export function FieldInfo({ field, planting: p, crop, season, history, onClose, onNavigate, edit }: Props) {
   const ha = hectares(field.geometry);
   const perHa = parseFloat((p.yield ?? '').replace(',', '.'));
   const unit = crop?.unit ?? 'sc/ha';
@@ -29,6 +29,7 @@ export function FieldInfo({ field, planting: p, crop, season, history, onClose, 
           <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Abrir no Google Maps</a>
         </div>
       </div>
+      {edit && <div className="row edit-row"><button onClick={edit.form}>Editar ficha</button><button onClick={edit.shape}>Contorno</button><button onClick={edit.split}>Dividir</button></div>}
       <dl>{rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {history.length > 0 && (
         <section>
