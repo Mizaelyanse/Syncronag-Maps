@@ -19,7 +19,7 @@ import { TermsDialog } from './Terms';
 
 type Company = {
   codigo: string; nome: string; responsavel: string; proprietario: string; telefone: string; email: string; cnpj: string; endereco: string; cidade: string; uf: string;
-  observacoes: string; ativa: boolean; excluida: boolean; excluir_em: string | null; criada_em: string;
+  observacoes: string; ativa: boolean; excluida: boolean; excluir_em: string | null; criada_em: string; adm_edita: boolean;
 };
 type Sent = { id: string; titulo: string; texto: string; para: string; categoria: string; por_nome: string; em: string; avisos_lidos: { usuario: string }[] };
 
@@ -204,7 +204,7 @@ function Folder({ me, company: c, profiles, plugins, requests, used, bill, reloa
         <div className="row"><button className="primary" disabled={busy}>Salvar informações</button>{saved && !busy && <span>Salvo</span>}</div>
       </form>
     )}
-    {tab === 'users' && <Users me={me} company={{ codigo: c.codigo, nome: entryName(c) }} profiles={profiles} reload={reload} />}
+    {tab === 'users' && <Users me={me} legacy={c.adm_edita} company={{ codigo: c.codigo, nome: entryName(c) }} profiles={profiles} reload={reload} />}
     {tab === 'plugins' && <CompanyPlugins company={c.codigo} rows={plugins} reload={reload} />}
     {tab === 'notices' && <SentNotices company={c} people={profiles.filter((p) => p.ativo)} />}
     {tab === 'billing' && <Billing key={c.codigo} company={c.codigo} bill={bill} reload={reload} />}

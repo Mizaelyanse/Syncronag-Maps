@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Data, Farm, Path } from './types';
-import type { User } from './session';
+import { canEdit, type User } from './session';
 import { CROPS, demoData } from './demo';
-import { applyItems, hash, merge, normalize, pending, toItems, type Row } from './items';
+import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from './items';
 import { cloud, Conflict, pull, pullFarms, push, pushFarm } from './cloud';
 import { drop, GUEST, keyOf, read, write } from './storage';
 
@@ -53,14 +53,16 @@ function guestDrawings(user: User): Data | null {
 
 /** Dados do app: salvamento local, desfazer/refazer e sincronização com a empresa. `user` nulo é a demonstração. */
 export function useStore(user: User | null) {
-  const reader = user?.papel === 'TECNICO';
+  const reader = !!user && !canEdit(user);
   const box = useRef<Box>(null as unknown as Box);
   if (!box.current) box.current = open(user);
   const [data, setData] = useState(box.current.data);
   const [saved, setSaved] = useState(true);
   const [sync, setSync] = useState<SyncState>('off');
   const [dirty, setDirty] = useState(false);
-  const [guest, setGuest] = useState(() => (user?.papel === 'ADM' && !user.trocarSenha ? guestDrawings(user) : null));
+  const [guest, setGuest] = useState(() => (user && !reader && !user.trocarSenha ? guestDrawings(user) : null));
+  /** Mudanças que esta pessoa não chegou a enviar antes de deixar de editar: o servidor já não as aceita. */
+  const [unsent, setUnsent] = useState<Data | null>(() => (reader && leftover(box.current) ? box.current.data : null));
   const past = useRef<Data[]>([]);
   const future = useRef<Data[]>([]);
   const last = useRef({ tag: '', at: 0 });
@@ -234,7 +236,7 @@ export function useStore(user: User | null) {
   }
 
   return {
-    data, saved, reader, change, view, sync, dirty, syncNow, guest, adoptGuest, skipGuest: () => setGuest(null),
+    data, saved, reader, unsent, forgetUnsent: () => setUnsent(null), change, view, sync, dirty, syncNow, guest, adoptGuest, skipGuest: () => setGuest(null),
     undo: () => step(past, future), redo: () => step(future, past),
     canUndo: past.current.length > 0, canRedo: future.current.length > 0,
   };

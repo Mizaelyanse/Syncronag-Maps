@@ -98,3 +98,7 @@ export function merge(d: Data, base: Record<string, string>, rows: Row[], remote
   }
   return { changes, base: next };
 }
+
+/** Há mudança de verdade por enviar? A fazenda e a safra que o app cria sozinho, quando a empresa está vazia, não contam. */
+export const leftover = (b: { data: Data; base: Record<string, string> }) => Object.keys(b.base).length > 0
+  && pending(b.data, b.base, true).some((p) => p.key in b.base || !/^(farms|seasons):/.test(p.key));

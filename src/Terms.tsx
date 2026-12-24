@@ -45,7 +45,7 @@ function Text() {
       <h3>Localização</h3>
       <ul>
         <li>Sua posição é usada no aparelho, para mostrar a bolinha azul e guiar pelo trajeto. Ela não é enviada para nós nem mostrada a outras pessoas.</li>
-        <li>A exceção é a ferramenta <b>Gravar trajeto</b>, usada só pelo administrador. O caminho percorrido é gravado, inclusive com a tela apagada, e uma notificação avisa durante a gravação. Ao salvar, ele vira o trajeto da empresa.</li>
+        <li>A exceção é a ferramenta <b>Gravar trajeto</b>, usada só por quem edita os mapas. O caminho percorrido é gravado, inclusive com a tela apagada, e uma notificação avisa durante a gravação. Ao salvar, ele vira o trajeto da empresa.</li>
         <li>Você pode retirar a permissão de localização nas configurações do celular.</li>
       </ul>
       <h3>Com quem os dados passam</h3>
@@ -61,8 +61,8 @@ function Text() {
       <p>Os dados ficam guardados enquanto a empresa usar o sistema. O aparelho mantém uma cópia para funcionar sem internet, apagada ao sair da conta. Também guardamos cópias de segurança dos mapas por 14 dias, para recuperar algo perdido.</p>
       <h3>Exclusão</h3>
       <ul>
-        <li>Você pede a exclusão do seu perfil em <b>Minha conta</b>. O administrador também pode pedir a de outra pessoa ou a da empresa.</li>
-        <li>Quando o suporte confirma, o acesso acaba na hora. Os dados saem do sistema em 30 dias. Esse prazo protege contra exclusão por engano, e até o fim dele é possível desfazer.</li>
+        <li>Você pede a exclusão do seu perfil em <b>Minha conta</b>. O administrador exclui editores e visitantes direto, e pede a exclusão da empresa.</li>
+        <li>Quando a exclusão é confirmada, o acesso acaba na hora. Os dados saem do sistema em 30 dias. Esse prazo protege contra exclusão por engano, e até o fim dele é possível desfazer.</li>
         <li>Ao excluir uma pessoa, o histórico do que ela fez continua com a empresa, sem o nome dela. Ao excluir a empresa, sai tudo: mapas, usuários e histórico.</li>
       </ul>
       <h3>Seus direitos</h3>

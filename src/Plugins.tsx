@@ -7,8 +7,8 @@ import { PLUGINS, type PluginId } from './pluginCatalog';
 
 export type PluginRow = { empresa: string; plugin: PluginId; status: 'pedido' | 'ativo' | 'inativo'; pedido_por: string | null };
 
-/** Plugins do administrador: usar os ativos e pedir os outros ao suporte. */
-export function PluginsDialog({ user, uses, phone, onChange, onClose }: { user: User; phone: boolean; uses: Partial<Record<PluginId, { label: string; run: () => void } | string>>; onChange: () => void; onClose: () => void }) {
+/** O Editor usa os plugins ativos; o administrador pede os outros ao suporte. */
+export function PluginsDialog({ user, canAsk, canUse, uses, phone, onChange, onClose }: { user: User; canAsk: boolean; canUse: boolean; phone: boolean; uses: Partial<Record<PluginId, { label: string; run: () => void } | string>>; onChange: () => void; onClose: () => void }) {
   const [rows, setRows] = useState<PluginRow[] | null>(null);
   const load = useCallback(async () => {
     const { data } = await cloud!.from('plugins').select('empresa,plugin,status,pedido_por');
@@ -27,8 +27,8 @@ export function PluginsDialog({ user, uses, phone, onChange, onClose }: { user: 
               <Icon name={p.icon} />
               <div>
                 <b>{p.name}</b><span>{p.where}</span><p>{p.text}</p>
-                {!active ? <button disabled={busy || asked || !rows} onClick={() => act(() => access({ acao: 'pedir_plugin', plugin: p.id }))}>{asked ? 'Pedido enviado ao suporte' : 'Pedir ativação'}</button>
-                  : typeof use === 'string' ? <em>{use}</em> : use && <button className="primary" onClick={() => { onClose(); use.run(); }}>{use.label}</button>}
+                {!active && !canAsk ? <em>Não liberado. Peça ao administrador da empresa.</em> : !active ? <button disabled={busy || asked || !rows} onClick={() => act(() => access({ acao: 'pedir_plugin', plugin: p.id }))}>{asked ? 'Pedido enviado ao suporte' : 'Pedir ativação'}</button>
+                  : !canUse ? <em>Ativo. Quem usa é o Editor.</em> : typeof use === 'string' ? <em>{use}</em> : use && <button className="primary" onClick={() => { onClose(); use.run(); }}>{use.label}</button>}
               </div>
             </li>
           );

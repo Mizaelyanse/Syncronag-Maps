@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { demoData } from '../src/demo';
 import { docProblem, formatDoc, formatPhone } from '../src/doc';
 import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
-import { applyItems, hash, merge, normalize, pending, toItems, type Row } from '../src/items';
+import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { mergeRoute } from '../src/mergeRoute';
 import { addPath, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from '../src/route';
 import type { Data } from '../src/types';
@@ -131,4 +131,13 @@ test('sincronizar: trajeto junta, nome segue a regra de sempre, e o resultado é
   assert.equal(pending(applyItems(mine, m.changes), m.base, true).length, 1);
   const old = merge(mine, base, [row(`farms:${farm.id}`, theirs)], false);
   assert.equal(applyItems(mine, old.changes).farms[0].route!.length, 2, 'sem ponto de partida, vale o daqui, como antes');
+});
+
+test('quem deixa de editar: só avisa se sobrou desenho por enviar', () => {
+  const d = demoData(), base = baseOf(d), empty = normalize({ ...d, farms: [], seasons: [], crops: [], fields: [], places: [], plantings: {} });
+  assert.equal(leftover({ data: empty, base: {} }), false, 'empresa vazia');
+  assert.equal(leftover({ data: d, base }), false, 'tudo enviado');
+  assert.equal(leftover({ data: normalize({ ...d, farms: [], fields: [], places: [], plantings: {} }), base: { 'crops:soja': base['crops:soja'], ...Object.fromEntries(Object.entries(base).filter(([k]) => /^(crops|seasons):/.test(k))) } }), false, 'só a fazenda criada pelo app');
+  assert.equal(leftover({ data: { ...d, fields: d.fields.map((f, i) => (i ? f : { ...f, name: 'x' })) }, base }), true, 'talhão mudado');
+  assert.equal(leftover({ data: { ...d, farms: d.farms.map((f) => ({ ...f, name: 'x' })) }, base }), true, 'fazenda mudada');
 });

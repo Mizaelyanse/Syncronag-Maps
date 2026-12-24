@@ -259,6 +259,9 @@ dialog:has(.picker) { width: 800px; }
 .bill.late { border-color: #ff5b3a; }
 .bill p { flex: 1 1 240px; margin: 0; } .bill b, .bill span { display: block; } .bill span { color: var(--soft); }
 .remind { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 0; border: 0; } .remind legend { padding: 0 0 6px; } .sheet .check { display: flex; align-items: center; gap: 8px; } .sheet .check input { flex: none; } .remind .check { margin: 0; }
+.users li > div:first-child { min-width: 130px; }
+.users .acts select { width: 132px; }
+dialog:not(.side):has(.users .acts select) { width: min(700px, calc(100vw - 24px)); max-width: none; }
 .users .use { font-size: 13px; color: var(--soft); }
 .errors details pre { font-size: 12px; max-height: 180px; overflow: auto; }
 .st0 { background: var(--st0); } .st1 { background: var(--st1); } .st2 { background: var(--st2); } .st3 { background: var(--st3); } .st4 { background: var(--st4); }
@@ -354,6 +357,7 @@ dialog:has(.bars) { width: min(600px, calc(100vw - 24px)); max-width: none; }
 .link { background: none; border: 0; padding: 12px 0 0; color: var(--link); }
 header > .primary { flex: none; }
 .reader .desk { display: none !important; }
+.notice { padding: 10px 14px; margin: 12px 0 0; background: var(--raise); border-left: 4px solid var(--accent); border-radius: 6px; }
 .who { margin-left: auto; color: var(--soft); }
 .login { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 20px; overflow: auto; background: linear-gradient(#2a242099, #2a2420dd), url(./login-fundo.jpg) center / cover var(--bg); }
 .login form { width: 340px; max-width: 100%; display: grid; gap: 14px; padding: 28px; background: var(--bg); border-radius: 12px; }
@@ -440,7 +444,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; backgrou
 /* celular, em pé ou deitado (mesma condição de COMPACT em native.ts): o mapa ocupa tudo e as informações abrem pelo "i" */
 .info, .chip, .find, .sheet-bar { display: none; }
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
-  .app .desk { display: none !important; }
+  .app .desk, .app .menu.export { display: none !important; }
   .app { position: relative; grid: auto minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; }
   .app header { gap: 8px; padding: 7px 8px; z-index: 7; }
   .app header h1, .app header img, .app:not(.adm) header .bell, .app header .status, .pick span { display: none; }

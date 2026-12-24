@@ -3,11 +3,13 @@ import { cloud } from './cloud';
 import { isApp, VERSION } from './native';
 import { drop, keyOf, read, write } from './storage';
 
-export type Role = 'SUPORTE' | 'ADM' | 'TI' | 'TECNICO' | 'VISITANTE';
-export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; papel: 'SUPORTE' | 'ADM' | 'TECNICO'; funcao?: Role; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
+export type Role = 'SUPORTE' | 'ADM' | 'TI' | 'EDITOR' | 'TECNICO' | 'VISITANTE';
+export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; papel: 'SUPORTE' | 'ADM' | 'EDITOR' | 'TECNICO'; funcao?: Role; /** Grava nos mapas. Quem decide é o servidor. */ editaMapa?: boolean; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
 /** `papel` é o poder; a função é o nome de quem o tem. Mesma lista de supabase/functions/acessos. */
-export const ROLE: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administrador', TI: 'TI', TECNICO: 'Técnico', VISITANTE: 'Visitante' };
-export const ROLE_HINT: Record<string, string> = { ADM: 'desenha, cadastra e libera pessoas', TI: 'mesmo acesso do administrador', TECNICO: 'só visualiza', VISITANTE: 'só visualiza' };
+export const ROLE: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administrador', TI: 'TI', EDITOR: 'Editor', TECNICO: 'Técnico', VISITANTE: 'Visitante' };
+export const ROLE_HINT: Record<string, string> = { ADM: 'cuida das pessoas e dos plugins, sem editar mapas', TI: 'mesmo acesso do administrador', EDITOR: 'edita mapas, trajetos e plugins', TECNICO: 'só visualiza', VISITANTE: 'só visualiza' };
+/** `papel` antigo, guardado no aparelho antes de existir o Editor: valia o ADM. */
+export const canEdit = (u: User) => u.editaMapa ?? (u.papel === 'ADM' || u.papel === 'EDITOR');
 export const roleOf = (u: User) => ROLE[u.funcao ?? u.papel];
 
 const USER = 'syncronag-maps:user';
@@ -80,8 +82,8 @@ export function useSession() {
     }
     const old = now.current;
     await cloud!.auth.signOut({ scope: 'local' });
-    // quem só consulta não fica com cópia; o ADM pode ter alterações não enviadas
-    if (old && old.papel !== 'ADM') drop(keyOf(old.id));
+    // quem só consulta não fica com cópia; quem edita pode ter alterações não enviadas
+    if (old && !canEdit(old)) drop(keyOf(old.id));
     set(null);
     setNotice('Acesso bloqueado. Fale com o administrador da empresa ou com o suporte.');
   }, []);

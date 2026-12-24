@@ -61,14 +61,31 @@ async function passwords(A, sup) {
   check('encerrar um aparelho corta só ele', (await profile(y)) === null && !!(await profile(x))?.id);
 }
 
-async function copies(sup, adm, A) {
+async function staff(adm, A) {
+  const id = await newcomer(adm, A, 'vira');
+  const t = await signIn(A, 'vira', S), edits = async () => (await rpc('meu_perfil', t)).j?.editaMapa;
+  check('ADM transforma visitante em editor', (await edits()) === false && (await fn(adm, { acao: 'mudar_funcao', id, funcao: 'EDITOR' })).s === 200 && (await edits()) === true);
+  check('ADM exclui direto, e corta na hora', (await fn(adm, { acao: 'excluir_usuario', id })).s === 200 && (await edits()) === undefined);
+  check('ADM desfaz a exclusão', (await fn(adm, { acao: 'restaurar_usuario', id })).s === 200 && (await edits()) === true);
+}
+
+/** Empresa anterior ao Editor: o ADM edita até a primeira pessoa virar Editor. */
+async function older(sup, B, admB) {
+  await sql(`delete from auth.users where id = (select id from public.perfis where empresa = '${B}' and papel = 'EDITOR'); update public.empresas set adm_edita = true where codigo = '${B}'; select 1`);
+  const write = async (i) => (await req('/rest/v1/maps_items', { t: admB, method: 'POST', body: { empresa: B, kind: 'farms', id: i, data: { id: i, name: 'x' } } })).s;
+  check('empresa antiga: ADM ainda edita', (await rpc('meu_perfil', admB)).j.editaMapa === true && (await write('antiga')) === 201);
+  await newcomer(admB, B, 'primeiro', 'EDITOR');
+  check('com o primeiro Editor, o ADM deixa de editar', (await rpc('meu_perfil', admB)).j.editaMapa === false && (await write('depois')) >= 400);
+}
+
+async function copies(sup, adm, ed, A) {
   const names = async () => (await req(`/rest/v1/maps_items?deleted=eq.false&select=id,data&order=id`, { t: adm })).j.map((i) => `${i.id}:${i.data.name}`).join();
   const start = await names();
   check('copiar agora', (await fn(sup, { acao: 'copiar_agora', empresa: A })).s === 200);
   const list = (await req(`/rest/v1/copias?empresa=eq.${A}&select=id,itens,motivo`, { t: sup })).j;
   check('ADM não vê cópias, nem copia, nem volta', (await req('/rest/v1/copias?select=id', { t: adm })).j.length === 0 && (await fn(adm, { acao: 'copiar_agora', empresa: A })).s >= 400 && (await fn(adm, { acao: 'voltar_copia', empresa: A, copia: list[0].id })).s >= 400);
-  await req('/rest/v1/maps_items?id=eq.f1', { t: adm, method: 'PATCH', body: { data: { id: 'f1', name: 'estragado' } } });
-  await req('/rest/v1/maps_items?id=eq.f2', { t: adm, method: 'PATCH', body: { deleted: true, data: {} } });
+  await req('/rest/v1/maps_items?id=eq.f1', { t: ed, method: 'PATCH', body: { data: { id: 'f1', name: 'estragado' } } });
+  await req('/rest/v1/maps_items?id=eq.f2', { t: ed, method: 'PATCH', body: { deleted: true, data: {} } });
   check('estragou de verdade', (await names()) !== start);
   check('voltar para a cópia', (await fn(sup, { acao: 'voltar_copia', empresa: A, copia: list[0].id })).s === 200 && (await names()) === start, await names());
   const undo = (await req(`/rest/v1/copias?empresa=eq.${A}&motivo=eq.antes de voltar&select=id`, { t: sup })).j;
@@ -106,23 +123,25 @@ async function main() {
   const sup = await signIn('syncronag', 'zzauto', senha);
   check('suporte entra', !!sup);
 
-  const tag = Date.now() % 1e6, create = async (x) => (await fn(sup, { acao: 'criar_empresa', nome: `Zz Auto ${x} ${tag}`, pessoas: ['ADM', 'TI', 'TECNICO', 'VISITANTE'].map((funcao) => ({ funcao, nome: funcao, login: funcao.toLowerCase(), senha: S })) })).j.empresa;
+  const tag = Date.now() % 1e6, create = async (x) => (await fn(sup, { acao: 'criar_empresa', nome: `Zz Auto ${x} ${tag}`, pessoas: ['ADM', 'TI', 'EDITOR', 'TECNICO', 'VISITANTE'].map((funcao) => ({ funcao, nome: funcao, login: funcao.toLowerCase(), senha: S })) })).j.empresa;
   const [A, B] = await Promise.all([create('A'), create('B')]);
   check('criar empresas', !!A && !!B, [A, B]);
-  const [adm, ti, tec, vis, admB] = await Promise.all([[A, 'adm'], [A, 'ti'], [A, 'tecnico'], [A, 'visitante'], [B, 'adm']].map(([e, l]) => signIn(e, l, S)));
-  check('todos entram', adm && ti && tec && vis && admB);
+  const [adm, ti, ed, tec, vis, admB, edB] = await Promise.all([[A, 'adm'], [A, 'ti'], [A, 'editor'], [A, 'tecnico'], [A, 'visitante'], [B, 'adm'], [B, 'editor']].map(([e, l]) => signIn(e, l, S)));
+  check('todos entram', adm && ti && ed && tec && vis && admB && edB);
   const people = (await req(`/rest/v1/perfis?empresa=eq.${A}&select=id,login`, { t: sup })).j, id = (l) => people.find((p) => p.login === l).id;
 
   // mapas
   const item = (empresa, i, data = { id: i, name: 'x' }) => ({ empresa, kind: 'farms', id: i, data });
-  check('ADM grava', (await req('/rest/v1/maps_items', { t: adm, method: 'POST', body: item(A, 'f1') })).s === 201);
-  check('TI grava', (await req('/rest/v1/maps_items', { t: ti, method: 'POST', body: item(A, 'f2') })).s === 201);
-  check('B grava', (await req('/rest/v1/maps_items', { t: admB, method: 'POST', body: item(B, 'fb') })).s === 201);
-  await Promise.all(Object.entries({ tec, vis }).map(async ([who, t]) => {
+  check('Editor grava', (await req('/rest/v1/maps_items', { t: ed, method: 'POST', body: item(A, 'f1') })).s === 201);
+  check('Editor grava de novo', (await req('/rest/v1/maps_items', { t: ed, method: 'POST', body: item(A, 'f2') })).s === 201);
+  check('Editor da B grava', (await req('/rest/v1/maps_items', { t: edB, method: 'POST', body: item(B, 'fb') })).s === 201);
+  await Promise.all(Object.entries({ adm, ti, tec, vis }).map(async ([who, t]) => {
     check(`${who} vê os mapas`, (await req('/rest/v1/maps_items?select=id', { t })).j.length === 2);
     check(`${who} não grava`, (await req('/rest/v1/maps_items', { t, method: 'POST', body: item(A, 'hack') })).s >= 400);
+    check(`${who} não altera`, (await req('/rest/v1/maps_items?id=eq.f1', { t, method: 'PATCH', body: { deleted: true } })).j.length === 0);
+    check(`${who} sabe que não edita`, (await rpc('meu_perfil', t)).j.editaMapa === false);
   }));
-  await Promise.all(Object.entries({ adm, ti, tec, vis }).map(async ([who, t]) => {
+  await Promise.all(Object.entries({ adm, ti, ed, tec, vis }).map(async ([who, t]) => {
     const seen = await Promise.all(['empresas?codigo', 'perfis?empresa', 'maps_items?empresa', 'plugins?empresa', 'avisos?empresa', 'auditoria?empresa', 'pedidos?empresa', 'auditoria_selos?empresa', 'empresas_logo?empresa'].map((x) => req(`/rest/v1/${x}=eq.${B}`, { t })));
     check(`${who} da A não vê nada da B`, seen.every((r) => Array.isArray(r.j) && !r.j.length), seen.map((r) => r.j));
     check(`${who} da A não grava na B`, (await req('/rest/v1/maps_items', { t, method: 'POST', body: item(B, 'hack') })).s >= 400);
@@ -134,6 +153,10 @@ async function main() {
   const denied = async (name, t, body) => { const r = await fn(t, body); check(name, r.s >= 400, r); };
   await Promise.all([
     denied('ADM não cria ADM', adm, { acao: 'criar_usuario', nome: 'x', login: 'x1', senha: S, funcao: 'ADM' }),
+    denied('Editor não cria ninguém', ed, { acao: 'criar_usuario', nome: 'x', login: 'x2', senha: S, funcao: 'VISITANTE' }),
+    denied('Editor não pede plugin', ed, { acao: 'pedir_plugin', plugin: 'locais' }),
+    denied('ADM não exclui TI', adm, { acao: 'excluir_usuario', id: id('ti') }),
+    denied('ADM não promove a ADM', adm, { acao: 'mudar_funcao', id: id('visitante'), funcao: 'ADM' }),
     denied('visitante não cria ninguém', vis, { acao: 'criar_usuario', nome: 'x', login: 'x2', senha: S, funcao: 'VISITANTE' }),
     denied('ADM não mexe em gente da B', admB, { acao: 'trocar_senha', id: id('tecnico'), senha: S }),
     denied('ADM não libera plugin', adm, { acao: 'definir_plugin', empresa: A, plugin: 'locais', ativo: true }),
@@ -153,7 +176,7 @@ async function main() {
   await sql(`update public.auditoria set alvo = 'mexido' where id = (select id from public.auditoria where empresa = '${A}' order by em limit 1); select 1`);
   check('selo acusa adulteração', (await req('/rest/v1/rpc/verificar_selo', { method: 'POST', body: { p_codigo: seal.j.codigo } })).j?.integro === false);
 
-  await Promise.all([lockout(sup, adm, admB, A), passwords(A, sup), copies(sup, adm, A), billing(sup, adm, B), reports(sup, adm)]);
+  await Promise.all([lockout(sup, adm, admB, A), passwords(A, sup), copies(sup, adm, ed, A), staff(adm, A), older(sup, B, admB), billing(sup, adm, B), reports(sup, adm)]);
 
   // bloqueio vale na hora, mesmo com a sessão aberta
   await fn(sup, { acao: 'ativar_usuario', id: id('tecnico'), ativo: false });

@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { newPassword, RoleSelect, type Ticket, useAction, values } from './Access';
+import { newPassword, ROLES_SUPPORT, RoleSelect, type Ticket, useAction, values } from './Access';
 import { Icon } from './Icon';
 import { docProblem, formatDoc, formatPhone, UFS } from './doc';
 import { access } from './session';
@@ -29,7 +29,7 @@ const person = (funcao: string): Person => ({ key: ++serial, funcao, nome: '', l
 
 /** Cadastro de cliente: a empresa e as pessoas dela, cada uma com a sua função. */
 export function NewCompany({ onDone, onCancel }: { onDone: (empresa: string, ticket: Ticket) => void; onCancel: () => void }) {
-  const [people, setPeople] = useState<Person[]>(() => [person('ADM')]);
+  const [people, setPeople] = useState<Person[]>(() => [person('ADM'), person('EDITOR')]);
   const { busy, error, act } = useAction(async () => {});
   const patch = (key: number, p: Partial<Person>) => setPeople((l) => l.map((x) => (x.key === key ? { ...x, ...p } : x)));
 
@@ -48,17 +48,17 @@ export function NewCompany({ onDone, onCancel }: { onDone: (empresa: string, tic
       <h3>Empresa</h3>
       <div className="sheet"><CompanyFields /></div>
       <h3>Pessoas</h3>
-      <p>A primeira é o administrador responsável. Você pode incluir outras agora ou depois, na pasta da empresa.</p>
+      <p>A primeira é o administrador responsável, que cuida das pessoas. Só o Editor desenha e altera os mapas. Você pode tirar ou incluir pessoas agora, ou depois, na pasta da empresa.</p>
       {people.map((p, i) => (
         <div key={p.key} className="sheet person">
-          <label>Função{i === 0 ? <input value="Administrador responsável" disabled /> : <RoleSelect value={p.funcao} options={['ADM', 'TI', 'TECNICO', 'VISITANTE']} onChange={(funcao) => patch(p.key, { funcao })} />}</label>
+          <label>Função{i === 0 ? <input value="Administrador responsável" disabled /> : <RoleSelect value={p.funcao} options={ROLES_SUPPORT} onChange={(funcao) => patch(p.key, { funcao })} />}</label>
           <label>Nome<input value={p.nome} maxLength={80} required onChange={(e) => patch(p.key, { nome: e.target.value })} /></label>
           <label>Usuário<input value={p.login} maxLength={40} autoCapitalize="none" autoComplete="off" required onChange={(e) => patch(p.key, { login: e.target.value })} /></label>
           <label>Senha inicial<input value={p.senha} minLength={8} maxLength={72} autoComplete="off" required onChange={(e) => patch(p.key, { senha: e.target.value })} /></label>
           {i > 0 && <button type="button" className="remove" aria-label={`Tirar ${p.nome || 'pessoa'}`} title="Tirar" onClick={() => setPeople((l) => l.filter((x) => x.key !== p.key))}><Icon name="close" /></button>}
         </div>
       ))}
-      <button type="button" disabled={people.length >= 20} onClick={() => setPeople((l) => [...l, person('TI')])}>Incluir outra pessoa</button>
+      <button type="button" disabled={people.length >= 20} onClick={() => setPeople((l) => [...l, person('VISITANTE')])}>Incluir outra pessoa</button>
       {error && <p className="warn" role="alert">{error}</p>}
       <div className="row"><button className="primary" disabled={busy}>{busy ? 'Liberando' : 'Liberar empresa'}</button><button type="button" onClick={onCancel}>Cancelar</button></div>
     </form>

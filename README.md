@@ -14,10 +14,14 @@ Entrada com empresa, usuário e senha. O nome da empresa vale com ou sem acento 
 | Função | O que faz |
 |---|---|
 | Suporte | Cadastra empresas e pessoas, responde pedidos, envia notificações, libera plugins, emite auditoria com selo, bloqueia e exclui |
-| Administrador e TI | Desenham os mapas, preenchem as fichas, liberam técnicos e visitantes, e pedem ao suporte plugins, exclusões e selos |
-| Técnico e visitante | Só consultam e navegam |
+| Administrador e TI | Cuidam das pessoas (criam, bloqueiam e excluem editores e visitantes), pedem plugins, selos e a exclusão da empresa, veem e exportam os mapas. Não editam mapas |
+| Editor | Desenha e altera mapas, trajetos, cadastros e o que vier dos plugins liberados |
+| Visitante | Só consulta e navega. Técnico é o mesmo, mantido para quem já tinha |
+| Operador | Reservado. Aparece desligado na lista |
 
-No banco, `papel` é o poder (`SUPORTE`, `ADM`, `TECNICO`) e `funcao` é o nome (`ADM` ou `TI`; `TECNICO` ou `VISITANTE`). Regra de acesso usa `papel`; tela e auditoria mostram `funcao`.
+No banco, `papel` é o poder (`SUPORTE`, `ADM`, `EDITOR`, `TECNICO`) e `funcao` é o nome (`ADM` ou `TI`; `TECNICO` ou `VISITANTE`). Regra de acesso usa `papel`; tela e auditoria mostram `funcao`.
+
+Quem grava nos mapas é decidido por `pode_editar()`, no banco. Empresas anteriores ao Editor têm `adm_edita`: o ADM segue editando até o primeiro Editor ser criado.
 
 Excluir uma pessoa ou empresa corta o acesso na hora e apaga os dados 30 dias depois (`limpar_exclusoes`, todo dia pelo `pg_cron`). O suporte pode ativar o código no celular (qualquer aplicativo autenticador). A exigência fica no banco e na função `acessos`: sem o código, a senha sozinha não dá acesso a nada. Quem perde o celular entra com um código reserva.
 
@@ -29,7 +33,7 @@ O trajeto mudado em dois aparelhos é juntado por `src/mergeRoute.ts`, e a fazen
 
 O selo de auditoria é conferido em `?selo=CÓDIGO`, sem login.
 
-As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql` e `011_agendamento.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
+As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql` e `012_editor.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
 Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
 
 ## Plugins

@@ -18,9 +18,12 @@ const PLUGINS: Record<string, string> = { trajeto: 'Rotas', locais: 'Locais e á
 // função é o nome; papel é o poder. Mesma lista de src/session.ts
 const FUNCOES: Record<string, { papel: string; nome: string }> = {
   ADM: { papel: 'ADM', nome: 'administrador' }, TI: { papel: 'ADM', nome: 'TI' },
+  EDITOR: { papel: 'EDITOR', nome: 'editor' },
   TECNICO: { papel: 'TECNICO', nome: 'técnico' }, VISITANTE: { papel: 'TECNICO', nome: 'visitante' },
   SUPORTE: { papel: 'SUPORTE', nome: 'suporte' },
 };
+/** Poderes que o ADM (ou TI) da empresa cria, bloqueia, muda e exclui. ADM e TI são com o suporte. */
+const DA_EMPRESA = ['EDITOR', 'TECNICO'];
 const CATEGORIAS = ['geral', 'pagamento', 'manutencao', 'urgente'];
 const DIAS = 30;
 
@@ -79,7 +82,7 @@ const zerarFalhas = async (id: string) => { certo(await db.from('tentativas').up
 /** Confere a senha, contando os erros. Devolve a sessão nova, ou recusa com o motivo. */
 async function conferirSenha(p: Perfil, senha: unknown, agente: string, errado = ERRADO) {
   const { data: t } = await db.from('tentativas').select('espera_ate').eq('usuario', p.id).maybeSingle();
-  const travado = 'Acesso travado por muitas senhas erradas. Peça para liberar: o administrador da empresa libera técnicos e visitantes, e o suporte libera os outros.';
+  const travado = 'Acesso travado por muitas senhas erradas. Peça para liberar: o administrador da empresa libera editores e visitantes, e o suporte libera os administradores.';
   const espera = (ate: string) => { const min = Math.max(1, Math.ceil((Date.parse(ate) - Date.now()) / 60000)); return `Muitas tentativas. Espere ${min} ${min === 1 ? 'minuto' : 'minutos'}.`; };
   if (t?.espera_ate === 'infinity') throw new Recusa(travado);
   if (t?.espera_ate && Date.parse(t.espera_ate) > Date.now()) throw new Recusa(espera(t.espera_ate));
@@ -225,7 +228,7 @@ async function dosUsuarios(eu: Perfil, b: any) {
     let funcao = String(b.funcao ?? b.papel ?? 'TECNICO');
     if (empresa === 'syncronag') funcao = 'SUPORTE';
     exige(FUNCOES[funcao] && (funcao === 'SUPORTE') === (empresa === 'syncronag'), 'Função inválida.');
-    exige(suporte || FUNCOES[funcao].papel === 'TECNICO', 'Administradores e TI são criados pelo suporte.');
+    exige(suporte || DA_EMPRESA.includes(FUNCOES[funcao].papel), 'Administradores e TI são criados pelo suporte.');
     const { data } = await db.from('empresas').select('excluida').eq('codigo', empresa).maybeSingle();
     exige(data && !data.excluida, 'Empresa não encontrada.');
     const novo = await criarUsuario(empresa, funcao, b);
@@ -233,7 +236,7 @@ async function dosUsuarios(eu: Perfil, b: any) {
     return novo;
   }
   const { data: alvo } = await db.from('perfis').select(`${COLUNAS},excluir_em`).eq('id', String(b.id)).maybeSingle<any>();
-  exige(alvo && (suporte || (alvo.empresa === eu.empresa && alvo.papel === 'TECNICO')), 'Usuário não encontrado.');
+  exige(alvo && (suporte || (alvo.empresa === eu.empresa && DA_EMPRESA.includes(alvo.papel))), 'Usuário não encontrado.');
   exige(alvo.id !== eu.id, 'Use "Minha conta" para mudar o seu próprio acesso.');
   exige(!alvo.excluir_em || b.acao === 'restaurar_usuario', 'Este perfil está em exclusão. Desfaça a exclusão antes.');
 
@@ -255,7 +258,6 @@ async function dosUsuarios(eu: Perfil, b: any) {
     await auditar(eu, alvo.empresa, `Nova senha gerada para ${marca(alvo)}`);
     return {};
   }
-  exige(suporte, 'Só o suporte pode fazer isso.');
   const outroAdm = async () => {
     const { count } = await db.from('perfis').select('id', { count: 'exact', head: true }).eq('empresa', alvo.empresa).eq('papel', alvo.papel).eq('ativo', true).neq('id', alvo.id);
     return (count ?? 0) > 0;
@@ -263,6 +265,7 @@ async function dosUsuarios(eu: Perfil, b: any) {
   if (b.acao === 'mudar_funcao') {
     const funcao = String(b.funcao);
     exige(FUNCOES[funcao] && funcao !== 'SUPORTE' && alvo.papel !== 'SUPORTE', 'Função inválida.');
+    exige(suporte || DA_EMPRESA.includes(FUNCOES[funcao].papel), 'Administradores e TI são criados pelo suporte.');
     if (funcao === alvo.funcao) return {};
     exige(alvo.papel !== 'ADM' || FUNCOES[funcao].papel === 'ADM' || (await outroAdm()), 'É a única pessoa com acesso de administrador. Libere outra antes.');
     certo(await db.from('perfis').update({ funcao, papel: FUNCOES[funcao].papel }).eq('id', alvo.id));
@@ -270,12 +273,12 @@ async function dosUsuarios(eu: Perfil, b: any) {
     return {};
   }
   if (b.acao === 'excluir_usuario') {
-    exige(alvo.papel === 'TECNICO' || (await outroAdm()), alvo.papel === 'ADM' ? 'É a única pessoa com acesso de administrador. Libere outra antes, ou exclua a empresa.' : 'É a única pessoa do suporte.');
+    exige(DA_EMPRESA.includes(alvo.papel) || (await outroAdm()), alvo.papel === 'ADM' ? 'É a única pessoa com acesso de administrador. Libere outra antes, ou exclua a empresa.' : 'É a única pessoa do suporte.');
     const quando = new Date(Date.now() + DIAS * 864e5);
     certo(await db.from('perfis').update({ ativo: false, excluir_em: quando.toISOString() }).eq('id', alvo.id));
     await baixar(eu, { tipo: 'excluir_perfil', perfil: alvo.id });
     await auditar(eu, alvo.empresa, `Perfil de ${marca(alvo)} excluído. Os dados saem em ${DIAS} dias`);
-    if (alvo.papel !== 'SUPORTE') await avisarAdm(eu, alvo.empresa, 'Perfil excluído', `O perfil de ${alvo.nome} foi excluído e já não entra no sistema. Os dados pessoais saem de vez em ${quando.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}. Até lá, o suporte pode desfazer.`);
+    if (suporte && alvo.papel !== 'SUPORTE') await avisarAdm(eu, alvo.empresa, 'Perfil excluído', `O perfil de ${alvo.nome} foi excluído e já não entra no sistema. Os dados pessoais saem de vez em ${quando.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}. Até lá, o suporte pode desfazer.`);
     return {};
   }
   if (b.acao === 'restaurar_usuario') {

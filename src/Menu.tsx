@@ -9,7 +9,7 @@ import { LogoField } from './logo';
 
 export type MenuItem = { icon: IconName; label: string; run: () => void; count?: number } | 'line';
 
-/** Menu lateral, igual para suporte, administrador e técnico: muda só a lista de itens. */
+/** Menu lateral, igual para todos: muda só a lista de itens. */
 export function SideMenu({ user, logo, items, onClose }: { user: User; /** Logo do cliente. */ logo?: string | null; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);

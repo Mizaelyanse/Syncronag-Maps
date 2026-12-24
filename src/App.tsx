@@ -27,7 +27,7 @@ import { SupportScreen } from './Support';
 import { addPath, formatMeters, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from './route';
 import { useRecorder } from './recorder';
 import { read, write } from './storage';
-import { useSession, type User } from './session';
+import { canEdit, useSession, type User } from './session';
 import { cloud } from './cloud';
 import { COMPACT, isApp } from './native';
 import { cleanPolygon, formatHa, hectares, geoJsonLines, parseGeoJson, parseKml, parseLines, splitPolygon, toKml, type Imported, labelPoint } from './geo';
@@ -76,7 +76,7 @@ function Main() {
   if (!accepted) screen = <TermsScreen onAccept={() => setAccepted(true)} />;
   else if (session.waiting) screen = <CodeScreen onDone={session.refresh} onExit={() => { session.signOut().catch(() => {}); }} />;
   else if (user?.papel === 'SUPORTE') screen = <SupportScreen key={user.id} me={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} />;
-  else if (user) screen = <MapApp key={user.id + user.papel + user.trocarSenha} user={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} onLogin={() => {}} />;
+  else if (user) screen = <MapApp key={user.id + user.papel + canEdit(user) + user.trocarSenha} user={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} onLogin={() => {}} />;
   else if (demo) screen = <MapApp key="demo" user={null} onSignOut={session.signOut} onPassword={() => {}} onAccount={() => {}} onLogin={() => setDemo(false)} />;
   else screen = <LoginScreen notice={session.notice} onDemo={() => setDemo(true)} />;
 
@@ -339,8 +339,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     return () => { on = false; document.removeEventListener('visibilitychange', ask); lock?.release(); };
   }, [goal]);
 
-  // gravar andando: plugin do aplicativo, e só para o administrador
-  const { rec, start: startRec, clear: clearRec } = useRecorder(isApp && user?.papel === 'ADM' ? user.id : undefined, (text) => setToast({ text }));
+  // gravar andando: plugin do aplicativo, e só para quem edita os mapas
+  const { rec, start: startRec, clear: clearRec } = useRecorder(isApp && user && canEdit(user) ? user.id : undefined, (text) => setToast({ text }));
   function record() {
     setGoal(null);
     setSelectedId(null);
@@ -382,7 +382,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     if (read(ROUTE_TIP)) return draw();
     setDialog({
       title: 'O caminho fica melhor gravado andando',
-      text: 'Para navegar com precisão depois, percorra o caminho de verdade. No aplicativo Android, entre como administrador e abra o menu, Plugins, Rotas. Ou grave com um GPS tipo Garmin e importe o arquivo GPX. Desenhado à mão, ele pode ficar alguns metros fora do lugar.',
+      text: 'Para navegar com precisão depois, percorra o caminho de verdade. No aplicativo Android, entre como Editor e abra o menu, Plugins, Rotas. Ou grave com um GPS tipo Garmin e importe o arquivo GPX. Desenhado à mão, ele pode ficar alguns metros fora do lugar.',
       ok: 'Importar do GPS', run: () => file.current?.click(), alt: { label: 'Desenhar mesmo assim', run: draw }, mute: ROUTE_TIP,
     });
   }
@@ -503,7 +503,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     title: 'Sair da conta?', text: 'Os mapas continuam salvos na empresa. Para voltar, você vai precisar da empresa, do usuário e da senha.', ok: 'Sair',
     run: async () => {
       try {
-        if (!(await store.syncNow()) && user?.papel === 'ADM') return setToast({ text: 'Ainda há alterações não enviadas. Conecte-se à internet antes de sair.' });
+        if (!(await store.syncNow()) && !store.reader) return setToast({ text: 'Ainda há alterações não enviadas. Conecte-se à internet antes de sair.' });
         await onSignOut();
       } catch {
         setToast({ text: 'Não consegui sair. Verifique a internet e tente de novo.' });
@@ -512,13 +512,13 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   });
   const adm = user?.papel === 'ADM';
   const menuItems: MenuItem[] = [
-    ...(adm && !reader && !narrow ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
+    ...(user && !reader && !narrow ? [{ icon: 'list', label: 'Cadastros', run: () => setPanel('registry') } as const] : []),
     ...(adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
     { icon: 'chart', label: 'Resumo da fazenda', run: () => setPanel('summary') },
     { icon: 'sun', label: sun ? 'Desligar modo sol' : 'Modo sol', run: () => setSun(!sun) },
     ...(narrow ? [{ icon: 'sync', label: 'Sincronizar agora', run: () => { store.syncNow().then((ok) => setToast({ text: ok ? 'Tudo sincronizado.' : 'Não consegui sincronizar. Verifique a internet.' })); } } as const] : []),
-    ...(adm ? [{ icon: 'plugin', label: 'Plugins', run: () => setPanel('plugins') } as const] : []),
+    ...(adm || (user && canEdit(user)) ? [{ icon: 'plugin', label: 'Plugins', run: () => setPanel('plugins') } as const] : []),
     ...(isApp ? [{ icon: 'down', label: 'Procurar atualização', run: () => { findUpdate().then((r) => (r ? setRelease(r) : setToast({ text: 'Você já está na versão mais nova.' })), () => setToast({ text: 'Não consegui verificar. Confira a internet.' })); } } as const] : []),
     'line',
     { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
@@ -578,13 +578,13 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           <input aria-label="Buscar local" placeholder="Município ou coordenadas" value={query} onChange={(e) => setQuery(e.target.value)} />
           <button aria-label="Buscar" disabled={searching}><Icon name="search" /></button>
         </form>
-        <div className="menu desk">
+        <div className={adm && !isApp ? 'menu export' : 'menu desk'}>
           <button disabled={tool !== 'pan'} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="file" /> Arquivo</button>
           {menu && <>
             <div className="shade" onClick={() => setMenu(false)} />
             <div className="menu-list">
               <button disabled={!fields.length} onClick={() => { setMenu(false); setPanel('print'); }}>Imprimir mapa ou salvar em PDF</button>
-              <button onClick={() => file.current?.click()}>Importar talhões, trajeto ou backup</button>
+              {!reader && <button onClick={() => file.current?.click()}>Importar talhões, trajeto ou backup</button>}
               <button onClick={() => download('talhoes.kml', 'application/vnd.google-earth.kml+xml', toKml(data, fields, (f) => cropOf(f)?.color ?? NO_CROP_COLOR, (f) => cropOf(f)?.name ?? 'Sem cultura', places.map((p) => ({ name: placeTitle(p), type: placeType(p.type).name, color: placeType(p.type).color, geometry: p.geometry }))))}>Exportar KML para o Google Earth</button>
               <button onClick={() => download('syncronag-maps-backup.json', 'application/json', JSON.stringify(data))}>Baixar backup completo</button>
             </div>
@@ -752,7 +752,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
                   </button></li>
                 ))}
               </ul>
-            ) : <p className="empty">{reader ? 'O administrador ainda não desenhou os talhões.' : 'Nenhum talhão ainda. Use Desenhar ou importe um KML em Arquivo.'}</p>}
+            ) : <p className="empty">{adm && !isApp && store.reader ? 'Nenhum talhão ainda. Quem desenha é o Editor. Você libera um em Usuários da empresa.' : reader ? 'Os talhões ainda não foram desenhados.' : 'Nenhum talhão ainda. Use Desenhar ou importe um KML em Arquivo.'}</p>}
           </section>
         </>}
       </aside>
@@ -768,12 +768,13 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         snapshot={(w, h) => map.current!.snapshot(w, h, fields, showRoute ? route : NO_ROUTE, showPlaces ? places : NO_PLACES)} onClose={() => setPanel(null)} />}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
       {user && panel === 'plugins' && (
-        <PluginsDialog user={user} phone={narrow || isApp} onChange={onAccount} onClose={() => setPanel(null)} uses={{
+        <PluginsDialog user={user} canAsk={adm} canUse={canEdit(user)} phone={narrow || isApp} onChange={onAccount} onClose={() => setPanel(null)} uses={{
           trajeto: !isApp ? (narrow ? 'Ativo. Para gravar andando, use o aplicativo Android.' : { label: 'Desenhar trajeto', run: startRoute }) : rec ? 'Já há uma gravação aberta no mapa.' : { label: 'Gravar trajeto', run: record },
           locais: { label: 'Marcar no mapa', run: () => setPanel('picker') },
         }} />
       )}
       {panel === 'registry' && <Registry data={data} change={change} onNewFarm={() => { setPanel(null); newFarm(); }} onOpenFarm={(id) => { setPanel(null); openFarm(id); }} onDeleteFarm={(id) => { setPanel(null); deleteFarm(id); }} onClose={() => setPanel(null)} />}
+      {store.unsent && <AskDialog title="Você tem mudanças que não foram enviadas" text="Agora só o Editor grava nos mapas. Baixe o arquivo com as suas mudanças e passe a quem é Editor, que pode importar em Arquivo." ok="Baixar" run={() => download('mudancas-nao-enviadas.json', 'application/json', JSON.stringify(store.unsent))} onClose={store.forgetUnsent} />}
       {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Talhões desenhados na demonstração deste navegador: ${store.guest.fields.length}. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}
       {dialog && <AskDialog key={dialog.title} {...dialog} onClose={() => setDialog(null)} />}
     </div>
