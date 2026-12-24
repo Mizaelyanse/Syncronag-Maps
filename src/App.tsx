@@ -554,6 +554,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const adm = user?.papel === 'ADM';
   /** Só vê e navega: sem menu, sem notificações e sem exportar. */
   const visitor = user?.funcao === 'VISITANTE';
+  /** Satélite é de quem mapeia: visitante, operador e técnico navegam no fundo branco, sem baixar imagem. */
+  const plain = user?.papel === 'TECNICO';
   const soil = useSoil(user);
   // análises e ordens são da safra em que foram feitas: a safra nova começa limpa
   const soilRows = useMemo(() => soil.rows.filter((r) => seasonOf(data, r) === data.seasonId), [soil.rows, data.seasons, data.seasonId]);
@@ -676,7 +678,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       </header>
 
       <main>
-        <MapView ref={map} items={items} ground={ground} sun={sun} compare={tool === 'pan' ? compare : null} route={showRoute || tool === 'route' || tool === 'erase' || target ? route : NO_ROUTE} placing={placing} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} names={names} places={showPlaces ? places : NO_PLACES} onSelect={(id) => {
+        <MapView ref={map} items={items} ground={ground} plain={plain} sun={sun} compare={tool === 'pan' ? compare : null} route={showRoute || tool === 'route' || tool === 'erase' || target ? route : NO_ROUTE} placing={placing} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} names={names} places={showPlaces ? places : NO_PLACES} onSelect={(id) => {
           setSelectedId(id);
           setSheet(!!id);
           const f = fields.find((x) => x.id === id), p = places.find((x) => x.id === id);
@@ -805,11 +807,11 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           <section>
             <h2>Mapa</h2>
             {fields.length > 0 && data.seasons.length > 1 && <div className="row"><button disabled={!!goal || !!rec} onClick={startCompare}>Comparar duas safras</button></div>}
-            <p id="fundo">Fundo do mapa</p>
-            <div className="switch ground" role="radiogroup" aria-labelledby="fundo">{GROUNDS.map(([g, name]) => <button key={g} role="radio" aria-checked={ground === g} onClick={() => { setGround(g); write(GROUND, g); }}>{name}</button>)}</div>
-            {ground !== 'satelite' && !reader && <p className="empty">Ao desenhar, o satélite volta sozinho.</p>}
+            {!plain && <><p id="fundo">Fundo do mapa</p>
+            <div className="switch ground" role="radiogroup" aria-labelledby="fundo">{GROUNDS.map(([g, name]) => <button key={g} role="radio" aria-checked={ground === g} onClick={() => { setGround(g); write(GROUND, g); }}>{name}</button>)}</div></>}
+            {!plain && ground !== 'satelite' && !reader && <p className="empty">Ao desenhar, o satélite volta sozinho.</p>}
             <label className="slider">Intensidade das cores<input type="range" min="0" max="1" step="0.05" value={opacity} onChange={(e) => setOpacity(+e.target.value)} /></label>
-            <label className="check"><input type="checkbox" disabled={ground !== 'satelite'} checked={names && ground === 'satelite'} onChange={(e) => setNames(e.target.checked)} />Estradas e nomes de lugares</label>
+            {!plain && <label className="check"><input type="checkbox" disabled={ground !== 'satelite'} checked={names && ground === 'satelite'} onChange={(e) => setNames(e.target.checked)} />Estradas e nomes de lugares</label>}
             <label className="check"><input type="checkbox" checked={sun} onChange={(e) => setSun(e.target.checked)} />Modo sol, para ler na claridade</label>
             {route.length > 0 && <label className="check"><input type="checkbox" checked={showRoute} onChange={(e) => setShowRoute(e.target.checked)} />Trajeto</label>}
             {places.length > 0 && <label className="check"><input type="checkbox" checked={showPlaces} onChange={(e) => setShowPlaces(e.target.checked)} />Locais e áreas especiais</label>}

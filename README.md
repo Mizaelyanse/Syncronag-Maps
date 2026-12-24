@@ -2,7 +2,7 @@
 
 **[Baixar o aplicativo Android (APK)](https://mizaelyanse.github.io/Syncronag-Maps/syncronag-maps.apk)** · **[Abrir no computador](https://mizaelyanse.github.io/Syncronag-Maps/)**
 
-Mapa da fazenda com talhões numerados e coloridos por cultura, sobre imagem de satélite.
+Mapa da fazenda com talhões numerados e coloridos por cultura, sobre imagem de satélite. Visitante, operador e técnico veem sempre o fundo branco (`plain` em `src/MapView.tsx`), sem baixar imagem da Esri.
 
 - **Desktop:** desenha, edita e divide talhões, preenche a ficha por safra, importa KML/GeoJSON, exporta KML e backup.
 - **Celular:** consulta e navegação para todos; o Editor também desenha e cadastra, pelo botão Editar mapa.

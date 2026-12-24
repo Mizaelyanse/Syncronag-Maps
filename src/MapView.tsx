@@ -153,6 +153,8 @@ type Props = {
   names: boolean;
   places: Place[];
   ground: Ground;
+  /** Fundo branco sempre, até com o mapa vazio: nenhuma imagem de satélite é baixada. */
+  plain?: boolean;
   /** Modo sol: satélite mais claro e cores mais vivas. */
   sun: boolean;
   /** Outra safra, à direita da divisória. */
@@ -185,7 +187,8 @@ export function MapView(props: Props) {
 
   /** Quem desenha precisa da foto, e uma fazenda vazia num fundo liso não mostraria nada: nesses casos o satélite volta. */
   function groundNow(): Ground {
-    const { ground, tool, items, route, places } = live.current;
+    const { ground, tool, items, route, places, plain } = live.current;
+    if (plain) return 'branco';
     return (tool === 'pan' || tool === 'erase') && (items.length || route.length || places.length) ? ground : 'satelite';
   }
   function paintGround() {
