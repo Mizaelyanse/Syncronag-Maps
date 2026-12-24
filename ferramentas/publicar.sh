@@ -16,13 +16,14 @@ COD=$(( $(grep -oP 'versionCode \K[0-9]+' android/app/build.gradle) + 1 ))
 sed -i "s/^  \"version\": \".*\"/  \"version\": \"$V\"/" package.json
 sed -i "s/versionCode [0-9]*/versionCode $COD/; s/versionName \".*\"/versionName \"$V\"/" android/app/build.gradle
 
-npm run --silent build | grep -E "error|built"
+npm run --silent build > /dev/null
 npx cap sync android > /dev/null
-(cd android && ./gradlew assembleRelease -q --console=plain ${GRADLE_INIT:+-I "$GRADLE_INIT"})
+(cd android && ./gradlew assembleRelease -q --console=plain ${GRADLE_INIT:+-I "$GRADLE_INIT"} 2> >(grep -v '^Picked up' >&2))
 APK=android/app/build/outputs/apk/release/app-release.apk
 FERR=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
 "$FERR/apksigner" verify "$APK" 2>/dev/null
-"$FERR/aapt2" dump badging "$APK" | grep -q "versionName='$V'"
+DADOS=$("$FERR/aapt2" dump badging "$APK")
+[[ "$DADOS" == *"versionName='$V'"* ]] || { echo "o APK não é a versão $V"; desfaz; exit 1; }
 
 SITE=$(mktemp -d); trap 'rm -rf "$SITE"' EXIT
 git fetch -q origin gh-pages
@@ -41,5 +42,5 @@ ARVORE=$(git write-tree); rm -f "$GIT_INDEX_FILE"; unset GIT_INDEX_FILE
 git push -q origin "$(git commit-tree "$ARVORE" -p origin/gh-pages -m "Versão $V"):refs/heads/gh-pages"
 
 URL=https://mizaelyanse.github.io/Syncronag-Maps
-for _ in $(seq 40); do curl -s "$URL/versao.json?$RANDOM" | grep -q "$SOMA" && { echo "publicado: $V"; exit 0; }; sleep 4; done
+for _ in $(seq 40); do [[ "$(curl -s "$URL/versao.json?$RANDOM")" == *"$SOMA"* ]] && { echo "publicado: $V"; exit 0; }; sleep 4; done
 echo "enviado, mas o site ainda não atualizou"; exit 1
