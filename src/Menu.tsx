@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Modal, values } from './Access';
+import { Modal, Reason, values } from './Access';
 import { Icon, type IconName } from './Icon';
 import { APK, VERSION } from './native';
-import { access, code, PAPEL, type User } from './session';
+import { access, code, roleOf, type User } from './session';
+import { cloud } from './cloud';
 
 export type MenuItem = { icon: IconName; label: string; run: () => void; count?: number } | 'line';
 
@@ -15,7 +16,7 @@ export function SideMenu({ user, items, onClose }: { user: User; items: MenuItem
       <div>
         <div className="side-head">
           <img src="./icon.svg" alt="" width="44" height="44" />
-          <div><b>{user.nome}</b><span>{user.empresaNome}</span><span>{PAPEL[user.papel]}</span></div>
+          <div><b>{user.nome}</b><span>{user.empresaNome}</span><span>{roleOf(user)}</span></div>
           <button aria-label="Fechar menu" onClick={onClose}><Icon name="close" /></button>
         </div>
         <nav>
@@ -31,6 +32,15 @@ export function SideMenu({ user, items, onClose }: { user: User; items: MenuItem
 
 export function MyAccount({ user, onPassword, onSaved, onClose }: { user: User; onPassword: () => void; onSaved: () => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<'perfil' | 'empresa' | null>(null);
+  const [open, setOpen] = useState<string[]>([]);
+  const client = user.papel !== 'SUPORTE';
+  useEffect(() => {
+    if (!client) return;
+    cloud!.from('pedidos').select('tipo,perfil').eq('status', 'aberto').then(({ data }) => {
+      if (data) setOpen(data.filter((p) => p.tipo === 'excluir_empresa' || p.perfil === user.id).map((p) => (p.tipo === 'excluir_empresa' ? 'empresa' : 'perfil')));
+    });
+  }, []);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -54,6 +64,19 @@ export function MyAccount({ user, onPassword, onSaved, onClose }: { user: User; 
         {note && <p className={note.ok ? 'done' : 'warn'} role="status">{note.text}</p>}
         <div className="row"><button className="primary" disabled={busy}>Salvar</button><button type="button" onClick={onPassword}>Trocar senha</button><button type="button" onClick={onClose}>Fechar</button></div>
       </form>
+      {client && (
+        <div className="leave">
+          <h3>Excluir</h3>
+          <p>O pedido vai para o suporte. Depois que ele confirmar, o acesso acaba na hora e os dados saem do sistema em 30 dias.</p>
+          <div className="row">
+            <button className="danger" disabled={open.includes('perfil')} onClick={() => setAsking('perfil')}>{open.includes('perfil') ? 'Exclusão do perfil pedida' : 'Pedir exclusão do meu perfil'}</button>
+            {user.papel === 'ADM' && <button className="danger" disabled={open.includes('empresa')} onClick={() => setAsking('empresa')}>{open.includes('empresa') ? 'Exclusão da empresa pedida' : 'Pedir exclusão da empresa'}</button>}
+          </div>
+        </div>
+      )}
+      {asking && <Reason danger title={asking === 'perfil' ? 'Pedir a exclusão do seu perfil?' : `Pedir a exclusão de ${user.empresaNome}?`} ok="Enviar pedido" label="Motivo (opcional)" onClose={() => setAsking(null)}
+        text={asking === 'perfil' ? 'Você perde o acesso quando o suporte confirmar. Seu nome e seu usuário saem do sistema em 30 dias.' : 'Todas as pessoas perdem o acesso quando o suporte confirmar. Mapas, usuários e auditoria saem do sistema em 30 dias.'}
+        onSend={async (motivo) => { await access({ acao: 'pedir_exclusao', tipo: asking, motivo }); setOpen((o) => [...o, asking]); }} />}
     </Modal>
   );
 }

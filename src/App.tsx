@@ -6,13 +6,14 @@ import { Icon } from './Icon';
 import { SyncStatus } from './SyncStatus';
 import { MyAccount, SideMenu, type MenuItem } from './Menu';
 import { PluginsDialog } from './Plugins';
-import { hasPlugin } from './plugins';
+import { hasPlugin } from './pluginCatalog';
 import { PlaceForm, PlaceIcon, PlaceInfo, PlacePicker } from './Places';
-import { isArea, placeCenter, placeTitle, placeType } from './places';
+import { isArea, placeCenter, placeTitle, placeType } from './placeTypes';
 import { Registry } from './Registry';
 import { findUpdate, UpdateDialog, UpdateNotice, type Release } from './Update';
 import { Intro, useIntro } from './Intro';
 import { recordAcceptance, termsAccepted, TermsDialog, TermsScreen } from './Terms';
+import { VerifyScreen } from './Seal';
 import { LoginScreen, Modal, PasswordDialog, TeamDialog } from './Access';
 import { Audit } from './Audit';
 import { FieldInfo } from './FieldInfo';
@@ -50,7 +51,14 @@ const NO_PLACES: Place[] = [];
 const FOLDED = 'syncronag-maps:painel-recolhido';
 const ROUTE_TIP = 'syncronag-maps:dica-trajeto';
 
+/** Endereço ?selo=CÓDIGO, do documento de auditoria: abre a conferência, com ou sem login. */
+const SEAL = new URLSearchParams(location.search).get('selo');
+
 export function App() {
+  return SEAL !== null && cloud ? <VerifyScreen code={SEAL} /> : <Main />;
+}
+
+function Main() {
   const session = useSession();
   const { user } = session;
   const intro = useIntro();
@@ -525,19 +533,19 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   );
 
   return (
-    <div className={`app${reader ? ' reader' : ''}${rec || target ? ' going' : ''}${sideOpen ? '' : ' folded'}`}>
+    <div className={`app${reader ? ' reader' : ''}${rec || target ? ' going' : ''}${sideOpen ? '' : ' folded'}${user?.papel === 'ADM' ? ' adm' : ''}`}>
       <header>
         {user && <button className="burger" aria-label="Abrir menu" disabled={busy} onClick={() => setPanel('menu')}><Icon name="menu" />{narrow && <i className={store.sync === 'ok' && store.dirty ? 'busy' : store.sync} />}</button>}
         <img src="./icon.svg" alt="" width="30" height="30" />
         <h1>Syncronag Maps</h1>
         <label className="pick"><span>Fazenda</span>
-          <select disabled={busy || !!rec} value={data.farmId} onChange={(e) => (e.target.value === '+' ? newFarm() : openFarm(e.target.value))}>
+          <select aria-label="Fazenda" disabled={busy || !!rec} value={data.farmId} onChange={(e) => (e.target.value === '+' ? newFarm() : openFarm(e.target.value))}>
             {data.farms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
             {!reader && <option value="+">+ Nova fazenda</option>}
           </select>
         </label>
         <label className="pick"><span>Safra</span>
-          <select value={data.seasonId} onChange={(e) => (e.target.value === '+' ? newSeason() : store.view({ seasonId: e.target.value }))}>
+          <select aria-label="Safra" value={data.seasonId} onChange={(e) => (e.target.value === '+' ? newSeason() : store.view({ seasonId: e.target.value }))}>
             {data.seasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             {!reader && <option value="+">+ Nova safra</option>}
           </select>
@@ -718,7 +726,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {user && panel === 'menu' && <SideMenu user={user} items={menuItems} onClose={() => setPanel(null)} />}
       {user && panel === 'account' && <MyAccount user={user} onPassword={() => { setPanel(null); onPassword(); }} onSaved={onAccount} onClose={() => setPanel(null)} />}
       {user && panel === 'team' && <TeamDialog me={user} onClose={() => setPanel(null)} />}
-      {user && panel === 'audit' && <Modal title="Auditoria da empresa" onClose={() => setPanel(null)}><Audit company={{ codigo: user.empresa, nome: user.empresaNome }} /><div className="row"><button onClick={() => setPanel(null)}>Fechar</button></div></Modal>}
+      {user && panel === 'audit' && <Modal title="Auditoria da empresa" onClose={() => setPanel(null)}><Audit me={user} company={{ codigo: user.empresa, nome: user.empresaNome }} /><div className="row"><button onClick={() => setPanel(null)}>Fechar</button></div></Modal>}
       {release && <UpdateDialog release={release} onClose={() => setRelease(null)} />}
       {panel === 'picker' && <PlacePicker onPick={(type, area) => { setSelectedId(null); setPlacing(type); setTool(area ? 'zone' : 'place'); }} onClose={() => setPanel(null)} />}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}

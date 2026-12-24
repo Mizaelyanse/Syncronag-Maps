@@ -1,50 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cloud } from './cloud';
 import { isApp } from './native';
-import { placeType } from './places';
-import { PAPEL, type User } from './session';
+import { access, ROLE, type User } from './session';
+import { action, detail, type Entry, when } from './auditLog';
+import { Reason } from './Access';
+import { printAudit, printSeal, type SealRow } from './Seal';
 
-type Entry = { id: number; em: string; por_nome: string; papel: User['papel']; tipo: string; alvo: string; antes: Record<string, any> | null; depois: Record<string, any> | null };
-
-const LABEL: Record<string, string> = {
-  number: 'número', type: 'símbolo', phone: 'telefone', usuario: 'usuário', name: 'nome', soil: 'solo', cultura: 'cultura', variety: 'variedade', planted: 'plantio', harvest: 'colheita', yield: 'produtividade', status: 'situação', notes: 'observações',
-  color: 'cor', unit: 'unidade', nome: 'nome', responsavel: 'responsável', cargo: 'cargo', telefone: 'telefone', email: 'e-mail', cnpj: 'CNPJ', observacoes: 'observações',
-};
-const VERB: Record<string, string> = { criou: 'Criou', alterou: 'Alterou', excluiu: 'Excluiu', entrou: 'Entrou', acesso: '' };
 const PAGE = 100;
-
-const show = (v: unknown, k = '') => {
-  if (k === 'type') return placeType(String(v)).name;
-  const s = String(v ?? '');
-  const d = s.match(/^(\d{4})-(\d\d)-(\d\d)$/);
-  return d ? `${d[3]}/${d[2]}/${d[1]}` : s || 'vazio';
-};
-export const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-
-const action = (e: Entry) => (e.tipo === 'entrou' ? `Entrou (${e.alvo})` : `${VERB[e.tipo] ?? ''} ${e.alvo}`.trim());
-function detail(e: Entry): string {
-  const a = e.antes ?? {}, b = e.depois ?? {};
-  if (e.tipo === 'excluiu') return '';
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).map((k) => {
-    if (k === 'contorno') return !e.antes ? '' : e.alvo.startsWith('Local') ? 'mudou no mapa' : 'contorno redesenhado';
-    if (k === 'trajeto') return !a[k] ? 'trajeto criado' : !b[k] ? 'trajeto apagado' : 'trajeto alterado';
-    if (!e.antes && !b[k]) return '';
-    return e.antes ? `${LABEL[k] ?? k}: ${show(a[k], k)} → ${show(b[k], k)}` : `${LABEL[k] ?? k}: ${show(b[k], k)}`;
-  }).filter(Boolean).join('; ');
-}
-
 const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const br = (d: string) => d.split('-').reverse().join('/');
 
 /** Quem fez o quê na empresa. Os registros são gravados pelo servidor e ninguém consegue alterá-los. */
-export function Audit({ company }: { company: { codigo: string; nome: string } }) {
+export function Audit({ me, company }: { me: User; company: { codigo: string; nome: string } }) {
   const [from, setFrom] = useState(() => day(new Date(Date.now() - 30 * 864e5)));
   const [to, setTo] = useState(() => day(new Date()));
   const [who, setWho] = useState('');
   const [names, setNames] = useState<string[]>([]);
   const [rows, setRows] = useState<Entry[] | null>(null);
+  const [seals, setSeals] = useState<SealRow[]>([]);
+  const [asked, setAsked] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const support = me.papel === 'SUPORTE';
 
   const query = useCallback(async (start: number, size: number): Promise<Entry[]> => {
     let q = cloud!.from('auditoria').select('id,em,por_nome,papel,tipo,alvo,antes,depois').eq('empresa', company.codigo);
@@ -55,6 +34,16 @@ export function Audit({ company }: { company: { codigo: string; nome: string } }
     if (error) throw error;
     return data as Entry[];
   }, [company.codigo, from, to, who]);
+
+  const loadSeals = useCallback(async () => {
+    const [s, p] = await Promise.all([
+      cloud!.from('auditoria_selos').select('*').eq('empresa', company.codigo).order('gerado_em', { ascending: false }).limit(50),
+      cloud!.from('pedidos').select('id').eq('empresa', company.codigo).eq('tipo', 'selo').eq('status', 'aberto').limit(1),
+    ]);
+    if (s.data) setSeals(s.data as SealRow[]);
+    setAsked(!!p.data?.length);
+  }, [company.codigo]);
+  useEffect(() => { loadSeals(); }, [loadSeals]);
 
   useEffect(() => {
     let on = true;
@@ -79,34 +68,27 @@ export function Audit({ company }: { company: { codigo: string; nome: string } }
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     setError('');
-    try { await fn(); } catch { setError('Não consegui concluir. Verifique a internet.'); } finally { setBusy(false); }
+    try { await fn(); } catch (e: any) { setError(e instanceof Error && e.name === 'Error' && e.message ? e.message : 'Não consegui concluir. Verifique a internet.'); } finally { setBusy(false); }
   }
   const csv = () => run(async () => {
     // o apóstrofo impede que o Excel execute um texto que comece como fórmula
     const cell = (v: string) => `"${(/^[=+\-@\t]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
-    const lines = [['Data', 'Usuário', 'Papel', 'Ação', 'Detalhes'], ...(await all()).map((e) => [when(e.em), e.por_nome, PAPEL[e.papel] ?? e.papel, action(e), detail(e)])];
+    const lines = [['Data', 'Usuário', 'Função', 'Ação', 'Detalhes'], ...(await all()).map((e) => [when(e.em), e.por_nome, ROLE[e.papel] ?? e.papel, action(e), detail(e)])];
     const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map((l) => l.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     Object.assign(document.createElement('a'), { href: url, download: `auditoria-${company.codigo}-${from}-a-${to}.csv` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   const print = () => run(async () => {
     const list = await all();
-    const el = (tag: string, text = '', ...kids: Node[]) => {
-      const n = document.createElement(tag);
-      if (text) n.textContent = text;
-      n.append(...kids);
-      return n;
-    };
-    const row = (tag: string, cells: string[]) => el('tr', '', ...cells.map((c) => el(tag, c)));
-    const sheet = el('div', '',
-      el('h1', `Auditoria: ${company.nome}`),
-      el('p', `Syncronag Maps. Período de ${show(from)} a ${show(to)}${who ? `, usuário ${who}` : ''}. ${list.length} registros. Emitido em ${when(new Date().toISOString())}.`),
-      el('table', '', el('thead', '', row('th', ['Data', 'Usuário', 'Papel', 'Ação', 'Detalhes'])), el('tbody', '', ...list.map((e) => row('td', [when(e.em), e.por_nome, PAPEL[e.papel] ?? e.papel, action(e), detail(e)])))));
-    sheet.className = 'print-sheet';
-    document.body.append(sheet);
-    document.body.classList.add('printing');
-    try { window.print(); } finally { document.body.classList.remove('printing'); sheet.remove(); }
+    await printAudit({ title: 'Auditoria', intro: `${company.nome}. Período de ${br(from)} a ${br(to)}${who ? `, usuário ${who}` : ''}. ${list.length} registros. Emitido em ${when(new Date().toISOString())}. Documento sem selo de verificação.`, rows: list });
   });
+  const seal = () => run(async () => {
+    const { codigo } = await access({ acao: 'emitir_selo', empresa: company.codigo, de: from, ate: to });
+    await loadSeals();
+    const { data } = await cloud!.from('auditoria_selos').select('*').eq('codigo', codigo).single();
+    if (data && !isApp) await printSeal(data as SealRow);
+  });
+  const period = from && to && from <= to;
 
   return (
     <div className="audit">
@@ -114,23 +96,34 @@ export function Audit({ company }: { company: { codigo: string; nome: string } }
         <label>De<input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
         <label>Até<input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
         <label>Usuário<select value={who} onChange={(e) => setWho(e.target.value)}><option value="">Todos</option>{names.map((n) => <option key={n}>{n}</option>)}</select></label>
+      </div>
+      <div className="row exports">
+        {support ? <button className="primary" disabled={busy || !period} onClick={seal}>Exportar com selo</button>
+          : <button className="primary" disabled={busy || asked || !period} onClick={() => setAsking(true)}>{asked ? 'Selo pedido ao suporte' : 'Pedir com selo'}</button>}
         {!isApp && <>
-          <button disabled={busy || !rows?.length} onClick={csv}>Exportar planilha</button>
-          <button disabled={busy || !rows?.length} onClick={print}>Imprimir ou PDF</button>
+          <button disabled={busy || !rows?.length} onClick={csv}>Planilha</button>
+          <button disabled={busy || !rows?.length} onClick={print}>Imprimir sem selo</button>
         </>}
       </div>
       {error && <p className="warn" role="alert">{error}</p>}
+      {seals.length > 0 && (
+        <ul className="seals">
+          {seals.map((s) => <li key={s.codigo}><div><b>{s.codigo}</b><span>{new Date(s.de).toLocaleDateString('pt-BR')} a {new Date(s.ate).toLocaleDateString('pt-BR')}, {s.qtd} registros. Emitido em {when(s.gerado_em)}</span></div>{!isApp && <button disabled={busy} onClick={() => run(() => printSeal(s))}>Abrir documento</button>}</li>)}
+        </ul>
+      )}
       {rows && (rows.length ? (
         <ul className="log">
           {rows.map((e) => (
             <li key={e.id}>
               <time dateTime={e.em}>{when(e.em)}</time>
-              <div><b>{action(e)}</b>{detail(e) && <p>{detail(e)}</p>}<span>{e.por_nome}, {PAPEL[e.papel] ?? e.papel}</span></div>
+              <div><b>{action(e)}</b>{detail(e) && <p>{detail(e)}</p>}<span>{e.por_nome}, {ROLE[e.papel] ?? e.papel}</span></div>
             </li>
           ))}
         </ul>
       ) : <p className="empty">Nenhum registro neste período.</p>)}
       {more && <button disabled={busy} onClick={() => run(async () => { const r = await query(rows!.length, PAGE); setRows([...rows!, ...r]); setMore(r.length === PAGE); })}>Mostrar mais</button>}
+      {asking && <Reason title="Pedir auditoria com selo" text={`O suporte emite um documento com código de verificação, de ${br(from)} a ${br(to)}. Quando ficar pronto, você recebe uma notificação.`} label="Para que você precisa? (opcional)" ok="Enviar pedido" onClose={() => setAsking(false)}
+        onSend={async (motivo) => { await access({ acao: 'pedir_selo', de: from, ate: to, motivo }); setAsked(true); }} />}
     </div>
   );
 }

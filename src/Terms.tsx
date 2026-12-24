@@ -5,7 +5,7 @@ import type { User } from './session';
 import { read, write } from './storage';
 
 /** Mudar a data faz o aplicativo pedir o aceite de novo. */
-const EDITION = '2026-12-23';
+const EDITION = '2026-12-24';
 const ACCEPTED = 'syncronag-maps:termos';
 
 export const termsAccepted = () => read(ACCEPTED) === EDITION;
@@ -35,7 +35,7 @@ function Text() {
       <h2>Política de privacidade</h2>
       <h3>Dados que usamos</h3>
       <ul>
-        <li><b>Cadastro:</b> nome, usuário e empresa. Da empresa, também responsável, telefone, e-mail e CNPJ ou CPF, quando informados.</li>
+        <li><b>Cadastro:</b> nome, usuário e empresa. Da empresa, também proprietário, responsável, telefone, e-mail, endereço e CNPJ ou CPF, quando informados.</li>
         <li><b>Mapas:</b> talhões, culturas, safras, observações e trajetos.</li>
         <li><b>Registro de atividades:</b> entradas no sistema, criações, alterações e exclusões, com nome, data e hora. O administrador da empresa e o nosso suporte podem consultar.</li>
         <li><b>Leitura de notificações:</b> quais avisos cada usuário já abriu.</li>
@@ -56,14 +56,20 @@ function Text() {
       </ul>
       <p>Não vendemos dados e não mostramos anúncios.</p>
       <h3>Por quanto tempo</h3>
-      <p>Os dados ficam guardados enquanto a empresa usar o sistema. O aparelho mantém uma cópia para funcionar sem internet, apagada ao sair da conta. Empresas excluídas podem ser restauradas até que se peça a exclusão definitiva.</p>
+      <p>Os dados ficam guardados enquanto a empresa usar o sistema. O aparelho mantém uma cópia para funcionar sem internet, apagada ao sair da conta.</p>
+      <h3>Exclusão</h3>
+      <ul>
+        <li>Você pede a exclusão do seu perfil em <b>Minha conta</b>. O administrador também pode pedir a de outra pessoa ou a da empresa.</li>
+        <li>Quando o suporte confirma, o acesso acaba na hora. Os dados saem do sistema em 30 dias. Esse prazo protege contra exclusão por engano, e até o fim dele é possível desfazer.</li>
+        <li>Ao excluir uma pessoa, o histórico do que ela fez continua com a empresa, sem o nome dela. Ao excluir a empresa, sai tudo: mapas, usuários e histórico.</li>
+      </ul>
       <h3>Seus direitos</h3>
       <p>Pela Lei Geral de Proteção de Dados (Lei 13.709/2018), você pode pedir acesso, correção ou exclusão dos seus dados. Fale com o administrador da sua empresa ou conosco:</p>
       <ul>
         <li>E-mail: blvckbloc@outlook.com</li>
         <li>WhatsApp: (19) 99517-1628</li>
       </ul>
-      <p>Se este texto mudar, pediremos um novo aceite. Versão de 23/12/2026.</p>
+      <p>Se este texto mudar, pediremos um novo aceite. Versão de 24/12/2026.</p>
     </div>
   );
 }

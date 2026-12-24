@@ -3,7 +3,7 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { FeatureCollection, Position } from 'geojson';
 import type { Field, Path, Place, Tool } from './types';
-import { placeFeatures, placeImages, placeType } from './places';
+import { placeFeatures, placeImages, placeType } from './placeTypes';
 import { boundsOf, labelPoint } from './geo';
 import { COMPACT } from './native';
 import { blocked, nearest } from './route';

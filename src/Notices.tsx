@@ -3,15 +3,16 @@ import { cloud } from './cloud';
 import type { User } from './session';
 import { Modal } from './Access';
 import { Icon } from './Icon';
-import { when } from './Audit';
+import { when } from './auditLog';
 
-type Notice = { id: string; titulo: string; texto: string; em: string; read: boolean };
+export const CATEGORY: Record<string, string> = { geral: 'Geral', pagamento: 'Pagamento', manutencao: 'Manutenção', urgente: 'Urgente' };
+type Notice = { id: string; titulo: string; texto: string; categoria: string; em: string; read: boolean };
 
 function useNotices(user: User) {
   const [list, setList] = useState<Notice[]>([]);
   const load = useCallback(async () => {
     const [a, l] = await Promise.all([
-      cloud!.from('avisos').select('id,titulo,texto,em').order('em', { ascending: false }).limit(50),
+      cloud!.from('avisos').select('id,titulo,texto,categoria,em').order('em', { ascending: false }).limit(50),
       cloud!.from('avisos_lidos').select('aviso').eq('usuario', user.id),
     ]);
     if (!a.data || !l.data) return;
@@ -49,7 +50,7 @@ export function Notices({ user, quiet, open, setOpen }: { user: User; quiet: boo
     <button className="bell" aria-label={fresh.length ? `Notificações, ${fresh.length} novas` : 'Notificações'} onClick={() => setOpen(true)}><Icon name="bell" />{fresh.length > 0 && <i>{fresh.length}</i>}</button>
     {(open || popup) && (
       <Modal title={popup ? 'Nova notificação' : 'Notificações'} onClose={close}>
-        {shown.length ? <ul className="log">{shown.map((n) => <li key={n.id}><div><b>{n.titulo}</b><p>{n.texto}</p><span>{when(n.em)}</span></div></li>)}</ul> : <p>Nenhuma notificação.</p>}
+        {shown.length ? <ul className="log">{shown.map((n) => <li key={n.id}><div>{n.categoria !== 'geral' && <em className={`tag ${n.categoria}`}>{CATEGORY[n.categoria] ?? n.categoria}</em>}<b>{n.titulo}</b><p>{n.texto}</p><span>{when(n.em)}</span></div></li>)}</ul> : <p>Nenhuma notificação.</p>}
         <div className="row"><button className="primary" onClick={close}>Entendi</button></div>
       </Modal>
     )}

@@ -3,8 +3,12 @@ import { cloud } from './cloud';
 import { isApp } from './native';
 import { drop, keyOf, read, write } from './storage';
 
-export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; papel: 'SUPORTE' | 'ADM' | 'TECNICO'; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[] };
-export const PAPEL = { SUPORTE: 'Suporte', ADM: 'Administrador', TECNICO: 'Técnico / visitante' };
+export type Role = 'SUPORTE' | 'ADM' | 'TI' | 'TECNICO' | 'VISITANTE';
+export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; papel: 'SUPORTE' | 'ADM' | 'TECNICO'; funcao?: Role; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[] };
+/** `papel` é o poder; a função é o nome de quem o tem. Mesma lista de supabase/functions/acessos. */
+export const ROLE: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administrador', TI: 'TI', TECNICO: 'Técnico', VISITANTE: 'Visitante' };
+export const ROLE_HINT: Record<string, string> = { ADM: 'desenha, cadastra e libera pessoas', TI: 'mesmo acesso do administrador', TECNICO: 'só visualiza', VISITANTE: 'só visualiza' };
+export const roleOf = (u: User) => ROLE[u.funcao ?? u.papel];
 
 const USER = 'syncronag-maps:user';
 

@@ -3,7 +3,7 @@ import type { Place } from './types';
 import { Modal } from './Access';
 import { Icon } from './Icon';
 import { formatHa, hectares } from './geo';
-import { badgeSvg, isArea, PLACE_TYPES, placeCenter, placeTitle, placeType, typesFor } from './places';
+import { badgeSvg, isArea, PLACE_TYPES, placeCenter, placeTitle, placeType, typesFor } from './placeTypes';
 
 const image = (type: string) => `data:image/svg+xml,${encodeURIComponent(badgeSvg(placeType(type)))}`;
 export const PlaceIcon = ({ type, size = 34 }: { type: string; size?: number }) => <img src={image(type)} alt="" width={size} height={size} />;

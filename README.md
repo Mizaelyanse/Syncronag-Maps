@@ -11,23 +11,27 @@ Mapa da fazenda com talhões numerados e coloridos por cultura, sobre imagem de 
 
 Entrada com empresa, usuário e senha. O nome da empresa vale com ou sem acento e maiúsculas.
 
-| Papel | O que faz |
+| Função | O que faz |
 |---|---|
-| Suporte | Libera, bloqueia, exclui e restaura empresas, envia notificações, consulta e exporta a auditoria, cria administradores, gera senha nova |
-| Administrador | Desenha os mapas, preenche as fichas, libera técnicos e visitantes da própria empresa |
-| Técnico / visitante | Só consulta e navega |
+| Suporte | Cadastra empresas e pessoas, responde pedidos, envia notificações, libera plugins, emite auditoria com selo, bloqueia e exclui |
+| Administrador e TI | Desenham os mapas, preenchem as fichas, liberam técnicos e visitantes, e pedem ao suporte plugins, exclusões e selos |
+| Técnico e visitante | Só consultam e navegam |
 
-As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql` e `004_plugins.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
+No banco, `papel` é o poder (`SUPORTE`, `ADM`, `TECNICO`) e `funcao` é o nome (`ADM` ou `TI`; `TECNICO` ou `VISITANTE`). Regra de acesso usa `papel`; tela e auditoria mostram `funcao`.
+
+Excluir uma pessoa ou empresa corta o acesso na hora e apaga os dados 30 dias depois (`limpar_exclusoes`, todo dia pelo `pg_cron`). O selo de auditoria é conferido em `?selo=CÓDIGO`, sem login.
+
+As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql` e `006_agendamento.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
 Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
 
 ## Plugins
 
-O administrador pede em **menu, Plugins**; o suporte libera na pasta da empresa. O catálogo fica em `src/plugins.ts` e os códigos se repetem em `supabase/functions/acessos`.
+O administrador pede em **menu, Plugins**; o suporte libera na pasta da empresa. O catálogo fica em `src/pluginCatalog.ts` e os códigos se repetem em `supabase/functions/acessos`.
 
 | Plugin | Onde | O que faz |
 |---|---|---|
 | Rotas (`trajeto`) | Computador e Android | Desenhar, importar e apagar o trajeto; gravar andando no aplicativo |
-| Locais e áreas especiais (`locais`) | Computador | Marcar pontos e delimitar APP, mata, represa e outras áreas (`src/places.ts`, `src/Places.tsx`) |
+| Locais e áreas especiais (`locais`) | Computador | Marcar pontos e delimitar APP, mata, represa e outras áreas (`src/placeTypes.ts`, `src/Places.tsx`) |
 
 No celular só Rotas tem ferramenta; os locais aparecem no mapa para consulta. O que os plugins criam fica em `maps_plugin_items`, separado de `maps_items`, porque versões antigas do aplicativo não conhecem esses tipos.
 

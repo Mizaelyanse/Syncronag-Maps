@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { cloud } from './cloud';
 import { APK, isMobile, SITE } from './native';
-import { access, code, PAPEL, signIn, type User } from './session';
+import { access, code, ROLE, ROLE_HINT, signIn, type Role, type User } from './session';
 
-export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; ativo: boolean };
-export type Ticket = { empresa: string; login: string; senha: string };
+export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null };
+export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em';
+/** Acessos recém-criados, para enviar às pessoas. */
+export type Ticket = { empresa: string; people: { nome: string; funcao: string; login: string; senha: string }[] };
 
 export const newPassword = () => {
   const set = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -77,16 +79,43 @@ export function PasswordDialog({ forced, onDone, onClose }: { forced: boolean; o
 }
 
 export function TicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const text = `Syncronag Maps\n${SITE}\nAplicativo Android: ${SITE}syncronag-maps.apk\nEmpresa: ${ticket.empresa}\nUsuário: ${ticket.login}\nSenha: ${ticket.senha}`;
+  const [copied, setCopied] = useState('');
+  const one = (p: Ticket['people'][number]) => `Syncronag Maps\n${SITE}\nAplicativo Android: ${SITE}syncronag-maps.apk\nEmpresa: ${ticket.empresa}\nUsuário: ${p.login}\nSenha: ${p.senha}`;
+  const copy = (key: string, text: string) => navigator.clipboard.writeText(text).then(() => setCopied(key), () => {});
+  const many = ticket.people.length > 1;
   return (
-    <Modal title="Acesso liberado" onClose={onClose}>
-      <p>Envie estes dados para a pessoa. A senha não aparece de novo, e será trocada no primeiro acesso.</p>
-      <pre>{text}</pre>
-      <div className="row">
-        <button className="primary" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}>{copied ? 'Copiado' : 'Copiar'}</button>
-        <button onClick={onClose}>Fechar</button>
+    <Modal title={many ? 'Acessos liberados' : 'Acesso liberado'} onClose={onClose}>
+      <p>Envie os dados de cada pessoa só para ela. As senhas não aparecem de novo, e são trocadas no primeiro acesso.</p>
+      <div className="tickets">
+        {ticket.people.map((p) => (
+          <div key={p.login}>
+            {many && <p><b>{p.nome}</b>, {ROLE[p.funcao]}</p>}
+            <pre>{one(p)}</pre>
+            <button className={many ? '' : 'primary'} onClick={() => copy(p.login, one(p))}>{copied === p.login ? 'Copiado' : 'Copiar'}</button>
+          </div>
+        ))}
       </div>
+      <div className="row"><button onClick={onClose}>Fechar</button></div>
+    </Modal>
+  );
+}
+
+/** Pergunta um motivo e envia. A janela só fecha se o servidor aceitar. */
+export function Reason({ title, text, label, ok, danger, required, onSend, onClose }: { title: string; text: string; label: string; ok: string; danger?: boolean; required?: boolean; onSend: (reason: string) => Promise<void>; onClose: () => void }) {
+  const { busy, error, act } = useAction(async () => {});
+  function send(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const { motivo } = values(e);
+    act(async () => { await onSend(motivo.trim()); onClose(); });
+  }
+  return (
+    <Modal title={title} onClose={onClose}>
+      <form onSubmit={send}>
+        <p>{text}</p>
+        <label>{label}<textarea name="motivo" rows={3} maxLength={500} required={required} /></label>
+        {error && <p className="warn" role="alert">{error}</p>}
+        <div className="row"><button className={danger ? 'danger' : 'primary'} disabled={busy}>{ok}</button><button type="button" onClick={onClose}>Cancelar</button></div>
+      </form>
     </Modal>
   );
 }
@@ -103,63 +132,105 @@ export function useAction(reload: () => Promise<void>) {
   return { busy, error, act };
 }
 
-/** Usuários de uma empresa. O suporte cuida de todos; o ADM, só dos técnicos e visitantes. */
+const ORDER: Role[] = ['SUPORTE', 'ADM', 'TI', 'TECNICO', 'VISITANTE'];
+const HEADING: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administradores', TI: 'TI', TECNICO: 'Técnicos', VISITANTE: 'Visitantes' };
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
+
+export function RoleSelect({ value, options, short, ...p }: { value?: string; options: string[]; /** Só o nome, sem explicar o que pode. */ short?: boolean; name?: string; disabled?: boolean; onChange?: (v: string) => void }) {
+  return <select name={p.name} disabled={p.disabled} aria-label="Função" {...(p.onChange ? { value, onChange: (e) => p.onChange!(e.target.value) } : { defaultValue: value })}>{options.map((f) => <option key={f} value={f}>{ROLE[f]}{ROLE_HINT[f] && !short ? `, ${ROLE_HINT[f]}` : ''}</option>)}</select>;
+}
+
+/** Usuários de uma empresa. O suporte cuida de todos; ADM e TI, dos técnicos e visitantes, e pedem as exclusões. */
 export function Users({ me, company, profiles, reload }: { me: User; company: { codigo: string; nome: string }; profiles: Profile[]; reload: () => Promise<void> }) {
   const [adding, setAdding] = useState(false);
   const [ticket, setTicket] = useState<Ticket | null>(null);
-  const { busy, error, act } = useAction(reload);
-  const support = me.papel === 'SUPORTE';
+  const [asking, setAsking] = useState<Profile | null>(null);
+  const [asked, setAsked] = useState<string[]>([]);
+  const support = me.papel === 'SUPORTE', own = company.codigo === 'syncronag';
+  const loadAsked = useCallback(async () => {
+    const { data } = await cloud!.from('pedidos').select('perfil').eq('empresa', company.codigo).eq('tipo', 'excluir_perfil').eq('status', 'aberto');
+    if (data) setAsked(data.map((x) => x.perfil));
+  }, [company.codigo]);
+  useEffect(() => { loadAsked(); }, [loadAsked]);
+  const { busy, error, act } = useAction(async () => { await Promise.all([reload(), loadAsked()]); });
 
   function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const v = values(e);
     act(async () => {
       const r = await access({ acao: 'criar_usuario', empresa: company.codigo, ...v });
-      setTicket({ empresa: company.nome, login: r.login, senha: v.senha });
+      setTicket({ empresa: company.nome, people: [{ nome: r.nome, funcao: r.funcao, login: r.login, senha: v.senha }] });
       setAdding(false);
     });
   }
   const reset = (p: Profile) => act(async () => {
     const senha = newPassword();
     await access({ acao: 'trocar_senha', id: p.id, senha });
-    setTicket({ empresa: company.nome, login: p.login, senha });
+    setTicket({ empresa: company.nome, people: [{ nome: p.nome, funcao: p.funcao, login: p.login, senha }] });
   });
+  const run = (body: Record<string, unknown>) => act(() => access(body));
+
+  function buttons(p: Profile) {
+    if (p.excluir_em) return support && <button disabled={busy} onClick={() => run({ acao: 'restaurar_usuario', id: p.id })}>Desfazer exclusão</button>;
+    const manage = p.id !== me.id && (support || p.papel === 'TECNICO');
+    return <>
+      {manage && <>
+        {support && !own && <RoleSelect short value={p.funcao} options={['ADM', 'TI', 'TECNICO', 'VISITANTE']} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} />}
+        <button disabled={busy} onClick={() => reset(p)}>Nova senha</button>
+        <button disabled={busy} onClick={() => run({ acao: 'ativar_usuario', id: p.id, ativo: !p.ativo })}>{p.ativo ? 'Bloquear' : 'Desbloquear'}</button>
+      </>}
+      {(!support || manage) && <button className="danger" disabled={busy || (!support && asked.includes(p.id))} onClick={() => setAsking(p)}>{support ? 'Excluir' : asked.includes(p.id) ? 'Exclusão pedida' : 'Pedir exclusão'}</button>}
+    </>;
+  }
 
   return (
     <div className="users">
-      {!adding && <ul>
-        {profiles.map((p) => (
-          <li key={p.id} className={p.ativo ? '' : 'blocked'}>
-            <div><b>{p.nome}</b><span>{p.login} · {PAPEL[p.papel]}{p.ativo ? '' : ' · bloqueado'}</span></div>
-            {p.id !== me.id && (support || p.papel === 'TECNICO') && <>
-              <button disabled={busy} onClick={() => reset(p)}>Nova senha</button>
-              <button disabled={busy} onClick={() => act(() => access({ acao: 'ativar_usuario', id: p.id, ativo: !p.ativo }))}>{p.ativo ? 'Bloquear' : 'Desbloquear'}</button>
-            </>}
-          </li>
-        ))}
-      </ul>}
+      {!adding && ORDER.map((f) => {
+        const group = profiles.filter((p) => p.funcao === f);
+        return group.length > 0 && (
+          <section key={f}>
+            <h3>{HEADING[f]}</h3>
+            <ul>
+              {group.map((p) => (
+                <li key={p.id} className={p.ativo ? '' : 'blocked'}>
+                  <div><b>{p.nome}</b><span>{p.login}{p.id === me.id ? ', você' : ''}{p.excluir_em ? `, excluído. Os dados saem em ${dayOf(p.excluir_em)}` : p.ativo ? '' : ', bloqueado'}{support && asked.includes(p.id) ? ', exclusão pedida' : ''}</span></div>
+                  <div className="acts">{buttons(p)}</div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
       {error && <p className="warn" role="alert">{error}</p>}
       {adding ? (
         <form onSubmit={add} className="sheet">
           <label>Nome<input name="nome" maxLength={80} required autoFocus /></label>
+          {!own && <label>Função<RoleSelect name="funcao" value="TECNICO" options={support ? ['ADM', 'TI', 'TECNICO', 'VISITANTE'] : ['TECNICO', 'VISITANTE']} /></label>}
           <label>Usuário<input name="login" maxLength={40} autoCapitalize="none" autoComplete="off" required /></label>
           <label>Senha inicial<input name="senha" defaultValue={newPassword()} minLength={8} maxLength={72} autoComplete="off" required /></label>
-          {support && company.codigo !== 'syncronag' && <label>Papel<select name="papel" defaultValue="TECNICO"><option value="TECNICO">{PAPEL.TECNICO}</option><option value="ADM">{PAPEL.ADM}</option></select></label>}
           <div className="row"><button className="primary" disabled={busy}>Liberar acesso</button><button type="button" onClick={() => setAdding(false)}>Cancelar</button></div>
         </form>
-      ) : <button onClick={() => setAdding(true)}>{support ? 'Novo usuário' : 'Novo técnico ou visitante'}</button>}
+      ) : <button onClick={() => setAdding(true)}>{support ? 'Nova pessoa' : 'Novo técnico ou visitante'}</button>}
+      {!support && !adding && <p className="hint">Outro administrador ou alguém de TI? Peça ao suporte.</p>}
       {ticket && <TicketDialog ticket={ticket} onClose={() => setTicket(null)} />}
+      {asking && (support
+        ? <Confirm title={`Excluir ${asking.nome}?`} text="A pessoa perde o acesso agora. O nome e o login saem do sistema em 30 dias, e até lá você pode desfazer. O histórico do que ela fez continua, sem o nome." ok="Excluir perfil" onYes={() => run({ acao: 'excluir_usuario', id: asking.id })} onClose={() => setAsking(null)} />
+        : <Reason title={`Pedir a exclusão de ${asking.nome}?`} text="O pedido vai para o suporte. Depois que ele confirmar, a pessoa perde o acesso e os dados dela saem do sistema em 30 dias." label="Motivo (opcional)" ok="Enviar pedido" onClose={() => setAsking(null)} onSend={async (motivo) => { await access({ acao: 'pedir_exclusao', tipo: 'perfil', id: asking.id, motivo }); await loadAsked(); }} />)}
     </div>
   );
+}
+
+export function Confirm({ title, text, ok, onYes, onClose }: { title: string; text: string; ok: string; onYes: () => void; onClose: () => void }) {
+  return <Modal title={title} onClose={onClose}><p>{text}</p><div className="row"><button className="danger" onClick={() => { onClose(); onYes(); }}>{ok}</button><button onClick={onClose}>Cancelar</button></div></Modal>;
 }
 
 export function TeamDialog({ me, onClose }: { me: User; onClose: () => void }) {
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [failed, setFailed] = useState(false);
   const reload = useCallback(async () => {
-    const { data, error } = await cloud!.from('perfis').select('id,empresa,login,nome,papel,ativo').order('papel').order('nome');
+    const { data, error } = await cloud!.from('perfis').select(PROFILE_COLUMNS).order('nome');
     setFailed(!!error);
-    if (data) setProfiles(data as Profile[]);
+    if (data) setProfiles(data as unknown as Profile[]);
   }, []);
   useEffect(() => { reload(); }, []);
   return (

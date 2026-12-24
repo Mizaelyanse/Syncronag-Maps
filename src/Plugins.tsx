@@ -3,7 +3,7 @@ import { cloud } from './cloud';
 import { access, type User } from './session';
 import { Modal, useAction } from './Access';
 import { Icon } from './Icon';
-import { PLUGINS, type PluginId } from './plugins';
+import { PLUGINS, type PluginId } from './pluginCatalog';
 
 export type PluginRow = { empresa: string; plugin: PluginId; status: 'pedido' | 'ativo' | 'inativo'; pedido_por: string | null };
 
