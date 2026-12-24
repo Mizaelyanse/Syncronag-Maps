@@ -11,7 +11,10 @@ const USER = 'syncronag-maps:user';
 export const code = (v: string, extra = '') => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(new RegExp(`[^a-z0-9${extra}]+`, 'g'), '-').replace(/^[-.]+|[-.]+$/g, '');
 
 export async function signIn(empresa: string, login: string, password: string): Promise<string | null> {
-  const { error } = await cloud!.auth.signInWithPassword({ email: `${code(login, '.')}@${code(empresa)}.syncronag.app`, password });
+  const email = `${code(login, '.')}@${code(empresa)}.syncronag.app`;
+  let { error } = await cloud!.auth.signInWithPassword({ email, password });
+  // senha copiada de uma mensagem costuma vir com espaço sobrando
+  if (error?.code === 'invalid_credentials' && password !== password.trim()) ({ error } = await cloud!.auth.signInWithPassword({ email, password: password.trim() }));
   if (!error) return null;
   if (error.code === 'over_request_rate_limit') return 'Muitas tentativas. Espere alguns minutos.';
   if (error.code === 'invalid_credentials' || error.code === 'validation_failed') return 'Empresa, usuário ou senha incorretos.';
