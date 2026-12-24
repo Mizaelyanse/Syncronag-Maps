@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import type { Position } from 'geojson';
-import { MapView, type MapField, type MapHandle } from './MapView';
+import { MapView, type Ground, type MapField, type MapHandle } from './MapView';
 import { FieldForm } from './FieldForm';
 import { Icon } from './Icon';
 import { SyncStatus } from './SyncStatus';
@@ -71,6 +71,9 @@ const FOLDED = 'syncronag-maps:painel-recolhido';
 const ROUTE_TIP = 'syncronag-maps:dica-trajeto';
 
 /** Endereço ?selo=CÓDIGO, do documento de auditoria: abre a conferência, com ou sem login. */
+/** Escolha de cada aparelho. */
+const GROUND = 'syncronag-maps:fundo';
+const GROUNDS: [Ground, string][] = [['satelite', 'Satélite'], ['branco', 'Branco'], ['escuro', 'Escuro']];
 const SEAL = new URLSearchParams(location.search).get('selo');
 
 export function App() {
@@ -119,6 +122,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [only, setOnly] = useState<string | null>(null);
   const [opacity, setOpacity] = useState(0.8);
   const [names, setNames] = useState(false);
+  const [ground, setGround] = useState<Ground>(() => GROUNDS.find(([g]) => g === read(GROUND))?.[0] ?? 'satelite');
   const [showRoute, setShowRoute] = useState(true);
   const [showPlaces, setShowPlaces] = useState(true);
   /** Símbolo escolhido para o local que está sendo marcado. */
@@ -641,7 +645,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       </header>
 
       <main>
-        <MapView ref={map} items={items} sun={sun} compare={tool === 'pan' ? compare : null} route={showRoute || tool === 'route' || tool === 'erase' || target ? route : NO_ROUTE} placing={placing} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} names={names} places={showPlaces ? places : NO_PLACES} onSelect={(id) => {
+        <MapView ref={map} items={items} ground={ground} sun={sun} compare={tool === 'pan' ? compare : null} route={showRoute || tool === 'route' || tool === 'erase' || target ? route : NO_ROUTE} placing={placing} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} names={names} places={showPlaces ? places : NO_PLACES} onSelect={(id) => {
           setSelectedId(id);
           setSheet(!!id);
           const f = fields.find((x) => x.id === id), p = places.find((x) => x.id === id);
@@ -769,8 +773,11 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           <section>
             <h2>Mapa</h2>
             {fields.length > 0 && data.seasons.length > 1 && <div className="row"><button disabled={!!goal || !!rec} onClick={startCompare}>Comparar duas safras</button></div>}
+            <p id="fundo">Fundo do mapa</p>
+            <div className="switch ground" role="radiogroup" aria-labelledby="fundo">{GROUNDS.map(([g, name]) => <button key={g} role="radio" aria-checked={ground === g} onClick={() => { setGround(g); write(GROUND, g); }}>{name}</button>)}</div>
+            {ground !== 'satelite' && !reader && <p className="empty">Ao desenhar, o satélite volta sozinho.</p>}
             <label className="slider">Intensidade das cores<input type="range" min="0" max="1" step="0.05" value={opacity} onChange={(e) => setOpacity(+e.target.value)} /></label>
-            <label className="check"><input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} />Estradas e nomes de lugares</label>
+            <label className="check"><input type="checkbox" disabled={ground !== 'satelite'} checked={names && ground === 'satelite'} onChange={(e) => setNames(e.target.checked)} />Estradas e nomes de lugares</label>
             <label className="check"><input type="checkbox" checked={sun} onChange={(e) => setSun(e.target.checked)} />Modo sol, para ler na claridade</label>
             {route.length > 0 && <label className="check"><input type="checkbox" checked={showRoute} onChange={(e) => setShowRoute(e.target.checked)} />Trajeto</label>}
             {places.length > 0 && <label className="check"><input type="checkbox" checked={showPlaces} onChange={(e) => setShowPlaces(e.target.checked)} />Locais e áreas especiais</label>}

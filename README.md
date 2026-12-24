@@ -27,6 +27,8 @@ Excluir uma pessoa ou empresa corta o acesso na hora e apaga os dados 30 dias de
 
 A entrada passa pela função `acessos`, que conta as senhas erradas: no 5º erro espera, no 10º trava até alguém liberar (o suporte só espera). Por trás, cada conta usa um e-mail interno aleatório, trocado na primeira entrada pela 1.11 ou mais nova.
 
+**Fundo do mapa:** cada aparelho escolhe entre satélite, branco e escuro (`Ground`, em `src/MapView.tsx`). Nos lisos nenhuma imagem da Esri é baixada; ao desenhar, o satélite volta sozinho.
+
 **Análise de solo** (`src/solo/`) é o único plugin do administrador. O PDF do laudo é lido no aparelho (`parse.ts`, que não depende do laboratório) e interpretado com as faixas do Sistema IAC (`interpret.ts`). Nenhuma amostra é salva sem um talhão. O laudo e o PDF (`solo_laudos`, `solo_arquivos`) só o administrador lê; o resultado (`solo_amostras`) aparece para a empresa na ficha do talhão.
 
 Cada empresa tem no máximo 2 administradores e 2 editores. A regra fica no banco (`perfis_limite`), e `LIMIT` em `src/NewUser.tsx` só avisa antes.

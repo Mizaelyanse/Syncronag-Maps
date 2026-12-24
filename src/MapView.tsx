@@ -13,6 +13,15 @@ import { Sketch } from './sketch';
 maplibregl.setWorkerUrl(workerUrl);
 
 export type MapField = { field: Field; color: string; title: string; dim: boolean };
+/** O que fica embaixo dos talhões. */
+export type Ground = 'satelite' | 'branco' | 'escuro';
+const PAINT = {
+  satelite: { bg: '#10130f', line: '#fffdf7', next: '#fff', text: '#fff', halo: 'rgba(25,18,12,.9)' },
+  // o satélite não chegou: sem internet ou com a cota no fim
+  falha: { bg: '#ddd6c9', line: '#4a4038', next: '#fff', text: '#fff', halo: 'rgba(25,18,12,.9)' },
+  branco: { bg: '#ffffff', line: '#3a322c', next: '#3a322c', text: '#1d1712', halo: '#ffffff' },
+  escuro: { bg: '#15120f', line: '#fffdf7', next: '#fff', text: '#fff', halo: 'rgba(25,18,12,.9)' },
+};
 export type Snapshot = { url: string; metersPerPixel: number };
 export type MapHandle = {
   fit: (fields: Field[], route?: Path[], places?: Place[]) => void;
@@ -141,6 +150,7 @@ type Props = {
   /** Estradas e nomes de lugares da Esri. */
   names: boolean;
   places: Place[];
+  ground: Ground;
   /** Modo sol: satélite mais claro e cores mais vivas. */
   sun: boolean;
   /** Outra safra, à direita da divisória. */
@@ -168,6 +178,28 @@ export function MapView(props: Props) {
   const [cut, setCut] = useState(50);
   const live = useRef(props);
   live.current = props;
+  /** As imagens de satélite estão falhando. */
+  const bare = useRef(false);
+
+  /** Quem desenha precisa da foto, e uma fazenda vazia num fundo liso não mostraria nada: nesses casos o satélite volta. */
+  function groundNow(): Ground {
+    const { ground, tool, items, route, places } = live.current;
+    return (tool === 'pan' || tool === 'erase') && (items.length || route.length || places.length) ? ground : 'satelite';
+  }
+  function paintGround() {
+    const ground = groundNow(), c = PAINT[ground === 'satelite' && bare.current ? 'falha' : ground];
+    if (box.current) box.current.style.background = ground === 'satelite' ? '' : c.bg;
+    for (const x of [map.current, other.current?.map]) {
+      if (!x?.getLayer('sat')) continue;
+      // escondido, o satélite não é nem baixado
+      x.setLayoutProperty('sat', 'visibility', ground === 'satelite' ? 'visible' : 'none');
+      for (const id of ['roads', 'names']) x.setLayoutProperty(id, 'visibility', live.current.names && ground === 'satelite' ? 'visible' : 'none');
+      x.setPaintProperty('bg', 'background-color', c.bg);
+      x.setPaintProperty('line', 'line-color', c.line);
+      x.setPaintProperty('sk-next', 'line-color', c.next);
+      for (const id of ['icon-pin', 'icon-area']) { x.setPaintProperty(id, 'text-color', c.text); x.setPaintProperty(id, 'text-halo-color', c.halo); }
+    }
+  }
 
   /** Parte do mapa coberta pelo painel do celular: embaixo com a tela em pé, à direita com ela deitada. */
   function covered() {
@@ -237,7 +269,7 @@ export function MapView(props: Props) {
   function syncFields() {
     const m = map.current;
     if (!m?.getSource('fields')) return;
-    const { items, tool, selectedId, opacity, names, places, route, guide } = live.current;
+    const { items, tool, selectedId, opacity, places, route, guide } = live.current;
     // ao criar um talhão some tudo o que já existe; ao ajustar, some só o que está em edição
     const alone = tool === 'draw' || tool === 'zone';
     const shown = alone ? [] : items.filter((i) => !(tool === 'edit' && i.field.id === selectedId));
@@ -265,13 +297,12 @@ export function MapView(props: Props) {
     const second = other.current?.map;
     if (compare && second?.getLayer('sat')) {
       second.setPaintProperty('fill', 'fill-opacity', fill);
-      for (const id of ['roads', 'names']) second.setLayoutProperty(id, 'visibility', names ? 'visible' : 'none');
       const put = (id: string, of: (i: MapField) => any) => (second.getSource(id) as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: compare.items.map((i) => ({ type: 'Feature', properties: p(i), geometry: of(i) })) });
       put('fields', (i) => i.field.geometry);
       put('labels', (i) => ({ type: 'Point', coordinates: labelPoint(i.field.geometry) }));
       for (const id of ['route', 'areas', 'icons']) (second.getSource(id) as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: id === 'route' ? lines(route) : id === 'areas' ? marked.areas : marked.icons });
     }
-    for (const id of ['roads', 'names']) m.setLayoutProperty(id, 'visibility', names ? 'visible' : 'none');
+    paintGround();
   }
 
   const pixels = (a: Position, b: Position) => {
@@ -327,7 +358,7 @@ export function MapView(props: Props) {
   useEffect(() => {
     const { items, route } = live.current;
     const m = new maplibregl.Map({
-      container: box.current!, style: STYLE, maxZoom: 20, maxPitch: 70, attributionControl: false,
+      container: box.current!, style: groundNow() === 'satelite' ? STYLE : { ...STYLE, layers: STYLE.layers.map((l) => (l.type === 'raster' ? { ...l, layout: { visibility: 'none' } } : l)) }, maxZoom: 20, maxPitch: 70, attributionControl: false,
       bounds: boundsOf(items.map((i) => i.field), route, live.current.places) ?? [-61, -28, -44, -8], fitBoundsOptions: { padding: 56 },
     });
     map.current = m;
@@ -346,15 +377,13 @@ export function MapView(props: Props) {
 
     // sem internet ou com a cota do satélite no fim, o fundo preto esconderia os talhões: fica claro até as imagens voltarem
     const lately: boolean[] = [];
-    let bare = false;
     const ground = (ok: boolean) => {
       lately.push(ok);
       if (lately.length > 8) lately.shift();
       const now = lately.length >= 4 && lately.filter((x) => !x).length >= lately.length * 0.75;
-      if (now === bare || !m.getLayer('bg')) return;
-      bare = now;
-      m.setPaintProperty('bg', 'background-color', bare ? '#ddd6c9' : '#10130f');
-      m.setPaintProperty('line', 'line-color', bare ? '#4a4038' : '#fffdf7');
+      if (now === bare.current || !m.getLayer('bg')) return;
+      bare.current = now;
+      paintGround();
     };
     m.on('error', (e: any) => { if (e.sourceId === 'sat') ground(false); else if (!/fetch|network|abort/i.test(e.error?.message ?? '')) console.error(e.error); });
     m.on('sourcedata', (e: any) => { if (e.sourceId === 'sat' && e.tile?.state === 'loaded') ground(true); });
@@ -413,7 +442,7 @@ export function MapView(props: Props) {
     return () => { sketch.current?.stop(); sketch.current = null; m.remove(); };
   }, []);
 
-  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.guide, props.sun, props.compare]);
+  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.guide, props.sun, props.compare, props.ground]);
   // segundo mapa, preso ao primeiro, para comparar duas safras
   const comparing = !!props.compare;
   useEffect(() => {

@@ -222,6 +222,8 @@ dialog:has(.plugins) { width: 520px; }
 .picker li button:hover { background: var(--raise); }
 .switch { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; margin-top: 12px; background: var(--bar); border-radius: 9px; }
 .switch button { background: none; border-color: transparent; }
+#fundo { margin-top: 14px; }
+.switch.ground { grid-template-columns: repeat(3, 1fr); margin: 6px 0 12px; }
 .switch [aria-checked=true] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 dialog:has(.picker) { width: 800px; }
 .list.spots button { grid-template-columns: 30px 1fr auto; padding: 5px 6px; }

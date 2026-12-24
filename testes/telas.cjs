@@ -71,6 +71,24 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     check('escolher local', (await p.locator('dialog button').count()) > 8);
     await p.keyboard.press('Escape');
 
+    // fundo liso: nenhuma imagem de satélite é pedida, menos ao desenhar
+    let asked = 0;
+    p.on('request', (r) => { if (r.url().includes('World_Imagery')) asked++; });
+    const pixel = async () => { const b64 = (await p.screenshot({ clip: { x: box.x + 115, y: box.y + box.height - 90, width: 1, height: 1 } })).toString('base64'); return p.evaluate(async (d) => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${d}`)).blob()); const g = new OffscreenCanvas(1, 1).getContext('2d'); g.drawImage(i, 0, 0); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).join(); }, b64); };
+    await p.click('.ground >> text=Branco');
+    await p.waitForTimeout(900);
+    asked = 0;
+    await p.mouse.move(box.x + 400, box.y + 300);
+    await p.mouse.wheel(0, 500);
+    await p.waitForTimeout(1200);
+    check('fundo branco', (await pixel()) === '255,255,255', await pixel());
+    check('fundo branco não baixa satélite', asked === 0, `${asked} imagens`);
+    await p.click('.tools >> text=Desenhar');
+    await p.waitForTimeout(1200);
+    check('ao desenhar o satélite volta', (await pixel()) !== '255,255,255' && asked > 0);
+    await p.click('.help >> text=Cancelar');
+    await p.click('.ground >> text=Satélite');
+
     await p.click('text=Ver resumo');
     check('resumo', (await p.locator('dialog .tiles').innerText()).includes('2.441,8 ha'));
     await p.click('dialog >> text=Fechar');
