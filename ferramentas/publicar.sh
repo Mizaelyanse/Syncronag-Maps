@@ -12,7 +12,9 @@ V="${1:?informe a versão}"; shift
 desfaz() { git checkout -q -- package.json android/app/build.gradle; }
 trap 'desfaz' ERR
 
-COD=$(( $(grep -oP 'versionCode \K[0-9]+' android/app/build.gradle) + 1 ))
+ATUAL=$(node -p "require('./package.json').version")
+COD=$(( $(grep -oP 'versionCode \K[0-9]+' android/app/build.gradle) ))
+[ "$ATUAL" = "$V" ] || COD=$((COD + 1)) # igual: retoma uma publicação que parou no meio
 sed -i "s/^  \"version\": \".*\"/  \"version\": \"$V\"/" package.json
 sed -i "s/versionCode [0-9]*/versionCode $COD/; s/versionName \".*\"/versionName \"$V\"/" android/app/build.gradle
 
@@ -27,6 +29,7 @@ DADOS=$("$FERR/aapt2" dump badging "$APK")
 
 SITE=$(mktemp -d); trap 'rm -rf "$SITE"' EXIT
 git fetch -q origin gh-pages
+ANTES=$(git rev-parse --verify FETCH_HEAD)
 cp -r dist/. "$SITE"; touch "$SITE/.nojekyll"
 cp "$APK" "$SITE/syncronag-maps.apk"; cp "$APK" "$SITE/syncronag-maps-$V.apk"
 SOMA=$(sha256sum "$APK" | cut -d' ' -f1)
@@ -34,12 +37,15 @@ node -e 'const [v,s,...n]=process.argv.slice(1);console.log(JSON.stringify({vers
 cat "$SITE/versao.json"
 if [ -n "${TESTE:-}" ]; then desfaz; echo "teste: nada foi enviado"; exit 0; fi
 
-git commit -qam "Versão $V"
+git diff --quiet || git commit -qam "Versão $V"
 git push -q origin HEAD:main
 export GIT_INDEX_FILE="$SITE.indice"
 git --work-tree="$SITE" add -A .
 ARVORE=$(git write-tree); rm -f "$GIT_INDEX_FILE"; unset GIT_INDEX_FILE
-git push -q origin "$(git commit-tree "$ARVORE" -p origin/gh-pages -m "Versão $V"):refs/heads/gh-pages"
+NOVO=$(git commit-tree "$ARVORE" -p "$ANTES" -m "Versão $V")
+# com a origem vazia, este push apagaria a branch do site
+[[ "$NOVO" =~ ^[0-9a-f]{40}$ ]] || { echo "commit do site inválido"; exit 1; }
+git push -q origin "$NOVO:refs/heads/gh-pages"
 
 URL=https://mizaelyanse.github.io/Syncronag-Maps
 for _ in $(seq 40); do [[ "$(curl -s "$URL/versao.json?$RANDOM")" == *"$SOMA"* ]] && { echo "publicado: $V"; exit 0; }; sleep 4; done
