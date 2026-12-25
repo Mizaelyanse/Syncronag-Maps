@@ -241,12 +241,7 @@ dialog:has(.picker) { width: 800px; }
 .field-head .place-title h2 { margin: 0; font-size: 24px; overflow-wrap: anywhere; }
 .check + .check { margin-top: 9px; }
 .intro { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--bar); }
-.intro.credit { background: #000; }
 .intro > div { display: flex; align-items: center; animation: intro .7s ease-out; }
-.intro .credit { gap: 16px; }
-.intro .credit img { mix-blend-mode: lighten; }
-.intro p { display: grid; color: var(--soft); font-size: 16px; }
-.intro p b { color: #fff; font-size: 30px; line-height: 1.15; }
 .intro .brand { flex-direction: column; gap: 8px; }
 .intro .brand b { font-size: 34px; }
 .intro.out { opacity: 0; transition: opacity .4s; }

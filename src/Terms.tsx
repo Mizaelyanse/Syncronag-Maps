@@ -9,7 +9,7 @@ function Text() {
   return (
     <div className="terms" tabIndex={0}>
       <h2>Termos de uso</h2>
-      <p>O Syncronag Maps é um sistema da <b>Blvck Bloc Inova Simples</b>, CNPJ 70.653.829/0001-79. Ele mostra os talhões, as culturas e os trajetos da fazenda sobre imagens de satélite.</p>
+      <p>O Syncronag Maps é um sistema da <b>Syncronag Inova Simples (I.S.)</b>, CNPJ 70.891.530/0001-52, de Pirassununga, SP. Ele mostra os talhões, as culturas e os trajetos da fazenda sobre imagens de satélite.</p>
       <ul>
         <li>O acesso é liberado por empresa. O usuário e a senha são pessoais e não devem ser compartilhados.</li>
         <li>Os mapas e as informações cadastradas são da empresa que os criou.</li>
@@ -61,8 +61,9 @@ function Text() {
       <h3>Seus direitos</h3>
       <p>Pela Lei Geral de Proteção de Dados (Lei 13.709/2018), você pode pedir acesso, correção ou exclusão dos seus dados. Fale com o administrador da sua empresa ou conosco:</p>
       <ul>
-        <li>E-mail: blvckbloc@outlook.com</li>
-        <li>WhatsApp: (19) 99517-1628</li>
+        <li>E-mail: <a href="mailto:syncronag@outlook.com">syncronag@outlook.com</a></li>
+        <li>WhatsApp: <a href="https://wa.me/5519995171628" target="_blank" rel="noreferrer">(19) 99517-1628</a></li>
+        <li>Instagram: <a href="https://www.instagram.com/syncronag/" target="_blank" rel="noreferrer">@syncronag</a></li>
       </ul>
       <p>O administrador aceita uma vez, em nome da empresa, e orienta as pessoas que cadastrar. Se este texto mudar, avisamos nas novidades da atualização, e a versão atual fica sempre no menu e na tela de entrada. Versão de {EDITION.split('-').reverse().join('/')}.</p>
     </div>
