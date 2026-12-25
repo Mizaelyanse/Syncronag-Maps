@@ -3,7 +3,6 @@ import { Confirm, useAction } from '../Access';
 import type { Data, Field } from '../types';
 import { when } from '../auditLog';
 import { parseNum } from '../num';
-import { uid } from '../types';
 import { Page } from '../os/Page';
 import { today } from '../os/store';
 import { KindArt } from './Kinds';
@@ -65,7 +64,7 @@ function Plan({ data, fields, first, onDone }: { data: Data; fields: Field[]; fi
     act(async () => {
       const left = [...picked];
       for (const campo of picked) {
-        await call('servico_programar', { p: { id: uid(), campo, safra: data.seasonId, tipo: kind, cultura: kind === 'plantio' ? crop : null, largura: wide, dia: day } });
+        await call('servico_programar', { p: { id: crypto.randomUUID(), campo, safra: data.seasonId, tipo: kind, cultura: kind === 'plantio' ? crop : null, largura: wide, dia: day } });
         left.shift();
         setPicked([...left]);
       }

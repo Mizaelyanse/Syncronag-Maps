@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Feature, Polygon, Position } from 'geojson';
 import { cloud } from '../cloud';
+import { report } from '../errors';
 import { isApp } from '../native';
 import { hasPlugin } from '../pluginCatalog';
 import { watch } from '../recorder';
@@ -32,8 +33,11 @@ const FAIL: Record<string, string> = {
 export async function call(name: string, args: Record<string, unknown>) {
   const { data, error } = await cloud!.rpc(name, args);
   if (!error) return data;
+  // só culpa a internet quando foi ela
+  const offline = !navigator.onLine || /fetch|network|load failed/i.test(error.message);
+  if (!offline && !/SERVICO_/.test(error.message)) report(new Error(`${name}: ${error.message}`));
   const again = error.message.match(/SERVICO_REPETIDO\|(.*)/);
-  throw new Error(again ? `O talhão ${again[1]} já tem este serviço em aberto.` : Object.entries(FAIL).find(([k]) => error.message.includes(k))?.[1] ?? 'Não consegui gravar. Verifique a internet e tente de novo.');
+  throw new Error(again ? `O talhão ${again[1]} já tem este serviço em aberto.` : Object.entries(FAIL).find(([k]) => error.message.includes(k))?.[1] ?? (offline ? 'Não consegui gravar. Verifique a internet e tente de novo.' : 'O sistema não conseguiu gravar. O suporte já foi avisado.'));
 }
 
 const grids = new Map<string, Grid>();

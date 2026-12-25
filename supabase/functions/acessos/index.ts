@@ -86,7 +86,16 @@ const emailInterno = () => [...crypto.getRandomValues(new Uint8Array(12))].map((
 /** Ligar só para voltar a aceitar entrada por versões anteriores à 1.11, que usavam um e-mail previsível. */
 const TRANSICAO = false;
 const emailDe = (login: string, empresa: string) => (TRANSICAO ? `${login}@${empresa}.syncronag.app` : emailInterno());
-const ERRADO = 'Empresa, usuário ou senha incorretos.';
+const ERRADO = 'Empresa, usuário ou senha incorretos. Confira também o nome da empresa.';
+/** "São Caetano" vale por "Fazenda São Caetano", se só houver uma assim. */
+async function acharEmpresa(digitado: string) {
+  if (digitado.length < 4) return digitado;
+  const { data: igual } = await db.from('empresas').select('codigo').eq('codigo', digitado).maybeSingle();
+  if (igual) return digitado;
+  const curto = digitado.replace(/^(fazenda|sitio|chacara|estancia|haras|agropecuaria)-/, '');
+  const { data } = await db.from('empresas').select('codigo').or(`codigo.eq.${curto},codigo.like.*-${curto}`).eq('excluida', false).limit(2);
+  return data?.length === 1 ? data[0].codigo : digitado;
+}
 const zerarFalhas = async (id: string) => { certo(await db.from('tentativas').update({ falhas: 0, espera_ate: null }).eq('usuario', id)); };
 
 /** Confere a senha, contando os erros. Devolve a sessão nova, ou recusa com o motivo. */
@@ -116,7 +125,7 @@ async function conferirSenha(p: Perfil, senha: unknown, agente: string, errado =
 
 async function entrar(b: any, agente: string) {
   // o suporte pode entrar como "Syncronag" ou "Syncronag Maps". Mesma regra de src/session.ts
-  const empresa = codigo(b.empresa).replace(/^syncronag-?maps$/, 'syncronag'), login = codigo(b.usuario, '.');
+  const empresa = await acharEmpresa(codigo(b.empresa).replace(/^syncronag-?maps$/, 'syncronag')), login = codigo(b.usuario, '.');
   const { data: p } = await db.from('perfis').select(COLUNAS).eq('empresa', empresa).eq('login', login).maybeSingle<Perfil>();
   if (!p) throw new Recusa(ERRADO);
   const { sessao, email } = await conferirSenha(p, b.senha, agente);
@@ -218,7 +227,7 @@ async function entrarVisita(b: any, agente: string, ip: string) {
   exige(cod && numero.length === 8, 'Informe a empresa e o número de 8 dígitos.');
   // depois de renomeada, a empresa continua com o código antigo
   const { data: e } = await db.from('empresas').select('codigo').eq('codigo', cod).maybeSingle();
-  if (!e) cod = (certo(await db.from('empresas').select('codigo,nome')) ?? []).find((x: any) => codigo(x.nome) === cod)?.codigo ?? cod;
+  if (!e) cod = (certo(await db.from('empresas').select('codigo,nome')) ?? []).find((x: any) => codigo(x.nome) === cod)?.codigo ?? (await acharEmpresa(cod));
   const origem = await resumo(`${ip.replace(/[.:]/g, 'Z')}|visita`), hora = new Date(Date.now() - 36e5).toISOString();
   const erros = async (campo: string, v: string) => (await db.from('visitas_erros').select('em', { count: 'exact', head: true }).eq(campo, v).gte('em', hora)).count ?? 0;
   const [daqui, dela] = await Promise.all([erros('origem', origem), erros('empresa', cod)]);

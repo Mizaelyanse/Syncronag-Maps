@@ -404,6 +404,8 @@ async function main() {
   check('e o excluído não volta sem vaga', /2 editores/.test((await fn(adm, { acao: 'restaurar_usuario', id: id('editor') })).j.erro));
   check('cadastro novo com 3 editores é recusado inteiro', /2 editores/.test((await fn(sup, { acao: 'criar_empresa', nome: `Zz Cheia ${tag}`, pessoas: ['ADM', 'EDITOR', 'EDITOR', 'EDITOR'].map((funcao, i) => ({ funcao, nome: `p${i}`, login: `p${i}`, senha: S })) })).j.erro) && (await req(`/rest/v1/empresas?codigo=like.zz-cheia*&select=codigo`, { t: sup })).j.length === 0);
 
+  check('entra sem o começo do nome da empresa', !!(await signIn(A.replace(/^zz-/, ''), 'adm', S)));
+  check('nome de empresa que não existe não entra', /nome da empresa/.test((await enter('zz-nao-existe-mesmo', 'adm', S)).j.erro ?? ''));
   // bloqueio vale na hora, mesmo com a sessão aberta
   await fn(sup, { acao: 'ativar_usuario', id: id('tecnico'), ativo: false });
   check('bloqueado não vê mais', (await req('/rest/v1/maps_items?select=id', { t: tec })).j.length === 0);
