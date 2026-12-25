@@ -12,7 +12,7 @@ import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, unpack, t
 import { BLUR, newRun, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita';
-export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; criado_em: string; fim_em: string | null; mudou_em: string };
+export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
 export type Spot = { por: string; servico: string; nome: string; lng: number; lat: number; mudou_em: string };
 export const KINDS: { id: Kind; name: string; color: string; hint: string; width: number }[] = [
   { id: 'preparo', name: 'Preparo do solo', color: '#8a5a34', hint: 'Grade, arado, subsolador, calcário', width: 4 },
@@ -26,7 +26,13 @@ export const kindOf = (k: Kind) => KINDS.find((x) => x.id === k)!;
 export const BARE = '#a7a29b';
 export const colorOf = (s: Service, crops: Crop[]) => (s.tipo === 'plantio' ? crops.find((c) => c.id === s.cultura)?.color : s.tipo === 'colheita' ? BARE : undefined) ?? kindOf(s.tipo).color;
 
-const COLUMNS = 'id,campo,safra,tipo,cultura,largura,contorno,dia,status,feito,criado_em,fim_em,mudou_em';
+// o contorno é pesado e não muda: vem uma vez só, e apenas dos que vão ser pintados
+const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,criado_em,inicio_em,fim_em,mudou_em';
+export const isOpen = (s: Service) => s.status !== 'feito';
+const short = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+/** Em que dias foi feito. */
+export const daysOf = (s: Service) => { if (!s.inicio_em) return s.dia.split('-').reverse().join('/'); const a = short(s.inicio_em), b = short(s.fim_em ?? s.mudou_em); return a === b ? a : `${a} a ${b}`; };
+export const stateOf = (s: Service) => ({ programado: 'Programado', andando: 'Fazendo agora', parado: 'Em espera', feito: 'Encerrado' })[s.status];
 const FAIL: Record<string, string> = {
   SERVICO_ACESSO: 'Só o administrador e o Editor, com o plugin ativo, podem fazer isto.', SERVICO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SERVICO_LIMITE: 'Há serviços demais em aberto. Encerre ou exclua os antigos.',
 };
@@ -50,12 +56,19 @@ export function useServices(user: User | null) {
   /** Por serviço, a pintura de cada pessoa. */
   const [paint, setPaint] = useState<Record<string, Record<string, string>>>({});
   const [crew, setCrew] = useState<Spot[]>([]);
+  const areas = useRef<Record<string, Polygon>>(Object.fromEntries(list.filter((s) => s.contorno).map((s) => [s.id, s.contorno])));
   const boss = on && (user!.papel === 'ADM' || user!.papel === 'EDITOR');
   const load = useCallback(async () => {
     if (!on || !cloud) return;
     const { data, error } = await cloud.from('servicos').select(COLUMNS).order('criado_em', { ascending: false }).limit(1000);
     if (error) return;
-    const all = data as Service[], open = all.filter((s) => s.status === 'andando' || s.status === 'parado').map((s) => s.id);
+    const raw = data as Omit<Service, 'contorno'>[], need = raw.filter((s) => s.status !== 'feito' && !areas.current[s.id]).map((s) => s.id);
+    for (let i = 0; i < need.length; i += 100) {
+      const r = await cloud.from('servicos').select('id,contorno').in('id', need.slice(i, i + 100));
+      if (r.error) return;
+      for (const x of r.data as { id: string; contorno: Polygon }[]) areas.current[x.id] = x.contorno;
+    }
+    const all = raw.map((s) => ({ ...s, contorno: areas.current[s.id] })) as Service[], open = all.filter((s) => s.status === 'andando' || s.status === 'parado').map((s) => s.id);
     setList((old) => (JSON.stringify(old) === JSON.stringify(all) ? old : all));
     write(key, all);
     const [p, c] = await Promise.all([open.length ? cloud.from('servicos_pintura').select('servico,por,pintura').in('servico', open) : { data: [] }, boss ? cloud.from('servicos_posicao').select('por,servico,nome,lng,lat,mudou_em') : { data: [] }]);
@@ -77,7 +90,14 @@ export function useServices(user: User | null) {
     document.addEventListener('visibilitychange', wake);
     return () => { cloud!.removeChannel(live); clearInterval(every); clearTimeout(t); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
   }, [on, boss, load]);
-  return useMemo(() => ({ on, boss, list, paint, crew, load }), [on, boss, list, paint, crew, load]);
+  /** A pintura guardada de um serviço, encerrado ou não, para rever no mapa. */
+  const recall = useCallback(async (s: Service): Promise<Feature> => {
+    const [a, p] = await Promise.all([areas.current[s.id] ? null : cloud!.from('servicos').select('contorno').eq('id', s.id).single(), cloud!.from('servicos_pintura').select('pintura').eq('servico', s.id)]);
+    if (a?.error || p.error) throw new Error('Não consegui abrir. Verifique a internet e tente de novo.');
+    const contorno = areas.current[s.id] ?? (areas.current[s.id] = (a!.data as { contorno: Polygon }).contorno), g = gridOf({ id: s.id, contorno });
+    return { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: shape(g, closed(g, (p.data as { pintura: string }[]).reduce<Mask>((m, x) => join(m, unpack(g, x.pintura)), blank(g)))) } };
+  }, []);
+  return useMemo(() => ({ on, boss, list, paint, crew, load, recall }), [on, boss, list, paint, crew, load, recall]);
 }
 export type Services = ReturnType<typeof useServices>;
 
@@ -195,22 +215,22 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     document.addEventListener('visibilitychange', ask);
     return () => { on = false; document.removeEventListener('visibilitychange', ask); lock?.release(); };
   }, [running]);
-  return { view, start: (s: Service) => begin(s), stop: (done: boolean) => end(done ? 'feito' : 'parado') };
+  return { view, start: (s: Service) => begin(s), stop: () => end('parado') };
 }
 
-const DAY = 864e5;
 /** O que os serviços mudam no mapa: a cor de fundo de cada talhão e os pedaços pintados por cima. */
-export function workOf(services: Services, working: Working | null, safra: string, crops: Crop[], now = Date.now()) {
+export function workOf(services: Services, working: Working | null, safra: string, crops: Crop[]) {
   const base: Record<string, string> = {}, painted: Feature[] = [];
   // do mais antigo para o mais novo: o último serviço é o que aparece
   for (const s of [...services.list].reverse()) {
     if (s.safra !== safra) continue;
     const color = colorOf(s, crops), mine = working?.service.id === s.id ? working : null;
     if (s.status === 'feito' && !mine) {
-      if (s.tipo === 'colheita' || s.tipo === 'plantio' || (s.fim_em && now - Date.parse(s.fim_em) < DAY)) base[s.campo] = color;
+      // encerrado: colheita e plantio mudaram o talhão de verdade; o resto fica só no histórico
+      if (s.tipo === 'colheita' || s.tipo === 'plantio') base[s.campo] = color;
       continue;
     }
-    if (s.status === 'programado' && !mine) continue;
+    if ((s.status === 'programado' && !mine) || !s.contorno) continue;
     if (s.tipo === 'plantio') base[s.campo] = BARE;
     const g = gridOf(s), m = mine?.mask ?? closed(g, Object.values(services.paint[s.id] ?? {}).reduce<Mask>((a, t) => join(a, unpack(g, t)), blank(g)));
     painted.push({ type: 'Feature', properties: { color }, geometry: { type: 'MultiPolygon', coordinates: shape(g, m) } });

@@ -1,59 +1,53 @@
 import { useState, type FormEvent } from 'react';
-import { Confirm, useAction } from '../Access';
+import { useAction } from '../Access';
 import type { Data, Field } from '../types';
 import { when } from '../auditLog';
 import { parseNum } from '../num';
 import { Page } from '../os/Page';
 import { today } from '../os/store';
+import { Manage } from './FieldWork';
 import { KindArt } from './Kinds';
-import { call, colorOf, KINDS, kindOf, type Kind, type Service, type Services } from './store';
+import { call, colorOf, isOpen, KINDS, kindOf, stateOf, type Kind, type Service, type Services } from './store';
 
-const STATUS = { programado: 'Esperando o operador', andando: 'Fazendo agora', parado: 'Começado, parado', feito: 'Terminado' };
 const br = (d: string) => d.split('-').reverse().join('/');
 
-/** Programar e acompanhar os serviços do campo. É do administrador e do Editor. */
-export function ServicesPage({ data, fields, services, first, planning, onShow, onBack }: { data: Data; /** Talhões da fazenda aberta. */ fields: Field[]; services: Services; first?: string; planning?: boolean; onShow: (campo: string) => void; onBack: () => void }) {
-  const [adding, setAdding] = useState(!!first || !!planning);
-  const [removing, setRemoving] = useState<Service | null>(null);
-  const { busy, error, act } = useAction(services.load);
-  const number = (s: Service) => data.fields.find((f) => f.id === s.campo)?.number ?? 'excluído';
-  const all = services.list.filter((s) => s.safra === data.seasonId), open = all.filter((s) => s.status !== 'feito').sort((a, b) => (a.status === 'andando' ? 0 : 1) - (b.status === 'andando' ? 0 : 1) || a.dia.localeCompare(b.dia)), done = all.filter((s) => s.status === 'feito').slice(0, 40);
+/** Programar e acompanhar os serviços em aberto, um tipo por vez. É do administrador e do Editor. */
+export function ServicesPage({ data, fields, services, planning, onShow, onBack }: { data: Data; /** Talhões da fazenda aberta. */ fields: Field[]; services: Services; planning?: boolean; onShow: (campo: string) => void; onBack: () => void }) {
+  const [adding, setAdding] = useState(!!planning);
+  const open = services.list.filter((s) => isOpen(s) && data.fields.some((f) => f.id === s.campo));
+  const [kind, setKind] = useState<Kind>(() => (open.find((s) => s.status === 'andando') ?? open[0])?.tipo ?? 'pulverizacao');
+  const number = (s: Service) => data.fields.find((f) => f.id === s.campo)!.number;
+  const rank = { andando: 0, parado: 1, programado: 2, feito: 3 };
+  const shown = open.filter((s) => s.tipo === kind).sort((a, b) => rank[a.status] - rank[b.status] || a.dia.localeCompare(b.dia) || number(a).localeCompare(number(b), 'pt-BR', { numeric: true }));
   const crew = (s: Service) => services.crew.filter((c) => c.servico === s.id && Date.now() - Date.parse(c.mudou_em) < 3e5).map((c) => c.nome);
-  const row = (s: Service) => {
-    const people = crew(s), quiet = s.status === 'andando' && !people.length;
-    return (
-      <li key={s.id} className={s.status}>
-        <KindArt kind={s.tipo} color={colorOf(s, data.crops)} />
-        <div>
-          <b>Talhão {number(s)}, {kindOf(s.tipo).name.toLowerCase()}{s.tipo === 'plantio' && ` de ${data.crops.find((c) => c.id === s.cultura)?.name.toLowerCase() ?? 'cultura excluída'}`}</b>
-          <span>{quiet ? 'Sem sinal do celular há alguns minutos' : STATUS[s.status]}{people.length > 0 && `: ${people.join(', ')}`}{s.status === 'programado' && `, para ${br(s.dia)}`}{s.fim_em && ` em ${when(s.fim_em)}`}</span>
-          {s.status !== 'programado' && <div className="sv-bar"><i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i><b>{s.feito}%</b></div>}
-          <div className="row">
-            <button onClick={() => onShow(s.campo)}>Ver no mapa</button>
-            <button disabled={busy} onClick={() => act(() => call('servico_encerrar', { p_id: s.id, p_feito: s.status !== 'feito' }))}>{s.status === 'feito' ? 'Reabrir' : 'Encerrar'}</button>
-            <button className="danger" disabled={busy} onClick={() => setRemoving(s)}>Excluir</button>
-          </div>
-        </div>
-      </li>
-    );
-  };
   return (
-    <Page icon="pin" title="Serviço no campo" back={adding && !first ? 'Voltar' : 'Mapa'} onBack={() => (adding && !first ? setAdding(false) : onBack())}>
-      {adding ? <Plan data={data} fields={fields} first={first} onDone={async () => { await services.load(); if (first) onBack(); else setAdding(false); }} /> : <>
-        <div className="solo-title"><div><h2>Programar e acompanhar</h2><p>O operador vê os serviços no celular e toca em iniciar. O mapa vai pintando para todos.</p></div><button className="primary" onClick={() => setAdding(true)}>Programar serviço</button></div>
-        {error && <p className="warn" role="alert">{error}</p>}
-        {open.length ? <ul className="sv-list">{open.map(row)}</ul> : <p className="empty">Nenhum serviço em aberto nesta safra.</p>}
-        {done.length > 0 && <details className="sv-done"><summary>Terminados ({all.filter((s) => s.status === 'feito').length})</summary><ul className="sv-list">{done.map(row)}</ul></details>}
+    <Page icon="pin" title="Serviço no campo" back={adding && !planning ? 'Voltar' : 'Mapa'} onBack={() => (adding && !planning ? setAdding(false) : onBack())}>
+      {adding ? <Plan data={data} fields={fields} start={planning ? null : kind} onDone={async (k) => { await services.load(); setKind(k); setAdding(false); }} /> : <>
+        <div className="solo-title"><div><h2>Acompanhar ao vivo</h2><p>Os serviços em aberto. Os encerrados ficam dentro de cada talhão, na pasta Serviços.</p></div><button className="primary" onClick={() => setAdding(true)}>Programar serviço</button></div>
+        <div className="sv-tabs" role="group" aria-label="Tipo de serviço">{KINDS.map((k) => { const of = open.filter((s) => s.tipo === k.id); return <button key={k.id} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}><KindArt kind={k.id} color={k.color} /><b>{k.name}</b><small>{of.length ? `${of.length} em aberto` : 'Nenhum'}</small>{of.some((s) => s.status === 'andando') && <i aria-label="Alguém trabalhando agora" />}</button>; })}</div>
+        {shown.length ? <ul className="sv-list">{shown.map((s) => {
+          const people = crew(s), quiet = s.status === 'andando' && !people.length;
+          return (
+            <li key={s.id} className={s.status}>
+              <KindArt kind={s.tipo} color={colorOf(s, data.crops)} />
+              <div>
+                <b>Talhão {number(s)}{s.tipo === 'plantio' && `, ${data.crops.find((c) => c.id === s.cultura)?.name.toLowerCase() ?? 'cultura excluída'}`}</b>
+                <span>{quiet ? 'Sem sinal do celular há alguns minutos' : stateOf(s)}{people.length > 0 && `: ${people.join(', ')}`}{s.status === 'programado' && ` para ${br(s.dia)}`}{s.status === 'parado' && `, desde ${when(s.mudou_em)}`}</span>
+                {s.status !== 'programado' && <div className="sv-bar"><i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i><b>{s.feito}%</b></div>}
+                <div className="row"><button onClick={() => onShow(s.campo)}>Ver no mapa</button><Manage s={s} services={services} number={number(s)} /></div>
+              </div>
+            </li>
+          );
+        })}</ul> : <p className="empty">Nada em aberto em {kindOf(kind).name.toLowerCase()}.</p>}
       </>}
-      {removing && <Confirm title={`Excluir o serviço do talhão ${number(removing)}?`} text={removing.feito ? `A pintura feita até agora, ${removing.feito}%, some do mapa.` : 'Ele some da lista do operador.'} ok="Excluir" onYes={() => { const s = removing; act(() => call('servico_excluir', { p_id: s.id })); }} onClose={() => setRemoving(null)} />}
     </Page>
   );
 }
 
-function Plan({ data, fields, first, onDone }: { data: Data; fields: Field[]; first?: string; onDone: () => Promise<void> }) {
-  const [kind, setKind] = useState<Kind | null>(null);
-  const [picked, setPicked] = useState<string[]>(first ? [first] : []);
-  const [width, setWidth] = useState('');
+function Plan({ data, fields, start, onDone }: { data: Data; fields: Field[]; start: Kind | null; onDone: (k: Kind) => Promise<void> }) {
+  const [kind, setKind] = useState<Kind | null>(start);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [width, setWidth] = useState(start ? String(kindOf(start).width) : '');
   const [crop, setCrop] = useState('');
   const [day, setDay] = useState(today);
   const { busy, error, act } = useAction(async () => {});
@@ -68,7 +62,7 @@ function Plan({ data, fields, first, onDone }: { data: Data; fields: Field[]; fi
         left.shift();
         setPicked([...left]);
       }
-      await onDone();
+      await onDone(kind!);
     });
   }
   return (

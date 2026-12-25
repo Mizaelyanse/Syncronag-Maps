@@ -1,0 +1,55 @@
+import { useState } from 'react';
+import { Confirm, useAction } from '../Access';
+import { Page } from '../os/Page';
+import type { Crop } from '../types';
+import { KindArt } from './Kinds';
+import { call, colorOf, daysOf, isOpen, KINDS, kindOf, stateOf, type Service, type Services, type Working } from './store';
+
+/** Encerrar, reabrir e excluir, iguais em todo lugar. Só o administrador e o Editor têm. */
+export function Manage({ s, services, number }: { s: Service; services: Services; number: string }) {
+  const [asking, setAsking] = useState<'end' | 'drop' | null>(null);
+  const { busy, error, act } = useAction(services.load);
+  const end = (done: boolean) => act(() => call('servico_encerrar', { p_id: s.id, p_feito: done }));
+  return <>
+    {isOpen(s) ? <button disabled={busy} onClick={() => setAsking('end')}>Encerrar</button> : <button disabled={busy} onClick={() => end(false)}>Reabrir</button>}
+    <button className="danger" disabled={busy} onClick={() => setAsking('drop')}>Excluir</button>
+    {error && <p className="warn" role="alert">{error}</p>}
+    {asking === 'end' && <Confirm title={`Encerrar ${kindOf(s.tipo).name.toLowerCase()} do talhão ${number}?`} text={`Sai da lista do operador, com ${s.feito}% feito. A pintura fica guardada no talhão, em Serviços, e dá para reabrir.`} ok="Encerrar" onYes={() => end(true)} onClose={() => setAsking(null)} />}
+    {asking === 'drop' && <Confirm title={`Excluir ${kindOf(s.tipo).name.toLowerCase()} do talhão ${number}?`} text={s.feito ? `A pintura, com ${s.feito}% feito, é apagada e não entra no histórico. Para guardar, use Encerrar.` : 'Sai da lista do operador.'} ok="Excluir" onYes={() => act(() => call('servico_excluir', { p_id: s.id }))} onClose={() => setAsking(null)} />}
+  </>;
+}
+
+/** Os serviços em aberto do talhão tocado, com os controles à mão. */
+export function OpenWork({ list, services, crops, working, number }: { list: Service[]; services: Services; crops: Crop[]; working: Working | null; number: string }) {
+  return <>{list.map((s) => (
+    <div key={s.id} className="sv-line">
+      <div><KindArt kind={s.tipo} color={colorOf(s, crops)} /><span>{kindOf(s.tipo).name}, {stateOf(s).toLowerCase()}</span><b>{s.status === 'programado' ? '' : `${working?.service.id === s.id ? working.percent : s.feito}%`}</b></div>
+      {services.boss && <div className="row"><Manage s={s} services={services} number={number} /></div>}
+    </div>
+  ))}</>;
+}
+
+/** Pasta Serviços do talhão: tudo o que foi feito na safra, por tipo. Tocar em um pinta o mapa como ficou. */
+export function PastWork({ list, services, crops, title, season, number, onSee, onBack }: { list: Service[]; services: Services; crops: Crop[]; title: string; season: string; number: string; onSee: (s: Service) => Promise<void>; onBack: () => void }) {
+  const { busy, error, act } = useAction(async () => {});
+  return (
+    <Page icon="pin" title="Serviços" back="Voltar" onBack={onBack}>
+      <h2>{title}</h2><p className="solo-soft">{season}. Toque em um serviço para ver no mapa o que foi feito.</p>
+      {error && <p className="warn" role="alert">{error}</p>}
+      <div className="sv-past">
+        {KINDS.map((k) => ({ k, of: list.filter((s) => s.tipo === k.id) })).filter((x) => x.of.length).map(({ k, of }) => (
+          <section key={k.id}>
+            <h3><KindArt kind={k.id} color={colorOf(of[0], crops)} />{k.name}</h3>
+            <ul>{of.map((s) => (
+              <li key={s.id}>
+                <button disabled={busy || s.status === 'programado'} onClick={() => act(() => onSee(s))}><span>{daysOf(s)}<br /><small>{stateOf(s)}{s.tipo === 'plantio' && `, ${crops.find((c) => c.id === s.cultura)?.name ?? 'cultura excluída'}`}</small></span><b>{s.status === 'programado' ? '' : `${s.feito}%`}</b></button>
+                {services.boss && <Manage s={s} services={services} number={number} />}
+              </li>
+            ))}</ul>
+          </section>
+        ))}
+        {!list.length && <p className="empty">Nenhum serviço neste talhão, nesta safra.</p>}
+      </div>
+    </Page>
+  );
+}

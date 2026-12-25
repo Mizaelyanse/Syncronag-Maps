@@ -20,13 +20,14 @@ import './os.css';
 const times = (n: number) => `${n} ${n === 1 ? 'ordem' : 'ordens'}`;
 
 /** As pastas do talhão, como no computador: cada assunto no seu lugar, sem despejar tudo na ficha. */
-export function FieldFolders({ soil, orders, onSoil, onOrders }: { /** Vazio esconde a pasta. */ soil?: SoilRow[]; orders?: Order[]; onSoil: () => void; onOrders: () => void }) {
+export function FieldFolders({ soil, orders, work, onSoil, onOrders, onWork }: { /** Vazio esconde a pasta. */ soil?: SoilRow[]; orders?: Order[]; /** Quantos serviços do campo e quando foi o último. */ work?: { n: number; last: string }; onWork: () => void; onSoil: () => void; onOrders: () => void }) {
   const dates = soil ? [...new Set(soil.map((r) => r.data))].sort() : [];
-  if (!soil && !orders) return null;
+  if (!soil && !orders && !work) return null;
   return (
     <section className="field-folders">
       {soil && <button className="folder" onClick={onSoil} disabled={!dates.length}><Icon name="soil" /><b>Análise de solo</b><span>{dates.length ? `${dates.length} ${dates.length === 1 ? 'análise' : 'análises'}` : 'Nenhuma'}</span>{dates.length > 0 && <small>Última em {br(dates.at(-1)!)}</small>}</button>}
       {orders && <button className="folder" onClick={onOrders}><Icon name="tool" /><b>Ordens de serviço</b><span>{orders.length ? times(orders.length) : 'Nenhuma'}</span>{orders.length > 0 && <small>Última em {br(orders[0].data)}</small>}</button>}
+      {work && <button className="folder" onClick={onWork} disabled={!work.n}><Icon name="pin" /><b>Serviços</b><span>{work.n ? `${work.n} ${work.n === 1 ? 'serviço' : 'serviços'}` : 'Nenhum'}</span>{work.n > 0 && <small>Último em {work.last}</small>}</button>}
     </section>
   );
 }
