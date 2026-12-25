@@ -52,7 +52,7 @@ export function KeyDialog({ state, onSaved, onClose }: { state?: KeyState | null
         <p>{state ? `Cadastrada em ${br(state.salva_em)} por ${state.por_nome}. Vence em ${br(state.vence)}.` : 'Nenhuma chave cadastrada. Gere na sua conta da Esri, em Credenciais do desenvolvedor.'}</p>
         <label>{state ? 'Chave nova' : 'Chave'}<input name="chave" type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} required minLength={20} maxLength={2000} /></label>
         <label>Vence em<input name="vence" type="date" required /></label>
-        <p>Antes de salvar, o sistema pede uma imagem à Esri para testar. A chave não aparece de novo aqui.</p>
+        <p>Antes de salvar, o sistema testa a chave na Esri. A chave não aparece de novo aqui.</p>
         {error && <p className="warn" role="alert">{error}</p>}
         {done && <p className="done" role="status">Chave testada e salva. Os mapas abertos trocam em até uma hora, ou ao abrir de novo.</p>}
         {done?.map((t) => <p key={t} className="warn">{t}</p>)}

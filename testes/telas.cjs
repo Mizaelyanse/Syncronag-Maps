@@ -140,7 +140,7 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     // sem satélite, o fundo clareia para os talhões continuarem legíveis
     const c = await browser.newContext({ viewport: { width: 1000, height: 600 } });
     await c.route('https://server.arcgisonline.com/**', (r) => r.abort());
-    await c.route('https://static-map-tiles-api.arcgis.com/**', (r) => r.abort());
+    await c.route('https://*.arcgis.com/**', (r) => r.abort());
     const off = await c.newPage();
     await off.goto(url);
     await off.click('text=Ver demonstração');

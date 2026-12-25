@@ -298,7 +298,7 @@ test('listas com mais de mil linhas chegam inteiras, e pela metade não valem', 
 });
 test('com chave, o satélite vem do endereço oficial; sem chave, do antigo', () => {
   const key = satelliteSources('a.b-c_d'), old = satelliteSources(null);
-  assert.match(key.sat.tiles![0], /^https:\/\/static-map-tiles-api\.arcgis\.com\/.+\/arcgis\/imagery\/static\/tile\/\{z\}\/\{y\}\/\{x\}\?token=a\.b-c_d$/);
+assert.match(key.sat.tiles![0], /^https:\/\/ibasemaps-api\.arcgis\.com\/.+\/World_Imagery\/.+token=a\.b-c_d$/);
   assert.equal(key.roads, undefined);
   assert.match(old.sat.tiles![0], /server\.arcgisonline\.com/);
   assert.match(key.sat.attribution!, /Powered by Esri/);
