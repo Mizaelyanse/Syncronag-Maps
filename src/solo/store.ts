@@ -50,7 +50,7 @@ export type Latest = NonNullable<ReturnType<typeof latest>>;
 export const ordered = (l: Latest): Layer[] => [l.main, ...l.layers.filter((x) => x !== l.main)];
 
 const FAIL: Record<string, string> = {
-  SOLO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SOLO_ACESSO: 'Só o administrador, com o plugin ativo, pode fazer isto.', SOLO_AMOSTRAS: 'O laudo precisa ter pelo menos uma amostra.',
+  SOLO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SOLO_ACESSO: 'Só o Editor, com o plugin ativo, pode fazer isto.', SOLO_AMOSTRAS: 'O laudo precisa ter pelo menos uma amostra.',
 };
 export function check(error: { message: string } | null) {
   if (!error) return;

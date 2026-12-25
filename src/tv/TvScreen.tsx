@@ -120,7 +120,7 @@ export function TvScreen() {
       <img src="./icon.svg" alt="" />
       <h1>TV da fazenda</h1>
       {state === 'parada' ? <p>Esta TV está pausada. Fale com o administrador da empresa.</p> : key ? <>
-        <p>No Syncronag Maps, entre como administrador, abra o menu, <b>TV da fazenda</b>, e digite:</p>
+        <p>No Syncronag Maps, entre como Editor, abra o menu, <b>TV da fazenda</b>, e digite:</p>
         <strong aria-label={`Código ${key.codigo}`}>{key.codigo.slice(0, 3)} {key.codigo.slice(3)}</strong>
         <div className="tv-qr" dangerouslySetInnerHTML={{ __html: qr(link!).outerHTML }} />
         <p>Ou aponte a câmera do celular.</p>

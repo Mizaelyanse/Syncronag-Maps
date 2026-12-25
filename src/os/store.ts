@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cloud } from '../cloud';
 import { hasPlugin } from '../pluginCatalog';
+import { canEdit } from '../roles';
 import type { User } from '../session';
 import { ordersKey, read, write } from '../storage';
 import type { Kind } from '../servico/store';
@@ -92,7 +93,7 @@ export function check(error: { message: string } | null) {
   throw new Error(Object.entries(FAIL).find(([k]) => error.message.includes(k))?.[1] ?? 'Não consegui gravar. Verifique a internet e tente de novo.');
 }
 
-export const canCare = (u: User | null) => !!u && hasPlugin(u, 'ordens') && (u.papel === 'ADM' || u.papel === 'EDITOR');
+export const canCare = (u: User | null) => !!u && hasPlugin(u, 'ordens') && canEdit(u);
 
 /** Ordens de serviço da empresa, da mais nova para a mais velha. O visitante não vê. */
 export function useOrders(user: User | null) {

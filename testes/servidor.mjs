@@ -235,9 +235,12 @@ async function main() {
   const sup = await signIn('syncronag', 'zzauto', senha);
   check('suporte entra', !!sup);
 
-  const tag = Date.now() % 1e6, numbers = {}, create = async (x) => { const { j } = await fn(sup, { acao: 'criar_empresa', nome: `Zz Auto ${x} ${tag}`, pessoas: ['ADM', 'TI', 'EDITOR', 'TECNICO', 'VISITANTE'].map((funcao) => ({ funcao, nome: funcao, login: funcao.toLowerCase(), senha: S })) }); numbers[j.empresa] = j.pessoas?.at(-1).numero; return j.empresa; };
+  const tag = Date.now() % 1e6, numbers = {}, create = async (x) => { const { j } = await fn(sup, { acao: 'criar_empresa', nome: `Zz Auto ${x} ${tag}`, pessoas: ['ADM', 'OPERADOR', 'EDITOR', 'TECNICO', 'VISITANTE'].map((funcao) => ({ funcao, nome: funcao, login: funcao === 'OPERADOR' ? 'ti' : funcao.toLowerCase(), senha: S })) });
+    // quem já era TI continua: a função só deixou de ser oferecida
+    await sql(`update public.perfis set papel = 'ADM', funcao = 'TI' where empresa = '${j.empresa}' and login = 'ti'; select 1`); numbers[j.empresa] = j.pessoas?.at(-1).numero; return j.empresa; };
   const [A, B] = await Promise.all([create('A'), create('B')]);
   check('criar empresas', !!A && !!B, [A, B]);
+  check('TI não se cria mais', /TI não existe/.test((await fn(sup, { acao: 'criar_usuario', empresa: A, nome: 'x', login: 'ti2', senha: S, funcao: 'TI' })).j.erro ?? ''));
   const [adm, ti, ed, tec, vis, admB, edB] = await Promise.all([[A, 'adm'], [A, 'ti'], [A, 'editor'], [A, 'tecnico'], [A, 'visitante'], [B, 'adm'], [B, 'editor']].map(([e, l]) => (l === 'visitante' ? visit(e, numbers[e]) : signIn(e, l, S))));
   check('todos entram', adm && ti && ed && tec && vis && admB && edB);
   check('termos: só o ADM é perguntado', (await Promise.all([ti, ed, tec, vis].map(async (t) => (await rpc('meu_perfil', t)).j.aceitarTermos))).every((x) => x === false));
@@ -313,7 +316,7 @@ async function main() {
   await sql(`insert into public.maps_items (empresa, kind, id, data) values ('${A}', 'fields', 'zz-solo', '{"id":"zz-solo","number":"77"}'), ('${B}', 'fields', 'zz-alheio', '{"id":"zz-alheio","number":"88"}') on conflict do nothing; select 1`);
   check('solo: sem o plugin nem o ADM envia', /SOLO_ACESSO/.test((await soil(adm, 'zz-solo')).j?.message));
   await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'solo', ativo: true });
-  check('solo: editor não envia', /SOLO_ACESSO/.test((await soil(ed, 'zz-solo')).j?.message));
+  check('solo: operador não envia', /SOLO_ACESSO/.test((await soil(tec, 'zz-solo')).j?.message));
   check('solo: sem talhão não salva', /SOLO_TALHAO/.test((await soil(adm, 'nao-existe')).j?.message) && /SOLO_TALHAO/.test((await soil(adm, null)).j?.message));
   check('solo: talhão de outra empresa não vale', /SOLO_TALHAO/.test((await soil(adm, 'zz-alheio')).j?.message));
   check('solo: o que falhou não deixou resto', (await list(adm, 'solo_laudos')) === 0);
@@ -325,7 +328,7 @@ async function main() {
   check('solo: outra empresa não vê nada', (await sees(admB)) === '0,0,0', await sees(admB));
   check('solo: gravar direto na tabela é recusado', (await req('/rest/v1/solo_amostras', { t: adm, method: 'POST', body: { laudo, empresa: A, campo: 'x', data: '2026-01-01', de: 0, ate: 20, valores: {} } })).s >= 400);
   const amostra = (await req('/rest/v1/solo_amostras?select=id', { t: adm })).j[0].id;
-  check('solo: editor não troca o talhão', /SOLO_ACESSO/.test((await call(ed, 'solo_vincular', { p_amostra: amostra, p_campo: 'zz-solo' })).j?.message));
+  check('solo: operador não troca o talhão', /SOLO_ACESSO/.test((await call(tec, 'solo_vincular', { p_amostra: amostra, p_campo: 'zz-solo' })).j?.message));
   // acompanhamento de serviço: ADM e Editor programam, o operador executa, todos da empresa veem
   {
     await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'servico', ativo: true });
@@ -390,9 +393,15 @@ async function main() {
   check('OS em duas etapas: fecha com data e horas', (await ver()).aberta === false && +(await ver()).horas === 3 && (await ver()).data_final === dia, await ver());
   await call(adm, 'ordem_excluir', { p_id: os9 });
   check('avisos: ninguém lê os celulares, e só o servidor envia', (await req('/rest/v1/aparelhos_aviso?select=*', { t: adm })).s >= 400 && (await call(adm, 'servico_avisar', { p_id: os9 })).s >= 400);
+  const col = crypto.randomUUID(), entra = (t, x = {}) => call(t, 'colheita_lancar', { p_id: col, p: { campo: 'zz-solo', safra: 'zz-s1', cultura: 'soja', quantidade: 120, unidade: 'sc', area: 2, data: dia, ...x } }), silo = async (t) => (await req('/rest/v1/colheitas?select=id,quantidade', { t })).j?.length;
+  check('colheita: ADM e operador não dão entrada', (await entra(adm)).s >= 400 && (await entra(tec)).s >= 400 && (await silo(adm)) === 0);
+  await entra(ed);
+  check('colheita: Editor dá entrada e o ADM vê', (await silo(adm)) === 1 && (await silo(ed)) === 1 && !(await silo(tec)) && !(await silo(admB)));
+  await call(ed, 'colheita_excluir', { p_id: col });
+  check('colheita: Editor exclui', (await silo(adm)) === 0);
   check('OS: a tabela antiga está fechada', (await req('/rest/v1/solo_tratos', { t: adm, method: 'POST', body: { campo: 'zz-solo', tipo: 'Gradagem', data: '2026-02-01' } })).s >= 400);
-  await req(`/rest/v1/solo_laudos?id=eq.${laudo}`, { t: ed, method: 'DELETE' });
-  check('solo: editor não exclui', (await list(adm, 'solo_laudos')) === 1);
+  await req(`/rest/v1/solo_laudos?id=eq.${laudo}`, { t: tec, method: 'DELETE' });
+  check('solo: operador não exclui', (await list(adm, 'solo_laudos')) === 1);
   await req(`/rest/v1/solo_laudos?id=eq.${laudo}`, { t: adm, method: 'DELETE' });
   check('solo: excluir leva PDF e resultado', (await sees(adm)) === '0,0,0');
   check('solo: fica na auditoria', (await req('/rest/v1/auditoria?select=tipo&alvo=ilike.*solo*', { t: adm })).j.map((x) => x.tipo).sort().join().includes('criou,excluiu'));
@@ -404,7 +413,7 @@ async function main() {
   check('TV: segredo inventado não abre', (await look('x'.repeat(64))).estado === 'fim' && (await look('')).estado === 'fim');
   check('TV: sem o plugin o ADM não liga', /TV_ACESSO/.test((await tv('tv_ligar', { p_codigo: ask.codigo, p_nome: 'Sala', p_ajustes: set }, adm)).message));
   await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'tv', ativo: true });
-  check('TV: editor não liga', /TV_ACESSO/.test((await tv('tv_ligar', { p_codigo: ask.codigo, p_nome: 'Sala', p_ajustes: set }, ed)).message));
+  check('TV: operador não liga', /TV_ACESSO/.test((await tv('tv_ligar', { p_codigo: ask.codigo, p_nome: 'Sala', p_ajustes: set }, tec)).message));
   check('TV: sem login ninguém liga', (await call(undefined, 'tv_ligar', { p_codigo: ask.codigo, p_nome: 'x', p_ajustes: set })).s >= 400);
   check('TV: código errado', /TV_CODIGO/.test((await tv('tv_ligar', { p_codigo: 'ZZZZZZ', p_nome: 'Sala', p_ajustes: set }, adm)).message));
   const tela = await tv('tv_ligar', { p_codigo: ask.codigo.toLowerCase().replace(/^(...)/, '$1 '), p_nome: 'Sala', p_ajustes: set }, adm);
@@ -422,7 +431,7 @@ async function main() {
   check('TV: notícias públicas chegam com título, fonte e data', jornal.s === 200 && Array.isArray(jornal.j) && jornal.j.every((n) => n.titulo && n.fonte && /^\d{4}-\d\d-\d\d$/.test(n.data)), jornal);
   check('TV: ninguém escreve notícia', (await req('/rest/v1/noticias', { t: adm, method: 'POST', body: { link: 'x', titulo: 'x', fonte: 'x', data: '2026-01-01' } })).s >= 400);
   check('TV: ADM não lê segredo nem código', (await req('/rest/v1/tvs?select=segredo', { t: adm })).s >= 400 && (await req('/rest/v1/tvs?select=id,nome', { t: adm })).j.length === 1);
-  check('TV: editor, outra empresa e visitante da internet não veem a lista', (await Promise.all([ed, admB].map((t) => req('/rest/v1/tvs?select=id', { t })))).every((r) => r.j.length === 0) && (await req('/rest/v1/tvs?select=id')).s >= 400);
+  check('TV: operador, outra empresa e visitante da internet não veem a lista', (await Promise.all([tec, admB].map((t) => req('/rest/v1/tvs?select=id', { t })))).every((r) => r.j.length === 0) && (await req('/rest/v1/tvs?select=id')).s >= 400);
   await tv('tv_desligar', { p_id: tela }, admB);
   check('TV: outra empresa não desliga', (await look(ask.segredo)).estado === 'ok');
   await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'tv', ativo: false });
@@ -432,17 +441,18 @@ async function main() {
 
   await soil(adm, 'zz-solo'); // fica para provar que apagar a empresa leva junto
 
-  // limite: 2 administradores e 2 editores. A empresa A está com 1 ADM, e com 2 editores depois dos testes acima
+  // limite: 2 administradores e 4 editores. A empresa A está com 1 ADM, e com 2 editores depois dos testes acima
   const add = (login, funcao, t = sup) => fn(t, { acao: 'criar_usuario', empresa: A, nome: login, login, senha: S, funcao });
   const two = await Promise.all([add('adm2', 'ADM'), add('adm3', 'ADM')]);
   check('dois ADM ao mesmo tempo: só cabe um', two.filter((r) => r.s === 200).length === 1 && /2 administradores/.test(two.find((r) => r.s !== 200)?.j.erro), two);
-  check('terceiro editor é recusado', /2 editores/.test((await add('ed3', 'EDITOR', adm)).j.erro));
+  await add('ed3', 'EDITOR', adm); await add('ed4', 'EDITOR', adm);
+  check('quinto editor é recusado', /4 editores/.test((await add('ed5', 'EDITOR', adm)).j.erro));
   const extra = (await add('operador', 'OPERADOR', adm)).j.id;
-  check('operador não vira o terceiro editor', !!extra && /2 editores/.test((await fn(adm, { acao: 'mudar_funcao', id: extra, funcao: 'EDITOR' })).j.erro));
+  check('operador não vira o quinto editor', !!extra && /4 editores/.test((await fn(adm, { acao: 'mudar_funcao', id: extra, funcao: 'EDITOR' })).j.erro));
   await fn(adm, { acao: 'excluir_usuario', id: id('editor') });
   check('com um editor excluído, abre vaga', (await fn(adm, { acao: 'mudar_funcao', id: extra, funcao: 'EDITOR' })).s === 200);
-  check('e o excluído não volta sem vaga', /2 editores/.test((await fn(adm, { acao: 'restaurar_usuario', id: id('editor') })).j.erro));
-  check('cadastro novo com 3 editores é recusado inteiro', /2 editores/.test((await fn(sup, { acao: 'criar_empresa', nome: `Zz Cheia ${tag}`, pessoas: ['ADM', 'EDITOR', 'EDITOR', 'EDITOR'].map((funcao, i) => ({ funcao, nome: `p${i}`, login: `p${i}`, senha: S })) })).j.erro) && (await req(`/rest/v1/empresas?codigo=like.zz-cheia*&select=codigo`, { t: sup })).j.length === 0);
+  check('e o excluído não volta sem vaga', /4 editores/.test((await fn(adm, { acao: 'restaurar_usuario', id: id('editor') })).j.erro));
+  check('cadastro novo com 5 editores é recusado inteiro', /4 editores/.test((await fn(sup, { acao: 'criar_empresa', nome: `Zz Cheia ${tag}`, pessoas: ['ADM', 'EDITOR', 'EDITOR', 'EDITOR', 'EDITOR', 'EDITOR'].map((funcao, i) => ({ funcao, nome: `p${i}`, login: `p${i}`, senha: S })) })).j.erro) && (await req(`/rest/v1/empresas?codigo=like.zz-cheia*&select=codigo`, { t: sup })).j.length === 0);
 
   check('entra sem o começo do nome da empresa', !!(await signIn(A.replace(/^zz-/, ''), 'adm', S)));
   check('nome de empresa que não existe não entra', /nome da empresa/.test((await enter('zz-nao-existe-mesmo', 'adm', S)).j.erro ?? ''));

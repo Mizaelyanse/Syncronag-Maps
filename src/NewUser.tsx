@@ -3,7 +3,7 @@ import { Modal, newPassword, RoleSelect, useAction, type Ticket } from './Access
 import { access, code } from './session';
 
 /** Quantas pessoas de cada função a empresa pode ter. A regra que vale é a do banco, em 018_visitante_operador.sql. */
-export const LIMIT: Record<string, number> = { ADM: 2, EDITOR: 2, OPERADOR: 80, VISITANTE: 4 };
+export const LIMIT: Record<string, number> = { ADM: 2, EDITOR: 4, OPERADOR: 80, VISITANTE: 4 };
 
 /** "Marcos Lima" vira "marcos", ou "marcos.lima" se já houver um. */
 export const suggest = (name: string, taken: string[]) => {

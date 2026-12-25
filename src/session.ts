@@ -9,8 +9,8 @@ export type User = { id: string; empresa: string; empresaNome: string; login: st
 /** `papel` é o poder; a função é o nome de quem o tem. Mesma lista de supabase/functions/acessos. */
 export const ROLE: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administrador', TI: 'TI', EDITOR: 'Editor', OPERADOR: 'Operador', TECNICO: 'Técnico', VISITANTE: 'Visitante' };
 export const ROLE_HINT: Record<string, string> = { ADM: 'cuida das pessoas e dos plugins, sem editar mapas', TI: 'mesmo acesso do administrador', EDITOR: 'edita mapas, trajetos e plugins', OPERADOR: 'vê os mapas e navega', TECNICO: 'só visualiza', VISITANTE: 'vê e navega por até 3 dias' };
-/** `papel` antigo, guardado no aparelho antes de existir o Editor: valia o ADM. */
-export const canEdit = (u: User) => u.editaMapa ?? (u.papel === 'ADM' || u.papel === 'EDITOR');
+import { canEdit } from './roles';
+export { canEdit };
 export const roleOf = (u: User) => ROLE[u.funcao ?? u.papel];
 
 const USER = 'syncronag-maps:user';

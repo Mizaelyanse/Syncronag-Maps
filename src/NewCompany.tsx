@@ -52,7 +52,7 @@ export function NewCompany({ lead, onDone, onCancel }: { /** Pedido da página d
       <div className="sheet"><CompanyFields company={lead ? { nome: lead.fazenda, telefone: formatPhone(lead.telefone), proprietario: lead.nome, cidade: lead.cidade.replace(/[\s,/-]+[a-z]{2}$/i, ''), uf: UFS.find((u) => new RegExp(`[\\s,/-]${u}$`, 'i').test(lead.cidade)) } : undefined} />
         <label>Acesso<select value={trial} onChange={(e) => setTrial(e.target.value)}><option value="">Cliente, sem prazo</option>{[7, 15, 30].map((n) => <option key={n} value={n}>Teste de {n} dias</option>)}</select></label></div>
       <h3>Pessoas</h3>
-      <p>A primeira é o administrador responsável, que cuida das pessoas. Só o Editor desenha e altera os mapas. Você pode tirar ou incluir pessoas agora, ou depois, na pasta da empresa.</p>
+      <p>A primeira é o administrador responsável: ele acompanha a fazenda e cuida das pessoas. Quem trabalha no sistema é o Editor, até 4. Você pode tirar ou incluir pessoas agora, ou depois, na pasta da empresa.</p>
       {people.map((p, i) => (
         <div key={p.key} className="sheet person">
           <label>Função{i === 0 ? <input value="Administrador responsável" disabled /> : <RoleSelect value={p.funcao} options={ROLES_SUPPORT.filter((f) => f !== 'VISITANTE')} full={Object.keys(LIMIT).filter((f) => people.filter((x) => x.funcao === f).length >= LIMIT[f])} onChange={(funcao) => patch(p.key, { funcao })} />}</label>

@@ -31,9 +31,11 @@ const FUNCOES = lista<{ papel: string; nome: string }>({
   SUPORTE: { papel: 'SUPORTE', nome: 'suporte' },
 });
 /** Regras do banco, em 018_visitante_operador.sql. */
-const CHEIO: Record<string, string> = { ADM: '2 administradores', EDITOR: '2 editores', VISITANTE: '4 visitantes com acesso valendo', OPERADOR: '80 operadores' };
+const CHEIO: Record<string, string> = { ADM: '2 administradores', EDITOR: '4 editores', VISITANTE: '4 visitantes com acesso valendo', OPERADOR: '80 operadores' };
 /** Poderes que o ADM (ou TI) da empresa cria, bloqueia, muda e exclui. ADM e TI são com o suporte. */
 const DA_EMPRESA = ['EDITOR', 'TECNICO'];
+/** Quem já é TI continua; não se cria mais. */
+const SEM_TI = 'A função TI não existe mais. Use Administrador ou Editor.';
 const CATEGORIAS = ['geral', 'pagamento', 'manutencao', 'urgente'];
 const DIAS = 30;
 
@@ -265,6 +267,7 @@ async function livre(empresa: string, login: string, nome: string) {
 }
 async function criarUsuario(empresa: string, funcao: string, u: any): Promise<{ id: string; empresa: string; login: string; nome: string; funcao: string; numero?: string; vence_em?: string }> {
   if (funcao === 'VISITANTE') return await criarVisita(empresa, u);
+  exige(funcao !== 'TI', SEM_TI);
   const { login, nome } = conferirPessoa(u), senha = senhaValida(u?.senha), papel = FUNCOES[funcao].papel;
   const { data: ja } = await db.from('perfis').select('id').eq('empresa', empresa).eq('login', login).maybeSingle();
   if (ja) throw new Recusa(`Já existe um usuário ${login} nesta empresa. Use outro, como ${await livre(empresa, login, nome)}.`);
@@ -403,6 +406,7 @@ async function dosUsuarios(eu: Perfil, b: any) {
   if (b.acao === 'mudar_funcao') {
     const funcao = String(b.funcao);
     exige(FUNCOES[funcao] && funcao !== 'SUPORTE' && alvo.papel !== 'SUPORTE', 'Função inválida.');
+    exige(funcao !== 'TI' || alvo.funcao === 'TI', SEM_TI);
     exige(suporte || DA_EMPRESA.includes(FUNCOES[funcao].papel), 'Administradores e TI são criados pelo suporte.');
     if (funcao === alvo.funcao) return {};
     exige(funcao !== 'VISITANTE' && alvo.funcao !== 'VISITANTE', 'Visitante tem prazo e não muda de função. Crie outro acesso.');
@@ -749,10 +753,11 @@ async function executar(eu: Perfil, b: any, token: string, agente: string) {
     r = await doCodigo(eu, b);
   }
   else if (EMPRESA.includes(acao)) {
-    exige(eu.papel === 'ADM', 'Só o administrador da empresa pode fazer isso.');
+    // o plugin é pedido por quem usa: o Editor. A auditoria com selo continua com o administrador
+    exige(eu.papel === 'ADM' || (eu.papel === 'EDITOR' && acao === 'pedir_plugin'), 'Você não tem permissão para isso.');
     r = await daEmpresa(eu, b);
   } else if (acao === 'definir_logo') {
-    exige(eu.papel === 'ADM' || eu.papel === 'SUPORTE', 'Só o administrador da empresa pode fazer isso.');
+    exige(['ADM', 'EDITOR', 'SUPORTE'].includes(eu.papel), 'Você não tem permissão para isso.');
     r = await definirLogo(eu, b);
   } else if (USUARIOS.includes(acao)) {
     exige(eu.papel === 'ADM' || eu.papel === 'SUPORTE', 'Você não tem permissão para isso.');

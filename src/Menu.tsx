@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Modal, Reason, values } from './Access';
 import { Icon, type IconName } from './Icon';
 import { APK, VERSION } from './native';
-import { access, code, roleOf, type User } from './session';
+import { access, canEdit, code, roleOf, type User } from './session';
 import { cloud } from './cloud';
 import { DevicesDialog } from './Devices';
 import { LogoField } from './logo';
@@ -69,7 +69,7 @@ export function MyAccount({ user, logo = null, onPassword, onSaved, onClose }: {
       </form>
       <div className="row"><button onClick={() => setDevices(true)}>Aparelhos conectados</button></div>
       {devices && <DevicesDialog onClose={() => setDevices(false)} />}
-      {user.papel === 'ADM' && <LogoField image={logo} onChange={onSaved} />}
+      {canEdit(user) && <LogoField image={logo} onChange={onSaved} />}
       {client && (
         <div className="leave">
           <h3>Excluir</h3>

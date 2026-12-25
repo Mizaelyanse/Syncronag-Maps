@@ -13,6 +13,7 @@ import { daysLeft, satelliteSources } from '../src/satellite';
 import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, unpack } from '../src/servico/paint';
 import { newRun, step, tick } from '../src/servico/run';
 import { pct } from '../src/servico/paint';
+import { reapedIn, silosOf } from '../src/painel/silos';
 import { coordinates, findPlaces } from '../src/find';
 import { forestCutter, labelOf } from '../src/forest';
 import { placeFeatures } from '../src/placeTypes';
@@ -442,4 +443,21 @@ test('busca: talhão pelo número, código ou nome, na safra, e fazenda', () => 
   assert.equal(ids('  '), '');
   assert.deepEqual(coordinates('-12.68, -55.72'), [-55.72, -12.68]);
   assert.equal(coordinates('12'), null);
+});
+
+test('silo: um por cultura que existe, sobe com a área colhida', () => {
+  const lot2 = (x: number): any => ({ type: 'Polygon', coordinates: [[[x, 0], [x + 0.01, 0], [x + 0.01, 0.01], [x, 0.01], [x, 0]]] }), f = (id: string, i: number): any => ({ id, farmId: 'a', number: id, name: '', soil: '', geometry: lot2(i) });
+  const fields = [f('1', 0), f('2', 1), f('3', 2)], crops = [['soja', 'Soja', 'sc/ha'], ['cafe', 'Café', 'sc/ha'], ['milho', 'Milho', 'sc/ha']].map(([id, name, unit]) => ({ id, name, unit, color: '#112233' }));
+  const d: any = normalize({ farms: [{ id: 'a', name: 'A' }], seasons: [{ id: 's', name: '26/27' }], crops, places: [], fields, farmId: 'a', seasonId: 's', plantings: { '1|s': { cropId: 'soja' }, '2|s': { cropId: 'soja' }, '3|s': { cropId: 'cafe' } } } as any);
+  const ha = hectares(fields[0].geometry), load = (campo: string, cultura: string, quantidade: number, area: number, unidade = 'sc'): any => ({ campo, cultura, quantidade, area, unidade, safra: 's' }), cut = (campo: string, feito: number, status = 'andando'): any => ({ campo, feito, status, safra: 's', tipo: 'colheita' });
+  const of = (loads: any[], sv: any[] = []) => Object.fromEntries(silosOf(d, fields, loads, sv).map((x) => [x.crop.id, x]));
+  assert.deepEqual(Object.keys(of([])), ['soja', 'cafe']); // milho não tem talhão
+  assert.equal(of([]).soja.level, 0);
+  const half = of([load('1', 'soja', 900, ha / 2), load('1', 'soja', 900, ha / 2), load('3', 'cafe', 40, 1, 'kg')]);
+  assert.ok(Math.abs(half.soja.level - 0.5) < 1e-9 && half.soja.amount === 1800 && half.cafe.amount === 0); // outra unidade não soma
+  const live = of([load('1', 'soja', 100, 1)], [cut('2', 50)]).soja;
+  assert.ok(live.filling && live.level > 0.25 && live.level < 0.26);
+  assert.equal(reapedIn(d, fields[0], [load('1', 'soja', 1, ha * 3)], []), ha); // nunca passa do talhão
+  d.plantings['1|s'].status = d.plantings['2|s'].status = 'Colhido';
+  assert.equal(of([]).soja.level, 1);
 });

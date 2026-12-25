@@ -6,6 +6,7 @@ import { isApp } from '../native';
 import { hasPlugin } from '../pluginCatalog';
 import { watch } from '../recorder';
 import type { Order } from '../os/store';
+import { canEdit } from '../roles';
 import type { User } from '../session';
 import { read, servicesKey, workingKey, write, drop } from '../storage';
 import type { Crop } from '../types';
@@ -79,6 +80,8 @@ export function useServices(user: User | null) {
   const [ready, setReady] = useState(false);
   const areas = useRef<Record<string, Polygon>>(Object.fromEntries(list.filter((s) => s.contorno).map((s) => [s.id, s.contorno])));
   const boss = on && (user!.papel === 'ADM' || user!.papel === 'EDITOR');
+  /** Programa, fecha e exclui. Quem só assiste vê tudo, mas não mexe. */
+  const manage = boss && canEdit(user!);
   const load = useCallback(async () => {
     if (!on || !cloud) return;
     const { data, error } = await cloud.from('servicos').select(COLUMNS).order('criado_em', { ascending: false }).limit(1000);
@@ -129,7 +132,7 @@ export function useServices(user: User | null) {
   }, []);
   /** Em aberto, a porcentagem sai da própria pintura: tem a casa decimal e anda ao vivo. */
   const exact = useMemo(() => list.map((s) => { const p = isOpen(s) && s.contorno && Object.values(paint[s.id] ?? {}).filter(Boolean); return p && p.length ? { ...s, feito: paintOf(s, p).percent } : s; }), [list, paint]);
-  return useMemo(() => ({ on, boss, list: exact, paint, crew, load, recall, ready }), [on, boss, exact, paint, crew, load, recall, ready]);
+  return useMemo(() => ({ on, boss, manage, list: exact, paint, crew, load, recall, ready }), [on, boss, manage, exact, paint, crew, load, recall, ready]);
 }
 export type Services = ReturnType<typeof useServices> & { /** A ordem que mandou este serviço. */ orderOf?: (s: Service) => Order | undefined; /** Fecha a ordem, e a pintura junto. */ closeOrder?: (o: Order) => void; ready?: boolean };
 export type Operator = { id: string; nome: string };
@@ -146,7 +149,7 @@ type Ending = { id: string; paint: string; feito: number; estado: 'parado' | 'fe
 type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[]; /** O que esta pessoa já pintou nos serviços em aberto: continuar sem internet não pode começar do zero. */ mine: Record<string, string> };
 export type Working = { service: Service; phase: Phase; percent: number; shape: Position[][][]; /** Sem posição boa nos últimos segundos. */ blind: boolean; sent: boolean };
 
-/** Executa um serviço: pinta pelo GPS, mesmo com o celular no bolso, e manda como está a cada 20 segundos. */
+/** Executa um serviço: pinta pelo GPS, mesmo com o celular no bolso, e manda como está a cada 10 segundos. */
 export function useWorking(user: User | null, services: Services, onNotice: (t: string) => void) {
   const key = user ? workingKey(user.id) : '';
   const [view, setView] = useState<Working | null>(null);
@@ -248,7 +251,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
       w.run = next;
       keep();
       send();
-    }, 20000);
+    }, 10000);
     const look = setInterval(() => { if (live.current) show(); }, 5000);
     const wake = () => { send(); };
     addEventListener('online', wake);

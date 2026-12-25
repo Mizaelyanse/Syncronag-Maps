@@ -267,13 +267,13 @@ function SentNotices({ company, people }: { company: Company; people: Profile[] 
       <form className="sheet" onSubmit={(e) => { e.preventDefault(); act(async () => { await access({ acao: 'enviar_aviso', empresa: company.codigo, ...draft }); setDraft(blank); }); }}>
         <div className="full chips" role="group" aria-label="Modelos prontos">{MODELS.map(({ label, ...m }) => <button key={label} type="button" onClick={() => setDraft(m)}>{label}</button>)}</div>
         <label>Assunto<select value={draft.categoria} onChange={set('categoria')}>{Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-        <label>Para<select value={draft.para} onChange={set('para')}><option value="TODOS">Todas as pessoas</option><option value="ADM">Só administradores e TI</option></select></label>
+        <label>Para<select value={draft.para} onChange={set('para')}><option value="TODOS">Todas as pessoas</option><option value="ADM">Só administradores</option></select></label>
         <label className="full">Título<input value={draft.titulo} onChange={set('titulo')} maxLength={100} required /></label>
         <label className="full">Mensagem<textarea value={draft.texto} onChange={set('texto')} rows={3} maxLength={2000} required /></label>
         <div className="row"><button className="primary" disabled={busy}>Enviar notificação</button></div>
       </form>
     )}
     {(error || failed) && <p className="warn" role="alert">{error || 'Não consegui carregar. Verifique a internet.'}</p>}
-    {list && (list.length ? <ul className="log">{list.map((n) => <li key={n.id}><time dateTime={n.em}>{when(n.em)}</time><div><b>{n.titulo}</b><p>{n.texto}</p><span>{CATEGORY[n.categoria]}. {n.para === 'ADM' ? 'Só administradores e TI' : 'Todas as pessoas'}, lida por {n.avisos_lidos.length} de {Math.max(audience(n), n.avisos_lidos.length)}</span></div></li>)}</ul> : <p className="empty">Nenhuma notificação enviada.</p>)}
+    {list && (list.length ? <ul className="log">{list.map((n) => <li key={n.id}><time dateTime={n.em}>{when(n.em)}</time><div><b>{n.titulo}</b><p>{n.texto}</p><span>{CATEGORY[n.categoria]}. {n.para === 'ADM' ? 'Só administradores' : 'Todas as pessoas'}, lida por {n.avisos_lidos.length} de {Math.max(audience(n), n.avisos_lidos.length)}</span></div></li>)}</ul> : <p className="empty">Nenhuma notificação enviada.</p>)}
   </>;
 }

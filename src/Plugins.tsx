@@ -10,7 +10,7 @@ export type PluginRow = { empresa: string; plugin: PluginId; status: 'pedido' | 
 /** Cadeado entre dois plugins que só funcionam juntos. */
 const Pair = ({ id }: { id: PluginId }) => (id === 'ordens' ? <div className="pair"><Icon name="lock" /><p>{PAIR_NOTE}</p></div> : null);
 
-/** O Editor usa os plugins ativos; o administrador pede os outros ao suporte. */
+/** O Editor usa os plugins ativos e pede os outros ao suporte. */
 export function PluginsDialog({ user, canAsk, canUse, uses, phone, onChange, onClose }: { user: User; canAsk: boolean; canUse: boolean; phone: boolean; uses: Partial<Record<PluginId, { label: string; run: () => void } | string>>; onChange: () => void; onClose: () => void }) {
   const [rows, setRows] = useState<PluginRow[] | null>(null);
   const load = useCallback(async () => {
@@ -30,8 +30,8 @@ export function PluginsDialog({ user, canAsk, canUse, uses, phone, onChange, onC
               <Icon name={p.icon} />
               <div>
                 <b>{p.name}</b><span>{p.where}</span><p>{p.text}</p><Pair id={p.id} />
-                {!active && !canAsk ? <em>Não liberado. Peça ao administrador da empresa.</em> : !active ? <button disabled={busy || asked || !rows} onClick={() => act(() => access({ acao: 'pedir_plugin', plugin: p.id }))}>{asked ? 'Pedido enviado ao suporte' : p.pair ? 'Pedir os dois' : 'Pedir ativação'}</button>
-                  : !(p.both ? canAsk || canUse : p.adm ? canAsk : canUse) ? <em>Ativo. {p.both ? 'Quem usa são o administrador e o Editor' : `Quem usa é o ${p.adm ? 'administrador' : 'Editor'}`}.</em> : typeof use === 'string' ? <em>{use}</em> : use && <button className="primary" onClick={() => { onClose(); use.run(); }}>{use.label}</button>}
+                {!active && !canAsk ? <em>Não liberado. Quem pede é o Editor.</em> : !active ? <button disabled={busy || asked || !rows} onClick={() => act(() => access({ acao: 'pedir_plugin', plugin: p.id }))}>{asked ? 'Pedido enviado ao suporte' : p.pair ? 'Pedir os dois' : 'Pedir ativação'}</button>
+                  : !(p.both ? canAsk || canUse : p.adm ? canAsk : canUse) ? <em>Ativo. Quem usa é o Editor.</em> : typeof use === 'string' ? <em>{use}</em> : use && <button className="primary" onClick={() => { onClose(); use.run(); }}>{use.label}</button>}
               </div>
             </li>
           );

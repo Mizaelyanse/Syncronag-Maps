@@ -18,7 +18,7 @@ export const TV_KEY = 'syncronag-maps:tv';
 export type Key = { segredo: string; codigo: string };
 
 const FAIL: Record<string, string> = {
-  TV_CODIGO: 'Código não encontrado. Confira as letras na TV: ele troca a cada 30 minutos.', TV_LIMITE: 'A empresa já tem 5 TVs. Desligue uma antes.', TV_ACESSO: 'Só o administrador, com o plugin ativo, pode fazer isto.', TV_ESPERE: 'Muitos pedidos agora. Espere um pouco.',
+  TV_CODIGO: 'Código não encontrado. Confira as letras na TV: ele troca a cada 30 minutos.', TV_LIMITE: 'A empresa já tem 5 TVs. Desligue uma antes.', TV_ACESSO: 'Só o Editor, com o plugin ativo, pode fazer isto.', TV_ESPERE: 'Muitos pedidos agora. Espere um pouco.',
 };
 export async function call<T>(name: string, body: object): Promise<T> {
   const { data, error } = await cloud!.rpc(name, body);

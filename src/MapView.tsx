@@ -3,6 +3,8 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { Feature, FeatureCollection, Position } from 'geojson';
 import type { Field, Path, Place, Tool } from './types';
+import { machineSvg } from './servico/Kinds';
+import { KINDS } from './servico/store';
 import { forestCutter, isForest, labelOf } from './forest';
 import { placeFeatures, placeImages, placeType } from './placeTypes';
 import { boundsOf } from './geo';
@@ -73,7 +75,7 @@ const icon = (id: string, size: any, layout: object): any => ({
 /** Desenha as figuras dos locais em alta definição e entrega ao mapa. */
 async function loadImages(m: maplibregl.Map) {
   const ratio = 3;
-  await Promise.all(placeImages().map(async ({ id, svg, w, h }) => {
+  await Promise.all([...placeImages(), ...KINDS.map((k) => ({ id: `machine-${k.id}`, svg: machineSvg(k.id, k.color), w: 56, h: 56 }))].map(async ({ id, svg, w, h }) => {
     const img = new Image(w * ratio, h * ratio);
     img.src = `data:image/svg+xml,${encodeURIComponent(svg.replace(`width="${w}" height="${h}"`, `width="${w * ratio}" height="${h * ratio}"`))}`;
     await img.decode();
@@ -131,8 +133,8 @@ const BASE: maplibregl.StyleSpecification = {
       layout: { 'text-field': ['get', 'name'], 'text-font': ['Arial Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 11, 17, 15], 'text-max-width': 6 },
       paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(25,18,12,.9)', 'text-halo-width': 1.7 } },
     icon('icon-pin', ['interpolate', ['linear'], ['zoom'], 10, 0.42, 13, 0.64, 16, ['case', ['get', 'selected'], 1.12, 0.92]], { 'icon-anchor': 'bottom', 'icon-offset': [0, 5], 'text-offset': [0, 0.35] }),
-    { id: 'crew', type: 'circle', source: 'crew', paint: { 'circle-radius': 9, 'circle-color': '#1f7ae0', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } },
-    { id: 'crew-name', type: 'symbol', source: 'crew', minzoom: 11, layout: { 'text-field': ['get', 'name'], 'text-font': ['Arial Bold'], 'text-size': 13, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-allow-overlap': true }, paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(25,18,12,.9)', 'text-halo-width': 1.8 } },
+    { id: 'crew', type: 'symbol', source: 'crew', layout: { 'icon-image': ['get', 'icon'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 15, 0.86], 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
+    { id: 'crew-name', type: 'symbol', source: 'crew', minzoom: 11, layout: { 'text-field': ['get', 'name'], 'text-font': ['Arial Bold'], 'text-size': 13, 'text-offset': [0, 2], 'text-anchor': 'top', 'text-allow-overlap': true }, paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(25,18,12,.9)', 'text-halo-width': 1.8 } },
     { id: 'sk-fill', type: 'fill', source: 'sketch', filter: role('fill'), paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.3 } },
     { id: 'sk-edge', type: 'line', source: 'sketch', filter: role('line'), layout: round, paint: { 'line-color': '#fff', 'line-width': 5 } },
     { id: 'sk-line', type: 'line', source: 'sketch', filter: role('line'), layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': 3 } },
@@ -501,11 +503,31 @@ export function MapView(props: Props) {
     return () => { stopSwap(); clearInterval(recheck); clearTimeout(noKey); removeEventListener('online', again); sketch.current?.stop(); sketch.current = null; m.remove(); };
   }, []);
 
+  /** As máquinas deslizam até a posição nova, em vez de pular. */
+  const crewAt = useRef(new Map<string, Position>()), sliding = useRef(0);
+  function glide(next: Feature[]) {
+    cancelAnimationFrame(sliding.current);
+    const from = new Map(crewAt.current), start = performance.now(), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const draw = (t: number) => {
+      const at = new Map<string, Position>();
+      setData('crew', next.map((f) => {
+        const id = String(f.properties?.id), to = (f.geometry as { coordinates: Position }).coordinates, a = from.get(id) ?? to, p = [a[0] + (to[0] - a[0]) * t, a[1] + (to[1] - a[1]) * t];
+        at.set(id, p);
+        return { ...f, geometry: { type: 'Point' as const, coordinates: p } };
+      }));
+      crewAt.current = at;
+    };
+    const moves = !still && next.some((f) => { const a = from.get(String(f.properties?.id)), to = (f.geometry as { coordinates: Position }).coordinates; return a && (a[0] !== to[0] || a[1] !== to[1]); });
+    if (!moves) return draw(1);
+    const turn = (now: number) => { const t = Math.min(1, (now - start) / 2500); draw(t); if (t < 1) sliding.current = requestAnimationFrame(turn); };
+    sliding.current = requestAnimationFrame(turn);
+  }
+
   function syncWork() {
     const { tool, work } = live.current;
     // a pintura do serviço cobriria a foto de quem está desenhando
     setData('work', (tool === 'draw' || tool === 'zone' ? [] : work ?? []).map(cutter.current.wood.paint));
-    setData('crew', live.current.crew ?? []);
+    glide(live.current.crew ?? []);
   }
   useEffect(syncWork, [props.work, props.crew, props.places, props.tool, props.selectedId]);
   useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.guide, props.sun, props.compare, props.ground]);

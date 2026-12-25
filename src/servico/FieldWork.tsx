@@ -28,7 +28,7 @@ export function OpenWork({ list, services, crops, working, number }: { list: Ser
   return <>{list.map((s) => (
     <div key={s.id} className="sv-line">
       <div><KindArt kind={s.tipo} color={colorOf(s, crops)} /><span>{kindOf(s.tipo).name}, {stateOf(s).toLowerCase()}</span><b>{s.status === 'programado' ? '' : pct(working?.service.id === s.id ? working.percent : s.feito)}</b></div>
-      {services.boss && <div className="row"><Manage s={s} services={services} number={number} /></div>}
+      {services.manage && <div className="row"><Manage s={s} services={services} number={number} /></div>}
     </div>
   ))}</>;
 }
@@ -47,7 +47,7 @@ export function PastWork({ list, services, crops, title, season, number, onSee, 
             <ul>{of.map((s) => (
               <li key={s.id}>
                 <button disabled={busy || s.status === 'programado'} onClick={() => act(() => onSee(s))}><span>{daysOf(s)}<br /><small>{stateOf(s)}{s.tipo === 'plantio' && `, ${crops.find((c) => c.id === s.cultura)?.name ?? 'cultura excluída'}`}{summary(services.orderOf?.(s))}</small></span><b>{s.status === 'programado' ? '' : `${pct(s.feito)}`}</b></button>
-                {services.boss && <Manage s={s} services={services} number={number} />}
+                {services.manage && <Manage s={s} services={services} number={number} />}
               </li>
             ))}</ul>
           </section>

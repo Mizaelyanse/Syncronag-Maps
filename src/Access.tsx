@@ -163,7 +163,7 @@ export function useAction(reload: () => Promise<void>) {
 
 const ORDER: Role[] = ['SUPORTE', 'ADM', 'TI', 'EDITOR', 'OPERADOR', 'TECNICO', 'VISITANTE'];
 /** Funções oferecidas a quem cadastra. Técnico é o nome antigo do Operador: continua valendo para quem já tem. */
-export const ROLES_SUPPORT = ['ADM', 'TI', 'EDITOR', 'OPERADOR', 'VISITANTE'];
+export const ROLES_SUPPORT = ['ADM', 'EDITOR', 'OPERADOR', 'VISITANTE'];
 const ROLES_COMPANY = ['EDITOR', 'OPERADOR', 'VISITANTE'];
 const HEADING: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administradores', TI: 'TI', EDITOR: 'Editores', OPERADOR: 'Operadores', TECNICO: 'Técnicos', VISITANTE: 'Visitantes' };
 /** "Aplicativo 1.10.0, desatualizado. Último uso em 24/12/2026" */
@@ -249,7 +249,7 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
         );
       })}
       {error && <p className="warn" role="alert">{error}</p>}
-      {!support && <p className="hint">Outro administrador ou alguém de TI? Peça ao suporte.</p>}
+      {!support && <p className="hint">Outro administrador? Peça ao suporte.</p>}
       {ticket && <TicketDialog ticket={ticket} onAnother={() => { setTicket(null); setAdding(true); }} onClose={() => setTicket(null)} />}
       {asking && (support || asking.papel === 'EDITOR' || (asking.papel === 'TECNICO' && asking.id !== me.id)
         ? <Confirm title={`Excluir ${asking.nome}?`} text={asking.funcao === 'VISITANTE' ? 'O acesso acaba agora, e o número deixa de valer.' : "A pessoa perde o acesso agora. O nome e o login saem do sistema em 30 dias, e até lá você pode desfazer. O histórico do que ela fez continua, sem o nome."} ok="Excluir perfil" onYes={() => run({ acao: 'excluir_usuario', id: asking.id })} onClose={() => setAsking(null)} />
