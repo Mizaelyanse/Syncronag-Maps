@@ -10,6 +10,7 @@ import { ErrorsDialog } from './Errors';
 import { Icon } from './Icon';
 import { fetchLogo, LogoField } from './logo';
 import { Recoveries, useRecoveries } from './Recover';
+import { Leads, Trial, trialText, useLeads, type Lead } from './Leads';
 import { Inbox, requestTitle, type Request, useRequests } from './Inbox';
 import { MyAccount, SideMenu } from './Menu';
 import { CompanyFields, NewCompany } from './NewCompany';
@@ -21,7 +22,7 @@ import { TermsDialog } from './Terms';
 
 type Company = {
   codigo: string; nome: string; responsavel: string; proprietario: string; telefone: string; email: string; cnpj: string; endereco: string; cidade: string; uf: string;
-  observacoes: string; ativa: boolean; excluida: boolean; excluir_em: string | null; criada_em: string; adm_edita: boolean;
+  observacoes: string; ativa: boolean; excluida: boolean; excluir_em: string | null; criada_em: string; adm_edita: boolean; /** Último dia do teste. Vazio é cliente. */ teste_ate: string | null;
 };
 type Sent = { id: string; titulo: string; texto: string; para: string; categoria: string; por_nome: string; em: string; avisos_lidos: { usuario: string }[] };
 
@@ -31,7 +32,7 @@ const dayOf = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 /** Para a busca ignorar acento, ponto, barra e traço. */
 const flat = (v: string) => code(v).replace(/-/g, '');
 
-const FILTERS = { all: 'Todas', on: 'Ativas', idle: 'Paradas', late: 'Em atraso', off: 'Bloqueadas', gone: 'Excluídas' };
+const FILTERS = { all: 'Todas', on: 'Ativas', trial: 'Em teste', idle: 'Paradas', late: 'Em atraso', off: 'Bloqueadas', gone: 'Excluídas' };
 /** Dias sem ninguém da empresa usar o sistema para ela contar como parada. */
 const IDLE = 30;
 
@@ -50,6 +51,9 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const { list: requests, load: loadRequests } = useRequests();
   const { list: recoveries, load: loadRecoveries } = useRecoveries();
+  const { list: leads, load: loadLeads } = useLeads();
+  /** Pedido que está virando empresa. */
+  const [lead, setLead] = useState<Lead | null>(null);
   const { phones, load: loadPhones } = usePhones();
   const { state: satKey, load: loadKey } = useSatelliteKey();
 
@@ -61,9 +65,9 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
     setFailed(!!(c.error || !p || g.error));
     if (c.data && p) { setCompanies(c.data as Company[]); setProfiles(p); }
   }, []);
-  const reload = useCallback(async () => { await Promise.all([loadAll(), loadRequests(), loadRecoveries()]); }, []);
-  const lost = recoveries.filter((r) => r.status === 'aberto');
-  const openCount = (requests?.filter((r) => r.status === 'aberto').length ?? 0) + lost.length, bellCount = openCount + (keyDue(satKey) ? 1 : 0);
+  const reload = useCallback(async () => { await Promise.all([loadAll(), loadRequests(), loadRecoveries(), loadLeads()]); }, []);
+  const lost = recoveries.filter((r) => r.status === 'aberto'), fresh = leads.filter((l) => l.status === 'aberto');
+  const openCount = (requests?.filter((r) => r.status === 'aberto').length ?? 0) + lost.length + fresh.length, bellCount = openCount + (keyDue(satKey) ? 1 : 0);
   // um pedido novo costuma mudar plugins e perfis
   useEffect(() => { loadAll(); }, [openCount]);
   useEffect(() => { document.title = openCount ? `(${openCount}) Syncronag Maps` : 'Syncronag Maps'; return () => { document.title = 'Syncronag Maps'; }; }, [openCount]);
@@ -74,7 +78,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   const current = typeof page === 'object' ? all.find((c) => c.codigo === page.codigo) : undefined;
   const clients = all.filter((c) => c.codigo !== 'syncronag');
   const idle = (c: Company) => !!used && c.ativa && Date.now() - Date.parse(used[c.codigo] ?? c.criada_em) > IDLE * 864e5;
-  const inFilter = (c: Company, f: keyof typeof FILTERS) => (f === 'gone' ? c.excluida : !c.excluida && (f === 'all' || (f === 'idle' ? idle(c) : f === 'late' ? (daysLate(bills[c.codigo]) ?? 0) > 0 : (f === 'on') === c.ativa)));
+  const inFilter = (c: Company, f: keyof typeof FILTERS) => (f === 'gone' ? c.excluida : !c.excluida && (f === 'all' || (f === 'trial' ? c.ativa && !!c.teste_ate : f === 'idle' ? idle(c) : f === 'late' ? (daysLate(bills[c.codigo]) ?? 0) > 0 : (f === 'on') === c.ativa)));
   const countOf = (f: keyof typeof FILTERS) => clients.filter((c) => inFilter(c, f)).length;
   const peopleOf = (codigo: string) => profiles.filter((p) => p.empresa === codigo);
   const asked = (codigo: string) => requests?.filter((r) => r.empresa === codigo && r.status === 'aberto').length ?? 0;
@@ -83,7 +87,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
     const text = flat([c.nome, c.cnpj, c.proprietario, c.responsavel, c.telefone, c.email, c.cidade, c.uf, ...peopleOf(c.codigo).flatMap((p) => [p.nome, p.login])].join(' '));
     return terms.every((t) => text.includes(t));
   });
-  const go = (p: typeof page) => { setPage(p); document.querySelector('.support')?.scrollTo(0, 0); };
+  const go = (p: typeof page, from: Lead | null = null) => { setLead(from); setPage(p); document.querySelector('.support')?.scrollTo(0, 0); };
 
   return (
     <div className="support">
@@ -103,7 +107,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
 
         {page === 'new' ? <>
           <div className="bar"><button className="back" onClick={() => go('home')}><Icon name="back" />Início</button><h2>Nova empresa</h2></div>
-          <NewCompany onCancel={() => go('home')} onDone={(codigo, t) => { setTicket(t); reload().then(() => go({ codigo })); }} />
+          <NewCompany key={lead?.id} lead={lead} onCancel={() => go('home')} onDone={(codigo, t) => { setTicket(t); reload().then(() => go({ codigo })); }} />
         </> : current ? (
           <Folder key={current.codigo} me={me} company={current} requests={(requests ?? []).filter((r) => r.empresa === current.codigo && r.status === 'aberto')} plugins={plugins.filter((g) => g.empresa === current.codigo)} profiles={peopleOf(current.codigo)} reload={reload} used={used?.[current.codigo] ?? null} bill={bills[current.codigo]} onBack={() => go('home')} />
         ) : companies && <>
@@ -112,7 +116,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
               <li key={label}><button onClick={() => { if (f) { setFilter(f); setQuery(''); } document.querySelector(f ? '.lookup' : '.inbox')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}><b>{n}</b><span>{label}</span></button></li>
             ))}
           </ul>
-          {requests && <Inbox phones={Object.fromEntries(all.map((c) => [c.codigo, c.telefone ?? '']))} extra={{ open: lost.length, done: recoveries.length - lost.length, show: (history) => <Recoveries list={history ? recoveries.filter((r) => r.status !== 'aberto') : lost} companies={all.filter((c) => !c.excluida)} profiles={profiles} entryName={(codigo) => { const c = all.find((x) => x.codigo === codigo); return c ? entryName(c) : codigo; }} reload={reload} onOpen={(codigo) => go({ codigo })} /> }} list={requests} names={names} reload={reload} onOpen={(codigo) => go({ codigo })} />}
+          {requests && <Inbox phones={Object.fromEntries(all.map((c) => [c.codigo, c.telefone ?? '']))} extra={{ open: lost.length + fresh.length, done: recoveries.length - lost.length + leads.length - fresh.length, show: (history) => <><Leads list={history ? leads.filter((l) => l.status !== 'aberto') : fresh} reload={reload} onCreate={(l) => go('new', l)} /><Recoveries list={history ? recoveries.filter((r) => r.status !== 'aberto') : lost} companies={all.filter((c) => !c.excluida)} profiles={profiles} entryName={(codigo) => { const c = all.find((x) => x.codigo === codigo); return c ? entryName(c) : codigo; }} reload={reload} onOpen={(codigo) => go({ codigo })} /></> }} list={requests} names={names} reload={reload} onOpen={(codigo) => go({ codigo })} />}
           <section aria-label="Empresas">
             <div className="bar"><h2>Empresas</h2><button className="primary" onClick={() => go('new')}>Nova empresa</button></div>
             <div className="lookup">
@@ -133,6 +137,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
                       <span>{[c.cidade && `${c.cidade}${c.uf ? `, ${c.uf}` : ''}`, `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`].filter(Boolean).join(' · ')}</span>
                       {!c.excluida && (daysLate(bills[c.codigo]) ?? 0) > 0 && <span>{billText(bills[c.codigo])}</span>}
                       {c.excluida ? <span>Excluída{c.excluir_em && `, sai em ${dayOf(c.excluir_em)}`}</span> : !c.ativa && <span>Bloqueada</span>}
+                      {!c.excluida && c.teste_ate && <span>{trialText(c)}</span>}
                     </button></li>
                   );
                 })}
@@ -202,6 +207,7 @@ function Folder({ me, company: c, profiles, plugins, requests, used, bill, reloa
       {(Object.keys(TABS) as (keyof typeof TABS)[]).filter((t) => !own || t === 'users' || t === 'audit').map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}{badge[t] && <i />}</button>)}
     </div>
 
+    {tab === 'info' && !c.excluida && <Trial company={c} reload={reload} />}
     {tab === 'info' && <LogoField company={c.codigo} image={logo} onChange={setLogo} />}
     {tab === 'info' && (
       <form onSubmit={save} onChange={() => setSaved(false)} className="sheet">

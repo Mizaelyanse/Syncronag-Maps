@@ -3,6 +3,7 @@ import { newPassword, ROLES_SUPPORT, RoleSelect, type Ticket, useAction, values 
 import { Icon } from './Icon';
 import { docProblem, formatDoc, formatPhone, UFS } from './doc';
 import { LIMIT, suggest } from './NewUser';
+import type { Lead } from './Leads';
 import { access, code } from './session';
 
 type Company = { nome?: string; cnpj?: string; proprietario?: string; telefone?: string; email?: string; endereco?: string; cidade?: string; uf?: string };
@@ -29,8 +30,9 @@ let serial = 0;
 const person = (funcao: string): Person => ({ key: ++serial, funcao, nome: '', login: '', senha: newPassword() });
 
 /** Cadastro de cliente: a empresa e as pessoas dela, cada uma com a sua função. */
-export function NewCompany({ onDone, onCancel }: { onDone: (empresa: string, ticket: Ticket) => void; onCancel: () => void }) {
-  const [people, setPeople] = useState<Person[]>(() => [person('ADM'), person('EDITOR')]);
+export function NewCompany({ lead, onDone, onCancel }: { /** Pedido da página de vendas: já vem com os dados. */ lead?: Lead | null; onDone: (empresa: string, ticket: Ticket) => void; onCancel: () => void }) {
+  const [people, setPeople] = useState<Person[]>(() => [{ ...person('ADM'), ...(lead && { nome: lead.nome, login: suggest(lead.nome, []) }) }, person('EDITOR')]);
+  const [trial, setTrial] = useState(lead ? '15' : '');
   const { busy, error, act } = useAction(async () => {});
   const patch = (key: number, p: Partial<Person>) => setPeople((l) => l.map((x) => (x.key === key ? { ...x, ...p } : x)));
 
@@ -39,7 +41,7 @@ export function NewCompany({ onDone, onCancel }: { onDone: (empresa: string, tic
     const { nome, cnpj, proprietario, telefone, email, endereco, cidade, uf } = values(e);
     act(async () => {
       const pessoas = people.map(({ funcao, nome, login, senha }) => ({ funcao, nome, login, senha }));
-      const r = await access({ acao: 'criar_empresa', nome, cnpj, proprietario, telefone, email, endereco, cidade, uf, pessoas });
+      const r = await access({ acao: 'criar_empresa', nome, cnpj, proprietario, telefone, email, endereco, cidade, uf, pessoas, teste: trial ? +trial : null, interessado: lead?.id });
       onDone(r.empresa, { empresa: nome.trim(), people: r.pessoas.map((p: any, i: number) => ({ ...p, senha: pessoas[i].senha })) });
     });
   }
@@ -47,7 +49,8 @@ export function NewCompany({ onDone, onCancel }: { onDone: (empresa: string, tic
   return (
     <form onSubmit={save} className="newcompany">
       <h3>Empresa</h3>
-      <div className="sheet"><CompanyFields /></div>
+      <div className="sheet"><CompanyFields company={lead ? { nome: lead.fazenda, telefone: formatPhone(lead.telefone), proprietario: lead.nome, cidade: lead.cidade.replace(/[\s,/-]+[a-z]{2}$/i, ''), uf: UFS.find((u) => new RegExp(`[\\s,/-]${u}$`, 'i').test(lead.cidade)) } : undefined} />
+        <label>Acesso<select value={trial} onChange={(e) => setTrial(e.target.value)}><option value="">Cliente, sem prazo</option>{[7, 15, 30].map((n) => <option key={n} value={n}>Teste de {n} dias</option>)}</select></label></div>
       <h3>Pessoas</h3>
       <p>A primeira é o administrador responsável, que cuida das pessoas. Só o Editor desenha e altera os mapas. Você pode tirar ou incluir pessoas agora, ou depois, na pasta da empresa.</p>
       {people.map((p, i) => (

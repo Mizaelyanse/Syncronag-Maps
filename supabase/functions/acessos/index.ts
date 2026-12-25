@@ -90,8 +90,9 @@ const ERRADO = 'Empresa, usuário ou senha incorretos. Confira também o nome da
 /** "São Caetano" vale por "Fazenda São Caetano", se só houver uma assim. */
 async function acharEmpresa(digitado: string) {
   if (digitado.length < 4) return digitado;
-  const { data: igual } = await db.from('empresas').select('codigo').eq('codigo', digitado).maybeSingle();
-  if (igual) return digitado;
+  const { data: igual } = await db.from('empresas').select('codigo,excluida').eq('codigo', digitado).maybeSingle();
+  // uma excluída não pode ficar no caminho de outra parecida, que está valendo
+  if (igual && !igual.excluida) return digitado;
   const curto = digitado.replace(/^(fazenda|sitio|chacara|estancia|haras|agropecuaria)-/, '');
   const { data } = await db.from('empresas').select('codigo').or(`codigo.eq.${curto},codigo.like.*-${curto}`).eq('excluida', false).limit(2);
   return data?.length === 1 ? data[0].codigo : digitado;
@@ -424,6 +425,29 @@ async function dosUsuarios(eu: Perfil, b: any) {
   }
 }
 
+// ---------- Página de vendas ----------
+const AREAS = ['ate-100', '100-500', '500-2000', 'mais-2000'];
+/** Pedido de acesso, por quem não está logado. Só grava: não devolve nada do que existe. */
+async function pedirAcesso(b: any, ip: string) {
+  // campo que ninguém vê na página: só robô preenche. A resposta é igual, para ele não aprender
+  if (texto(b.site, 200)) return {};
+  const d = { nome: texto(b.nome, 80), telefone: String(b.telefone ?? '').replace(/\D/g, '').replace(/^0+/, ''), fazenda: texto(b.fazenda, 80), cidade: texto(b.cidade, 80), area: String(b.area ?? ''), mensagem: texto(b.mensagem, 600) };
+  exige(d.nome && d.fazenda && d.cidade, 'Preencha o seu nome, a fazenda e a cidade.');
+  exige(/^[1-9]\d{9,12}$/.test(d.telefone), 'Telefone inválido. Informe com o DDD.');
+  exige(AREAS.includes(d.area), 'Escolha a área aproximada.');
+  const origem = await resumo(`${ip.replace(/[.:]/g, 'Z')}|acesso`), base = () => db.from('interessados').select('id', { count: 'exact', head: true });
+  const [daOrigem, naHora, abertos] = await Promise.all([base().eq('origem', origem).gte('em', new Date(Date.now() - 36e5).toISOString()), base().gte('em', new Date(Date.now() - 36e5).toISOString()), base().eq('status', 'aberto')]);
+  exige((daOrigem.count ?? 0) < 4 && (naHora.count ?? 0) < 60 && (abertos.count ?? 0) < 500, 'Muitos pedidos agora. Tente de novo em uma hora.');
+  // pedir de novo atualiza o pedido aberto
+  const { data: igual } = await db.from('interessados').select('id,vezes').match({ status: 'aberto', telefone: d.telefone }).limit(1);
+  if (igual?.length) certo(await db.from('interessados').update({ ...d, em: new Date().toISOString(), vezes: igual[0].vezes + 1 }).eq('id', igual[0].id));
+  else certo(await db.from('interessados').insert({ ...d, origem }));
+  return {};
+}
+/** O dia de hoje em Brasília, mais alguns. */
+const diaEm = (n: number, de?: string | null) => { const hoje = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10), base = de && de > hoje ? de : hoje; return new Date(Date.parse(base) + n * 864e5).toISOString().slice(0, 10); };
+const prazo = (v: unknown) => { const n = Number(v); exige(Number.isInteger(n) && n >= 1 && n <= 90, 'O prazo de teste vai de 1 a 90 dias.'); return n; };
+
 // ---------- 3. Suporte ----------
 async function criarEmpresa(eu: Perfil, b: any) {
   const nome = texto(b.nome, 80), cod = codigo(nome).slice(0, 60).replace(/-+$/, '');
@@ -438,9 +462,10 @@ async function criarEmpresa(eu: Perfil, b: any) {
   const igual = logins.find((l, i) => logins.indexOf(l) !== i);
   exige(!igual, `Há duas pessoas com o usuário ${igual}. Mude um deles, com o sobrenome ou um número.`);
 
+  const teste = b.teste ? diaEm(prazo(b.teste)) : null;
   const dados = ficha(b);
   dados.responsavel ||= texto(pessoas.find((p) => FUNCOES[p.funcao].papel === 'ADM').nome, 80);
-  const { error } = await db.from('empresas').insert({ codigo: cod, nome, ...dados });
+  const { error } = await db.from('empresas').insert({ codigo: cod, nome, ...dados, teste_ate: teste });
   if (error) throw error.code === '23505' ? new Recusa('Já existe uma empresa com este nome. Veja também as excluídas.') : error;
   const feitas: Awaited<ReturnType<typeof criarUsuario>>[] = [];
   try {
@@ -450,13 +475,19 @@ async function criarEmpresa(eu: Perfil, b: any) {
     await db.from('empresas').delete().eq('codigo', cod);
     throw e;
   }
-  await auditar(eu, cod, 'Empresa liberada');
+  await auditar(eu, cod, teste ? `Empresa liberada para teste até ${br(teste)}` : 'Empresa liberada');
+  if (b.interessado) await db.from('interessados').update({ status: 'atendido', empresa: cod, respondido_por: eu.nome, respondido_em: new Date().toISOString() }).eq('id', String(b.interessado)).eq('status', 'aberto');
   for (const f of feitas) await auditar(eu, cod, `Usuário ${marca(f)} liberado como ${FUNCOES[f.funcao].nome}`);
   return { empresa: cod, login: feitas[0].login, pessoas: feitas.map(({ login, nome, funcao, numero, vence_em }) => ({ login, nome, funcao, numero, vence_em })) };
 }
 
 async function doSuporte(eu: Perfil, b: any) {
   if (b.acao === 'criar_empresa') return await criarEmpresa(eu, b);
+  if (b.acao === 'responder_interessado') {
+    const feito = certo(await db.from('interessados').update({ status: b.recusar === true ? 'recusado' : 'atendido', respondido_por: eu.nome, respondido_em: new Date().toISOString() }).eq('id', String(b.id)).eq('status', 'aberto').select('id'));
+    exige(feito?.length, 'Este pedido já foi respondido.');
+    return {};
+  }
 
   if (b.acao === 'salvar_satelite') {
     const chave = String(b.chave ?? '').trim(), vence = String(b.vence ?? ''), dias = (Date.parse(vence) - Date.now()) / 864e5;
@@ -602,7 +633,13 @@ async function doSuporte(eu: Perfil, b: any) {
   }
 
   let novo: Record<string, unknown>, feito: string;
-  if (b.acao === 'ativar_empresa') [novo, feito] = [{ ativa: b.ativa === true }, b.ativa === true ? 'Empresa desbloqueada' : 'Empresa bloqueada'];
+  // desbloquear depois do prazo: sem tirar o teste vencido, ela seria bloqueada de novo
+  if (b.acao === 'ativar_empresa') [novo, feito] = [{ ativa: b.ativa === true, ...(b.ativa === true && e.teste_ate && e.teste_ate < diaEm(0) && { teste_ate: null }) }, b.ativa === true ? 'Empresa desbloqueada' : 'Empresa bloqueada'];
+  else if (b.acao === 'definir_teste') {
+    exige(e.codigo !== 'syncronag' && !e.excluida, 'Esta empresa não pode ficar em teste.');
+    const ate = b.dias === null ? null : diaEm(prazo(b.dias), e.teste_ate);
+    [novo, feito] = [{ teste_ate: ate, ativa: true }, ate ? `Teste até ${br(ate)}` : 'Virou cliente, sem prazo de teste'];
+  }
   else if (b.acao === 'excluir_empresa') [novo, feito] = [{ excluida: true, excluir_em: new Date(Date.now() + DIAS * 864e5).toISOString() }, `Empresa excluída. Os dados saem em ${DIAS} dias`];
   else if (b.acao === 'restaurar_empresa') [novo, feito] = [{ excluida: false, excluir_em: null }, 'Exclusão da empresa desfeita'];
   else if (b.acao === 'editar_empresa') {
@@ -730,6 +767,7 @@ Deno.serve(async (req) => {
     // o nome do aparelho, para a lista de aparelhos conectados
     const agente = `${(req.headers.get('User-Agent') ?? '').slice(0, 250)}${b?.aplicativo === true ? ' SyncronagMapsApp' : ''}`;
     if (b?.acao === 'recuperar_acesso') return responde(200, await recuperar(b, req.headers.get('cf-connecting-ip') ?? (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim()));
+    if (b?.acao === 'pedir_acesso') return responde(200, await pedirAcesso(b, req.headers.get('cf-connecting-ip') ?? (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim()));
     if (b?.acao === 'entrar_visita') return responde(200, await entrarVisita(b, agente, req.headers.get('cf-connecting-ip') ?? (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim()));
     if (b?.acao === 'entrar') return responde(200, await entrar(b, agente));
     const { data } = await db.auth.getUser(token);

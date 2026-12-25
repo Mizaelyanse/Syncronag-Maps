@@ -23,7 +23,7 @@ const check = (name, ok, extra) => { n++; if (!ok) { bad++; console.log('FALHOU'
 
 const clean = () => sql(`${['pedidos', 'auditoria_selos', 'auditoria', 'avisos', 'maps_items', 'maps_plugin_items', 'plugins'].map((t) => `delete from public.${t} where empresa like 'zz-%';`).join('')}
   delete from public.auditoria where por_nome = 'Teste automático'; delete from auth.users where id in (select id from public.perfis where empresa like 'zz-%' or login = 'zzauto') or email = 'zzauto@syncronag.syncronag.app';
-  delete from public.empresas where codigo like 'zz-%'; delete from public.recuperacoes where email like '%@zz-teste.com'; select 1`);
+  delete from public.empresas where codigo like 'zz-%'; delete from public.recuperacoes where email like '%@zz-teste.com'; delete from public.interessados where fazenda like 'zz-%'; select 1`);
 
 /** Entra como o aplicativo entra. */
 const enter = (empresa, usuario, senha) => fn(KEY, { acao: 'entrar', empresa, usuario, senha });
@@ -137,6 +137,33 @@ async function recovery(sup, adm, A, name) {
   check('sessões antigas caem', (await rpc('meu_perfil', before)).j === null);
   check('pedido não é atendido duas vezes', (await fn(sup, { acao: 'atender_recuperacao', id: mine.id, perfil: person, senha: 'Nova-gerada-2' })).s >= 400);
   check('ADM fica sabendo', (await req('/rest/v1/avisos?titulo=eq.Acesso recuperado', { t: adm })).j.length === 1);
+}
+
+/** Página de vendas e prazo de teste. */
+async function trial(sup, adm, A) {
+  const ask = (x) => fn(KEY, { acao: 'pedir_acesso', nome: 'Pessoa Interessada', telefone: '(19) 98888-0009', fazenda: 'zz-interessada', cidade: 'Tambaú, SP', area: '100-500', mensagem: '<b>oi</b>', ...x });
+  check('página de vendas: pedido entra, sem devolver nada', JSON.stringify((await ask()).j) === '{}');
+  for (const [why, x] of Object.entries({ 'sem nome': { nome: ' ' }, 'telefone curto': { telefone: '123' }, 'área inventada': { area: 'x' } })) check(`página de vendas: recusa ${why}`, (await ask(x)).s === 400);
+  await ask({ mensagem: 'de novo' });
+  check('página de vendas: robô cai na armadilha', (await ask({ site: 'http://x', telefone: '19988880008' })).s === 200);
+  const rows = async (t) => (await req('/rest/v1/interessados?fazenda=like.zz-*&select=id,vezes,status,mensagem', { t })).j, list = await rows(sup);
+  check('suporte vê um pedido só, atualizado', list.length === 1 && list[0].vezes === 2 && list[0].mensagem === 'de novo', list);
+  check('ADM e quem não entrou não veem interessados', (await rows(adm)).length === 0 && (await req('/rest/v1/interessados?select=id')).s >= 400 && (await req('/rest/v1/interessados', { method: 'POST', body: { nome: 'x' } })).s >= 400);
+  check('ADM não responde nem mexe no teste', (await fn(adm, { acao: 'responder_interessado', id: list[0].id })).s >= 400 && (await fn(adm, { acao: 'definir_teste', empresa: A, dias: 90 })).s >= 400);
+  check('suporte arquiva uma vez', (await fn(sup, { acao: 'responder_interessado', id: list[0].id, recusar: true })).s === 200 && (await fn(sup, { acao: 'responder_interessado', id: list[0].id })).s >= 400);
+  const state = async () => (await sql(`select ativa, teste_ate::text t, (teste_ate - (now() at time zone 'America/Sao_Paulo')::date) d from public.empresas where codigo = '${A}'`))[0], turn = (n) => sql(`update public.empresas set teste_ate = (now() at time zone 'America/Sao_Paulo')::date + ${n} where codigo = '${A}'; select public.encerrar_testes(); select 1`);
+  check('teste de 200 dias é recusado', (await fn(sup, { acao: 'definir_teste', empresa: A, dias: 200 })).s === 400);
+  await fn(sup, { acao: 'definir_teste', empresa: A, dias: 7 });
+  await fn(sup, { acao: 'definir_teste', empresa: A, dias: 7 });
+  check('teste soma os dias', (await state()).d === 14, await state());
+  await turn(0);
+  check('no último dia ainda entra', (await rpc('meu_perfil', adm)).j !== null);
+  await turn(-1);
+  check('vencido bloqueia, sem apagar nada', (await rpc('meu_perfil', adm)).j === null && (await state()).ativa === false);
+  await fn(sup, { acao: 'ativar_empresa', empresa: A, ativa: true });
+  await sql('select public.encerrar_testes(); select 1');
+  check('desbloquear depois do prazo não volta a bloquear', (await rpc('meu_perfil', adm)).j !== null && (await state()).t === null);
+  check('ninguém chama a rotina pelo aplicativo', (await rpc('encerrar_testes', adm)).s >= 400);
 }
 
 /** Empresa anterior ao Editor: o ADM edita até a primeira pessoa virar Editor. */
@@ -275,6 +302,8 @@ async function main() {
   check('selo acusa adulteração', (await req('/rest/v1/rpc/verificar_selo', { method: 'POST', body: { p_codigo: seal.j.codigo } })).j?.integro === false);
 
   await Promise.all([lockout(sup, adm, admB, A), passwords(A, sup), copies(sup, adm, ed, A), staff(adm, A), older(sup, B, admB), recovery(sup, adm, A, `Zz Auto A ${tag}`), billing(sup, adm, B), reports(sup, adm)]);
+  // sozinho: bloqueia a empresa por um instante
+  await trial(sup, adm, A);
 
   // análise de solo: o laudo e o PDF são do ADM; o resultado, de toda a empresa; sem talhão nada entra
   const soil = (t, campo, extra = {}) => call(t, 'solo_salvar', { p_laudo: { laboratorio: 'Zz Lab', numero: '1', data: '2026-01-10', arquivo: 'l.pdf' }, p_amostras: [{ campo, de: 0, ate: 20, valores: { ph: 5.1, v: 55 } }], p_pdf: Buffer.from('%PDF-1.4 teste').toString('base64'), ...extra });
