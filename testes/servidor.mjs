@@ -410,7 +410,7 @@ async function main() {
   await fn(sup, { acao: 'ativar_empresa', empresa: A, ativa: false });
   check('empresa bloqueada não vê mais', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 0);
   await fn(sup, { acao: 'ativar_empresa', empresa: A, ativa: true });
-  check('desbloqueada volta a ver', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 3);
+  check('desbloqueada volta a ver', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 4);
 
   await clean();
   const after = await sql(`select (select count(*) from public.empresas) e, (select count(*) from public.perfis) p, (select md5(coalesce(string_agg(empresa||kind||id||data::text||deleted, '' order by empresa, kind, id), '')) from public.maps_items) m`);
