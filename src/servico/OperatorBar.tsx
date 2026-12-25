@@ -32,7 +32,7 @@ export function OperatorBar({ list, fields, crops, working, selected, onPick, on
           <div className="op-text"><b>{number(s)}</b><span>{k.name}</span></div>
           <div className="op-pct"><b>{working.percent}%</b><i><u style={{ width: `${working.percent}%`, background: color }} /></i></div>
           <button className="round stop" aria-label="Parar o serviço" onClick={() => setAsking(true)}><Stop /></button>
-          <p className={working.phase === 'on' ? 'live' : 'wait'} role="status">{working.phase === 'on' ? (isApp ? 'Trabalhando. Pode guardar o celular.' : 'Trabalhando. Deixe a tela ligada.') : working.phase === 'indo' ? `Vá até o talhão ${number(s)}.` : 'Você saiu do talhão. Volte para continuar.'}</p>
+          <p className={working.phase === 'on' && !working.blind ? 'live' : 'wait'} role="status">{working.blind ? 'Procurando o sinal do GPS.' : working.phase === 'on' ? (isApp ? 'Trabalhando. Pode guardar o celular.' : 'Trabalhando. Deixe a tela ligada.') : working.phase === 'indo' ? `Vá até o talhão ${number(s)}.` : 'Você saiu do talhão. Volte para continuar.'}</p>
         </>}
       </section>
     );

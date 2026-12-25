@@ -580,6 +580,18 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [forgot, setForgot] = useState(false);
   /** Tela própria: sem menu, só a conta dele. Técnico é o nome antigo. */
   const operator = user?.funcao === 'OPERADOR' || user?.funcao === 'TECNICO';
+  /** Abre direto no formulário de programar. */
+  const [planning, setPlanning] = useState(false);
+  const nowWorking = services.boss ? services.list.filter((s) => s.status === 'andando') : [];
+  function showWork(campo: string) {
+    const f = data.fields.find((x) => x.id === campo), s = services.list.find((x) => x.campo === campo && x.status === 'andando');
+    if (!f) return;
+    store.view({ farmId: f.farmId, ...(s && data.seasons.some((x) => x.id === s.safra) && { seasonId: s.safra }) });
+    setPanel(null);
+    setSheet(false);
+    setSelectedId(campo);
+    setTimeout(() => map.current?.fit([f]), 80);
+  }
   /** O que o operador tem para fazer, de qualquer safra: ele não escolhe safra. */
   const chores = operator ? services.list.filter((s) => s.status !== 'feito' && s.dia <= today() && data.fields.some((f) => f.id === s.campo)).sort((a, b) => a.dia.localeCompare(b.dia) || a.criado_em.localeCompare(b.criado_em)) : [];
   function pickChore(campo: string | null) {
@@ -595,10 +607,10 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const folders = selected && <>{workLines}<FieldFolders key={selected.id} soil={soil.on ? soilRows.filter((r) => r.campo === selected.id) : undefined} orders={orders.on ? seasonOrders.filter((o) => o.campo === selected.id) : undefined}
     onSoil={() => { setSoilField(selected.id); setPanel(adm ? 'solo' : 'solo-ver'); }} onOrders={() => { setOrderField(selected.id); setPanel('os'); }} /></>;
   const menuItems: MenuItem[] = [
+    ...(services.boss ? [{ title: 'Serviço no campo' }, { icon: 'pin', label: 'Acompanhar ao vivo', run: () => { setPlanning(false); setPanel('servicos'); }, count: nowWorking.length }, { icon: 'list', label: 'Programar serviço', run: () => { setPlanning(true); setPanel('servicos'); } }, 'line'] as const : []),
     ...(user && !reader ? [{ icon: 'home', label: 'Propriedades', run: () => setPanel('registry') } as const] : []),
     ...(adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
     ...(adm && soil.on ? [{ icon: 'soil', label: 'Análise de solo', run: () => { setSoilField(undefined); setPanel('solo'); } } as const] : []),
-    ...(services.boss ? [{ icon: 'pin', label: 'Serviços do campo', run: () => setPanel('servicos'), count: services.list.filter((s) => s.status === 'andando').length } as const] : []),
     ...(canCare(user) ? ['line', { title: 'Ordem de serviço' }, { icon: 'tool', label: 'Registro de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, { icon: 'list', label: 'Cadastros', run: () => setPanel('os-cadastros') }, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }, ...(adm ? [{ icon: 'money', label: 'Custos por talhão', run: () => { setOrderField(undefined); setPanel('os-custos'); } } as const] : []), 'line'] as const : []),
     ...(adm && hasPlugin(user, 'tv') ? [{ icon: 'tv', label: 'TV da fazenda', run: () => setPanel('tv') } as const] : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
@@ -781,6 +793,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {panel === 'edit' && <EditSheet tools={editTools} undo={store.canUndo ? store.undo : undefined} redo={store.canRedo ? store.redo : undefined} onClose={() => setPanel(null)} />}
       {narrow && !sheet && !drawing && <button className="info" aria-label={selected ? `Informações do talhão ${selected.number}` : place ? `Informações: ${placeTitle(place)}` : 'Informações da fazenda'} onClick={() => setSheet(true)}>i</button>}
       {operator && (working || chores.length > 0) && !goal && <OperatorBar list={chores} fields={data.fields} crops={data.crops} working={working} selected={selectedId} onPick={pickChore} onStart={work.start} onStop={work.stop} />}
+      {nowWorking.length > 0 && !drawing && !goal && !(narrow && sheet) && <div className="now-working">{nowWorking.slice(0, 4).map((s) => <button key={s.id} onClick={() => showWork(s.campo)}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><b>{data.fields.find((f) => f.id === s.campo)?.number ?? '?'}</b><span>{s.feito}%</span></button>)}</div>}
       {!narrow && <button className="fold" disabled={busy} aria-expanded={sideOpen} aria-label={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} title={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} onClick={() => fold(sideOpen)}><Icon name={sideOpen ? 'next' : 'back'} /></button>}
       <aside inert={busy || !sideOpen} className={sheet ? 'open' : ''}>
         {narrow && (
@@ -882,7 +895,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {user && orders.on && (panel === 'os' || panel === 'os-custos') && <OrdersPage costs={panel === 'os-custos'} data={data} user={user} orders={seasonOrders} reload={orders.reload} season={season.name} field={orderField} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
       {user && canCare(user) && panel === 'os-cadastros' && <Registers user={user} back="Mapa" onBack={() => setPanel(null)} />}
       {user && canCare(user) && panel === 'estoque' && <Stock user={user} orders={new Map(orders.list.map((o) => [o.id, o.numero]))} back="Mapa" onBack={() => setPanel(null)} />}
-      {services.boss && panel === 'servicos' && <ServicesPage data={data} fields={fields} services={services} onShow={(campo) => { setPanel(null); setSheet(false); setSelectedId(campo); const f = data.fields.find((x) => x.id === campo); if (f) setTimeout(() => map.current?.fit([f]), 80); }} onBack={() => setPanel(null)} />}
+      {services.boss && panel === 'servicos' && <ServicesPage data={data} fields={fields} services={services} planning={planning} onShow={showWork} onBack={() => setPanel(null)} />}
       {user && panel === 'operador' && <OperatorAccount user={user} onProfile={() => setPanel('account')} onPassword={() => { setPanel(null); onPassword(); }} onForgot={() => { setPanel(null); setForgot(true); }} onExit={() => { setPanel(null); signOut(); }} onClose={() => setPanel(null)} />}
       {user && forgot && <div className="over-app"><RecoverForm company={user.empresaNome} known={user} onBack={() => setForgot(false)} /></div>}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
@@ -890,7 +903,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         <PluginsDialog user={user} canAsk={adm} canUse={canEdit(user)} phone={narrow || isApp} onChange={onAccount} onClose={() => setPanel(null)} uses={{
           trajeto: !isApp ? { label: 'Desenhar trajeto', run: startRoute } : rec ? 'Já há uma gravação aberta no mapa.' : { label: 'Gravar trajeto', run: record },
           tv: { label: 'Abrir', run: () => setPanel('tv') },
-          servico: { label: 'Abrir', run: () => setPanel('servicos') },
+          servico: { label: 'Abrir', run: () => { setPlanning(false); setPanel('servicos'); } },
           ordens: { label: 'Abrir registro', run: () => { setOrderField(undefined); setPanel('os'); } },
           estoque: { label: 'Abrir estoque', run: () => setPanel('estoque') },
           solo: { label: 'Abrir', run: () => { setSoilField(undefined); setPanel('solo'); } },

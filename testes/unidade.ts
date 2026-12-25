@@ -357,3 +357,13 @@ test('serviço: entra, pinta, sai e para em um minuto, volta e continua, some e 
   go(260, 80); r = tick(r, t + 61e3)!; assert.equal(r.phase, 'fora'); // GPS calado do lado de fora
   assert.equal(tick(r, t + 3 * 36e5), null);
 });
+test('serviço: de carro, a 50 km/h, entrando de fora, pinta a faixa inteira desde a borda', () => {
+  const g = lot(400, 1400), grid = makeGrid(g), m = blank(grid);
+  let r = newRun(0), t = 0;
+  for (let s = -300; s <= 1700; s += 14) { t += 1000; r = step(r, { p: spot(g, 200, s), accuracy: 12, time: t }, g, grid, m, reachOf(20)).run; }
+  const strip = percent(m); // faixa de 30 m em 400: 7,5%
+  assert.ok(strip >= 7 && strip <= 8, String(strip));
+  const far = blank(grid); r = newRun(0); t = 0;
+  for (let s = -300; s <= 1700; s += 110) { t += 8000; r = step(r, { p: spot(g, 200, s), accuracy: 40, time: t }, g, grid, far, reachOf(20)).run; } // GPS falhando, uma posição a cada 8 s
+  assert.equal(percent(far), strip);
+});

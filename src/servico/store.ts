@@ -9,7 +9,7 @@ import type { User } from '../session';
 import { read, servicesKey, workingKey, write, drop } from '../storage';
 import type { Crop } from '../types';
 import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, unpack, type Grid, type Mask } from './paint';
-import { newRun, step, tick, type Phase, type Run } from './run';
+import { BLUR, newRun, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita';
 export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; criado_em: string; fim_em: string | null; mudou_em: string };
@@ -85,20 +85,20 @@ export type Services = ReturnType<typeof useServices>;
 type Saved = { service: Service; mask: string; run: Run };
 type Ending = { id: string; mask: string; feito: number; estado: 'parado' | 'feito' };
 type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[] };
-export type Working = { service: Service; phase: Phase; percent: number; mask: Mask; accuracy: number | null; sent: boolean };
+export type Working = { service: Service; phase: Phase; percent: number; mask: Mask; /** Sem posição boa nos últimos segundos. */ blind: boolean; sent: boolean };
 
 /** Executa um serviço: pinta pelo GPS, mesmo com o celular no bolso, e manda como está a cada 20 segundos. */
 export function useWorking(user: User | null, services: Services, onNotice: (t: string) => void) {
   const key = user ? workingKey(user.id) : '';
   const [view, setView] = useState<Working | null>(null);
   const saved = useRef<Store>({ now: null, endings: [] });
-  const live = useRef<{ service: Service; grid: Grid; mask: Mask; run: Run; accuracy: number | null; dirty: boolean; sent: boolean } | null>(null);
+  const live = useRef<{ service: Service; grid: Grid; mask: Mask; run: Run; /** Última posição boa. */ seen: number; dirty: boolean; sent: boolean } | null>(null);
   const halt = useRef<(() => void) | null>(null), turn = useRef(0), others = useRef(services.paint);
   others.current = services.paint;
   const keep = () => { const w = live.current; saved.current.now = w ? { service: w.service, mask: pack(w.mask), run: w.run } : null; if (key) (saved.current.now || saved.current.endings.length ? write(key, saved.current) : drop(key)); };
   /** Com o que os colegas já fizeram no mesmo talhão. */
   const whole = () => { const w = live.current!; let m = w.mask; for (const [por, t] of Object.entries(others.current[w.service.id] ?? {})) if (por !== user!.id) m = join(m, unpack(w.grid, t)); return closed(w.grid, m); };
-  const show = () => { const w = live.current; if (!w) return setView(null); const mask = whole(); setView({ service: w.service, phase: w.run.phase, percent: percent(mask), mask, accuracy: w.accuracy, sent: w.sent }); };
+  const show = () => { const w = live.current; if (!w) return setView(null); const mask = whole(); setView({ service: w.service, phase: w.run.phase, percent: percent(mask), mask, blind: Date.now() - w.seen > 15000, sent: w.sent }); };
 
   const flush = useCallback(async () => {
     for (const e of [...saved.current.endings]) {
@@ -139,7 +139,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     const me = ++turn.current, grid = gridOf(service), mask = from ? unpack(grid, from.mask) : blank(grid);
     const own = others.current[service.id]?.[user!.id], last = saved.current.endings.filter((e) => e.id === service.id).at(-1);
     const start = [own, last?.mask].reduce<Mask>((m, t) => (t ? join(m, unpack(grid, t)) : m), mask);
-    live.current = { service, grid, mask: start, run: from ? { ...from.run, last: null } : newRun(Date.now()), accuracy: null, dirty: true, sent: false };
+    live.current = { service, grid, mask: start, run: from ? { ...from.run, last: null } : newRun(Date.now()), seen: Date.now(), dirty: true, sent: false };
     keep();
     show();
     const reach = reachOf(service.largura);
@@ -149,10 +149,10 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
       if (me !== turn.current || !w) return;
       const before = w.run.phase, r = step(w.run, { p: [+f.longitude.toFixed(7), +f.latitude.toFixed(7)] as Position, accuracy: f.accuracy, time: f.time }, service.contorno, grid, w.mask, reach);
       w.run = r.run;
-      w.accuracy = f.accuracy;
+      if (f.accuracy <= BLUR) w.seen = Date.now();
       if (r.painted) w.dirty = true;
       if (before !== w.run.phase) { keep(); send(); }
-      else if (Date.now() - drawn > 3000) { drawn = Date.now(); show(); }
+      else if (Date.now() - drawn > 1000) { drawn = Date.now(); show(); }
     }, (denied) => {
       if (me !== turn.current || !denied) return;
       end(null);
@@ -169,7 +169,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     if (s) saved.current = { now: null, endings: s.endings ?? [] };
     if (s?.now) {
       if (tick(s.now.run, Date.now() - 1) && Date.now() - (s.now.run.last?.time ?? s.now.run.since) < 2 * 36e5) begin(s.now.service, s.now);
-      else { live.current = { service: s.now.service, grid: gridOf(s.now.service), mask: unpack(gridOf(s.now.service), s.now.mask), run: s.now.run, accuracy: null, dirty: false, sent: false }; end('parado'); }
+      else { live.current = { service: s.now.service, grid: gridOf(s.now.service), mask: unpack(gridOf(s.now.service), s.now.mask), run: s.now.run, seen: 0, dirty: false, sent: false }; end('parado'); }
     } else flush();
     const every = setInterval(() => {
       const w = live.current;
@@ -180,9 +180,10 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
       keep();
       send();
     }, 20000);
+    const look = setInterval(() => { if (live.current) show(); }, 5000);
     const wake = () => { send(); };
     addEventListener('online', wake);
-    return () => { clearInterval(every); removeEventListener('online', wake); turn.current++; halt.current?.(); halt.current = null; };
+    return () => { clearInterval(every); clearInterval(look); removeEventListener('online', wake); turn.current++; halt.current?.(); halt.current = null; };
   }, [key]);
   // no navegador, com a tela apagada o GPS para
   const running = !!view;

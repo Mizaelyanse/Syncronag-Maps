@@ -12,14 +12,16 @@ const EDGE = 15;
 export const OUT = 60e3;
 /** E, sem voltar neste tempo, o rastreio desliga: a pessoa foi embora e esqueceu. */
 export const GONE = 2 * 36e5;
-/** Mais rápido que 32 km/h é estrada, não serviço. */
-const FAST = 9;
+/** Acima de 90 km/h é erro do GPS. Abaixo disso, dentro do talhão com o serviço ligado, sempre pinta. */
+const FAST = 25;
+/** Pior que isto, em metros, a posição não serve para pintar. */
+export const BLUR = 50;
 
 export const newRun = (now: number): Run => ({ phase: 'indo', last: null, left: null, since: now });
 
 /** Uma posição nova do GPS. Pinta em `mask` e devolve como ficou e se a pintura mudou. */
 export function step(run: Run, fix: Fix, area: Polygon, grid: Grid, mask: Mask, reach: number): { run: Run; painted: boolean } {
-  if (fix.accuracy > 30) return { run, painted: false };
+  if (fix.accuracy > BLUR) return { run, painted: false };
   const mx = 111320 * Math.cos((fix.p[1] * Math.PI) / 180), prev = run.last;
   const dist = prev ? Math.hypot((fix.p[0] - prev.p[0]) * mx, (fix.p[1] - prev.p[1]) * 110574) : 0, dt = prev ? (fix.time - prev.time) / 1000 : 0;
   if (prev && dt <= 0) return { run, painted: false };
@@ -30,9 +32,9 @@ export function step(run: Run, fix: Fix, area: Polygon, grid: Grid, mask: Mask, 
     const phase: Phase = run.phase === 'on' && fix.time - left > OUT ? 'fora' : run.phase;
     return { run: { ...run, phase, left, last: fix, since: phase === 'fora' && run.phase === 'on' ? fix.time : run.since }, painted: false };
   }
-  // sem sinal por um tempo, liga os pontos só se dava para ter andado aquilo trabalhando
-  const link = !!prev && run.phase === 'on' && dt < 120 && dist / dt < FAST;
-  const painted = run.phase !== 'on' || !prev || link ? stamp(grid, mask, link ? prev!.p : fix.p, fix.p, reach) : false;
+  // liga ao ponto anterior, mesmo o de fora: quem entra já vai pintando desde a borda. Depois de um tempo sem sinal, só marca onde está
+  const link = !!prev && dt < 180 && dist / dt < FAST;
+  const painted = stamp(grid, mask, link ? prev!.p : fix.p, fix.p, reach);
   return { run: { phase: 'on', last: fix, left: null, since: run.phase === 'on' ? run.since : fix.time }, painted };
 }
 /** O relógio também conta: parado do lado de fora, o GPS pode não mandar nada. Devolve `null` quando é hora de desligar. */

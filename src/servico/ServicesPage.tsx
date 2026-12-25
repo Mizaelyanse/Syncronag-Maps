@@ -12,8 +12,8 @@ const STATUS = { programado: 'Esperando o operador', andando: 'Fazendo agora', p
 const br = (d: string) => d.split('-').reverse().join('/');
 
 /** Programar e acompanhar os serviços do campo. É do administrador e do Editor. */
-export function ServicesPage({ data, fields, services, first, onShow, onBack }: { data: Data; /** Talhões da fazenda aberta. */ fields: Field[]; services: Services; first?: string; onShow: (campo: string) => void; onBack: () => void }) {
-  const [adding, setAdding] = useState(!!first);
+export function ServicesPage({ data, fields, services, first, planning, onShow, onBack }: { data: Data; /** Talhões da fazenda aberta. */ fields: Field[]; services: Services; first?: string; planning?: boolean; onShow: (campo: string) => void; onBack: () => void }) {
+  const [adding, setAdding] = useState(!!first || !!planning);
   const [removing, setRemoving] = useState<Service | null>(null);
   const { busy, error, act } = useAction(services.load);
   const number = (s: Service) => data.fields.find((f) => f.id === s.campo)?.number ?? 'excluído';
@@ -38,7 +38,7 @@ export function ServicesPage({ data, fields, services, first, onShow, onBack }: 
     );
   };
   return (
-    <Page icon="pin" title="Serviços do campo" back={adding && !first ? 'Voltar' : 'Mapa'} onBack={() => (adding && !first ? setAdding(false) : onBack())}>
+    <Page icon="pin" title="Serviço no campo" back={adding && !first ? 'Voltar' : 'Mapa'} onBack={() => (adding && !first ? setAdding(false) : onBack())}>
       {adding ? <Plan data={data} fields={fields} first={first} onDone={async () => { await services.load(); if (first) onBack(); else setAdding(false); }} /> : <>
         <div className="solo-title"><div><h2>Programar e acompanhar</h2><p>O operador vê os serviços no celular e toca em iniciar. O mapa vai pintando para todos.</p></div><button className="primary" onClick={() => setAdding(true)}>Programar serviço</button></div>
         {error && <p className="warn" role="alert">{error}</p>}
