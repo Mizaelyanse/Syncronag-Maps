@@ -3,7 +3,7 @@ import type { Kind } from './store';
 /** Desenhos dos serviços, com a máquina de cada um: precisam ser entendidos por quem não lê. São fixos, a empresa não troca. `@` é a cor do fundo. */
 const wheel = (x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="@" stroke-width="2.6"/><circle cx="${x}" cy="${y}" r="${r * 0.38}" fill="@" stroke="none"/>`;
 const TRACTOR = `<path d="M55 27v-9" stroke-width="3"/><path d="M30 12h16l4 14h9a3 3 0 0 1 3 3v15H30z" fill="#fff" stroke="none"/><path d="M34.500 16.500h8.500l2.800 9.500H34.500z" fill="@" stroke="none"/>${wheel(38, 45, 11)}${wheel(56, 49.5, 6.5)}`;
-const ART: Record<Kind | 'outro', string> = {
+const ART: Record<Kind, string> = {
   outro: '<path d="M44 8a14 14 0 0 0-17 18L8 45a7 7 0 0 0 10 10l19-19a14 14 0 0 0 18-17l-9 9-8-2-2-8z" fill="#fff" stroke="none"/>',
   // trator com grade de discos
   preparo: `<path d="M3 36h26M9 36v10M20 36v10" stroke-width="4"/>${TRACTOR}${wheel(9, 49, 7)}${wheel(20, 49, 7)}`,
@@ -18,6 +18,6 @@ const ART: Record<Kind | 'outro', string> = {
 };
 /** A máquina em um círculo, para marcar no mapa onde ela está. */
 export const machineSvg = (kind: Kind, color: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56"><circle cx="28" cy="29" r="26" fill="#000" opacity=".28"/><circle cx="28" cy="28" r="26" fill="#fff"/><circle cx="28" cy="28" r="22.500" fill="${color}"/><svg x="11" y="11" width="34" height="34" viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">${ART[kind].replace(/@/g, color)}</svg></svg>`;
-export const KindArt = ({ kind, color }: { kind: Kind | 'outro'; color: string }) => (
+export const KindArt = ({ kind, color }: { kind: Kind; color: string }) => (
   <span className="kind" style={{ background: color }} aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="#fff" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: ART[kind].replace(/@/g, color) }} /></span>
 );

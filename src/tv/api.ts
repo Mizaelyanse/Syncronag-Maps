@@ -7,7 +7,7 @@ import { STATUS, type Data, type Field, type Planting } from '../types';
 export const SCENES = [['mapa', 'Mapa da fazenda'], ['talhoes', 'Passeio pelos talhões'], ['safra', 'Andamento da safra'], ['solo', 'Análise de solo'], ['novidades', 'Notícias do agro na faixa de baixo']] as const;
 export type SceneId = (typeof SCENES)[number][0];
 export type Settings = { fazenda: string; safra: string; cenas: SceneId[]; fundo: 'satelite' | 'branco'; tempo: number; /** Pintura ao vivo. TV ligada antes de existir também mostra. */ servicos: boolean };
-export type LiveService = Pick<Service, 'id' | 'campo' | 'safra' | 'tipo' | 'cultura' | 'largura' | 'status' | 'feito' | 'contorno'> & { agora: boolean; pintura: string[] | null };
+export type LiveService = Pick<Service, 'id' | 'campo' | 'safra' | 'nome' | 'tipo' | 'cultura' | 'largura' | 'status' | 'feito' | 'contorno'> & { agora: boolean; pintura: string[] | null };
 export type LiveReply = { estado: 'igual' | 'desligado' } | { estado: 'ok'; versao: string; servicos: LiveService[] };
 export type News = { titulo: string; fonte: string; data: string };
 export type Screen = { versao: string; empresa: string; ajustes: Partial<Settings>; itens: { k: string; d: any }[]; solo: SoilRow[]; };

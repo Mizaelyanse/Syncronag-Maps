@@ -6,7 +6,7 @@ export type Fix = { p: Position; accuracy: number; time: number };
 export type Phase = 'indo' | 'on' | 'fora';
 export type Run = { phase: Phase; last: Fix | null; /** Quando pisou fora pela última vez. */ left: number | null; /** Início da espera. */ since: number };
 
-/** Folga na borda: o GPS erra, e a manobra é feita do lado de fora. */
+/** Folga na borda: o GPS erra, e a manobra é feita do lado de fora. Cerca e estrada têm mais, porque o trabalho é na beirada. */
 const EDGE = 15;
 /** Fora por mais que isto, o serviço para sozinho. */
 export const OUT = 60e3;
@@ -20,13 +20,13 @@ export const BLUR = 50;
 export const newRun = (now: number): Run => ({ phase: 'indo', last: null, left: null, since: now });
 
 /** Uma posição nova do GPS. Devolve como ficou e o trecho a pintar, de onde até onde. */
-export function step(run: Run, fix: Fix, area: Polygon): { run: Run; from?: Position } {
+export function step(run: Run, fix: Fix, area: Polygon, edge = EDGE): { run: Run; from?: Position } {
   if (fix.accuracy > BLUR) return { run };
   const mx = 111320 * Math.cos((fix.p[1] * Math.PI) / 180), prev = run.last;
   const dist = prev ? Math.hypot((fix.p[0] - prev.p[0]) * mx, (fix.p[1] - prev.p[1]) * 110574) : 0, dt = prev ? (fix.time - prev.time) / 1000 : 0;
   if (prev && dt <= 0) return { run };
   if (prev && dist / dt > 45) return { run };
-  const out = away(area, fix.p) > EDGE;
+  const out = away(area, fix.p) > edge;
   if (out) {
     const left = run.left ?? fix.time;
     const phase: Phase = run.phase === 'on' && fix.time - left > OUT ? 'fora' : run.phase;

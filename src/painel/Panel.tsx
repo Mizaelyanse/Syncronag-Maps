@@ -1,13 +1,15 @@
 import { formatHa, hectares } from '../geo';
 import { KindArt } from '../servico/Kinds';
-import { colorOf, kindOf, pct, type Service, type Services } from '../servico/store';
+import { colorOf, covers, doneIn, titleOf, type Service, type Services } from '../servico/store';
 import { money, sumCosts, type Order } from '../os/store';
 import { upcoming } from '../tv/api';
 import type { Crop, Data, Field, Planting } from '../types';
 import type { Silo as SiloData } from './silos';
 import { Silo } from './Silo';
 
-export const DOING: Record<Service['tipo'], string> = { preparo: 'preparando', plantio: 'plantando', adubacao: 'adubando', pulverizacao: 'pulverizando', colheita: 'colhendo' };
+export const DOING: Record<Service['tipo'], string> = { preparo: 'preparando', plantio: 'plantando', adubacao: 'adubando', pulverizacao: 'pulverizando', colheita: 'colhendo', outro: '' };
+/** "está colhendo o talhão 5", ou "está no talhão 5: cerca e porteira". */
+const busyAt = (s: Service, number = '?') => (covers(s) ? `está ${DOING[s.tipo]} o talhão ${number}` : `está no talhão ${number}: ${titleOf(s).toLowerCase()}`);
 /** Quem está neste serviço agora, pelo primeiro nome. */
 export const whoIn = (s: Service, services: Services) => services.crew.filter((c) => c.servico === s.id && Date.now() - Date.parse(c.mudou_em) < 3e5).map((c) => c.nome.split(' ')[0]).join(' e ');
 
@@ -18,7 +20,7 @@ export function Panel({ data, fields, silos, working, services, orders, planting
   return (
     <div className="watch">
       {working.length > 0 && <section aria-label="Fazendo agora"><h2><i className="beat" />Fazendo agora</h2>
-        <ul className="doing">{working.map((s) => <li key={s.id}><button onClick={() => onField(s.campo)}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><span><b>Talhão {number(s)}</b><small>{[whoIn(s, services), kindOf(s.tipo).name.toLowerCase()].filter(Boolean).join(', ')}</small><i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i></span><strong>{pct(s.feito)}</strong></button></li>)}</ul></section>}
+        <ul className="doing">{working.map((s) => <li key={s.id}><button onClick={() => onField(s.campo)}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><span><b>Talhão {number(s)}</b><small>{[whoIn(s, services), titleOf(s).toLowerCase()].filter(Boolean).join(', ')}</small>{covers(s) && <i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i>}</span><strong>{doneIn(s, s.feito)}</strong></button></li>)}</ul></section>}
       {silos.length > 0 && <section aria-label="Colheita"><h2>Colheita</h2><div className="silos">{silos.map((s) => <Silo key={s.crop.id} silo={s} />)}</div></section>}
       <section aria-label="A fazenda"><h2>A fazenda</h2>
         <dl className="facts">
@@ -40,7 +42,7 @@ export function LiveCall({ list, data, crops, services, onYes, onNo }: { list: S
   return (
     <div className="live-call" role="alertdialog" aria-label="Operação ao vivo">
       <KindArt kind={s.tipo} color={colorOf(s, crops)} />
-      <p><b>{list.length > 1 ? `${list.length} serviços em andamento` : `${who || 'O operador'} está ${DOING[s.tipo]} o talhão ${number}`}</b>Quer ver a operação ao vivo?</p>
+      <p><b>{list.length > 1 ? `${list.length} serviços em andamento` : `${who || 'O operador'} ${busyAt(s, number)}`}</b>Quer ver a operação ao vivo?</p>
       <div className="row"><button className="primary" onClick={onYes}>Ver ao vivo</button><button onClick={onNo}>Agora não</button></div>
     </div>
   );

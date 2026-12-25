@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Confirm, Modal, useAction, values } from '../Access';
 import { cloud } from '../cloud';
 import type { User } from '../session';
+import { hasPlugin } from '../pluginCatalog';
+import { useOperators, type Operator } from '../servico/store';
 import { num } from '../solo/store';
 import { Page } from './Page';
 import { check, MACHINES, money, parseNum, TOOLS, typed, useSetup, WIDE_MACHINES, type Machine, type Worker } from './store';
@@ -21,6 +23,7 @@ export function amount(text: string, what: string): number | null {
 /** Cadastros da ordem de serviço: quem trabalha e com o que. Os talhões já vêm do mapa. */
 export function Registers({ user, back, onBack }: { user: User; back: string; onBack: () => void }) {
   const { setup, failed, load } = useSetup(user);
+  const withOps = hasPlugin(user, 'servico'), operators = useOperators(withOps);
   const [tab, setTab] = useState<Tab>('workers');
   const [form, setForm] = useState<{ worker?: Worker; machine?: Machine } | null>(null);
   const [removing, setRemoving] = useState<{ id: string; nome: string } | null>(null);
@@ -37,20 +40,23 @@ export function Registers({ user, back, onBack }: { user: User; back: string; on
       {!setup ? !failed && <p className="solo-soft">Carregando.</p> : !rows.length ? <p className="solo-soft">{NONE[tab]}</p> : (
         <ul className="solo-list">{rows.map((r) => <li key={r.id} className={r.ativo ? '' : 'os-off'}><div><b>{r.nome}{!r.ativo && ' (desativado)'}</b><span>{r.text.filter(Boolean).join(', ')}</span></div>
           <div className="acts"><button disabled={busy} onClick={r.edit}>Editar</button><button disabled={busy} onClick={() => act(async () => check((await cloud!.from(table).update({ ativo: !r.ativo }).eq('id', r.id)).error))}>{r.ativo ? 'Desativar' : 'Ativar'}</button><button className="danger" disabled={busy} onClick={() => setRemoving(r)}>Excluir</button></div></li>)}</ul>)}
-      {form && (tab === 'workers' ? <WorkerForm worker={form.worker} wage={setup?.wages.find((x) => x.funcionario === form.worker?.id)} adm={adm} reload={load} onClose={() => setForm(null)} /> : <MachineForm classe={tab} machine={form.machine} reload={load} onClose={() => setForm(null)} />)}
+      {form && (tab === 'workers' ? <WorkerForm operators={withOps ? operators : undefined} worker={form.worker} wage={setup?.wages.find((x) => x.funcionario === form.worker?.id)} adm={adm} reload={load} onClose={() => setForm(null)} /> : <MachineForm classe={tab} machine={form.machine} reload={load} onClose={() => setForm(null)} />)}
       {removing && <Confirm title={`Excluir ${removing.nome}?`} text="Só dá para excluir o que nunca foi usado em uma ordem de serviço. O que já foi usado pode ser desativado." ok="Excluir" onYes={() => act(async () => check((await cloud!.from(table).delete().eq('id', removing.id)).error))} onClose={() => setRemoving(null)} />}
     </Page>
   );
 }
 
-function WorkerForm({ worker, wage, adm, reload, onClose }: { worker?: Worker; wage?: { mensal: number; horas: number }; adm: boolean; reload: () => Promise<void>; onClose: () => void }) {
+/** Com o Acompanhamento ativo, funcionário é sempre um operador que já tem acesso: é para ele que a ordem vai. */
+function WorkerForm({ worker, wage, adm, operators, reload, onClose }: { worker?: Worker; /** Sem o plugin, não vem, e o nome é livre. */ operators?: Operator[] | null; wage?: { mensal: number; horas: number }; adm: boolean; reload: () => Promise<void>; onClose: () => void }) {
   const { busy, error, act } = useAction(reload);
   const [id] = useState(() => worker?.id ?? crypto.randomUUID());
   const [made, setMade] = useState(!!worker);
   return (
     <Modal title={worker ? 'Editar funcionário' : 'Cadastrar funcionário'} onClose={busy ? undefined : onClose}>
       <form onSubmit={(e) => { e.preventDefault(); const v = values(e); act(async () => {
-        const row = { nome: v.nome.trim(), cargo: v.cargo.trim() }, mensal = amount(v.mensal, 'o salário'), horas = amount(v.horas, 'as horas');
+        const who = operators?.find((o) => o.id === v.usuario);
+        if (operators !== undefined && !who) throw new Error('Escolha o operador.');
+        const row = { nome: who?.nome ?? v.nome.trim(), cargo: v.cargo.trim(), ...(who && { usuario: who.id }) }, mensal = amount(v.mensal, 'o salário'), horas = amount(v.horas, 'as horas');
         if (mensal !== null && !((horas ?? 0) >= 1 && horas! <= 744)) throw new Error('Informe quantas horas ele trabalha por mês.');
         const t = cloud!.from('ordens_funcionarios');
         check((made ? await t.update(row).eq('id', id) : await t.insert({ id, ...row })).error);
@@ -59,7 +65,9 @@ function WorkerForm({ worker, wage, adm, reload, onClose }: { worker?: Worker; w
         else if (wage) check((await cloud!.from('ordens_salarios').delete().eq('funcionario', id)).error);
         onClose();
       }); }}>
-        <label>Nome completo<input name="nome" minLength={3} maxLength={80} defaultValue={worker?.nome} autoComplete="off" required /></label>
+        {operators === undefined ? <label>Nome completo<input name="nome" minLength={3} maxLength={80} defaultValue={worker?.nome} autoComplete="off" required /></label>
+          : <label>Operador<select key={operators?.length} name="usuario" defaultValue={worker?.usuario ?? operators?.find((o) => o.nome === worker?.nome)?.id ?? ''} required><option value="" disabled>{!operators ? 'Carregando' : operators.length ? 'Escolha o operador' : 'Nenhum operador cadastrado'}</option>{operators?.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>}
+        {operators !== undefined && <p>Só aparece quem já tem acesso de operador. Falta alguém? O administrador cadastra em Usuários da empresa.</p>}
         <label>Função<input name="cargo" maxLength={60} defaultValue={worker?.cargo} placeholder="Tratorista" /></label>
         <div className="two"><label>Salário por mês (R$)<input name="mensal" inputMode="decimal" maxLength={14} defaultValue={typed(wage?.mensal)} placeholder={!adm && worker?.tem_salario ? 'Já informado' : ''} /></label><label>Horas por mês<input name="horas" inputMode="decimal" maxLength={6} defaultValue={typed(wage?.horas ?? 220)} /></label></div>
         <p>{!adm && worker?.tem_salario ? 'O salário já foi informado. Preencha só para trocar.' : 'Com os encargos, o custo do talhão fica mais certo.'} Depois de salvo, só o administrador vê o valor.</p>

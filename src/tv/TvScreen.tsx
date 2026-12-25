@@ -13,7 +13,7 @@ import { drop, read, write } from '../storage';
 import { plantingAt } from '../planting';
 import { NO_CROP_COLOR, type Data, type Field, type Path, type Planting } from '../types';
 import { KindArt } from '../servico/Kinds';
-import { colorOf, kindOf, pct as share, percentOf, workOf, type Service } from '../servico/store';
+import { colorOf, covers, titleOf, pct as share, percentOf, workOf, type Service } from '../servico/store';
 import { call, defaults, pickNews, progress, TV_KEY, upcoming, type LiveReply, type LiveService, type Key, type News, type Reply, type Screen } from './api';
 import './tv.css';
 
@@ -245,9 +245,9 @@ function LiveScene({ s, f, crops }: { s: LiveService; f: Field; crops: Data['cro
   const color = colorOf(s as unknown as Service, crops), n = s.pintura?.length ? percentOf(s, s.pintura) : s.feito, ha = hectares(f.geometry), crop = s.tipo === 'plantio' && crops.find((c) => c.id === s.cultura)?.name;
   return <div className="tv-live">
     <p className="tv-now"><i />Fazendo agora</p>
-    <div className="tv-job"><KindArt kind={s.tipo} color={color} /><div><h2>Talhão {f.number}</h2><p>{kindOf(s.tipo).name}{crop && `, ${crop}`}</p></div></div>
-    <b className="tv-pct">{share(n)}</b><span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>
-    <p>{formatHa((ha * n) / 100)} de {formatHa(ha)}</p>
+    <div className="tv-job"><KindArt kind={s.tipo} color={color} /><div><h2>Talhão {f.number}</h2><p>{titleOf(s)}{crop && `, ${crop}`}</p></div></div>
+    {covers(s) && <><b className="tv-pct">{share(n)}</b><span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>
+    <p>{formatHa((ha * n) / 100)} de {formatHa(ha)}</p></>}
   </div>;
 }
 

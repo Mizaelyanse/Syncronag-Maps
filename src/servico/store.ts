@@ -11,12 +11,13 @@ import type { User } from '../session';
 import { read, servicesKey, workingKey, write, drop } from '../storage';
 import type { Crop } from '../types';
 import { closed, makeGrid, reachOf } from './paint';
-export { pct } from './paint';
+import { pct } from './paint';
+export { pct };
 import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write as writePaint, type Paint } from './stroke';
 import { BLUR, newRun, step, tick, type Phase, type Run } from './run';
 
-export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita';
-export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
+export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita' | 'outro';
+export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
 export type Spot = { por: string; servico: string; nome: string; lng: number; lat: number; mudou_em: string };
 export const KINDS: { id: Kind; name: string; color: string; hint: string; width: number }[] = [
   { id: 'preparo', name: 'Preparo do solo', color: '#8a5a34', hint: 'Grade, arado, subsolador, calcário', width: 4 },
@@ -24,14 +25,20 @@ export const KINDS: { id: Kind; name: string; color: string; hint: string; width
   { id: 'adubacao', name: 'Adubação', color: '#a855c7', hint: 'Adubo e cobertura', width: 12 },
   { id: 'pulverizacao', name: 'Pulverização', color: '#2f8fe0', hint: 'Defensivo, dessecação e capina', width: 18 },
   { id: 'colheita', name: 'Colheita', color: '#8d8a86', hint: 'O talhão vai ficando cinza', width: 7 },
+  { id: 'outro', name: 'Outro serviço', color: '#6b7280', hint: 'Cerca, estrada, irrigação e o que mais precisar', width: 3 },
 ];
-export const kindOf = (k: Kind) => KINDS.find((x) => x.id === k)!;
+export const kindOf = (k: Kind) => KINDS.find((x) => x.id === k) ?? KINDS.at(-1)!;
+export const titleOf = (s: Pick<Service, 'tipo' | 'nome'>) => s.nome || kindOf(s.tipo).name;
+/** Cerca e estrada não cobrem o talhão: mostram o caminho, sem porcentagem. */
+export const covers = (s: Pick<Service, 'tipo'>) => s.tipo !== 'outro';
+/** Quanto foi feito, em texto. Vazio quando não se mede. */
+export const doneIn = (s: Pick<Service, 'tipo'>, n: number) => (covers(s) ? pct(n) : '');
 /** Terra sem nada plantado: colhida, ou esperando a plantadeira passar. */
 export const BARE = '#a7a29b';
 export const colorOf = (s: Service, crops: Crop[]) => (s.tipo === 'plantio' ? crops.find((c) => c.id === s.cultura)?.color : s.tipo === 'colheita' ? BARE : undefined) ?? kindOf(s.tipo).color;
 
 // o contorno é pesado e não muda: vem uma vez só, e apenas dos que vão ser pintados
-const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,criado_em,inicio_em,fim_em,mudou_em';
+const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,nome,criado_em,inicio_em,fim_em,mudou_em';
 export const isOpen = (s: Service) => s.status !== 'feito';
 const short = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 /** Em que dias foi feito. */
@@ -138,8 +145,15 @@ export type Services = ReturnType<typeof useServices> & { /** A ordem que mandou
 export type Operator = { id: string; nome: string };
 /** Quem pode receber serviço. Só ADM e Editor recebem a lista. */
 export function useOperators(on: boolean) {
-  const [list, setList] = useState<Operator[]>([]);
-  useEffect(() => { if (on && cloud) cloud.rpc('servico_operadores').then(({ data }) => { if (data) setList(data as Operator[]); }); }, [on]);
+  /** Nulo enquanto não chegou: sem a lista, nada pode ser dado como enviado. */
+  const [list, setList] = useState<Operator[] | null>(null);
+  useEffect(() => {
+    if (!on || !cloud) return;
+    let live = true, t = 0;
+    const load = () => { cloud!.rpc('servico_operadores').then(({ data }) => { if (!live) return; if (data) setList(data as Operator[]); else t = window.setTimeout(load, 3000); }); };
+    load();
+    return () => { live = false; clearTimeout(t); };
+  }, [on]);
   return list;
 }
 
@@ -216,7 +230,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     const stop = await watch((f) => {
       const w = live.current;
       if (me !== turn.current || !w) return;
-      const before = w.run.phase, r = step(w.run, { p: [+f.longitude.toFixed(7), +f.latitude.toFixed(7)] as Position, accuracy: f.accuracy, time: f.time }, service.contorno);
+      const before = w.run.phase, r = step(w.run, { p: [+f.longitude.toFixed(7), +f.latitude.toFixed(7)] as Position, accuracy: f.accuracy, time: f.time }, service.contorno, covers(service) ? undefined : 80);
       w.run = r.run;
       if (f.accuracy <= BLUR) w.seen = Date.now();
       if (r.from) { extend(w.paint, toLocal(grid, r.from), toLocal(grid, r.run.last!.p)); w.dirty = true; }
@@ -226,7 +240,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
       if (me !== turn.current || !denied) return;
       end(null);
       onNotice('Ligue a localização do celular e permita o acesso preciso para executar o serviço.');
-    }, kindOf(service.tipo).name, 'Serviço em andamento. Pode guardar o celular.').catch(() => null);
+    }, titleOf(service), 'Serviço em andamento. Pode guardar o celular.').catch(() => null);
     if (me !== turn.current) stop?.(); else halt.current = stop;
     send();
   }

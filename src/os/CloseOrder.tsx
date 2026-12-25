@@ -4,7 +4,7 @@ import { cloud } from '../cloud';
 import type { User } from '../session';
 import { br, num } from '../solo/store';
 import { KindArt } from '../servico/Kinds';
-import { kindOf, pct, type Service } from '../servico/store';
+import { covers, kindOf, pct, type Service } from '../servico/store';
 import { Flags, useFuel } from './Fuel';
 import { check, days, parseNum, span, today, useSetup, type Order, type Setup } from './store';
 
@@ -37,7 +37,7 @@ function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup
   return (
     <form className="os-close" onSubmit={send} noValidate>
       <p>{field}, {o.tipo.toLowerCase()}, com {o.funcionario_nome}. Começou em {br(start)}.</p>
-      {work && <p className="os-work"><KindArt kind={work.tipo} color={kindOf(work.tipo).color} /><span>{work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `Pintura ${pct(work.feito)} feita. ${work.status === 'andando' ? 'O operador ainda está trabalhando: fechar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
+      {work && <p className="os-work"><KindArt kind={work.tipo} color={kindOf(work.tipo).color} /><span>{work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `${covers(work) ? `Pintura ${pct(work.feito)} feita.` : 'O operador executou.'} ${work.status === 'andando' ? 'O operador ainda está trabalhando: fechar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
       <label>Data final<input type="date" min={start} max={today()} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       {byMeter ? <label>Horímetro final<input inputMode="decimal" maxLength={10} value={meter} placeholder={`Começou em ${num(o.hor_inicial!, 1)}`} onChange={(e) => setMeter(e.target.value)} /></label>
         : <label>Horas trabalhadas<input inputMode="decimal" maxLength={8} value={worked} onChange={(e) => setWorked(e.target.value)} /></label>}

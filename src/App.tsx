@@ -40,7 +40,7 @@ import './painel/painel.css';
 import { OperatorBar } from './servico/OperatorBar';
 import { OpenWork, PastWork } from './servico/FieldWork';
 import { ServicesPage } from './servico/ServicesPage';
-import { pct, colorOf, daysOf, isOpen, kindOf, useServices, useWorking, workOf, type Service, type Services } from './servico/store';
+import { covers, doneIn, titleOf, pct, colorOf, daysOf, isOpen, useServices, useWorking, workOf, type Service, type Services } from './servico/store';
 import './servico/servico.css';
 import { OperatorAccount } from './os/Operator';
 import { canCare, kindOfService, useOrders, type Order } from './os/store';
@@ -633,7 +633,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   }
   useArrival(!!operator, !!services.ready, chores.map((s) => s.id), (id) => {
     const s = chores.find((x) => x.id === id)!;
-    setToast({ text: `Novo serviço: talhão ${data.fields.find((f) => f.id === s.campo)?.number}, ${kindOf(s.tipo).name.toLowerCase()}${s.dia > today() ? `, para ${s.dia.split('-').reverse().join('/')}` : ''}.` });
+    setToast({ text: `Novo serviço: talhão ${data.fields.find((f) => f.id === s.campo)?.number}, ${titleOf(s).toLowerCase()}${s.dia > today() ? `, para ${s.dia.split('-').reverse().join('/')}` : ''}.` });
     if (!working && !panel) pickChore(s.campo);
   });
   // um serviço só para fazer: já abre no talhão, com o botão de iniciar. Uma vez por serviço
@@ -853,9 +853,9 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {watching && close && !past && !sheet && <button className="see-all" onClick={() => { setClose(false); setSelectedId(null); map.current?.fit(fields, route, places); }}><Icon name="fit" /> Ver a fazenda toda</button>}
       {operator && services.on && !working && !goal && !past && <AskAlerts />}
       {operator && (working || chores.length > 0) && !goal && !past && <OperatorBar list={chores} fields={data.fields} crops={data.crops} working={working} selected={selectedId} onPick={pickChore} onStart={work.start} onStop={work.stop} />}
-      {past && !drawing && <div className="recall" role="status"><KindArt kind={past.service.tipo} color={colorOf(past.service, data.crops)} /><span><b>Talhão {data.fields.find((f) => f.id === past.service.campo)?.number}, {pct(past.service.feito)} feito</b><small>{kindOf(past.service.tipo).name}, {daysOf(past.service)}. O que está claro ficou sem passar.</small></span><button onClick={() => setPast(null)}>Fechar</button></div>}
+      {past && !drawing && <div className="recall" role="status"><KindArt kind={past.service.tipo} color={colorOf(past.service, data.crops)} /><span><b>Talhão {data.fields.find((f) => f.id === past.service.campo)?.number}{covers(past.service) && `, ${pct(past.service.feito)} feito`}</b><small>{titleOf(past.service)}, {daysOf(past.service)}{covers(past.service) && '. O que está claro ficou sem passar'}.</small></span><button onClick={() => setPast(null)}>Fechar</button></div>}
       {services.manage && narrow && !sheet && !drawing && !goal && !past && openWork && <section className="opbar boss"><h3>Talhão {selected!.number}</h3>{openWork}</section>}
-      {nowWorking.length > 0 && (!watching || (narrow && !fresher.length)) && !past && !drawing && !goal && !(narrow && sheet) && <div className="now-working">{nowWorking.slice(0, 4).map((s) => <button key={s.id} onClick={() => showWork(s.campo)}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><b>{data.fields.find((f) => f.id === s.campo)?.number ?? '?'}</b><span>{pct(s.feito)}</span></button>)}</div>}
+      {nowWorking.length > 0 && (!watching || (narrow && !fresher.length)) && !past && !drawing && !goal && !(narrow && sheet) && <div className="now-working">{nowWorking.slice(0, 4).map((s) => <button key={s.id} onClick={() => showWork(s.campo)}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><b>{data.fields.find((f) => f.id === s.campo)?.number ?? '?'}</b><span>{doneIn(s, s.feito)}</span></button>)}</div>}
       {!narrow && <button className="fold" disabled={busy} aria-expanded={sideOpen} aria-label={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} title={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} onClick={() => fold(sideOpen)}><Icon name={sideOpen ? 'next' : 'back'} /></button>}
       <aside inert={busy || !sideOpen} className={sheet ? 'open' : ''}>
         {narrow && (
