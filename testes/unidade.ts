@@ -9,6 +9,7 @@ import { isPerennial, patched, plantingAt } from '../src/planting';
 import { flags, hours, parseNum, sumCosts, type Order } from '../src/os/store';
 import { leading } from '../src/num';
 import { every } from '../src/cloud';
+import { daysLeft, satelliteSources } from '../src/satellite';
 import { pickNews } from '../src/tv/api';
 import { ler } from '../supabase/functions/noticias/ler';
 import { isHere, seasonOf, setPresent, splitHere, startHere, withoutSeason } from '../src/presence';
@@ -294,4 +295,15 @@ test('listas com mais de mil linhas chegam inteiras, e pela metade não valem', 
   const rows = Array.from({ length: 2300 }, (_, i) => i);
   assert.deepEqual(await every((a, b) => Promise.resolve({ data: rows.slice(a, b + 1), error: null })), rows);
   assert.equal(await every((a, b) => Promise.resolve(a ? { data: null, error: 'x' } : { data: rows.slice(a, b + 1), error: null })), null);
+});
+test('com chave, o satélite vem do endereço oficial; sem chave, do antigo', () => {
+  const key = satelliteSources('a.b-c_d'), old = satelliteSources(null);
+  assert.match(key.sat.tiles![0], /^https:\/\/static-map-tiles-api\.arcgis\.com\/.+\/arcgis\/imagery\/static\/tile\/\{z\}\/\{y\}\/\{x\}\?token=a\.b-c_d$/);
+  assert.equal(key.roads, undefined);
+  assert.match(old.sat.tiles![0], /server\.arcgisonline\.com/);
+  assert.match(key.sat.attribution!, /Powered by Esri/);
+});
+test('aviso da chave: a partir de 30 dias', () => {
+  const now = new Date(2027, 10, 25);
+  assert.deepEqual(['2027-12-25', '2027-11-25', '2027-11-20'].map((d) => daysLeft(d, now)), [30, 0, -5]);
 });

@@ -168,6 +168,11 @@ async function billing(sup, adm, B) {
   const row = async () => (await req(`/rest/v1/financeiro?empresa=eq.${B}`, { t: sup })).j[0];
   check('valor em reais', Number((await row()).valor) === 1149.9, await row());
   await save({ valor: '149.90' }); check('valor com ponto no lugar da vírgula', Number((await row()).valor) === 149.9, await row());
+  // nunca com uma chave que funcione: trocaria a de verdade
+  const sat = (t, x) => fn(t, { acao: 'salvar_satelite', chave: 'chave-que-nao-existe-0000000000', vence: new Date(Date.now() + 9e8).toISOString().slice(0, 10), ...x });
+  check('satélite: chave inválida é recusada', /recusou|não respondeu/.test((await sat(sup)).j.erro ?? ''));
+  check('satélite: data passada é recusada', /data/.test((await sat(sup, { vence: '2020-01-01' })).j.erro ?? ''));
+  check('satélite: só o suporte troca e vê a validade', (await sat(adm)).s >= 400 && (await req('/rest/v1/satelite?select=vence', { t: adm })).j.length === 0 && (await req('/rest/v1/satelite?select=chave', { t: sup })).s >= 400);
   check('ADM não vê o financeiro', (await req('/rest/v1/financeiro', { t: adm })).j.length === 0 && (await fn(adm, { acao: 'salvar_financeiro', empresa: B })).s >= 400);
   const pay = async () => fn(sup, { acao: 'registrar_pagamento', empresa: B, referente: (await row()).vence_em });
   await pay();

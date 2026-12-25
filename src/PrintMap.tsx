@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Modal, values } from './Access';
 import { formatHa, hectares } from './geo';
 import type { Snapshot } from './MapView';
+import { CREDIT } from './satellite';
 import { el, printSheet } from './Seal';
 import type { CropTotal } from './Summary';
 import type { Crop, Field, Planting } from './types';
@@ -39,7 +40,7 @@ export function PrintMapDialog(p: {
         el('h1', {}, title), el('p', {}, p.season),
         el('ul', {}, ...crops.map((c) => el('li', {}, swatch(c.color), el('span', {}, c.name), el('b', {}, formatHa(c.ha))))),
         el('p', {}, el('b', {}, formatHa(total)), ` em ${p.fields.length} ${p.fields.length === 1 ? 'talhão' : 'talhões'}`),
-        el('p', { class: 'pm-foot' }, `Emitido em ${new Date().toLocaleDateString('pt-BR')} no Syncronag Maps. Imagens: Esri, Maxar, Earthstar Geographics.`));
+        el('p', { class: 'pm-foot' }, `Emitido em ${new Date().toLocaleDateString('pt-BR')} no Syncronag Maps. ${CREDIT}.`));
       side.style.width = `${k.side}mm`;
       const sheet = el('div', { class: 'print-sheet print-map' }, el('div', { class: 'pm-page' }, map, side));
       if (list) {

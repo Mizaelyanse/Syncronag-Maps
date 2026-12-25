@@ -16,6 +16,7 @@ import { CompanyFields, NewCompany } from './NewCompany';
 import { CATEGORY } from './Notices';
 import { PhonesDialog, PhoneTip, usePhones } from './Phone';
 import { CompanyPlugins, type PluginRow } from './Plugins';
+import { KeyDialog, keyDue, KeyTip, useSatelliteKey } from './SatelliteKey';
 import { TermsDialog } from './Terms';
 
 type Company = {
@@ -45,11 +46,12 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   const [page, setPage] = useState<'home' | 'new' | { codigo: string }>('home');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<keyof typeof FILTERS>('all');
-  const [panel, setPanel] = useState<'menu' | 'account' | 'phones' | 'errors' | 'terms' | 'exit' | null>(null);
+  const [panel, setPanel] = useState<'menu' | 'account' | 'phones' | 'errors' | 'terms' | 'satellite' | 'exit' | null>(null);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const { list: requests, load: loadRequests } = useRequests();
   const { list: recoveries, load: loadRecoveries } = useRecoveries();
   const { phones, load: loadPhones } = usePhones();
+  const { state: satKey, load: loadKey } = useSatelliteKey();
 
   const loadAll = useCallback(async () => {
     cloud!.from('financeiro').select('empresa,plano,valor,periodo,vence_em,avisar,dias').then(({ data }) => { if (data) setBills(Object.fromEntries((data as Bill[]).map((b) => [b.empresa, b]))); });
@@ -61,7 +63,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   }, []);
   const reload = useCallback(async () => { await Promise.all([loadAll(), loadRequests(), loadRecoveries()]); }, []);
   const lost = recoveries.filter((r) => r.status === 'aberto');
-  const openCount = (requests?.filter((r) => r.status === 'aberto').length ?? 0) + lost.length;
+  const openCount = (requests?.filter((r) => r.status === 'aberto').length ?? 0) + lost.length, bellCount = openCount + (keyDue(satKey) ? 1 : 0);
   // um pedido novo costuma mudar plugins e perfis
   useEffect(() => { loadAll(); }, [openCount]);
   useEffect(() => { document.title = openCount ? `(${openCount}) Syncronag Maps` : 'Syncronag Maps'; return () => { document.title = 'Syncronag Maps'; }; }, [openCount]);
@@ -91,12 +93,13 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
         <h1><span>Syncronag Maps, </span>suporte</h1>
         <span className="who">{me.nome}</span>
         <button className="top-key" aria-label="Trocar senha" onClick={onPassword}><Icon name="key" /><span>Trocar senha</span></button>
-        <button className="bell" aria-label={openCount ? `Notificações, ${openCount} pedidos abertos` : 'Notificações'} onClick={() => go('home')}><Icon name="bell" />{openCount > 0 && <i>{openCount}</i>}</button>
+        <button className="bell" aria-label={bellCount ? `Notificações, ${bellCount} pendentes` : 'Notificações'} onClick={() => go('home')}><Icon name="bell" />{bellCount > 0 && <i>{bellCount}</i>}</button>
       </header>
       <main>
         {failed && <p className="warn">Não consegui carregar. Verifique a internet. <button onClick={reload}>Tentar de novo</button></p>}
         {error && <p className="warn" role="alert">{error}</p>}
         {page === 'home' && <PhoneTip phones={phones} onOpen={() => setPanel('phones')} />}
+        {page === 'home' && <KeyTip state={satKey} onOpen={() => setPanel('satellite')} />}
 
         {page === 'new' ? <>
           <div className="bar"><button className="back" onClick={() => go('home')}><Icon name="back" />Início</button><h2>Nova empresa</h2></div>
@@ -139,19 +142,21 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
         </>}
       </main>
       {panel === 'menu' && <SideMenu user={me} onClose={() => setPanel(null)} items={[
-        { icon: 'bell', label: 'Início e notificações', run: () => go('home'), count: openCount },
+        { icon: 'bell', label: 'Início e notificações', run: () => go('home'), count: bellCount },
         { icon: 'file', label: 'Nova empresa', run: () => go('new') },
         { icon: 'users', label: 'Equipe de suporte', run: () => go({ codigo: 'syncronag' }) },
         'line',
         { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
         { icon: 'key', label: 'Trocar senha', run: onPassword },
         { icon: 'phone', label: 'Código no celular', run: () => setPanel('phones') },
+        { icon: 'map', label: 'Chave do satélite', run: () => setPanel('satellite') },
         { icon: 'tool', label: 'Erros do sistema', run: () => setPanel('errors') },
         { icon: 'audit', label: 'Termos e privacidade', run: () => setPanel('terms') },
         { icon: 'exit', label: 'Sair', run: () => setPanel('exit') },
       ]} />}
       {panel === 'account' && <MyAccount user={me} onPassword={() => { setPanel(null); onPassword(); }} onSaved={() => { onAccount(); reload(); }} onClose={() => setPanel(null)} />}
       {panel === 'phones' && phones && <PhonesDialog me={me} phones={phones} onChange={loadPhones} onClose={() => setPanel(null)} />}
+      {panel === 'satellite' && <KeyDialog state={satKey} onSaved={loadKey} onClose={() => setPanel(null)} />}
       {panel === 'errors' && <ErrorsDialog names={names} onClose={() => setPanel(null)} />}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
       {panel === 'exit' && <Modal title="Sair da conta?" onClose={() => setPanel(null)}><div className="row"><button className="primary" onClick={() => { setPanel(null); act(onSignOut); }}>Sair</button><button onClick={() => setPanel(null)}>Cancelar</button></div></Modal>}

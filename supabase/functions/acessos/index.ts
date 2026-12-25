@@ -449,6 +449,29 @@ async function criarEmpresa(eu: Perfil, b: any) {
 async function doSuporte(eu: Perfil, b: any) {
   if (b.acao === 'criar_empresa') return await criarEmpresa(eu, b);
 
+  if (b.acao === 'salvar_satelite') {
+    const chave = String(b.chave ?? '').trim(), vence = String(b.vence ?? ''), dias = (Date.parse(vence) - Date.now()) / 864e5;
+    exige(/^[\w.~-]{20,2000}$/.test(chave), 'Esta chave não parece completa. Copie de novo, inteira.');
+    exige(/^\d{4}-\d{2}-\d{2}$/.test(vence) && dias > 0 && dias < 370, 'Confira a data: ela precisa ser no futuro e de no máximo um ano.');
+    // uma imagem de verdade, pedida como se fosse cada endereço
+    const pede = async (de: string) => {
+      const r = await fetch(`https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/imagery/static/tile/3/4/2?token=${encodeURIComponent(chave)}`, { headers: { Referer: de }, signal: AbortSignal.timeout(12000) }).catch(() => null);
+      exige(r && r.status < 500, 'A Esri não respondeu. Tente de novo em alguns minutos.');
+      const imagem = r!.ok && (r!.headers.get('content-type') ?? '').startsWith('image/');
+      await r!.body?.cancel();
+      return imagem;
+    };
+    const [site, app, outro] = await Promise.all(['https://mizaelyanse.github.io/', 'https://localhost/', 'https://example.com/'].map(pede));
+    exige(site, 'A Esri recusou esta chave para o nosso site. Confira se copiou inteira, se Basemaps está ligado e se https://mizaelyanse.github.io está nas URLs de referência.');
+    const avisos = [
+      ...(app ? [] : ['O aplicativo Android ainda não vai mostrar o satélite: falta https://localhost nas URLs de referência.']),
+      ...(outro ? ['Esta chave funciona em qualquer site. Na conta da Esri, preencha as URLs de referência para ninguém gastar a sua cota.'] : []),
+    ];
+    certo(await db.from('satelite').upsert({ unica: true, chave, vence, salva_em: new Date().toISOString(), por_nome: eu.nome }));
+    await auditar(eu, 'syncronag', 'Chave do satélite trocada');
+    return { avisos };
+  }
+
   if (b.acao === 'recusar_pedido') {
     const { data: p } = await db.from('pedidos').select('*').eq('id', String(b.id)).eq('status', 'aberto').maybeSingle<any>();
     exige(p, 'Este pedido já foi respondido.');

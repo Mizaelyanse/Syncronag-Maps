@@ -8,6 +8,7 @@ import { boundsOf, labelPoint } from './geo';
 import { Icon } from './Icon';
 import { COMPACT } from './native';
 import { blocked, nearest } from './route';
+import { onSatellite, refreshSatellite, satelliteKey, satelliteSources } from './satellite';
 import { Sketch } from './sketch';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -36,8 +37,6 @@ export type MapHandle = {
   locate: () => void;
 };
 
-const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
-const tiles = (service: string) => `${ESRI}/${service}/MapServer/tile/{z}/{y}/{x}?blankTile=false`;
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] };
 const RED = '#ff1a1a';
 const round = { 'line-join': 'round', 'line-cap': 'round' } as const;
@@ -84,13 +83,13 @@ async function loadImages(m: maplibregl.Map) {
   }));
 }
 
-const STYLE: maplibregl.StyleSpecification = {
+/** Camadas de imagem, da de baixo para a de cima, e a camada que fica logo acima de cada uma. */
+const RASTERS = [['sat', 'area'], ['roads', 'selected'], ['names', 'selected']] as const;
+
+const BASE: maplibregl.StyleSpecification = {
   version: 8,
   projection: { type: 'globe' },
   sources: {
-    sat: { type: 'raster', tiles: [tiles('World_Imagery')], tileSize: 256, maxzoom: 19, attribution: 'Imagens: Esri, Maxar, Earthstar Geographics' },
-    roads: { type: 'raster', tiles: [tiles('Reference/World_Transportation')], tileSize: 256, maxzoom: 19 },
-    names: { type: 'raster', tiles: [tiles('Reference/World_Boundaries_and_Places')], tileSize: 256, maxzoom: 19 },
     fields: { type: 'geojson', data: empty },
     areas: { type: 'geojson', data: empty },
     icons: { type: 'geojson', data: empty },
@@ -103,13 +102,10 @@ const STYLE: maplibregl.StyleSpecification = {
   },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#10130f' } },
-    { id: 'sat', type: 'raster', source: 'sat' },
     ...areaLayers(false),
     { id: 'fill', type: 'fill', source: 'fields', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.8 } },
     { id: 'line', type: 'line', source: 'fields', layout: round, paint: { 'line-color': '#fffdf7', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 15, 2.2], 'line-opacity': ['case', ['get', 'dim'], 0.35, 0.95] } },
     ...areaLayers(true),
-    { id: 'roads', type: 'raster', source: 'roads' },
-    { id: 'names', type: 'raster', source: 'names' },
     { id: 'selected', type: 'line', source: 'fields', filter: ['==', ['get', 'id'], ''], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 5 } },
     // borda clara fina: o vermelho se perde sobre terra vermelha
     { id: 'route-edge', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(2.3, 4.6), 'line-opacity': 0.75 } },
@@ -171,6 +167,25 @@ type Props = {
   onNotice: (text: string) => void;
 };
 
+/** O desenho do mapa com as imagens da chave atual. */
+function styleNow(shown: boolean): maplibregl.StyleSpecification {
+  const rasters = satelliteSources(satelliteKey()), layers = [...BASE.layers];
+  for (const [id, above] of RASTERS) if (rasters[id]) layers.splice(layers.findIndex((l) => l.id === above), 0, { id, type: 'raster', source: id, layout: { visibility: shown && id === 'sat' ? 'visible' : 'none' } }); // os nomes só entram quando pedidos
+  return { ...BASE, sources: { ...rasters, ...BASE.sources }, layers };
+}
+/** Troca as imagens de um mapa já aberto, quando a chave muda. */
+function swapRasters(m: maplibregl.Map) {
+  const rasters = satelliteSources(satelliteKey());
+  for (const [id, above] of RASTERS) {
+    const paint = id === 'sat' && m.getLayer(id) ? (m.getStyle().layers.find((l) => l.id === id) as maplibregl.RasterLayerSpecification).paint : undefined;
+    if (m.getLayer(id)) m.removeLayer(id);
+    if (m.getSource(id)) m.removeSource(id);
+    if (!rasters[id]) continue;
+    m.addSource(id, rasters[id]);
+    m.addLayer({ id, type: 'raster', source: id, ...(paint && { paint }) }, above);
+  }
+}
+
 export function MapView(props: Props) {
   const box = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
@@ -198,7 +213,7 @@ export function MapView(props: Props) {
       if (!x?.getLayer('sat')) continue;
       // escondido, o satélite não é nem baixado
       x.setLayoutProperty('sat', 'visibility', ground === 'satelite' ? 'visible' : 'none');
-      for (const id of ['roads', 'names']) x.setLayoutProperty(id, 'visibility', live.current.names && ground === 'satelite' ? 'visible' : 'none');
+      for (const id of ['roads', 'names']) if (x.getLayer(id)) x.setLayoutProperty(id, 'visibility', live.current.names && ground === 'satelite' ? 'visible' : 'none');
       x.setPaintProperty('bg', 'background-color', c.bg);
       x.setPaintProperty('line', 'line-color', c.line);
       x.setPaintProperty('sk-next', 'line-color', c.next);
@@ -363,7 +378,7 @@ export function MapView(props: Props) {
   useEffect(() => {
     const { items, route } = live.current;
     const m = new maplibregl.Map({
-      container: box.current!, style: groundNow() === 'satelite' ? STYLE : { ...STYLE, layers: STYLE.layers.map((l) => (l.type === 'raster' ? { ...l, layout: { visibility: 'none' } } : l)) }, maxZoom: 20, maxPitch: 70, attributionControl: false,
+      container: box.current!, style: styleNow(groundNow() === 'satelite'), maxZoom: 20, maxPitch: 70, attributionControl: false,
       bounds: boundsOf(items.map((i) => i.field), route, live.current.places) ?? [-61, -28, -44, -8], fitBoundsOptions: { padding: 56 },
     });
     map.current = m;
@@ -392,6 +407,16 @@ export function MapView(props: Props) {
     };
     m.on('error', (e: any) => { if (e.sourceId === 'sat') ground(false); else if (!/fetch|network|abort/i.test(e.error?.message ?? '')) console.error(e.error); });
     m.on('sourcedata', (e: any) => { if (e.sourceId === 'sat' && e.tile?.state === 'loaded') ground(true); });
+
+    const swap = () => {
+      for (const x of [m, other.current?.map]) if (x?.getLayer('bg')) swapRasters(x);
+      lately.length = 0;
+      bare.current = false;
+      paintGround();
+    };
+    const stopSwap = onSatellite(() => (m.isStyleLoaded() || m.getLayer('bg') ? swap() : m.once('style.load', swap)));
+    if (!live.current.plain) refreshSatellite();
+    const recheck = setInterval(() => { if (!live.current.plain) refreshSatellite(bare.current); }, 36e5);
 
     m.once('style.load', () => {
       loadImages(m).catch(() => {}); // o mapa coloca cada figura quando ela chega
@@ -444,7 +469,7 @@ export function MapView(props: Props) {
     });
     m.on('mouseout', () => { tip.current!.hidden = true; });
 
-    return () => { sketch.current?.stop(); sketch.current = null; m.remove(); };
+    return () => { stopSwap(); clearInterval(recheck); sketch.current?.stop(); sketch.current = null; m.remove(); };
   }, []);
 
   useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.guide, props.sun, props.compare, props.ground]);
