@@ -3,6 +3,7 @@ import { cloud } from '../cloud';
 import { hasPlugin } from '../pluginCatalog';
 import type { User } from '../session';
 import { ordersKey, read, write } from '../storage';
+import type { Kind } from '../servico/store';
 
 export type Used = { item: string; nome: string; unidade: string; quantidade: number };
 /** Vazio quer dizer que falta um valor para calcular, e não que custou zero. */
@@ -15,20 +16,24 @@ export type Order = {
 };
 const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
 
-export type Worker = { id: string; nome: string; cargo: string; ativo: boolean; tem_salario: boolean };
+export type Worker = { id: string; nome: string; cargo: string; ativo: boolean; tem_salario: boolean; /** Com que usuário entra no aplicativo. */ usuario: string | null };
 export type Wage = { funcionario: string; mensal: number; horas: number };
-export type Machine = { id: string; classe: 'maquina' | 'implemento'; tipo: string; nome: string; identificacao: string; consumo: number | null; horimetro: number | null; ativo: boolean };
+export type Machine = { id: string; classe: 'maquina' | 'implemento'; tipo: string; nome: string; identificacao: string; consumo: number | null; horimetro: number | null; /** Largura de trabalho, em metros. */ largura: number | null; ativo: boolean };
 export type Item = { id: string; nome: string; categoria: string; unidade: string; minimo: number | null; saldo: number; custo: number; ativo: boolean };
 export type Move = { id: string; tipo: 'entrada' | 'saida' | 'ajuste'; quantidade: number; valor: number; data: string; ordem: string | null; observacao: string; por_nome: string };
 
-export const SERVICES: [group: string, list: string[]][] = [
-  ['Preparo do solo', ['Gradagem', 'Aração', 'Subsolagem', 'Terraplanagem', 'Terraço e curva de nível', 'Calagem', 'Gessagem']],
-  ['Plantio e adubação', ['Plantio', 'Replantio', 'Adubação de plantio', 'Adubação de cobertura', 'Adubação orgânica', 'Adubação foliar']],
-  ['Aplicação', ['Pulverização', 'Dessecação', 'Aplicação com drone', 'Controle de formiga']],
-  ['Condução da lavoura', ['Irrigação', 'Capina', 'Roçada', 'Poda e desbrota']],
-  ['Colheita', ['Colheita', 'Transporte da colheita']],
-  ['Manutenção', ['Carreador e estrada', 'Cerca e porteira', 'Limpeza de área', 'Outro serviço']],
+/** Os serviços da ordem, juntos pelo mesmo desenho do acompanhamento. "Outro" não tem pintura. */
+export const SERVICES: { kind: Kind | 'outro'; name: string; list: string[] }[] = [
+  { kind: 'preparo', name: 'Preparo do solo', list: ['Gradagem', 'Aração', 'Subsolagem', 'Terraplanagem', 'Terraço e curva de nível', 'Calagem', 'Gessagem'] },
+  { kind: 'plantio', name: 'Plantio', list: ['Plantio', 'Replantio'] },
+  { kind: 'adubacao', name: 'Adubação', list: ['Adubação de plantio', 'Adubação de cobertura', 'Adubação orgânica', 'Adubação foliar'] },
+  { kind: 'pulverizacao', name: 'Pulverização e tratos', list: ['Pulverização', 'Dessecação', 'Aplicação com drone', 'Controle de formiga', 'Capina', 'Roçada'] },
+  { kind: 'colheita', name: 'Colheita', list: ['Colheita', 'Transporte da colheita'] },
+  { kind: 'outro', name: 'Outros', list: ['Irrigação', 'Poda e desbrota', 'Carreador e estrada', 'Cerca e porteira', 'Limpeza de área', 'Outro serviço'] },
 ];
+export const kindOfService = (tipo: string) => SERVICES.find((s) => s.list.includes(tipo))?.kind;
+/** Só estas são máquinas que trabalham com largura própria. As outras puxam o implemento. */
+export const WIDE_MACHINES = ['Pulverizador', 'Colhedora', 'Drone', 'Outra máquina'];
 /** Só fecham com produto do estoque. A mesma lista está em supabase/023_ordens_estoque.sql. */
 export const SPRAY = ['Pulverização', 'Dessecação', 'Aplicação com drone'];
 /** Costumam gastar produto: a parte do estoque já aparece aberta. */
@@ -73,7 +78,7 @@ export function sumCosts(list: Order[]): Sum {
 const FAIL: Record<string, string> = {
   SOLO_TALHAO: 'Este talhão não existe mais. Escolha outro.', OS_DATA: 'A data não pode ser no futuro.', OS_ACESSO: 'Só o administrador e o Editor, com o plugin ativo, podem fazer isto.',
   OS_CADASTRO: 'Um dos itens escolhidos não está mais no cadastro. Escolha de novo.', OS_SUMIU: 'Esta ordem foi excluída por outra pessoa.', OS_PRODUTO: 'Informe pelo menos um produto do estoque para este serviço.',
-  ESTOQUE_VALOR: 'Confira a quantidade e o valor.', ordens_funcionarios_nome: 'Já existe um funcionário com este nome.', ordens_equipamentos_nome: 'Já existe um cadastro com este nome e esta identificação.', estoque_itens_nome: 'Este produto já está cadastrado nesta unidade.',
+  ESTOQUE_VALOR: 'Confira a quantidade e o valor.', SERVICO_OPERADOR: 'Este operador não tem mais acesso. Escolha outro.', SERVICO_ACESSO: 'O Acompanhamento de serviço não está ativo nesta empresa.', SERVICO_REPETIDO: 'Este talhão já tem uma pintura deste serviço em aberto. Encerre em Acompanhar ao vivo, ou registre a ordem sem a pintura.', ordens_funcionarios_nome: 'Já existe um funcionário com este nome.', ordens_equipamentos_nome: 'Já existe um cadastro com este nome e esta identificação.', estoque_itens_nome: 'Este produto já está cadastrado nesta unidade.',
   'violates foreign key': 'Já foi usado em uma ordem de serviço e faz parte do histórico. Desative em vez de excluir.',
 };
 export function check(error: { message: string } | null) {
@@ -123,9 +128,9 @@ export function useSetup(user: User) {
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     const [w, s, m, i] = await Promise.all([
-      cloud!.from('ordens_funcionarios').select('id,nome,cargo,ativo,tem_salario').order('nome'),
+      cloud!.from('ordens_funcionarios').select('id,nome,cargo,ativo,tem_salario,usuario').order('nome'),
       user.papel === 'ADM' ? cloud!.from('ordens_salarios').select('funcionario,mensal,horas') : { data: [], error: null },
-      cloud!.from('ordens_equipamentos').select('id,classe,tipo,nome,identificacao,consumo,horimetro,ativo').order('nome'),
+      cloud!.from('ordens_equipamentos').select('id,classe,tipo,nome,identificacao,consumo,horimetro,largura,ativo').order('nome'),
       cloud!.from('estoque_itens').select('id,nome,categoria,unidade,minimo,saldo,custo,ativo').order('nome'),
     ]);
     const bad = !!(w.error || s.error || m.error || i.error);

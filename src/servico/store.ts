@@ -13,7 +13,7 @@ import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, w
 import { BLUR, newRun, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita';
-export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
+export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
 export type Spot = { por: string; servico: string; nome: string; lng: number; lat: number; mudou_em: string };
 export const KINDS: { id: Kind; name: string; color: string; hint: string; width: number }[] = [
   { id: 'preparo', name: 'Preparo do solo', color: '#8a5a34', hint: 'Grade, arado, subsolador, calcário', width: 4 },
@@ -28,14 +28,14 @@ export const BARE = '#a7a29b';
 export const colorOf = (s: Service, crops: Crop[]) => (s.tipo === 'plantio' ? crops.find((c) => c.id === s.cultura)?.color : s.tipo === 'colheita' ? BARE : undefined) ?? kindOf(s.tipo).color;
 
 // o contorno é pesado e não muda: vem uma vez só, e apenas dos que vão ser pintados
-const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,criado_em,inicio_em,fim_em,mudou_em';
+const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,criado_em,inicio_em,fim_em,mudou_em';
 export const isOpen = (s: Service) => s.status !== 'feito';
 const short = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 /** Em que dias foi feito. */
 export const daysOf = (s: Service) => { if (!s.inicio_em) return s.dia.split('-').reverse().join('/'); const a = short(s.inicio_em), b = short(s.fim_em ?? s.mudou_em); return a === b ? a : `${a} a ${b}`; };
 export const stateOf = (s: Service) => ({ programado: 'Programado', andando: 'Fazendo agora', parado: 'Em espera', feito: 'Encerrado' })[s.status];
 const FAIL: Record<string, string> = {
-  SERVICO_ACESSO: 'Só o administrador e o Editor, com o plugin ativo, podem fazer isto.', SERVICO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SERVICO_LIMITE: 'Há serviços demais em aberto. Encerre ou exclua os antigos.',
+  SERVICO_OUTRO: 'Este serviço é de outro operador.', SERVICO_OPERADOR: 'Este operador não tem mais acesso. Escolha outro.', SERVICO_ACESSO: 'Só o administrador e o Editor, com o plugin ativo, podem fazer isto.', SERVICO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SERVICO_LIMITE: 'Há serviços demais em aberto. Encerre ou exclua os antigos.',
 };
 export async function call(name: string, args: Record<string, unknown>) {
   const { data, error } = await cloud!.rpc(name, args);
@@ -117,6 +117,13 @@ export function useServices(user: User | null) {
   return useMemo(() => ({ on, boss, list, paint, crew, load, recall }), [on, boss, list, paint, crew, load, recall]);
 }
 export type Services = ReturnType<typeof useServices>;
+export type Operator = { id: string; nome: string };
+/** Quem pode receber serviço. Só ADM e Editor recebem a lista. */
+export function useOperators(on: boolean) {
+  const [list, setList] = useState<Operator[]>([]);
+  useEffect(() => { if (on && cloud) cloud.rpc('servico_operadores').then(({ data }) => { if (data) setList(data as Operator[]); }); }, [on]);
+  return list;
+}
 
 /** O que o celular guarda enquanto a pessoa trabalha: sobrevive a fechar o app e a ficar sem internet. */
 type Saved = { service: Service; paint: string; run: Run };

@@ -6,15 +6,20 @@ import { FieldSelect } from '../solo/Review';
 import { br, num } from '../solo/store';
 import type { Data } from '../types';
 import { cloud } from '../cloud';
-import { check, flags, FUEL, hours, parseNum, SERVICES, span, SPRAY, today, typed, WITH_PRODUCT, type Machine, type Order, type Setup } from './store';
+import { KindArt } from '../servico/Kinds';
+import { kindOf, useOperators, type Service } from '../servico/store';
+import { plantingAt } from '../planting';
+import { check, flags, FUEL, kindOfService, hours, parseNum, SERVICES, span, SPRAY, today, typed, WITH_PRODUCT, type Machine, type Order, type Setup } from './store';
 
 type Line = { item: string; total: string };
 const OUT = 'fora';
+const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const label = (m: Machine) => `${m.nome}${m.identificacao ? ` (${m.identificacao})` : ''}`;
 
 /** Lança no sistema a ordem que veio preenchida no papel. O servidor dá o número, baixa o estoque e calcula o custo. */
-export function OrderForm({ data, setup, field, edit, onRegister, onStock, onSaved, onCancel }: { data: Data; setup: Setup; field?: string; edit?: Order; onRegister: () => void; onStock: () => void; onSaved: (text: string) => Promise<void>; onCancel: () => void }) {
+export function OrderForm({ data, setup, field, edit, painting, linked, onRegister, onStock, onSaved, onCancel }: { data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string) => Promise<void>; onCancel: () => void }) {
   const [id] = useState(() => edit?.id ?? crypto.randomUUID());
+  const [paintId] = useState(() => crypto.randomUUID());
   const haOf = (c: string) => { const f = data.fields.find((x) => x.id === c); return f ? typed(+hectares(f.geometry).toFixed(1)) : ''; };
   const [v, setV] = useState(() => {
     const campo = edit?.campo ?? field ?? '';
@@ -41,16 +46,32 @@ export function OrderForm({ data, setup, field, edit, onRegister, onStock, onSav
   const back = useMemo(() => new Map(edit?.ordens_produtos.map((p) => [p.item, p.quantidade])), [edit]);
   const stock = (i: string) => (setup.items.find((x) => x.id === i)?.saldo ?? 0) + (back.get(i) ?? 0);
 
+  // pintura do talhão, no fim da ordem
+  const group = SERVICES.find((g) => g.list.includes(v.tipo)), kind = kindOfService(v.tipo), canPaint = painting && !linked && !!kind && kind !== 'outro';
+  const operators = useOperators(painting), worker = workers.find((w) => w.id === v.funcionario), tool = tools.find((t) => t.id === v.implemento);
+  const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(), first = (t: string) => plain(t).split(/\s+/)[0];
+  const named = worker ? operators.filter((o) => plain(o.nome) === plain(worker.nome)).concat(operators.filter((o) => first(o.nome) === first(worker.nome))) : [];
+  const [paint, setPaint] = useState<{ on: boolean; operador: string | null; largura: string | null; cultura: string | null }>({ on: false, operador: null, largura: null, cultura: null });
+  const operador = paint.operador ?? operators.find((o) => o.id === worker?.usuario)?.id ?? named[0]?.id ?? '', width = tool?.largura ?? machine?.largura ?? null;
+  const largura = paint.largura ?? typed(width ?? (canPaint ? kindOf(kind).width : null)), cultura = paint.cultura ?? (v.campo ? plantingAt(data, v.campo, data.seasonId).cropId : '') ?? '';
+  const program = canPaint && paint.on;
+
   function problem(): string {
     if (!v.campo) return 'Escolha o talhão.';
     if (!v.tipo) return 'Escolha o serviço.';
     if (!v.data || !v.inicio || !v.fim) return 'Preencha a data, a hora de início e a hora final.';
-    if (v.data > today()) return 'A data não pode ser no futuro.';
+    if (v.data > (program ? ahead(60) : today())) return program ? 'Programe para no máximo 60 dias à frente.' : 'A data não pode ser no futuro. Para um dia que ainda vem, marque a pintura no fim da ordem.';
+    if (program) {
+      const w = parseNum(largura);
+      if (!operador) return 'Escolha o operador que vai executar a pintura.';
+      if (w === null || !(w >= 0.5 && w <= 60)) return 'Confira a largura de trabalho: de 0,5 a 60 metros.';
+      if (kind === 'plantio' && !cultura) return 'Escolha a cultura que vai ser plantada.';
+    }
     if (!(area > 0)) return 'Confira a área trabalhada.';
     if (!v.funcionario) return 'Escolha o funcionário que fez o serviço.';
     if (machine && !drone) {
-      if ((h1 === null) !== (h2 === null)) return 'Preencha o horímetro inicial e o final, ou deixe os dois vazios.';
-      if (h1 !== null && !(h1 >= 0 && h2! >= h1)) return 'O horímetro final não pode ser menor que o inicial.';
+      if ((h1 === null) !== (h2 === null) && !(program && v.h2.trim() === '')) return 'Preencha o horímetro inicial e o final, ou deixe os dois vazios.';
+      if (h1 !== null && h2 !== null && !(h1 >= 0 && h2 >= h1)) return 'O horímetro final não pode ser menor que o inicial.';
       if (gasto !== null && !(gasto >= 0)) return 'Confira o diesel gasto.';
       if (v.refuel && !((litros ?? 0) > 0)) return 'Informe quantos litros foram abastecidos.';
       if (parseNum(v.preco) !== null && !(parseNum(v.preco)! >= 0)) return 'Confira o preço do diesel.';
@@ -73,13 +94,13 @@ export function OrderForm({ data, setup, field, edit, onRegister, onStock, onSav
   function save() {
     const diesel = engine && ((gasto ?? 0) > 0 || v.refuel);
     act(async () => {
-      const { data: numero, error } = await cloud!.rpc('ordem_salvar', { p_id: id, p_editar: !!edit, p: {
+      const { data: numero, error } = await cloud!.rpc(program ? 'ordem_programar' : 'ordem_salvar', { p_id: id, p_editar: !!edit, ...(program && { p_servico: { id: paintId, tipo: kind, largura: parseNum(largura), operador, cultura: kind === 'plantio' ? cultura : null } }), p: {
         campo: v.campo, safra: data.seasonId, tipo: v.tipo, data: v.data, inicio: v.inicio, fim: v.fim, area, funcionario: v.funcionario, maquina: v.maquina || null, implemento: v.implemento || null,
-        hor_inicial: engine ? h1 : null, hor_final: engine ? h2 : null, diesel_gasto: engine ? gasto : null, abastecido: engine ? litros : null, tanque: diesel && tank !== OUT ? tank : null, diesel_preco: diesel && tank === OUT ? parseNum(v.preco) : null,
+        hor_inicial: engine && h2 !== null ? h1 : null, hor_final: engine ? h2 : null, diesel_gasto: engine ? gasto : null, abastecido: engine ? litros : null, tanque: diesel && tank !== OUT ? tank : null, diesel_preco: diesel && tank === OUT ? parseNum(v.preco) : null,
         observacao: v.observacao.trim(), produtos: lines.map((l) => ({ item: l.item, quantidade: parseNum(l.total) })),
       } });
       check(error);
-      await onSaved(edit ? `OS ${numero} corrigida.` : `OS ${numero} registrada.`);
+      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program ? `, e a pintura está na lista de ${operators.find((o) => o.id === operador)?.nome.split(' ')[0]}` : ''}.`);
     });
   }
   const line = (i: number, patch: Partial<Line>) => setLines((l) => l.map((x, k) => (k === i ? { ...x, ...patch } : x)));
@@ -91,8 +112,9 @@ export function OrderForm({ data, setup, field, edit, onRegister, onStock, onSav
     <form className="os-form sheetless" onSubmit={send} noValidate>
       <fieldset><legend>Serviço</legend>
         <label>Talhão<FieldSelect data={data} value={v.campo} label="Talhão" onChange={(campo) => set({ campo, area: haOf(campo) })} /></label>
-        <label>Serviço<select {...text('tipo')}><option value="" disabled>Escolha o serviço</option>{SERVICES.map(([g, list]) => <optgroup key={g} label={g}>{list.map((s) => <option key={s}>{s}</option>)}</optgroup>)}</select></label>
-        <label>Data<input type="date" max={today()} {...text('data')} /></label>
+        <div className="os-wide"><span className="os-label">Serviço</span><div className="sv-kinds os-kinds">{SERVICES.map((g) => <button type="button" key={g.kind} aria-pressed={group === g} onClick={() => { if (group !== g) set({ tipo: g.list[0] }); }}><KindArt kind={g.kind} color={g.kind === 'outro' ? '#6b7280' : kindOf(g.kind).color} /><b>{g.name}</b></button>)}</div></div>
+        {group && group.list.length > 1 && <label>Qual, exatamente<select {...text('tipo')}>{group.list.map((x) => <option key={x}>{x}</option>)}</select></label>}
+        <label>Data<input type="date" max={painting ? ahead(60) : today()} {...text('data')} /></label>
         <label>Área trabalhada (ha)<input inputMode="decimal" maxLength={10} {...text('area')} /></label>
         <label>Hora de início<input type="time" {...text('inicio')} /></label>
         <label>Hora final<input type="time" {...text('fim')} /></label>
@@ -129,6 +151,16 @@ export function OrderForm({ data, setup, field, edit, onRegister, onStock, onSav
         </>}
       </fieldset> : v.tipo && <button type="button" className="os-link" onClick={() => setLines([{ item: '', total: '' }])}>Usou algum produto do estoque?</button>}
       <label>Observação{v.tipo === 'Outro serviço' ? '' : ' (opcional)'}<textarea rows={2} maxLength={1000} {...text('observacao')} /></label>
+      {linked && <p className="solo-soft">Esta ordem já tem a pintura do talhão{linked.status === 'programado' ? ', esperando o operador' : `, com ${linked.feito}% feito`}.</p>}
+      {canPaint && <fieldset className={paint.on ? 'os-paint on' : 'os-paint'}><legend>Pintura do talhão</legend>
+        <label className="check os-wide"><input type="checkbox" checked={paint.on} onChange={(e) => setPaint({ ...paint, on: e.target.checked })} />Programar a pintura para o operador executar</label>
+        {paint.on ? <>
+          <label>Operador que executa<select value={operador} onChange={(e) => setPaint({ ...paint, operador: e.target.value })}><option value="" disabled>{operators.length ? 'Escolha o operador' : 'Nenhum usuário operador'}</option>{operators.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>
+          <label>Largura de trabalho (m)<input inputMode="decimal" maxLength={5} value={largura} onChange={(e) => setPaint({ ...paint, largura: e.target.value })} /></label>
+          {kind === 'plantio' && <label>Cultura<select value={cultura} onChange={(e) => setPaint({ ...paint, cultura: e.target.value })}><option value="" disabled>Escolha a cultura</option>{data.crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+          <p className="os-wide">{width !== null && paint.largura === null ? `Largura do cadastro de ${(tool?.largura != null ? tool : machine)!.nome}. ` : width === null ? 'Ponha a largura no cadastro do implemento ou da máquina, e ela já vem preenchida. ' : ''}Só este operador vê o serviço para iniciar. Se ele não executar, a ordem continua valendo. Se a data ainda não chegou, ponha os horários previstos e deixe o horímetro final e o diesel vazios. Depois, complete em Corrigir.</p>
+        </> : <p className="os-wide">Sem marcar, fica só a ordem. Dá para programar depois, em Corrigir.</p>}
+      </fieldset>}
       {flagged.length > 0 && <div className="warn os-flag" role="status"><b>Isto será sinalizado na auditoria, com o seu nome:</b><ul>{flagged.map((f) => <li key={f}>{f}</li>)}</ul></div>}
       {tried && wrong && <p className="warn" role="alert">{wrong}</p>}
       {error && <p className="warn" role="alert">{error}</p>}

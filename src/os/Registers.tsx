@@ -4,7 +4,7 @@ import { cloud } from '../cloud';
 import type { User } from '../session';
 import { num } from '../solo/store';
 import { Page } from './Page';
-import { check, MACHINES, money, parseNum, TOOLS, typed, useSetup, type Machine, type Worker } from './store';
+import { check, MACHINES, money, parseNum, TOOLS, typed, useSetup, WIDE_MACHINES, type Machine, type Worker } from './store';
 
 type Tab = 'workers' | 'maquina' | 'implemento';
 const TABS: Record<Tab, string> = { workers: 'Funcionários', maquina: 'Máquinas e veículos', implemento: 'Implementos' };
@@ -27,11 +27,11 @@ export function Registers({ user, back, onBack }: { user: User; back: string; on
   const { busy, error, act } = useAction(load);
   const adm = user.papel === 'ADM', table = tab === 'workers' ? 'ordens_funcionarios' : 'ordens_equipamentos';
   const rows = !setup ? [] : tab === 'workers' ? setup.workers.map((w) => { const s = setup.wages.find((x) => x.funcionario === w.id); return { ...w, text: [w.cargo, s ? `${money(s.mensal)} por mês, ${money(s.mensal / s.horas)} por hora` : w.tem_salario ? 'salário informado' : 'sem salário: o custo não será calculado'], edit: () => setForm({ worker: w }) }; })
-    : setup.machines.filter((m) => m.classe === tab).map((m) => ({ ...m, text: [m.tipo, m.identificacao, m.horimetro !== null && `horímetro ${num(m.horimetro, 1)}`, m.consumo !== null && `${num(m.consumo)} L por hora`], edit: () => setForm({ machine: m }) }));
+    : setup.machines.filter((m) => m.classe === tab).map((m) => ({ ...m, text: [m.tipo, m.identificacao, m.horimetro !== null && `horímetro ${num(m.horimetro, 1)}`, m.consumo !== null && `${num(m.consumo)} L por hora`, m.largura !== null && `${num(m.largura, 1)} m de largura`], edit: () => setForm({ machine: m }) }));
   return (
     <Page icon="list" title="Cadastros" back={back} onBack={onBack}>
       <div className="tabs" role="tablist">{(Object.keys(TABS) as Tab[]).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}</button>)}</div>
-      <div className="solo-title"><p className="solo-soft">{tab === 'workers' ? 'Você informa o salário no cadastro. Depois de salvo, só o administrador vê o valor.' : tab === 'maquina' ? 'O horímetro acompanha sozinho a última ordem lançada.' : 'Grade, plantadeira, roçadeira e o que mais a máquina puxa.'}</p><button className="primary" disabled={!setup} onClick={() => setForm({})}>{ADD[tab]}</button></div>
+      <div className="solo-title"><p className="solo-soft">{tab === 'workers' ? 'Você informa o salário no cadastro. Depois de salvo, só o administrador vê o valor.' : tab === 'maquina' ? 'O horímetro acompanha sozinho a última ordem lançada.' : 'Grade, plantadeira, roçadeira e o que mais a máquina puxa. Com a largura, a pintura do talhão já sai certa.'}</p><button className="primary" disabled={!setup} onClick={() => setForm({})}>{ADD[tab]}</button></div>
       {failed && <p className="warn">Não consegui carregar. Verifique a internet.</p>}
       {error && <p className="warn" role="alert">{error}</p>}
       {!setup ? !failed && <p className="solo-soft">Carregando.</p> : !rows.length ? <p className="solo-soft">{NONE[tab]}</p> : (
@@ -74,17 +74,19 @@ function MachineForm({ classe, machine, reload, onClose }: { classe: 'maquina' |
   const { busy, error, act } = useAction(reload);
   const engine = classe === 'maquina', kinds = engine ? MACHINES : TOOLS;
   const [tipo, setTipo] = useState(machine?.tipo ?? kinds[0]);
-  const meter = engine && tipo !== 'Drone';
+  const meter = engine && tipo !== 'Drone', wide = !engine || WIDE_MACHINES.includes(tipo);
   return (
     <Modal title={`${machine ? 'Editar' : 'Cadastrar'} ${engine ? 'máquina' : 'implemento'}`} onClose={busy ? undefined : onClose}>
       <form onSubmit={(e) => { e.preventDefault(); const v = values(e); act(async () => {
-        const row = { tipo, nome: v.nome.trim(), identificacao: v.identificacao.trim(), consumo: meter ? amount(v.consumo, 'o consumo') : null, horimetro: meter ? amount(v.horimetro, 'o horímetro') : null };
+        const row = { tipo, nome: v.nome.trim(), identificacao: v.identificacao.trim(), consumo: meter ? amount(v.consumo, 'o consumo') : null, horimetro: meter ? amount(v.horimetro, 'o horímetro') : null, largura: wide ? amount(v.largura, 'a largura') : null };
+        if (row.largura !== null && !(row.largura >= 0.5 && row.largura <= 60)) throw new Error('A largura vai de 0,5 a 60 metros.');
         check((machine ? await cloud!.from('ordens_equipamentos').update(row).eq('id', machine.id) : await cloud!.from('ordens_equipamentos').insert({ classe, ...row })).error);
         onClose();
       }); }}>
         <label>Tipo<select value={tipo} onChange={(e) => setTipo(e.target.value)}>{kinds.map((k) => <option key={k}>{k}</option>)}</select></label>
         <label>Nome ou modelo<input name="nome" maxLength={80} defaultValue={machine?.nome} placeholder={engine ? 'John Deere 6125J' : 'Grade aradora 16 discos'} required /></label>
         <label>Placa, série ou número da frota<input name="identificacao" maxLength={60} defaultValue={machine?.identificacao} /></label>
+        {wide && <label>Largura de trabalho (m)<input name="largura" inputMode="decimal" maxLength={5} defaultValue={typed(machine?.largura)} placeholder="Quanto cobre em uma passada" /></label>}
         {meter && <div className="two"><label>Horímetro atual<input name="horimetro" inputMode="decimal" maxLength={10} defaultValue={typed(machine?.horimetro)} /></label><label>Diesel por hora (L)<input name="consumo" inputMode="decimal" maxLength={8} defaultValue={typed(machine?.consumo)} /></label></div>}
         {meter && <p>Com o consumo por hora, o sistema já sugere o diesel de cada ordem.{machine && ' Diminuir o consumo ou voltar o horímetro fica sinalizado na auditoria.'}</p>}
         {error && <p className="warn" role="alert">{error}</p>}

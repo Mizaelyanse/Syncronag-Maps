@@ -599,7 +599,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     setTimeout(() => map.current?.fit([f]), 80);
   }
   /** O que o operador tem para fazer, de qualquer safra: ele não escolhe safra. */
-  const chores = operator ? services.list.filter((s) => s.status !== 'feito' && s.dia <= today() && data.fields.some((f) => f.id === s.campo)).sort((a, b) => a.dia.localeCompare(b.dia) || a.criado_em.localeCompare(b.criado_em)) : [];
+  const chores = operator ? services.list.filter((s) => s.status !== 'feito' && (!s.operador || s.operador === user!.id) && s.dia <= today() && data.fields.some((f) => f.id === s.campo)).sort((a, b) => a.dia.localeCompare(b.dia) || a.criado_em.localeCompare(b.criado_em)) : [];
   function pickChore(campo: string | null) {
     const f = data.fields.find((x) => x.id === campo), s = chores.find((x) => x.campo === campo);
     setSheet(false);
@@ -910,7 +910,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         onShow={(id) => { const f = data.fields.find((x) => x.id === id)!; setPanel(null); setGoal(null); if (f.farmId !== data.farmId) store.view({ farmId: f.farmId }); setSelectedId(id); setSheet(narrow); setTimeout(() => map.current?.fit([f])); }} />}
       {adm && hasPlugin(user, 'tv') && panel === 'tv' && <TvDialog user={user!} data={data} code={new URLSearchParams(location.search).get('ligartv') ?? undefined} onClose={() => { setPanel(null); if (LINK_TV) window.history.replaceState(null, '', location.pathname); }} />}
       {soil.on && !adm && panel === 'solo-ver' && soilField && <SoilFolder season={season.name} rows={soilRows} campo={soilField} title={`Talhão ${data.fields.find((f) => f.id === soilField)?.number ?? ''}`} onBack={() => setPanel(null)} />}
-      {user && orders.on && (panel === 'os' || panel === 'os-custos') && <OrdersPage costs={panel === 'os-custos'} data={data} user={user} orders={seasonOrders} reload={orders.reload} season={season.name} field={orderField} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
+      {user && orders.on && (panel === 'os' || panel === 'os-custos') && <OrdersPage costs={panel === 'os-custos'} data={data} user={user} orders={seasonOrders} reload={orders.reload} season={season.name} field={orderField} services={services} onSee={recallWork} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
       {user && canCare(user) && panel === 'os-cadastros' && <Registers user={user} back="Mapa" onBack={() => setPanel(null)} />}
       {user && canCare(user) && panel === 'estoque' && <Stock user={user} orders={new Map(orders.list.map((o) => [o.id, o.numero]))} back="Mapa" onBack={() => setPanel(null)} />}
       {selected && panel === 'servicos-talhao' && <PastWork list={fieldAll} services={services} crops={data.crops} title={`Talhão ${selected.number}`} season={season.name} number={selected.number} onSee={recallWork} onBack={() => setPanel(null)} />}

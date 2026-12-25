@@ -15,6 +15,8 @@ import { Page } from './Page';
 import { Registers } from './Registers';
 import { Stock } from './Stock';
 import { byService, canCare, check, hours, money, span, sumCosts, useSetup, type Order } from './store';
+import { KindArt } from '../servico/Kinds';
+import { daysOf, kindOf, type Service, type Services } from '../servico/store';
 import './os.css';
 
 const times = (n: number) => `${n} ${n === 1 ? 'ordem' : 'ordens'}`;
@@ -45,7 +47,7 @@ export function SoilFolder({ rows, campo, title, season, onBack }: { /** Só as 
   );
 }
 
-function OrderLine({ o, name, acts }: { o: Order; /** Talhão, quando a lista mistura vários. */ name?: string; acts?: { busy: boolean; edit: () => void; remove: () => void } }) {
+function OrderLine({ o, name, work, onSee, acts }: { o: Order; /** Pintura programada nesta ordem. */ work?: Service; onSee: (s: Service) => void; /** Talhão, quando a lista mistura vários. */ name?: string; acts?: { busy: boolean; edit: () => void; remove: () => void } }) {
   const c = o.ordens_custos, cost = c && sumCosts([o]), diesel = o.diesel_gasto ?? o.abastecido;
   return (
     <li>
@@ -56,6 +58,7 @@ function OrderLine({ o, name, acts }: { o: Order; /** Talhão, quando a lista mi
         {(o.hor_inicial !== null || diesel !== null) && <p>{[o.hor_inicial !== null && `Horímetro ${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)} (${num(o.hor_final! - o.hor_inicial, 1)} h)`, diesel !== null && `diesel ${num(diesel, 1)} L`, o.abastecido && `abastecido ${num(o.abastecido, 1)} L`].filter(Boolean).join(', ')}</p>}
         {o.ordens_produtos.length > 0 && <p>{o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}${o.area ? ` (${num(p.quantidade / o.area)} por ha)` : ''}`).join(', ')}</p>}
         {o.observacao && <p>{o.observacao}</p>}
+        {work && <p className="os-work"><KindArt kind={work.tipo} color={kindOf(work.tipo).color} /><span>{work.status === 'programado' ? 'Pintura esperando o operador' : `Pintura ${work.feito}% feita, ${daysOf(work)}`}</span>{work.status !== 'programado' && <button onClick={() => onSee(work)}>Ver no mapa</button>}</p>}
         {cost && <p className="os-cost">{money(cost.total)}{(c!.mao_obra === null || c!.diesel === null) && ', falta valor para completar'}</p>}
       </div>
       {acts && <div className="acts"><button disabled={acts.busy} onClick={acts.edit}>Corrigir</button><button className="danger" disabled={acts.busy} onClick={acts.remove}>Excluir</button></div>}
@@ -64,7 +67,7 @@ function OrderLine({ o, name, acts }: { o: Order; /** Talhão, quando a lista mi
 }
 
 /** Histórico de ordens de serviço: de um talhão, ou de todos para o administrador. Um ano por vez, uma pasta por serviço. */
-export function OrdersPage({ data, user, orders, reload, costs = false, season, field: first, onNote, onBack }: { data: Data; user: User; /** Só as da safra aberta. */ orders: Order[]; reload: () => Promise<void>; /** Já abre nos custos. */ costs?: boolean; season: string; field?: string; onNote: (text: string) => void; onBack: () => void }) {
+export function OrdersPage({ data, user, orders, reload, costs = false, season, field: first, services, onSee, onNote, onBack }: { data: Data; user: User; /** Só as da safra aberta. */ orders: Order[]; reload: () => Promise<void>; /** Já abre nos custos. */ costs?: boolean; season: string; field?: string; services: Services; /** Mostra no mapa o que foi pintado. */ onSee: (s: Service) => Promise<void>; onNote: (text: string) => void; onBack: () => void }) {
   const [field, setField] = useState(first);
   const [year, setYear] = useState<string>();
   const [open, setOpen] = useState<string>();
@@ -78,10 +81,10 @@ export function OrdersPage({ data, user, orders, reload, costs = false, season, 
   const years = [...new Set(own.map((o) => o.data.slice(0, 4)))].sort().reverse(), y = year && years.includes(year) ? year : years[0];
   const list = own.filter((o) => o.data.slice(0, 4) === y), groups = byService(list), total = list.reduce((s, o) => s + hours(o), 0), most = Math.max(1, ...groups.map((g) => g.orders.length));
   const fields = data.fields.map((x) => ({ x, n: list.filter((o) => o.campo === x.id).length })).filter((r) => r.n).sort((a, b) => b.n - a.n || a.x.number.localeCompare(b.x.number, 'pt-BR', { numeric: true }));
-  const line = (o: Order, mixed: boolean) => <OrderLine key={o.id} o={o} name={mixed ? nameOf(o.campo) : undefined} acts={care ? { busy, edit: () => setForm({ edit: o }), remove: () => setRemoving(o) } : undefined} />;
+  const line = (o: Order, mixed: boolean) => <OrderLine key={o.id} o={o} name={mixed ? nameOf(o.campo) : undefined} work={services.list.find((s) => s.ordem === o.id)} onSee={(s) => act(() => onSee(s))} acts={care ? { busy, edit: () => setForm({ edit: o }), remove: () => setRemoving(o) } : undefined} />;
   const spent = adm ? sumCosts(list).total : 0;
   const back = () => { if (field && !first) { setField(undefined); setOpen(undefined); } else onBack(); };
-  if (form) return <Editing data={data} user={user} field={field} edit={form.edit} season={season} orders={orders} onCancel={() => setForm(null)} onSaved={async (text) => { onNote(text); await reload(); setForm(null); }} />;
+  if (form) return <Editing data={data} user={user} field={field} edit={form.edit} season={season} orders={orders} services={services} onCancel={() => setForm(null)} onSaved={async (text) => { onNote(text); await Promise.all([reload(), services.load()]); setForm(null); }} />;
   return (
     <Page icon="tool" title="Ordens de serviço" back={field && !first ? 'Voltar' : first ? 'Voltar' : 'Mapa'} onBack={back}>
       <div className="solo-title"><div><h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : 'Todos os talhões'}</h2><p className="solo-soft">{[season, f && formatHa(hectares(f.geometry)), y && `${times(list.length)} em ${y}`, total > 0 && `${span(total)} de serviço`, spent > 0 && `${money(spent)}`].filter(Boolean).join(', ')}</p></div>{care && <button className="primary" onClick={() => setForm({})}>Registrar OS</button>}</div>
@@ -106,7 +109,7 @@ export function OrdersPage({ data, user, orders, reload, costs = false, season, 
 }
 
 /** Tela de lançar ou corrigir, com os cadastros carregados na hora. */
-function Editing({ data, user, season, field, edit, orders, onSaved, onCancel }: { data: Data; user: User; season: string; field?: string; edit?: Order; orders: Order[]; onSaved: (text: string) => Promise<void>; onCancel: () => void }) {
+function Editing({ data, user, season, field, edit, orders, services, onSaved, onCancel }: { data: Data; user: User; season: string; field?: string; edit?: Order; orders: Order[]; services: Services; onSaved: (text: string) => Promise<void>; onCancel: () => void }) {
   const { setup, failed, load } = useSetup(user);
   /** Cadastro aberto por cima: o que já foi digitado na ordem continua lá. */
   const [aside, setAside] = useState<'cadastros' | 'estoque' | null>(null);
@@ -115,7 +118,7 @@ function Editing({ data, user, season, field, edit, orders, onSaved, onCancel }:
   return (
     <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : 'Registrar OS'} back="Voltar" onBack={onCancel}>
       <p className="solo-soft">Fica na {/^safr/i.test(season) ? season : `safra ${season}`}.</p>
-      {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <OrderForm data={here} setup={setup} field={field} edit={edit} onSaved={onSaved} onCancel={onCancel} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} />}
+      {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <OrderForm data={here} setup={setup} field={field} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={onCancel} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} />}
       {aside === 'cadastros' && <Registers user={user} back="Voltar à ordem" onBack={back} />}
       {aside === 'estoque' && <Stock user={user} orders={new Map(orders.map((o) => [o.id, o.numero]))} back="Voltar à ordem" onBack={back} />}
     </Page>

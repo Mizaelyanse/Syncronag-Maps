@@ -24,3 +24,6 @@
 @media (max-width: 760px) { .os-product { grid-template-columns: 1fr 1fr auto; } .os-product > label:first-child { grid-column: 1 / -1; } .cost-rows button { grid-template-columns: 1fr; } }
 
 .os-flag ul { margin: 4px 0 0; padding-left: 18px; list-style: disc; } .os-form .os-flag { color: #fff; }
+.os-label { display: block; margin-bottom: 7px; } .os-kinds { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } .os-kinds button { padding: 11px 6px; font-size: 14px; } .os-kinds [aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); } .os-kinds .kind { width: 46px; height: 46px; }
+.os-paint.on { border-color: var(--accent); } .os-paint .check { font-weight: 600; }
+.os-work { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 8px !important; } .os-list .os-work .kind { display: grid; width: 28px; height: 28px; border-radius: 7px; }
