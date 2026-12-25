@@ -57,7 +57,7 @@ export function useArrival(on: boolean, ready: boolean, ids: string[], onNew: (i
 }
 
 /** Convite para ligar o aviso neste celular. Some depois de ligado. */
-export function AskAlerts() {
+export function AskAlerts({ security }: { /** Na tela do suporte. */ security?: boolean } = {}) {
   const [state, setState] = useState<'ask' | 'busy' | 'fail' | 'off'>(() => (Date.now() < (Number(read(LATER)) || 0) ? 'off' : can ? (Notification.permission === 'default' ? 'ask' : 'off') : apple && !isApp && !installed ? 'ask' : 'off'));
   // já permitido: confere se o aparelho continua no nome desta pessoa
   useEffect(() => { if (can && Notification.permission === 'granted') join().catch(() => {}); }, []);
@@ -72,9 +72,9 @@ export function AskAlerts() {
     } catch { setState('fail'); }
   };
   return (
-    <div className="ask-alerts" role="status">
+    <div className={security ? 'ask-alerts inline' : 'ask-alerts'} role="status">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      <p>{!can ? 'Para receber aviso de serviço novo no iPhone: toque em compartilhar e em Adicionar à Tela de Início. Depois, abra por lá.' : state === 'fail' ? 'Não consegui ligar o aviso. Verifique a internet.' : 'Receber aviso quando chegar serviço?'}</p>
+      <p>{!can ? `Para receber ${security ? 'alerta de segurança' : 'aviso de serviço novo'} no iPhone: toque em compartilhar e em Adicionar à Tela de Início. Depois, abra por lá.` : state === 'fail' ? 'Não consegui ligar o aviso. Verifique a internet.' : security ? 'Receber neste aparelho um aviso de senhas erradas e de entradas no suporte?' : 'Receber aviso quando chegar serviço?'}</p>
       {can && <button className="primary" disabled={state === 'busy'} onClick={allow}>{state === 'fail' ? 'Tentar de novo' : 'Sim'}</button>}
       <button onClick={later}>{can ? 'Agora não' : 'Entendi'}</button>
     </div>

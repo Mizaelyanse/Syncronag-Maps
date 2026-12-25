@@ -10,6 +10,8 @@ import { ErrorsDialog } from './Errors';
 import { Icon } from './Icon';
 import { fetchLogo, LogoField } from './logo';
 import { Recoveries, useRecoveries } from './Recover';
+import { AskAlerts } from './servico/alerts';
+import { Threats, useThreats } from './Security';
 import { Leads, Trial, trialText, useLeads, type Lead } from './Leads';
 import { Inbox, requestTitle, type Request, useRequests } from './Inbox';
 import { MyAccount, SideMenu } from './Menu';
@@ -52,6 +54,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   const { list: requests, load: loadRequests } = useRequests();
   const { list: recoveries, load: loadRecoveries } = useRecoveries();
   const { list: leads, load: loadLeads } = useLeads();
+  const threats = useThreats();
   /** Pedido que está virando empresa. */
   const [lead, setLead] = useState<Lead | null>(null);
   const { phones, load: loadPhones } = usePhones();
@@ -67,7 +70,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   }, []);
   const reload = useCallback(async () => { await Promise.all([loadAll(), loadRequests(), loadRecoveries(), loadLeads()]); }, []);
   const lost = recoveries.filter((r) => r.status === 'aberto'), fresh = leads.filter((l) => l.status === 'aberto');
-  const openCount = (requests?.filter((r) => r.status === 'aberto').length ?? 0) + lost.length + fresh.length, bellCount = openCount + (keyDue(satKey) ? 1 : 0);
+  const openCount = (requests?.filter((r) => r.status === 'aberto').length ?? 0) + lost.length + fresh.length, bellCount = openCount + threats.list.length + (keyDue(satKey) ? 1 : 0);
   // um pedido novo costuma mudar plugins e perfis
   useEffect(() => { loadAll(); }, [openCount]);
   useEffect(() => { document.title = openCount ? `(${openCount}) Syncronag Maps` : 'Syncronag Maps'; return () => { document.title = 'Syncronag Maps'; }; }, [openCount]);
@@ -103,6 +106,8 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
         {failed && <p className="warn">Não consegui carregar. Verifique a internet. <button onClick={reload}>Tentar de novo</button></p>}
         {error && <p className="warn" role="alert">{error}</p>}
         {page === 'home' && <PhoneTip phones={phones} onOpen={() => setPanel('phones')} />}
+        {page === 'home' && <AskAlerts security />}
+        {page === 'home' && <Threats list={threats.list} names={names} onOpen={(codigo) => go({ codigo })} onDismiss={threats.dismiss} />}
         {page === 'home' && <KeyTip state={satKey} onOpen={() => setPanel('satellite')} />}
 
         {page === 'new' ? <>
@@ -113,7 +118,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
         ) : companies && <>
           <ul className="tiles" aria-label="Situação dos clientes">
             {([['on', countOf('on'), 'empresas ativas'], [null, openCount, openCount === 1 ? 'pedido aberto' : 'pedidos abertos'], ['off', countOf('off'), 'bloqueadas'], ['idle', used ? countOf('idle') : '…', `sem uso há ${IDLE} dias`]] as const).map(([f, n, label]) => (
-              <li key={label}><button onClick={() => { if (f) { setFilter(f); setQuery(''); } document.querySelector(f ? '.lookup' : '.inbox')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}><b>{n}</b><span>{label}</span></button></li>
+              <li key={label}><button onClick={() => { if (f) { setFilter(f); setQuery(''); } document.querySelector(f ? '.lookup' : '.inbox:not(.threats)')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}><b>{n}</b><span>{label}</span></button></li>
             ))}
           </ul>
           {requests && <Inbox phones={Object.fromEntries(all.map((c) => [c.codigo, c.telefone ?? '']))} extra={{ open: lost.length + fresh.length, done: recoveries.length - lost.length + leads.length - fresh.length, show: (history) => <><Leads list={history ? leads.filter((l) => l.status !== 'aberto') : fresh} reload={reload} onCreate={(l) => go('new', l)} /><Recoveries list={history ? recoveries.filter((r) => r.status !== 'aberto') : lost} companies={all.filter((c) => !c.excluida)} profiles={profiles} entryName={(codigo) => { const c = all.find((x) => x.codigo === codigo); return c ? entryName(c) : codigo; }} reload={reload} onOpen={(codigo) => go({ codigo })} /></> }} list={requests} names={names} reload={reload} onOpen={(codigo) => go({ codigo })} />}

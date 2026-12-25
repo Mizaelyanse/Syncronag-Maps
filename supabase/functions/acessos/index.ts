@@ -99,6 +99,12 @@ async function acharEmpresa(digitado: string) {
 }
 const zerarFalhas = async (id: string) => { certo(await db.from('tentativas').update({ falhas: 0, espera_ate: null }).eq('usuario', id)); };
 
+/** Avisa no celular da equipe de suporte. Falhar não atrapalha quem está entrando. */
+function alertar(titulo: string, corpo: string) {
+  const chave = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  (globalThis as any).EdgeRuntime?.waitUntil(fetch(`${BASE}/functions/v1/avisar`, { method: 'POST', headers: { Authorization: `Bearer ${chave}`, apikey: chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ alerta: { titulo, texto: corpo } }), signal: AbortSignal.timeout(15000) }).then(() => {}, (e) => console.error('alerta', e)));
+}
+
 /** Confere a senha, contando os erros. Devolve a sessão nova, ou recusa com o motivo. */
 async function conferirSenha(p: Perfil, senha: unknown, agente: string, errado = ERRADO) {
   const { data: t } = await db.from('tentativas').select('espera_ate').eq('usuario', p.id).maybeSingle();
@@ -120,6 +126,7 @@ async function conferirSenha(p: Perfil, senha: unknown, agente: string, errado =
   if (f && (f.falhas === 5 || (trava && f.falhas === 10))) {
     const alvo = `${f.falhas} senhas erradas seguidas para ${marca(p)}${trava ? '. Acesso travado' : ''}`;
     await db.from('auditoria').insert({ empresa: p.empresa, por_nome: 'Sistema', papel: 'SUPORTE', tipo: 'acesso', alvo });
+    alertar('Alerta de segurança', `${alvo}, na empresa ${p.empresa}.`);
   }
   throw new Recusa(trava ? travado : f?.espera_ate ? `${errado} ${espera(f.espera_ate)}` : errado);
 }
@@ -134,6 +141,7 @@ async function entrar(b: any, agente: string) {
     const { error } = await db.auth.admin.updateUserById(p.id, { email: emailInterno(), email_confirm: true });
     if (error) console.error(error);
   }
+  if (p.papel === 'SUPORTE') alertar('Entrada no suporte', `${p.nome} digitou a senha certa agora. Se não foi essa pessoa, troque a senha.`);
   return { access_token: sessao.access_token, refresh_token: sessao.refresh_token };
 }
 

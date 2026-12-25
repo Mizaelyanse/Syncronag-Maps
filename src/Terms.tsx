@@ -31,6 +31,7 @@ function Text() {
         <li><b>Uso e aparelhos:</b> data do último uso, versão do sistema e em quais aparelhos a conta está aberta. Você vê e encerra os seus em Minha conta.</li>
         <li><b>Relatório de erro:</b> quando o sistema falha, a mensagem técnica, a versão e o modelo do aparelho vão para o suporte, sem dados da fazenda. Saem em 30 dias.</li>
         <li><b>Recuperação de acesso:</b> nome, cargo, WhatsApp e e-mail que você informar ao pedir uma senha nova. Usados só para devolver o acesso e apagados em 30 dias.</li>
+        <li><b>Pedido de acesso:</b> nome, telefone, fazenda, cidade e o que você escrever na página de apresentação. Usados só para falar com você e apagados em até 180 dias.</li>
         <li><b>Leitura de notificações:</b> quais avisos cada usuário já abriu.</li>
       </ul>
       <h3>Localização</h3>

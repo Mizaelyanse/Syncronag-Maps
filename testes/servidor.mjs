@@ -163,6 +163,7 @@ async function trial(sup, adm, A) {
   await fn(sup, { acao: 'ativar_empresa', empresa: A, ativa: true });
   await sql('select public.encerrar_testes(); select 1');
   check('desbloquear depois do prazo não volta a bloquear', (await rpc('meu_perfil', adm)).j !== null && (await state()).t === null);
+  check('alerta de segurança: nem o suporte dispara de fora', (await Promise.all([adm, sup, KEY].map((t) => req('/functions/v1/avisar', { t, method: 'POST', body: { alerta: { titulo: 'x', texto: 'x' } } })))).every((r) => r.s === 403 || r.s === 401));
   check('ninguém chama a rotina pelo aplicativo', (await rpc('encerrar_testes', adm)).s >= 400);
 }
 
