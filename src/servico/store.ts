@@ -5,6 +5,7 @@ import { report } from '../errors';
 import { isApp } from '../native';
 import { hasPlugin } from '../pluginCatalog';
 import { watch } from '../recorder';
+import type { Order } from '../os/store';
 import type { User } from '../session';
 import { read, servicesKey, workingKey, write, drop } from '../storage';
 import type { Crop } from '../types';
@@ -74,6 +75,8 @@ export function useServices(user: User | null) {
   /** Por serviço, a pintura de cada pessoa. */
   const [paint, setPaint] = useState<Record<string, Record<string, string>>>({});
   const [crew, setCrew] = useState<Spot[]>([]);
+  /** Já veio do servidor. */
+  const [ready, setReady] = useState(false);
   const areas = useRef<Record<string, Polygon>>(Object.fromEntries(list.filter((s) => s.contorno).map((s) => [s.id, s.contorno])));
   const boss = on && (user!.papel === 'ADM' || user!.papel === 'EDITOR');
   const load = useCallback(async () => {
@@ -89,6 +92,7 @@ export function useServices(user: User | null) {
     const all = raw.map((s) => ({ ...s, contorno: areas.current[s.id] })) as Service[], open = all.filter((s) => s.status === 'andando' || s.status === 'parado').map((s) => s.id);
     setList((old) => (JSON.stringify(old) === JSON.stringify(all) ? old : all));
     write(key, all);
+    setReady(true);
     const [p, c] = await Promise.all([open.length ? cloud.from('servicos_pintura').select('servico,por,pintura').in('servico', open) : { data: [] }, boss ? cloud.from('servicos_posicao').select('por,servico,nome,lng,lat,mudou_em') : { data: [] }]);
     if (p.data) { const map: Record<string, Record<string, string>> = {}; for (const r of p.data as { servico: string; por: string; pintura: string }[]) (map[r.servico] ??= {})[r.por] = r.pintura; setPaint(map); }
     if (c.data) setCrew(c.data as Spot[]);
@@ -117,9 +121,9 @@ export function useServices(user: User | null) {
   }, []);
   /** Em aberto, a porcentagem sai da própria pintura: tem a casa decimal e anda ao vivo. */
   const exact = useMemo(() => list.map((s) => { const p = isOpen(s) && s.contorno && Object.values(paint[s.id] ?? {}).filter(Boolean); return p && p.length ? { ...s, feito: paintOf(s, p).percent } : s; }), [list, paint]);
-  return useMemo(() => ({ on, boss, list: exact, paint, crew, load, recall }), [on, boss, exact, paint, crew, load, recall]);
+  return useMemo(() => ({ on, boss, list: exact, paint, crew, load, recall, ready }), [on, boss, exact, paint, crew, load, recall, ready]);
 }
-export type Services = ReturnType<typeof useServices>;
+export type Services = ReturnType<typeof useServices> & { /** A ordem que mandou este serviço. */ orderOf?: (s: Service) => Order | undefined; /** Fecha a ordem, e a pintura junto. */ closeOrder?: (o: Order) => void; ready?: boolean };
 export type Operator = { id: string; nome: string };
 /** Quem pode receber serviço. Só ADM e Editor recebem a lista. */
 export function useOperators(on: boolean) {

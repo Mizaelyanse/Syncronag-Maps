@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Confirm, useAction } from '../Access';
 import { Page } from '../os/Page';
+import { days, hours, span, type Order } from '../os/store';
 import type { Crop } from '../types';
 import { KindArt } from './Kinds';
 import { pct, call, colorOf, daysOf, isOpen, KINDS, kindOf, stateOf, type Service, type Services, type Working } from './store';
@@ -8,16 +9,19 @@ import { pct, call, colorOf, daysOf, isOpen, KINDS, kindOf, stateOf, type Servic
 /** Encerrar, reabrir e excluir, iguais em todo lugar. Só o administrador e o Editor têm. */
 export function Manage({ s, services, number }: { s: Service; services: Services; number: string }) {
   const [asking, setAsking] = useState<'end' | 'drop' | null>(null);
-  const { busy, error, act } = useAction(services.load);
+  const { busy, error, act } = useAction(services.load), order = services.orderOf?.(s);
   const end = (done: boolean) => act(() => call('servico_encerrar', { p_id: s.id, p_feito: done }));
   return <>
-    {isOpen(s) ? <button disabled={busy} onClick={() => setAsking('end')}>Encerrar</button> : <button disabled={busy} onClick={() => end(false)}>Reabrir</button>}
+    {order?.aberta && services.closeOrder ? <button className="primary" disabled={busy} onClick={() => services.closeOrder!(order)}>Fechar OS</button> : isOpen(s) ? <button disabled={busy} onClick={() => setAsking('end')}>Encerrar</button> : <button disabled={busy} onClick={() => end(false)}>Reabrir</button>}
     <button className="danger" disabled={busy} onClick={() => setAsking('drop')}>Excluir</button>
     {error && <p className="warn" role="alert">{error}</p>}
     {asking === 'end' && <Confirm title={`Encerrar ${kindOf(s.tipo).name.toLowerCase()} do talhão ${number}?`} text={`Sai da lista do operador, com ${pct(s.feito)} feito. A pintura fica guardada no talhão, em Serviços, e dá para reabrir.`} ok="Encerrar" onYes={() => end(true)} onClose={() => setAsking(null)} />}
     {asking === 'drop' && <Confirm title={`Excluir ${kindOf(s.tipo).name.toLowerCase()} do talhão ${number}?`} text={s.feito ? `A pintura, com ${pct(s.feito)} feito, é apagada e não entra no histórico. Para guardar, use Encerrar.` : 'Sai da lista do operador.'} ok="Excluir" onYes={() => act(() => call('servico_excluir', { p_id: s.id }))} onClose={() => setAsking(null)} />}
   </>;
 }
+
+/** A ordem que mandou o serviço, em uma linha. */
+const summary = (o?: Order) => (o ? <><br />{[`OS ${o.numero}`, o.funcionario_nome, [o.maquina_nome, o.implemento_nome].filter(Boolean).join(' com '), o.aberta ? 'falta fechar' : `${span(hours(o))}${o.data_final ? ` em ${days(o.data, o.data_final)}` : ''}`].filter(Boolean).join(', ')}</> : null);
 
 /** Os serviços em aberto do talhão tocado, com os controles à mão. */
 export function OpenWork({ list, services, crops, working, number }: { list: Service[]; services: Services; crops: Crop[]; working: Working | null; number: string }) {
@@ -42,7 +46,7 @@ export function PastWork({ list, services, crops, title, season, number, onSee, 
             <h3><KindArt kind={k.id} color={colorOf(of[0], crops)} />{k.name}</h3>
             <ul>{of.map((s) => (
               <li key={s.id}>
-                <button disabled={busy || s.status === 'programado'} onClick={() => act(() => onSee(s))}><span>{daysOf(s)}<br /><small>{stateOf(s)}{s.tipo === 'plantio' && `, ${crops.find((c) => c.id === s.cultura)?.name ?? 'cultura excluída'}`}</small></span><b>{s.status === 'programado' ? '' : `${pct(s.feito)}`}</b></button>
+                <button disabled={busy || s.status === 'programado'} onClick={() => act(() => onSee(s))}><span>{daysOf(s)}<br /><small>{stateOf(s)}{s.tipo === 'plantio' && `, ${crops.find((c) => c.id === s.cultura)?.name ?? 'cultura excluída'}`}{summary(services.orderOf?.(s))}</small></span><b>{s.status === 'programado' ? '' : `${pct(s.feito)}`}</b></button>
                 {services.boss && <Manage s={s} services={services} number={number} />}
               </li>
             ))}</ul>

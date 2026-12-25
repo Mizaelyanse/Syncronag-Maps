@@ -1,3 +1,4 @@
+import { leaveAlerts } from './servico/alerts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from './cloud';
 import { isApp, VERSION } from './native';
@@ -138,6 +139,7 @@ export function useSession() {
 
   const signOut = useCallback(async () => {
     const id = now.current?.id;
+    await leaveAlerts();
     const { error } = await cloud!.auth.signOut({ scope: 'local' });
     if (error) throw error;
     if (id) { drop(keyOf(id)); drop(soilKey(id)); drop(ordersKey(id)); drop(servicesKey(id)); drop(workingKey(id)); }

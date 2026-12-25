@@ -10,11 +10,12 @@ export type Used = { item: string; nome: string; unidade: string; quantidade: nu
 export type Cost = { mao_obra: number | null; diesel: number | null; produtos: number };
 export type Order = {
   id: string; campo: string; safra: string | null; numero: string; tipo: string; data: string; inicio: string; fim: string; area: number | null;
+  /** Falta fechar. Enquanto isso, `hor_final` repete o inicial. */ aberta: boolean; data_final: string | null; /** Só nas ordens em duas etapas: antes valiam `inicio` e `fim`. */ horas: number | null;
   funcionario: string; funcionario_nome: string; maquina: string | null; maquina_nome: string; implemento: string | null; implemento_nome: string;
   hor_inicial: number | null; hor_final: number | null; diesel_gasto: number | null; abastecido: number | null; tanque: string | null; diesel_preco: number | null;
   observacao: string; por_nome: string; ordens_produtos: Used[]; /** Só o administrador recebe. */ ordens_custos: Cost | null;
 };
-const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
+const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,aberta,data_final,horas,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
 
 export type Worker = { id: string; nome: string; cargo: string; ativo: boolean; tem_salario: boolean; /** Com que usuário entra no aplicativo. */ usuario: string | null };
 export type Wage = { funcionario: string; mensal: number; horas: number };
@@ -49,8 +50,10 @@ export { parseNum } from '../num';
 export const typed = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(+n.toFixed(3)).replace('.', ','));
 
 const between = (a: string, b: string) => { const m = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5), d = m(b) - m(a); return (d < 0 ? d + 1440 : d) / 60; };
-/** Horas entre o começo e o fim. Fim antes do começo é virada de noite. */
-export const hours = (o: { inicio: string; fim: string }) => (o.inicio && o.fim ? between(o.inicio, o.fim) : 0);
+/** Horas trabalhadas: as do fechamento ou, nas ordens antigas, do começo ao fim. Fim antes do começo é virada de noite. */
+export const hours = (o: { inicio: string; fim: string; horas?: number | null; aberta?: boolean }) => (o.aberta ? 0 : o.horas ?? (o.inicio && o.fim ? between(o.inicio, o.fim) : 0));
+/** Quantos dias, contando o primeiro e o último. */
+export const days = (a: string, b: string) => { const n = Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1; return n === 1 ? '1 dia' : `${n} dias`; };
 export const span = (h: number) => { const m = Math.round(h * 60); return [m >= 60 && `${Math.floor(m / 60)}h`, (m % 60 || m < 60) && `${m % 60}min`].filter(Boolean).join(' '); };
 
 /** Serviços iguais juntos, com quantas vezes e quantas horas. O que mais aconteceu vem primeiro. */
@@ -68,6 +71,7 @@ export function sumCosts(list: Order[]): Sum {
     const c = o.ordens_custos;
     if (!c) continue;
     s.mao += c.mao_obra ?? 0; s.diesel += c.diesel ?? 0; s.produtos += c.produtos;
+    if (o.aberta) continue; // o resto só se sabe ao fechar
     if (c.mao_obra === null) s.noWage.push(o);
     if (c.diesel === null) s.noFuel.push(o);
   }
@@ -76,7 +80,7 @@ export function sumCosts(list: Order[]): Sum {
 }
 
 const FAIL: Record<string, string> = {
-  SOLO_TALHAO: 'Este talhão não existe mais. Escolha outro.', OS_DATA: 'A data não pode ser no futuro.', OS_ACESSO: 'Só o administrador e o Editor, com o plugin ativo, podem fazer isto.',
+  SOLO_TALHAO: 'Este talhão não existe mais. Escolha outro.', OS_DATA: 'A data não pode ser no futuro.', OS_FINAL: 'Confira a data final: ela não pode ser antes do início nem no futuro.', OS_HORAS: 'Confira o horímetro final e as horas.', OS_ACESSO: 'Só o administrador e o Editor, com o plugin ativo, podem fazer isto.',
   OS_CADASTRO: 'Um dos itens escolhidos não está mais no cadastro. Escolha de novo.', OS_SUMIU: 'Esta ordem foi excluída por outra pessoa.', OS_PRODUTO: 'Informe pelo menos um produto do estoque para este serviço.',
   ESTOQUE_VALOR: 'Confira a quantidade e o valor.', SERVICO_OPERADOR: 'Este operador não tem mais acesso. Escolha outro.', SERVICO_ACESSO: 'O Acompanhamento de serviço não está ativo nesta empresa.', SERVICO_REPETIDO: 'Este talhão já tem uma pintura deste serviço em aberto. Encerre em Acompanhar ao vivo, ou desmarque o envio para o operador.', ordens_funcionarios_nome: 'Já existe um funcionário com este nome.', ordens_equipamentos_nome: 'Já existe um cadastro com este nome e esta identificação.', estoque_itens_nome: 'Este produto já está cadastrado nesta unidade.',
   'violates foreign key': 'Já foi usado em uma ordem de serviço e faz parte do histórico. Desative em vez de excluir.',

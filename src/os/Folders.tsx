@@ -14,7 +14,7 @@ import { OrderForm } from './OrderForm';
 import { Page } from './Page';
 import { Registers } from './Registers';
 import { Stock } from './Stock';
-import { byService, canCare, check, hours, money, span, sumCosts, useSetup, type Order } from './store';
+import { byService, canCare, check, days, hours, money, span, sumCosts, useSetup, type Order } from './store';
 import { KindArt } from '../servico/Kinds';
 import { pct, daysOf, kindOf, type Service, type Services } from '../servico/store';
 import './os.css';
@@ -47,21 +47,21 @@ export function SoilFolder({ rows, campo, title, season, onBack }: { /** Só as 
   );
 }
 
-function OrderLine({ o, name, work, onSee, acts }: { o: Order; /** Pintura programada nesta ordem. */ work?: Service; onSee: (s: Service) => void; /** Talhão, quando a lista mistura vários. */ name?: string; acts?: { busy: boolean; edit: () => void; remove: () => void } }) {
+function OrderLine({ o, name, work, onSee, acts }: { o: Order; /** Pintura programada nesta ordem. */ work?: Service; onSee: (s: Service) => void; /** Talhão, quando a lista mistura vários. */ name?: string; acts?: { busy: boolean; edit: () => void; remove: () => void; close?: () => void } }) {
   const c = o.ordens_custos, cost = c && sumCosts([o]), diesel = o.diesel_gasto ?? o.abastecido;
   return (
     <li>
       <div>
         <b>OS {o.numero}</b>
-        <span>{[name, br(o.data), `das ${o.inicio.slice(0, 5)} às ${o.fim.slice(0, 5)} (${span(hours(o))})`].filter(Boolean).join(', ')}</span>
+        <span>{[name, br(o.data), o.aberta ? 'em aberto' : o.horas != null ? `${o.data_final && o.data_final !== o.data ? `até ${br(o.data_final)}, ` : ''}${span(o.horas)} em ${days(o.data, o.data_final ?? o.data)}` : `das ${o.inicio.slice(0, 5)} às ${o.fim.slice(0, 5)} (${span(hours(o))})`].filter(Boolean).join(', ')}</span>
         <p>{[o.funcionario_nome, o.maquina_nome, o.implemento_nome].filter(Boolean).join(', ')}</p>
-        {(o.hor_inicial !== null || diesel !== null) && <p>{[o.hor_inicial !== null && `Horímetro ${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)} (${num(o.hor_final! - o.hor_inicial, 1)} h)`, diesel !== null && `diesel ${num(diesel, 1)} L`, o.abastecido && `abastecido ${num(o.abastecido, 1)} L`].filter(Boolean).join(', ')}</p>}
+        {(o.hor_inicial !== null || diesel !== null) && <p>{[o.hor_inicial !== null && (o.aberta ? `Horímetro inicial ${num(o.hor_inicial, 1)}` : `Horímetro ${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)} (${num(o.hor_final! - o.hor_inicial, 1)} h)`), diesel !== null && `diesel ${num(diesel, 1)} L`, o.abastecido && `abastecido ${num(o.abastecido, 1)} L`].filter(Boolean).join(', ')}</p>}
         {o.ordens_produtos.length > 0 && <p>{o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}${o.area ? ` (${num(p.quantidade / o.area)} por ha)` : ''}`).join(', ')}</p>}
         {o.observacao && <p>{o.observacao}</p>}
         {work && <p className="os-work"><KindArt kind={work.tipo} color={kindOf(work.tipo).color} /><span>{work.status === 'programado' ? 'Pintura esperando o operador' : `Pintura ${pct(work.feito)} feita, ${daysOf(work)}`}</span>{work.status !== 'programado' && <button onClick={() => onSee(work)}>Ver no mapa</button>}</p>}
-        {cost && <p className="os-cost">{money(cost.total)}{(c!.mao_obra === null || c!.diesel === null) && ', falta valor para completar'}</p>}
+        {cost && <p className="os-cost">{money(cost.total)}{o.aberta ? ' até agora' : (c!.mao_obra === null || c!.diesel === null) && ', falta valor para completar'}</p>}
       </div>
-      {acts && <div className="acts"><button disabled={acts.busy} onClick={acts.edit}>Corrigir</button><button className="danger" disabled={acts.busy} onClick={acts.remove}>Excluir</button></div>}
+      {acts && <div className="acts">{o.aberta && acts.close && <button className="primary" disabled={acts.busy} onClick={acts.close}>Fechar OS</button>}<button disabled={acts.busy} onClick={acts.edit}>Corrigir</button><button className="danger" disabled={acts.busy} onClick={acts.remove}>Excluir</button></div>}
     </li>
   );
 }
@@ -77,11 +77,11 @@ export function OrdersPage({ data, user, orders, reload, costs = false, fresh = 
   const [removing, setRemoving] = useState<Order | null>(null);
   const { busy, error, act } = useAction(reload);
   const f = data.fields.find((x) => x.id === field), nameOf = (id: string) => { const x = data.fields.find((y) => y.id === id); return x ? `talhão ${x.number}` : 'talhão excluído'; };
-  const own = field ? orders.filter((o) => o.campo === field) : orders;
+  const all = field ? orders.filter((o) => o.campo === field) : orders, waiting = all.filter((o) => o.aberta), own = all.filter((o) => !o.aberta);
   const years = [...new Set(own.map((o) => o.data.slice(0, 4)))].sort().reverse(), y = year && years.includes(year) ? year : years[0];
   const list = own.filter((o) => o.data.slice(0, 4) === y), groups = byService(list), total = list.reduce((s, o) => s + hours(o), 0), most = Math.max(1, ...groups.map((g) => g.orders.length));
   const fields = data.fields.map((x) => ({ x, n: list.filter((o) => o.campo === x.id).length })).filter((r) => r.n).sort((a, b) => b.n - a.n || a.x.number.localeCompare(b.x.number, 'pt-BR', { numeric: true }));
-  const line = (o: Order, mixed: boolean) => <OrderLine key={o.id} o={o} name={mixed ? nameOf(o.campo) : undefined} work={services.list.find((s) => s.ordem === o.id)} onSee={(s) => act(() => onSee(s))} acts={care ? { busy, edit: () => setForm({ edit: o }), remove: () => setRemoving(o) } : undefined} />;
+  const line = (o: Order, mixed: boolean) => <OrderLine key={o.id} o={o} name={mixed ? nameOf(o.campo) : undefined} work={services.list.find((s) => s.ordem === o.id)} onSee={(s) => act(() => onSee(s))} acts={care ? { busy, edit: () => setForm({ edit: o }), remove: () => setRemoving(o), close: services.closeOrder && (() => services.closeOrder!(o)) } : undefined} />;
   const spent = adm ? sumCosts(list).total : 0;
   const back = () => { if (field && !first) { setField(undefined); setOpen(undefined); } else onBack(); };
   if (form) return <Editing data={data} user={user} field={field} edit={form.edit} season={season} orders={orders} services={services} onCancel={() => setForm(null)} onSaved={async (text) => { onNote(text); await Promise.all([reload(), services.load()]); setForm(null); }} />;
@@ -92,7 +92,8 @@ export function OrdersPage({ data, user, orders, reload, costs = false, fresh = 
       {error && <p className="warn" role="alert">{error}</p>}
       {adm && !field && tab === 'costs' ? <Costs data={data} orders={orders} onField={(id) => { setField(id); setOpen(undefined); }} /> : <>
       {years.length > 1 && <div className="chips solo-dates" role="group" aria-label="Ano">{years.map((v) => <button key={v} aria-pressed={v === y} onClick={() => { setYear(v); setOpen(undefined); }}>{v}</button>)}</div>}
-      {!list.length ? <p className="solo-soft">Nenhuma ordem de serviço nesta safra.</p> : <>
+      {waiting.length > 0 && <section className="os-open"><h3>{waiting.length === 1 ? '1 ordem em aberto' : `${waiting.length} ordens em aberto`}</h3>{care && <p className="solo-soft">Quando o serviço terminar, confira e feche com a data e o horímetro finais.</p>}<ul className="os-list">{waiting.map((o) => line(o, !field))}</ul></section>}
+      {!list.length ? <p className="solo-soft">Nenhuma ordem {waiting.length ? 'fechada' : 'de serviço'} nesta safra.</p> : <>
         <section><h3>Por serviço</h3>
           <ul className="os-groups">{groups.map((g) => (
             <li key={g.tipo} className={open === g.tipo ? 'open' : ''}>

@@ -352,6 +352,14 @@ async function main() {
   check('OS: excluir fica sinalizado, com o que ela tinha', (await sinais()).length === 3 && (await req(`/rest/v1/auditoria?empresa=eq.${A}&tipo=eq.excluiu&alvo=like.OS*&select=antes`, { t: adm })).j[0]?.antes?.abastecido === '15');
   check('OS: corrigir acerta o estoque', (await lanca(adm, os1, { produtos: [{ item: veneno, quantidade: 50 }] }, true)).j === nova.j && (await saldo()) === 50);
   check('OS: excluir devolve ao estoque', (await call(ed, 'ordem_excluir', { p_id: os1 })).s < 300 && (await saldo()) === 100);
+  const os9 = crypto.randomUUID(), fecha = (t, p) => call(t, 'ordem_fechar', { p_id: os9, p }), dia = new Date().toISOString().slice(0, 10), ver = async () => (await req(`/rest/v1/ordens?select=aberta,horas,data_final&id=eq.${os9}`, { t: adm })).j[0];
+  await lanca(ed, os9, { etapa: 'aberta', tipo: 'Gradagem', produtos: [], maquina: null, hor_inicial: null, hor_final: null });
+  check('OS em duas etapas: abre sem horas', (await ver())?.aberta === true && (await ver()).horas === null, await ver());
+  check('OS em duas etapas: não fecha sem horas nem no futuro', /OS_HORAS/.test((await fecha(adm, { data_final: dia })).j.message) && /OS_FINAL/.test((await fecha(adm, { data_final: '2099-01-01', horas: 3 })).j.message));
+  await fecha(ed, { data_final: dia, horas: 3 });
+  check('OS em duas etapas: fecha com data e horas', (await ver()).aberta === false && +(await ver()).horas === 3 && (await ver()).data_final === dia, await ver());
+  await call(adm, 'ordem_excluir', { p_id: os9 });
+  check('avisos: ninguém lê os celulares, e só o servidor envia', (await req('/rest/v1/aparelhos_aviso?select=*', { t: adm })).s >= 400 && (await call(adm, 'servico_avisar', { p_id: os9 })).s >= 400);
   check('OS: a tabela antiga está fechada', (await req('/rest/v1/solo_tratos', { t: adm, method: 'POST', body: { campo: 'zz-solo', tipo: 'Gradagem', data: '2026-02-01' } })).s >= 400);
   await req(`/rest/v1/solo_laudos?id=eq.${laudo}`, { t: ed, method: 'DELETE' });
   check('solo: editor não exclui', (await list(adm, 'solo_laudos')) === 1);

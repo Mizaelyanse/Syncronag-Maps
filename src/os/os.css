@@ -27,3 +27,5 @@
 .os-label { display: block; margin-bottom: 7px; } .os-kinds { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } .os-kinds button { padding: 11px 6px; font-size: 14px; } .os-kinds [aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); } .os-kinds .kind { width: 46px; height: 46px; }
 .os-paint.on { border-color: var(--accent); } .os-paint .check { font-weight: 600; }
 .os-work { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 8px !important; } .os-list .os-work .kind { display: grid; width: 28px; height: 28px; border-radius: 7px; }
+.os-open { margin-bottom: 22px; } .os-open > .os-list { margin-top: 10px; } .os-close label { display: block; margin-top: 12px; } .os-close details { margin-top: 14px; } .os-close summary { padding: 8px 0; cursor: pointer; } .os-total { margin-top: 12px; padding: 11px 13px; border-radius: 8px; background: var(--raise); }
+.os-close .os-work { flex-wrap: nowrap; } .os-close .os-work .kind { width: 40px; height: 40px; border-radius: 10px; }
