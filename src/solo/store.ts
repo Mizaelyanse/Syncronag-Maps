@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { cloud } from '../cloud';
+import { cloud, every } from '../cloud';
 import { hasPlugin } from '../pluginCatalog';
 import type { User } from '../session';
 import { read, soilKey, write } from '../storage';
@@ -18,9 +18,9 @@ export function useSoil(user: User | null) {
   const [rows, setRows] = useState<SoilRow[]>(() => { const v = on ? read(soilKey(user!.id)) : null; return Array.isArray(v) ? v : v?.rows ?? []; });
   const reload = useCallback(async () => {
     if (!on || !cloud) return;
-    const { data, error } = await cloud.from('solo_amostras').select(COLUMNS).order('data', { ascending: false }).order('de').limit(1000);
-    if (error) return;
-    setRows((old) => (JSON.stringify(old) === JSON.stringify(data) ? old : (data as SoilRow[])));
+    const data = await every<SoilRow>((from, to) => cloud!.from('solo_amostras').select(COLUMNS).order('data', { ascending: false }).order('de').order('id').range(from, to));
+    if (!data) return;
+    setRows((old) => (JSON.stringify(old) === JSON.stringify(data) ? old : data));
     write(soilKey(user!.id), data);
   }, [on, user?.id]);
   useEffect(() => {

@@ -56,7 +56,7 @@ O trajeto mudado em dois aparelhos é juntado por `src/mergeRoute.ts`, e a fazen
 
 O selo de auditoria é conferido em `?selo=CÓDIGO`, sem login.
 
-As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql`, `012_editor.sql`, `013_recuperar_acesso.sql`, `014_limites.sql`, `015_solo.sql`, `016_tv.sql`, `017_aceite_unico.sql`, `018_visitante_operador.sql`, `019_enviar_auditoria.sql`, `020_tratos.sql`, `021_ordens_servico.sql`, `022_por_safra.sql`, `023_ordens_estoque.sql`, `024_sinalizar.sql` e `025_noticias.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
+As permissões são aplicadas no banco (`supabase/schema.sql` e `002_pastas_auditoria_avisos.sql`, `003_aceite_termos.sql`, `004_plugins.sql`, `005_funcoes_pedidos_selo.sql`, `006_agendamento.sql`, `007_codigo_celular.sql`, `008_logo_uso.sql`, `009_seguranca.sql`, `010_financeiro.sql`, `011_agendamento.sql`, `012_editor.sql`, `013_recuperar_acesso.sql`, `014_limites.sql`, `015_solo.sql`, `016_tv.sql`, `017_aceite_unico.sql`, `018_visitante_operador.sql`, `019_enviar_auditoria.sql`, `020_tratos.sql`, `021_ordens_servico.sql`, `022_por_safra.sql`, `023_ordens_estoque.sql`, `024_sinalizar.sql`, `025_noticias.sql`, `026_excluir_empresa.sql` e `027_auditoria_geral.sql`, nesta ordem) e na função `supabase/functions/acessos`, não só na tela.
 Os dados ficam no aparelho e sincronizam com a empresa. Se dois administradores alterarem o mesmo item sem internet, vale o último envio.
 
 ## Plugins

@@ -40,12 +40,7 @@ export const CATEGORIES = ['Herbicida', 'Inseticida', 'Fungicida', 'Adjuvante', 
 export const UNITS = ['L', 'mL', 'kg', 'g', 't', 'un', 'saco'];
 
 export const money = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-/** Lê "1.234,5", "2.000" (dois mil) e "12.5". Vazio dá null, e o que não é número dá NaN. */
-export function parseNum(v: string): number | null {
-  const t = v.trim();
-  if (!t) return null;
-  return +(t.includes(',') || /^[1-9]\d{0,2}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t);
-}
+export { parseNum } from '../num';
 export const typed = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(+n.toFixed(3)).replace('.', ','));
 
 const between = (a: string, b: string) => { const m = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5), d = m(b) - m(a); return (d < 0 ? d + 1440 : d) / 60; };

@@ -45,6 +45,7 @@ async function visitors(sup, adm, ed, A, B) {
   check('visitante: entra só com empresa e número', me?.nome === 'Paulo' && !!me.venceEm && me.trocarSenha === false && me.papel === 'TECNICO', t);
   check('visitante: número errado e de outra empresa não entram', /incorretos/.test(await visit(A, '00000000')) && /incorretos/.test(await visit(B, v.numero)));
   check('visitante: não troca senha nem cria gente', (await fn(t, { acao: 'trocar_minha_senha', nova: S + 'x' })).s >= 400 && (await make('x', 24, t)).s >= 400);
+  check('visitante: não muda os próprios dados', (await fn(t, { acao: 'minha_conta', nome: 'Outro Nome', login: 'outro.nome' })).s >= 400);
   check('visitante: não vira outra função', /prazo/.test((await fn(adm, { acao: 'mudar_funcao', id: v.id, funcao: 'OPERADOR' })).j.erro));
   check('visitante: o número não aparece para ninguém', (await req('/rest/v1/visitas?select=numero', { t: adm })).s >= 400);
   const again = (await fn(adm, { acao: 'trocar_senha', id: v.id })).j;
@@ -166,6 +167,7 @@ async function billing(sup, adm, B) {
   check('salvar financeiro', (await save()).s === 200);
   const row = async () => (await req(`/rest/v1/financeiro?empresa=eq.${B}`, { t: sup })).j[0];
   check('valor em reais', Number((await row()).valor) === 1149.9, await row());
+  await save({ valor: '149.90' }); check('valor com ponto no lugar da vírgula', Number((await row()).valor) === 149.9, await row());
   check('ADM não vê o financeiro', (await req('/rest/v1/financeiro', { t: adm })).j.length === 0 && (await fn(adm, { acao: 'salvar_financeiro', empresa: B })).s >= 400);
   const pay = async () => fn(sup, { acao: 'registrar_pagamento', empresa: B, referente: (await row()).vence_em });
   await pay();
@@ -244,6 +246,7 @@ async function main() {
   check('ADM cria operador', (await fn(adm, { acao: 'criar_usuario', nome: 'Novo', login: 'novo', senha: S, funcao: 'OPERADOR' })).s === 200);
   await visitors(sup, adm, ed, A, B);
   check('o novo operador entra', !!(await signIn(A, 'novo', S)));
+  check('plugin que não existe é recusado', (await fn(adm, { acao: 'pedir_plugin', plugin: 'constructor' })).s >= 400);
   check('ADM pede plugin', (await fn(adm, { acao: 'pedir_plugin', plugin: 'trajeto' })).s === 200);
   check('suporte libera plugin', (await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'trajeto', ativo: true })).s === 200);
   check('plugin aparece no perfil', (await req('/rest/v1/rpc/meu_perfil', { t: adm, method: 'POST', body: {} })).j.plugins?.includes('trajeto'));

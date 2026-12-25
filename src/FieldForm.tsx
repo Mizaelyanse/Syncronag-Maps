@@ -1,3 +1,4 @@
+import { leading } from './num';
 import type { ReactNode } from 'react';
 import type { Effective } from './planting';
 import type { Crop, Field, Planting } from './types';
@@ -24,7 +25,7 @@ type Props = {
 export function FieldForm({ field, planting, crops, season, history, duplicate, onNavigate, onField, onPlanting, onClose, onDelete, extra }: Props) {
   const crop = crops.find((c) => c.id === planting.cropId);
   const ha = hectares(field.geometry);
-  const perHa = parseFloat((planting.yield ?? '').replace(',', '.'));
+  const perHa = leading(planting.yield);
   const [lng, lat] = labelPoint(field.geometry);
   const set = (k: keyof Planting) => (e: { target: { value: string } }) => onPlanting({ [k]: e.target.value }, field.id + k);
 

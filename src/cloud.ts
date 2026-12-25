@@ -7,6 +7,17 @@ const KEY = import.meta.env.VITE_SUPABASE_KEY as string | undefined;
 
 export const cloud = URL && KEY ? createClient(URL, KEY) : null;
 
+/** O servidor devolve no máximo mil linhas por vez: busca página por página. `null` quando a internet falha no meio. */
+export async function every<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[] | null> {
+  const all: T[] = [];
+  for (;;) {
+    const { data, error } = await page(all.length, all.length + 999);
+    if (error) return null;
+    all.push(...(data as T[]));
+    if ((data as T[]).length < 1000) return all;
+  }
+}
+
 const PAGE = 500;
 /** O que os plugins criam fica em tabela própria, para não atrapalhar versões antigas do aplicativo. */
 export type Table = 'maps_items' | 'maps_plugin_items';

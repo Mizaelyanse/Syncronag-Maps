@@ -96,7 +96,7 @@ export function useSession() {
     const old = now.current;
     await cloud!.auth.signOut({ scope: 'local' });
     // quem só consulta não fica com cópia; quem edita pode ter alterações não enviadas
-    if (old) drop(soilKey(old.id));
+    if (old) { drop(soilKey(old.id)); drop(ordersKey(old.id)); }
     if (old && !canEdit(old)) drop(keyOf(old.id));
     set(null);
     setNotice(ended(old) ? ENDED : 'Acesso bloqueado. Fale com o administrador da empresa ou com o suporte.');
@@ -117,7 +117,7 @@ export function useSession() {
     const expire = () => {
       const old = now.current;
       if (!ended(old)) return false;
-      drop(keyOf(old!.id)); drop(soilKey(old!.id));
+      drop(keyOf(old!.id)); drop(soilKey(old!.id)); drop(ordersKey(old!.id));
       set(null);
       setNotice(ENDED);
       cloud!.auth.signOut({ scope: 'local' }).catch(() => {});

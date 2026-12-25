@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { cloud } from './cloud';
+import { cloud, every } from './cloud';
 import { access, code, type User } from './session';
 import { Modal, PROFILE_COLUMNS, TicketDialog, useAction, Users, values, type Profile, type Ticket } from './Access';
 import { Audit } from './Audit';
@@ -54,10 +54,10 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   const loadAll = useCallback(async () => {
     cloud!.from('financeiro').select('empresa,plano,valor,periodo,vence_em,avisar,dias').then(({ data }) => { if (data) setBills(Object.fromEntries((data as Bill[]).map((b) => [b.empresa, b]))); });
     cloud!.rpc('uso_das_empresas').then(({ data }) => { if (data) setUsed(Object.fromEntries((data as { empresa: string; ultimo: string | null }[]).map((u) => [u.empresa, u.ultimo]))); });
-    const [c, p, g] = await Promise.all([cloud!.from('empresas').select('*').order('nome'), cloud!.from('perfis').select(PROFILE_COLUMNS).order('nome'), cloud!.from('plugins').select('empresa,plugin,status,pedido_por')]);
+    const [c, p, g] = await Promise.all([cloud!.from('empresas').select('*').order('nome'), every<Profile>((from, to) => cloud!.from('perfis').select(PROFILE_COLUMNS).order('nome').order('id').range(from, to)), cloud!.from('plugins').select('empresa,plugin,status,pedido_por')]);
     if (g.data) setPlugins(g.data as PluginRow[]);
-    setFailed(!!(c.error || p.error || g.error));
-    if (c.data && p.data) { setCompanies(c.data as Company[]); setProfiles(p.data as unknown as Profile[]); }
+    setFailed(!!(c.error || !p || g.error));
+    if (c.data && p) { setCompanies(c.data as Company[]); setProfiles(p); }
   }, []);
   const reload = useCallback(async () => { await Promise.all([loadAll(), loadRequests(), loadRecoveries()]); }, []);
   const lost = recoveries.filter((r) => r.status === 'aberto');
@@ -88,7 +88,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
       <header>
         <button className="burger" aria-label="Abrir menu" onClick={() => setPanel('menu')}><Icon name="menu" /></button>
         <img src="./icon.svg" alt="" width="30" height="30" />
-        <h1>Syncronag Maps, suporte</h1>
+        <h1><span>Syncronag Maps, </span>suporte</h1>
         <span className="who">{me.nome}</span>
         <button className="top-key" aria-label="Trocar senha" onClick={onPassword}><Icon name="key" /><span>Trocar senha</span></button>
         <button className="bell" aria-label={openCount ? `Notificações, ${openCount} pedidos abertos` : 'Notificações'} onClick={() => go('home')}><Icon name="bell" />{openCount > 0 && <i>{openCount}</i>}</button>

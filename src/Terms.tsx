@@ -3,7 +3,7 @@ import { Modal } from './Access';
 import { cloud } from './cloud';
 
 /** Versão do texto, gravada junto com o aceite. Mudar não pede aceite de novo. */
-const EDITION = '2026-12-24';
+const EDITION = '2026-12-25';
 
 function Text() {
   return (
@@ -25,6 +25,7 @@ function Text() {
         <li><b>Cadastro:</b> nome, usuário e empresa. Da empresa, também proprietário, responsável, telefone, e-mail, endereço e CNPJ ou CPF, quando informados.</li>
         <li><b>Mapas:</b> talhões, culturas, safras, observações e trajetos.</li>
         <li><b>Análises de solo:</b> o laudo em PDF que o administrador enviar, com os nomes e o endereço escritos nele, só ele abre. Os resultados aparecem para a empresa na ficha do talhão. O arquivo é lido no próprio aparelho.</li>
+        <li><b>Ordens de serviço e estoque:</b> nome e cargo dos funcionários da fazenda, salário, máquinas, produtos, horários e serviços feitos, quando a empresa cadastrar. O salário só o administrador vê. Quem cadastra um funcionário deve avisar a ele que o serviço fica registrado.</li>
         <li><b>TV da fazenda:</b> a tela que o administrador ligar mostra, sem login, os mapas e o que ele escolher, inclusive o nome de quem fez cada mudança. Ele desliga a TV quando quiser.</li>
         <li><b>Registro de atividades:</b> entradas no sistema, criações, alterações e exclusões, com nome, data e hora. O administrador da empresa e o nosso suporte podem consultar.</li>
         <li><b>Uso e aparelhos:</b> data do último uso, versão do sistema e em quais aparelhos a conta está aberta. Você vê e encerra os seus em Minha conta.</li>
@@ -43,12 +44,13 @@ function Text() {
         <li><b>Supabase:</b> guarda os dados do sistema, em servidores em São Paulo.</li>
         <li><b>Esri:</b> fornece as imagens de satélite e recebe a região do mapa que está na tela e o endereço de internet do aparelho.</li>
         <li><b>OpenStreetMap:</b> recebe o texto digitado na busca de lugares.</li>
+        <li><b>Notícias na TV:</b> os títulos vêm da Conab e do Ministério da Agricultura, buscados pelo nosso servidor. Nada da fazenda é enviado a eles.</li>
         <li><b>GitHub:</b> hospeda o site e o arquivo do aplicativo.</li>
         <li><b>Google Maps:</b> só se você tocar em "Abrir no Google Maps".</li>
       </ul>
       <p>Não vendemos dados e não mostramos anúncios.</p>
       <h3>Por quanto tempo</h3>
-      <p>Os dados ficam guardados enquanto a empresa usar o sistema. O aparelho mantém uma cópia para funcionar sem internet, apagada ao sair da conta. Também guardamos cópias de segurança dos mapas por 14 dias, para recuperar algo perdido.</p>
+      <p>Os dados ficam guardados enquanto a empresa usar o sistema. O aparelho mantém uma cópia para funcionar sem internet, apagada ao sair da conta. Também guardamos cópias de segurança dos mapas, das ordens de serviço, do estoque e das análises de solo por 14 dias, e o que é apagado do mapa por 30 dias, para recuperar algo perdido.</p>
       <h3>Exclusão</h3>
       <ul>
         <li>Você pede a exclusão do seu perfil em <b>Minha conta</b>. O administrador exclui editores e operadores direto, e pede a exclusão da empresa. O acesso de visitante dura até 72 horas e é apagado sozinho depois do prazo.</li>

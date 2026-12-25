@@ -11,21 +11,25 @@ const exige = (ok: unknown, msg: string) => { if (!ok) throw new Recusa(msg); };
 const certo = <T>({ data, error }: { data: T; error: unknown }) => { if (error) throw error; return data; };
 const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 // mesma regra de src/session.ts
+/** "1.234,50", "149,90" e "149.90". Ponto só separa milhar quando vêm três números depois. */
+const emReais = (v: unknown) => { const t = String(v).trim(); return Number(t.includes(',') || /^[1-9]\d{0,2}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t); };
 const codigo = (v: unknown, extra = '') => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(new RegExp(`[^a-z0-9${extra}]+`, 'g'), '-').replace(/^[-.]+|[-.]+$/g, '');
 
 // mesmos códigos de src/pluginCatalog.ts
-const PLUGINS: Record<string, string> = { trajeto: 'Rotas', locais: 'Locais e áreas especiais', solo: 'Análise de solo', tv: 'TV da fazenda', ordens: 'Ordem de serviço', estoque: 'Estoque' };
+// sem os nomes que todo objeto herda, como "constructor": o que chega de fora é procurado aqui
+const lista = <T>(v: Record<string, T>): Record<string, T> => Object.assign(Object.create(null), v);
+const PLUGINS = lista({ trajeto: 'Rotas', locais: 'Locais e áreas especiais', solo: 'Análise de solo', tv: 'TV da fazenda', ordens: 'Ordem de serviço', estoque: 'Estoque' });
 // um não funciona sem o outro: são pedidos, ativados e desativados juntos
-const PAR: Record<string, string> = { ordens: 'estoque', estoque: 'ordens' };
+const PAR = lista({ ordens: 'estoque', estoque: 'ordens' });
 const juntos = (plugin: string) => [plugin, PAR[plugin]].filter(Boolean);
 const nomeDe = (plugin: string) => (PAR[plugin] ? `${PLUGINS.ordens} e ${PLUGINS.estoque}` : PLUGINS[plugin]);
 // função é o nome; papel é o poder. Mesma lista de src/session.ts
-const FUNCOES: Record<string, { papel: string; nome: string }> = {
+const FUNCOES = lista<{ papel: string; nome: string }>({
   ADM: { papel: 'ADM', nome: 'administrador' }, TI: { papel: 'ADM', nome: 'TI' },
   EDITOR: { papel: 'EDITOR', nome: 'editor' },
   OPERADOR: { papel: 'TECNICO', nome: 'operador' }, TECNICO: { papel: 'TECNICO', nome: 'técnico' }, VISITANTE: { papel: 'TECNICO', nome: 'visitante' },
   SUPORTE: { papel: 'SUPORTE', nome: 'suporte' },
-};
+});
 /** Regras do banco, em 018_visitante_operador.sql. */
 const CHEIO: Record<string, string> = { ADM: '2 administradores', EDITOR: '2 editores', VISITANTE: '4 visitantes com acesso valendo', OPERADOR: '80 operadores' };
 /** Poderes que o ADM (ou TI) da empresa cria, bloqueia, muda e exclui. ADM e TI são com o suporte. */
@@ -259,6 +263,7 @@ async function criarUsuario(empresa: string, funcao: string, u: any): Promise<{ 
 // ---------- 1. Qualquer usuário: a própria conta ----------
 async function daConta(eu: Perfil, b: any) {
   if (b.acao === 'minha_conta') {
+    exige(eu.funcao !== 'VISITANTE', 'Os dados do visitante são mudados pelo administrador da fazenda.');
     const { login, nome } = conferirPessoa(b);
     if (login === eu.login && nome === eu.nome) return { login };
     if (login !== eu.login) {
@@ -525,7 +530,7 @@ async function doSuporte(eu: Perfil, b: any) {
   }
   // o ADM lê a auditoria da empresa: o que é do financeiro fica registrado na pasta do suporte
   if (b.acao === 'salvar_financeiro') {
-    const valor = String(b.valor ?? '').trim() === '' ? null : Number(String(b.valor).replace(/\./g, '').replace(',', '.'));
+    const valor = String(b.valor ?? '').trim() === '' ? null : emReais(b.valor);
     exige(valor === null || (Number.isFinite(valor) && valor >= 0 && valor < 1e9), 'Valor inválido. Exemplo: 149,90.');
     const vence = String(b.vence_em ?? '');
     exige(!vence || (/^\d{4}-\d{2}-\d{2}$/.test(vence) && !Number.isNaN(Date.parse(vence))), 'Data de vencimento inválida.');

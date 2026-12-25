@@ -24,7 +24,7 @@ export function Copies({ company }: { company: { codigo: string; nome: string; e
     setDone(`Os mapas voltaram para ${when(c.ate)}. Para desfazer, use a cópia "${WHY['antes de voltar']}".`);
   });
   return <>
-    <p className="hint">Toda madrugada o sistema guarda os mapas que mudaram, por 14 dias. Usuários, auditoria e financeiro não fazem parte da cópia.</p>
+    <p className="hint">Toda madrugada o sistema guarda os mapas que mudaram, por 14 dias. Ordens de serviço, estoque, cadastros e análises de solo também são guardados, sem os PDFs dos laudos, mas não aparecem nesta lista nem voltam por aqui.</p>
     {error && <p className="warn" role="alert">{error}</p>}
     {done && !busy && <p className="done" role="status">{done}</p>}
     {list && (list.length ? (

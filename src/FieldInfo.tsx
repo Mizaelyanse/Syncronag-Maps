@@ -1,3 +1,4 @@
+import { leading } from './num';
 import type { ReactNode } from 'react';
 import type { Effective } from './planting';
 import type { Crop, Field } from './types';
@@ -12,7 +13,7 @@ const date = (v?: string) => v?.split('-').reverse().join('/');
 /** Ficha do talhão para consulta: de quem não edita, e do Editor no celular, onde um toque sem querer não pode mudar nada. */
 export function FieldInfo({ field, planting: p, crop, season, history, onClose, onNavigate, edit, extra }: Props) {
   const ha = hectares(field.geometry);
-  const perHa = parseFloat((p.yield ?? '').replace(',', '.'));
+  const perHa = leading(p.yield);
   const unit = crop?.unit ?? 'sc/ha';
   const [lng, lat] = labelPoint(field.geometry);
   const rows: [string, string | undefined][] = [

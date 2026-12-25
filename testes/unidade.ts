@@ -7,6 +7,8 @@ import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { isPerennial, patched, plantingAt } from '../src/planting';
 import { flags, hours, parseNum, sumCosts, type Order } from '../src/os/store';
+import { leading } from '../src/num';
+import { every } from '../src/cloud';
 import { pickNews } from '../src/tv/api';
 import { ler } from '../supabase/functions/noticias/ler';
 import { isHere, seasonOf, setPresent, splitHere, startHere, withoutSeason } from '../src/presence';
@@ -283,4 +285,13 @@ test('notícias: primeiro o que a fazenda planta, sem aviso de pauta e sem coisa
   const got = pickNews([n('Exportação de carne bate recorde', '2026-12-23'), n('Preço do café despenca em Minas'), n('AVISO DE PAUTA – Safra de café'), n('Safra de cana cresce', '2026-10-01'), n('Ministro recebe comitiva'), n('Ministério entrega R$ 9 milhões em obras'), n('Produção de cana-de-açúcar aumenta')], ['Café', 'Cana-de-açúcar', 'Milho'], new Date(2026, 11, 24));
   assert.deepEqual(got.map((x) => x.split(': ')[1]), ['Preço do café despenca em Minas', 'Produção de cana-de-açúcar aumenta', 'Exportação de carne bate recorde']);
   assert.ok(got[0].startsWith('Conab, 20/12: '));
+});
+
+test('produtividade com ponto de milhar não vira um número mil vezes menor', () => {
+  assert.deepEqual(['4.500', '62,5', '62.5', '1.250,5', '62 sacas', '', 'boa', undefined].map((v) => leading(v)), [4500, 62.5, 62.5, 1250.5, 62, 0, 0, 0]);
+});
+test('listas com mais de mil linhas chegam inteiras, e pela metade não valem', async () => {
+  const rows = Array.from({ length: 2300 }, (_, i) => i);
+  assert.deepEqual(await every((a, b) => Promise.resolve({ data: rows.slice(a, b + 1), error: null })), rows);
+  assert.equal(await every((a, b) => Promise.resolve(a ? { data: null, error: 'x' } : { data: rows.slice(a, b + 1), error: null })), null);
 });

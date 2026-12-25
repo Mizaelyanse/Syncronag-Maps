@@ -1,3 +1,4 @@
+import { parseNum } from '../num';
 import { seasonOf } from '../presence';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, useAction } from '../Access';
@@ -19,7 +20,7 @@ const MAX = 5 * 1024 * 1024;
 function Lime({ current, ha }: { current: Latest; ha: number }) {
   const [target, setTarget] = useState(String(TARGET_V)), [prnt, setPrnt] = useState('80');
   if (!isTop(current.main)) return null;
-  const n = (s: string) => +s.replace(',', '.'), t = lime(current.main.valores, n(target), n(prnt));
+  const n = (s: string) => parseNum(s) ?? 0, t = lime(current.main.valores, n(target), n(prnt));
   if (t === null || Number.isNaN(t)) return null;
   return (
     <section>
