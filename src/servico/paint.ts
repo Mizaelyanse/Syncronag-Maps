@@ -32,8 +32,8 @@ export function makeGrid(g: Polygon, /** Como era até a 1.31, para abrir o que 
 export const pixels = (g: Grid, i: number) => { const at = g.inside[i], c = at % g.cols, out = [i]; for (const n of [c ? at - 1 : -1, c < g.cols - 1 ? at + 1 : -1, at - g.cols, at + g.cols]) if (n >= 0 && n < g.index.length && g.index[n]) out.push(g.index[n] - 1); return out; };
 export const blank = (g: Grid): Mask => new Uint8Array(g.inside.length);
 
-/** Quanto pinta para cada lado: a largura do implemento, mais 30% e mais 4 m do erro do GPS, sem passar de 90% a mais. */
-export const reachOf = (width: number) => (width + Math.min(width * 0.3 + 4, width * 0.9)) / 2;
+/** Quanto pinta para cada lado: a largura do implemento, mais 3 m de folga do GPS ao todo. Em implemento estreito, no máximo 90% a mais. */
+export const reachOf = (width: number) => (width + Math.min(3, width * 0.9)) / 2;
 
 /** Pinta o caminho de `a` até `b`. Devolve se algo mudou. */
 export function stamp(g: Grid, m: Mask, a: Position, b: Position, reach: number): boolean {

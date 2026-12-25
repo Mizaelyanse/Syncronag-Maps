@@ -321,7 +321,7 @@ test('pintura: só dentro do talhão, com a largura do implemento', () => {
   assert.equal(stamp(grid, m, spot(g, -50, -200), spot(g, 250, -200), 10), false);
   stamp(grid, m, spot(g, -50, 50), spot(g, 250, 50), 10);
   assert.ok(percent(m) >= 19 && percent(m) <= 21, String(percent(m)));
-  assert.deepEqual([12, 2].map((w) => +reachOf(w).toFixed(2)), [9.8, 1.9]);
+  assert.deepEqual([18, 12, 2].map((w) => +reachOf(w).toFixed(2)), [10.5, 7.5, 1.9]); // 3 m a mais ao todo
 });
 test('pintura: fecha a falha pequena e deixa a grande', () => {
   const g = lot(200, 100), grid = makeGrid(g), all = blank(grid).fill(1), hole = (east: number, size: number) => { for (let i = 0; i < grid.inside.length; i++) { const c = (grid.inside[i] % grid.cols) * grid.cell, r = Math.floor(grid.inside[i] / grid.cols) * grid.cell; if (Math.abs(c - east) < size / 2 && Math.abs(r - 50) < size / 2) all[i] = 0; } };
@@ -369,7 +369,8 @@ test('serviço: de carro, a 50 km/h, entrando de fora, pinta a faixa inteira des
   const a = drive(lot(400, 1400), 20), b = drive(lot(400, 1400), 20);
   for (let s = -300; s <= 1700; s += 14) a.go(200, s, 1, 12);
   for (let s = -300; s <= 1700; s += 110) b.go(200, s, 8, 40); // GPS falhando, uma posição a cada 8 s
-  assert.ok(a.pct() >= 7 && a.pct() <= 8, String(a.pct()));
+  assert.ok(a.pct() >= 5.2 && a.pct() <= 6.3, // 23 m de 400
+    String(a.pct()));
   assert.ok(Math.abs(b.pct() - a.pct()) < 0.5, String(b.pct())); // só a saída do talhão pode faltar um pedaço
 });
 test('pincelada: manobra fora da divisa não deixa pingo', () => {

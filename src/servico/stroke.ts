@@ -35,7 +35,7 @@ export function straighten(s: Stroke, slack: number): Stroke {
   return s.filter((_, i) => keep[i]);
 }
 /** Quanto o caminho pode ser endireitado, conforme a largura. */
-export const slackOf = (reach: number) => Math.max(0.5, Math.min(2.5, reach * 0.16));
+export const slackOf = (reach: number) => Math.max(0.5, Math.min(2.5, reach * 0.21));
 /** Arredonda as curvas, sem mexer nas retas. */
 export function curve(s: Stroke): Stroke {
   let out = s;
