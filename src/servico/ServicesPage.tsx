@@ -7,12 +7,12 @@ import { Page } from '../os/Page';
 import { today } from '../os/store';
 import { Manage } from './FieldWork';
 import { KindArt } from './Kinds';
-import { call, colorOf, isOpen, KINDS, kindOf, stateOf, useOperators, type Kind, type Operator, type Service, type Services } from './store';
+import { pct, call, colorOf, isOpen, KINDS, kindOf, stateOf, useOperators, type Kind, type Operator, type Service, type Services } from './store';
 
 const br = (d: string) => d.split('-').reverse().join('/');
 
 /** Programar e acompanhar os serviços em aberto, um tipo por vez. É do administrador e do Editor. */
-export function ServicesPage({ data, fields, services, planning, onShow, onBack }: { data: Data; /** Talhões da fazenda aberta. */ fields: Field[]; services: Services; planning?: boolean; onShow: (campo: string) => void; onBack: () => void }) {
+export function ServicesPage({ data, fields, services, planning, onOrder, onShow, onBack }: { data: Data; /** Talhões da fazenda aberta. */ fields: Field[]; services: Services; planning?: boolean; /** Com a Ordem de serviço, é por ela que se manda um serviço. */ onOrder?: () => void; onShow: (campo: string) => void; onBack: () => void }) {
   const [adding, setAdding] = useState(!!planning);
   const operators = useOperators(true);
   const open = services.list.filter((s) => isOpen(s) && data.fields.some((f) => f.id === s.campo));
@@ -24,7 +24,7 @@ export function ServicesPage({ data, fields, services, planning, onShow, onBack 
   return (
     <Page icon="pin" title="Serviço no campo" back={adding && !planning ? 'Voltar' : 'Mapa'} onBack={() => (adding && !planning ? setAdding(false) : onBack())}>
       {adding ? <Plan data={data} fields={fields} start={planning ? null : kind} operators={operators} onDone={async (k) => { await services.load(); setKind(k); setAdding(false); }} /> : <>
-        <div className="solo-title"><div><h2>Acompanhar ao vivo</h2><p>Os serviços em aberto. Os encerrados ficam dentro de cada talhão, na pasta Serviços.</p></div><button className="primary" onClick={() => setAdding(true)}>Programar serviço</button></div>
+        <div className="solo-title"><div><h2>Acompanhar ao vivo</h2><p>Os serviços em aberto. Os encerrados ficam dentro de cada talhão, na pasta Serviços.</p></div><button className="primary" onClick={onOrder ?? (() => setAdding(true))}>Programar serviço</button></div>
         <div className="sv-tabs" role="group" aria-label="Tipo de serviço">{KINDS.map((k) => { const of = open.filter((s) => s.tipo === k.id); return <button key={k.id} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}><KindArt kind={k.id} color={k.color} /><b>{k.name}</b><small>{of.length ? `${of.length} em aberto` : 'Nenhum'}</small>{of.some((s) => s.status === 'andando') && <i aria-label="Alguém trabalhando agora" />}</button>; })}</div>
         {shown.length ? <ul className="sv-list">{shown.map((s) => {
           const people = crew(s), quiet = s.status === 'andando' && !people.length;
@@ -34,7 +34,7 @@ export function ServicesPage({ data, fields, services, planning, onShow, onBack 
               <div>
                 <b>Talhão {number(s)}{s.tipo === 'plantio' && `, ${data.crops.find((c) => c.id === s.cultura)?.name.toLowerCase() ?? 'cultura excluída'}`}</b>
                 <span>{quiet ? 'Sem sinal do celular há alguns minutos' : stateOf(s)}{people.length > 0 && `: ${people.join(', ')}`}{s.status === 'programado' && ` para ${br(s.dia)}`}{s.status !== 'andando' && s.operador && `, ${operators.find((o) => o.id === s.operador)?.nome ?? 'operador sem acesso'}`}{s.ordem && ', com ordem de serviço'}{s.status === 'parado' && `, desde ${when(s.mudou_em)}`}</span>
-                {s.status !== 'programado' && <div className="sv-bar"><i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i><b>{s.feito}%</b></div>}
+                {s.status !== 'programado' && <div className="sv-bar"><i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i><b>{pct(s.feito)}</b></div>}
                 <div className="row"><button onClick={() => onShow(s.campo)}>Ver no mapa</button><Manage s={s} services={services} number={number(s)} /></div>
               </div>
             </li>

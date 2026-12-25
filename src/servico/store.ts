@@ -9,6 +9,7 @@ import type { User } from '../session';
 import { read, servicesKey, workingKey, write, drop } from '../storage';
 import type { Crop } from '../types';
 import { closed, makeGrid, reachOf } from './paint';
+export { pct } from './paint';
 import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write as writePaint, type Paint } from './stroke';
 import { BLUR, newRun, step, tick, type Phase, type Run } from './run';
 
@@ -114,7 +115,9 @@ export function useServices(user: User | null) {
     const contorno = areas.current[s.id] ?? (areas.current[s.id] = (a!.data as { contorno: Polygon }).contorno);
     return { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: paintOf({ id: s.id, contorno, largura: s.largura }, (p.data as { pintura: string }[]).map((x) => x.pintura)).shape } };
   }, []);
-  return useMemo(() => ({ on, boss, list, paint, crew, load, recall }), [on, boss, list, paint, crew, load, recall]);
+  /** Em aberto, a porcentagem sai da própria pintura: tem a casa decimal e anda ao vivo. */
+  const exact = useMemo(() => list.map((s) => { const p = isOpen(s) && s.contorno && Object.values(paint[s.id] ?? {}).filter(Boolean); return p && p.length ? { ...s, feito: paintOf(s, p).percent } : s; }), [list, paint]);
+  return useMemo(() => ({ on, boss, list: exact, paint, crew, load, recall }), [on, boss, exact, paint, crew, load, recall]);
 }
 export type Services = ReturnType<typeof useServices>;
 export type Operator = { id: string; nome: string };
@@ -147,7 +150,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
 
   const flush = useCallback(async () => {
     for (const e of [...saved.current.endings]) {
-      try { await call('servico_enviar', { p_id: e.id, p_pintura: e.paint, p_feito: e.feito, p_estado: e.estado }); } catch { return; }
+      try { await call('servico_enviar', { p_id: e.id, p_pintura: e.paint, p_feito: Math.floor(e.feito), p_estado: e.estado }); } catch { return; }
       saved.current.endings = saved.current.endings.filter((x) => x !== e);
       keep();
     }
@@ -157,7 +160,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     const w = live.current;
     if (!w) return;
     try {
-      const r = await call('servico_enviar', { p_id: w.service.id, p_pintura: tidy(w), p_feito: whole().percent, p_estado: w.run.phase === 'fora' ? 'parado' : 'andando', p_lng: w.run.last?.p[0] ?? null, p_lat: w.run.last?.p[1] ?? null });
+      const r = await call('servico_enviar', { p_id: w.service.id, p_pintura: tidy(w), p_feito: Math.floor(whole().percent), p_estado: w.run.phase === 'fora' ? 'parado' : 'andando', p_lng: w.run.last?.p[0] ?? null, p_lat: w.run.last?.p[1] ?? null });
       if (live.current !== w) return;
       w.sent = true;
       w.dirty = false;
@@ -253,7 +256,8 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
 }
 
 /** O que os serviços mudam no mapa: a cor de fundo de cada talhão e os pedaços pintados por cima. */
-export function workOf(services: Services, working: Working | null, safra: string, crops: Crop[]) {
+export const percentOf = (s: Area, texts: string[]) => paintOf(s, texts).percent;
+export function workOf(services: Pick<Services, 'list' | 'paint'>, working: Working | null, safra: string, crops: Crop[]) {
   const base: Record<string, string> = {}, painted: Feature[] = [];
   // do mais antigo para o mais novo: o último serviço é o que aparece
   for (const s of [...services.list].reverse()) {
@@ -266,7 +270,7 @@ export function workOf(services: Services, working: Working | null, safra: strin
     }
     if ((s.status === 'programado' && !mine) || !s.contorno) continue;
     if (s.tipo === 'plantio') base[s.campo] = BARE;
-    painted.push({ type: 'Feature', properties: { color }, geometry: { type: 'MultiPolygon', coordinates: mine?.shape ?? paintOf(s, Object.values(services.paint[s.id] ?? {})).shape } });
+    painted.push({ type: 'Feature', properties: { color }, geometry: { type: 'MultiPolygon', coordinates: mine?.shape ?? paintOf(s, Object.values(services.paint[s.id] ?? {}).filter(Boolean)).shape } });
   }
   return { base, painted };
 }

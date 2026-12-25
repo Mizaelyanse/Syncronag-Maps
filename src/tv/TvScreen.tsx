@@ -1,3 +1,4 @@
+import type { Feature } from 'geojson';
 import { isHere, seasonOf } from '../presence';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapView, type MapField, type MapHandle } from '../MapView';
@@ -11,12 +12,15 @@ import { latest } from '../solo/store';
 import { drop, read, write } from '../storage';
 import { plantingAt } from '../planting';
 import { NO_CROP_COLOR, type Data, type Field, type Path, type Planting } from '../types';
-import { call, defaults, pickNews, progress, TV_KEY, upcoming, type Key, type News, type Reply, type Screen } from './api';
+import { KindArt } from '../servico/Kinds';
+import { colorOf, kindOf, pct as share, percentOf, workOf, type Service } from '../servico/store';
+import { call, defaults, pickNews, progress, TV_KEY, upcoming, type LiveReply, type LiveService, type Key, type News, type Reply, type Screen } from './api';
 import './tv.css';
 
 const COPY = 'syncronag-maps:tv-dados';
 const TOUR = 8;
 const TONE = { bad: '#d9472b', low: '#e8962e', good: '#74b341' };
+const NONE_PAINTED: Feature[] = [];
 const NONE: Path = [], nothing = () => {};
 const webgl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
@@ -52,6 +56,34 @@ function useTv() {
   return { key, state, screen, offline };
 }
 
+/** A pintura dos serviços, perguntada a cada 10 segundos. Só o que mudou vem de novo. */
+function useLive(key: Key | null, on: boolean) {
+  const [list, setList] = useState<LiveService[]>([]);
+  useEffect(() => {
+    if (!key || !on) { setList([]); return; }
+    let live = true, timer = 0, version = '';
+    const areas = new Map<string, LiveService['contorno']>();
+    const turn = async () => {
+      let wait = 10000;
+      try {
+        const r = await call<LiveReply>('tv_servicos', { p_segredo: key.segredo, p_versao: version, p_tem: [...areas.keys()] });
+        if (!live) return;
+        if (r.estado === 'desligado') { version = ''; setList([]); wait = 60000; }
+        else if (r.estado === 'ok') {
+          version = r.versao;
+          for (const s of r.servicos) if (s.contorno) areas.set(s.id, s.contorno);
+          setList(r.servicos.map((s) => ({ ...s, contorno: areas.get(s.id)! })));
+          for (const id of areas.keys()) if (!r.servicos.some((s) => s.id === id && s.status !== 'feito')) areas.delete(id);
+        }
+      } catch { /* sem internet: fica a última pintura, e o aviso já aparece embaixo */ }
+      if (live) timer = window.setTimeout(turn, wait);
+    };
+    turn();
+    return () => { live = false; clearTimeout(timer); };
+  }, [key?.segredo, on]);
+  return list;
+}
+
 /** A tela fica meses ligada: não deixa apagar, pega a versão nova sozinha e recomeça limpa de madrugada. */
 function useAlwaysOn() {
   useEffect(() => {
@@ -81,7 +113,7 @@ export function TvScreen() {
   const { key, state, screen, offline } = useTv();
   const wide = useFull();
   useAlwaysOn();
-  if (state === 'ok' && screen) return <Show screen={screen} offline={offline} />;
+  if (state === 'ok' && screen) return <Show screen={screen} tvKey={key} offline={offline} />;
   const link = key && `${SITE}?ligartv=${key.codigo}`;
   return (
     <div className="tv tv-code">
@@ -98,9 +130,9 @@ export function TvScreen() {
   );
 }
 
-type Scene = { id: 'mapa' | 'safra' | 'solo' } | { id: 'talhao'; field: Field };
+type Scene = { id: 'mapa' | 'safra' | 'solo' } | { id: 'talhao'; field: Field } | { id: 'servico'; service: string; field: Field };
 
-function Show({ screen, offline }: { screen: Screen; offline: Date | null }) {
+function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; offline: Date | null }) {
   const map = useRef<MapHandle>(null);
   const wide = useFull();
   const data = useMemo<Data>(() => {
@@ -119,27 +151,35 @@ function Show({ screen, offline }: { screen: Screen; offline: Date | null }) {
   const soilRows = useMemo(() => screen.solo.filter((x) => seasonOf(data, x) === data.seasonId), [data]);
   const soil = useMemo(() => new Map(fields.map((f) => [f.id, latest(soilRows, f.id)] as const).filter(([, l]) => l)), [fields, soilRows]);
 
+  const live = useLive(tvKey, set.servicos !== false);
+  const work = useMemo(() => workOf({ list: live as unknown as Service[], paint: Object.fromEntries(live.map((s) => [s.id, Object.fromEntries((s.pintura ?? []).map((t, i) => [i, t]))])) }, null, data.seasonId, data.crops), [live, data]);
+  const busy = useMemo(() => live.filter((s) => s.agora && s.contorno && s.safra === data.seasonId && fields.some((f) => f.id === s.campo)).slice(0, 4), [live, fields, data.seasonId]), busyKey = busy.map((s) => s.id).join();
+
   const [at, setAt] = useState({ i: 0, round: 0 });
+  // serviço que começa aparece na hora
+  useEffect(() => { if (busyKey) setAt((a) => ({ ...a, i: 0 })); }, [busyKey]);
   const scenes = useMemo<Scene[]>(() => {
     const on = (id: string) => set.cenas.includes(id as any), start = (at.round * TOUR) % Math.max(fields.length, 1);
     const tour = fields.length > TOUR ? [...fields, ...fields].slice(start, start + TOUR) : fields;
-    const list: Scene[] = [...(on('mapa') ? [{ id: 'mapa' } as const] : []), ...(on('talhoes') && webgl ? tour.map((field) => ({ id: 'talhao', field }) as const) : []), ...(on('safra') && fields.length ? [{ id: 'safra' } as const] : []), ...(on('solo') && soil.size ? [{ id: 'solo' } as const] : [])];
+    const now = busy.map((s) => ({ id: 'servico', service: s.id, field: fields.find((f) => f.id === s.campo)! }) as const);
+    // com gente trabalhando, o passeio pelos talhões espera: a pintura volta logo à tela
+    const list: Scene[] = [...now, ...(on('mapa') ? [{ id: 'mapa' } as const] : []), ...(on('talhoes') && webgl && !now.length ? tour.map((field) => ({ id: 'talhao', field }) as const) : []), ...(on('safra') && fields.length ? [{ id: 'safra' } as const] : []), ...(on('solo') && soil.size ? [{ id: 'solo' } as const] : [])];
     return list.length ? list : [{ id: 'mapa' }];
-  }, [fields, soil, at.round, screen]);
-  const scene = scenes[Math.min(at.i, scenes.length - 1)], name = scene.id === 'talhao' ? scene.field.id : scene.id;
+  }, [fields, soil, at.round, screen, busyKey]);
+  const scene = scenes[Math.min(at.i, scenes.length - 1)], name = scene.id === 'talhao' ? scene.field.id : scene.id === 'servico' ? `sv-${scene.service}` : scene.id;
   useEffect(() => {
     if (scenes.length < 2) return;
-    const t = setTimeout(() => setAt(({ i, round }) => (i + 1 < scenes.length ? { i: i + 1, round } : { i: 0, round: round + 1 })), (scene.id === 'talhao' ? Math.max(8, tempo * 0.5) : tempo) * 1000);
+    const t = setTimeout(() => setAt(({ i, round }) => (i + 1 < scenes.length ? { i: i + 1, round } : { i: 0, round: round + 1 })), (scene.id === 'talhao' ? Math.max(8, tempo * 0.5) : scene.id === 'servico' ? tempo * 2 : tempo) * 1000);
     return () => clearTimeout(t);
   }, [at, scenes.length, tempo]);
 
   const items = useMemo<MapField[]>(() => fields.map((field) => {
     const s = soil.get(field.id);
-    return { field, title: '', dim: false, color: scene.id === 'solo' ? (s ? TONE[status(s.main).tone] : NO_CROP_COLOR) : cropOf(field)?.color ?? NO_CROP_COLOR };
-  }), [fields, soil, scene.id === 'solo']);
+    return { field, title: '', dim: false, color: scene.id === 'solo' ? (s ? TONE[status(s.main).tone] : NO_CROP_COLOR) : work.base[field.id] ?? cropOf(field)?.color ?? NO_CROP_COLOR };
+  }), [fields, soil, scene.id === 'solo', work.base]);
   useEffect(() => {
     if (scene.id === 'safra') return;
-    const t = setTimeout(() => (scene.id === 'talhao' ? map.current?.fit([scene.field], [], [], 2600) : map.current?.fit(fields, route, places, 2000)), 100);
+    const t = setTimeout(() => (scene.id === 'talhao' || scene.id === 'servico' ? map.current?.fit([scene.field], [], [], 2600) : map.current?.fit(fields, route, places, 2000)), 100);
     return () => clearTimeout(t);
   }, [name, fields, places, route]);
 
@@ -153,7 +193,7 @@ function Show({ screen, offline }: { screen: Screen; offline: Date | null }) {
     <div className={`tv tv-show${set.fundo === 'branco' ? ' tv-white' : ''}`}>
       <header><img src="./icon.svg" alt="" /><h1>{farm.name}</h1><span>{season.name}</span><Clock /></header>
       <main>
-        {webgl ? <MapView ref={map} items={items} route={scene.id === 'solo' ? [] : route} track={NONE} guide={null} selectedId={scene.id === 'talhao' ? scene.field.id : null} tool="pan" opacity={0.8} names={false} places={places} ground={set.fundo} sun={false} compare={null} placing={null}
+        {webgl ? <MapView ref={map} items={items} work={scene.id === 'solo' ? NONE_PAINTED : work.painted} route={scene.id === 'solo' ? [] : route} track={NONE} guide={null} selectedId={scene.id === 'talhao' || scene.id === 'servico' ? scene.field.id : null} tool="pan" opacity={0.8} names={false} places={places} ground={set.fundo} sun={false} compare={null} placing={null}
           onSelect={nothing} onPoints={nothing} onPicked={nothing} onErase={nothing} onPosition={nothing} onNotice={nothing} /> : <p className="tv-nomap">Esta TV não consegue mostrar o mapa. Use um computador ou uma TV Box.</p>}
       </main>
       <aside key={name}>
@@ -162,6 +202,7 @@ function Show({ screen, offline }: { screen: Screen; offline: Date | null }) {
           <ul className="tv-bars">{crops.slice(0, 8).map((c) => <li key={c.id}><b>{c.name}</b><span>{formatHa(c.ha)}</span><i><u style={{ width: `${(c.ha / crops[0].ha) * 100}%`, background: c.color }} /></i></li>)}</ul>
         </>}
         {scene.id === 'talhao' && <OneField f={scene.field} p={plantingOf(scene.field)} crop={cropOf(scene.field)} soil={set.cenas.includes('solo') ? soil.get(scene.field.id) ?? null : null} />}
+        {scene.id === 'servico' && live.some((s) => s.id === scene.service) && <LiveScene s={live.find((s) => s.id === scene.service)!} f={scene.field} crops={data.crops} />}
         {scene.id === 'solo' && <SoilScene list={fields.map((f) => ({ f, l: soil.get(f.id) }))} />}
       </aside>
       {scene.id === 'safra' && <SeasonScene name={season.name} p={progress(fields, plantingOf, area)} crops={crops.map((c) => ({ ...c, p: progress(fields.filter((f) => cropOf(f)?.id === c.id), plantingOf, area) }))} />}
@@ -197,6 +238,17 @@ function Clock() {
   const [now, setNow] = useState(new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 5000); return () => clearInterval(t); }, []);
   return <time>{now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}<b>{now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</b></time>;
+}
+
+/** Um serviço acontecendo agora. Sem dizer quem é: a TV fica à vista de todos. */
+function LiveScene({ s, f, crops }: { s: LiveService; f: Field; crops: Data['crops'] }) {
+  const color = colorOf(s as unknown as Service, crops), n = s.pintura?.length ? percentOf(s, s.pintura) : s.feito, ha = hectares(f.geometry), crop = s.tipo === 'plantio' && crops.find((c) => c.id === s.cultura)?.name;
+  return <div className="tv-live">
+    <p className="tv-now"><i />Fazendo agora</p>
+    <div className="tv-job"><KindArt kind={s.tipo} color={color} /><div><h2>Talhão {f.number}</h2><p>{kindOf(s.tipo).name}{crop && `, ${crop}`}</p></div></div>
+    <b className="tv-pct">{share(n)}</b><span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>
+    <p>{formatHa((ha * n) / 100)} de {formatHa(ha)}</p>
+  </div>;
 }
 
 function OneField({ f, p, crop, soil }: { f: Field; p: Planting; crop?: { name: string; color: string; unit: string }; soil: ReturnType<typeof latest> }) {

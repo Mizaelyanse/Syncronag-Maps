@@ -378,6 +378,8 @@ async function main() {
   await sql(`update public.maps_items set data = data || '{"name":"ao vivo"}' where empresa = '${A}' and id = 'zz-solo'; select 1`);
   check('TV: mudança no mapa chega', JSON.stringify(await look(ask.segredo, seen1.versao)).includes('ao vivo'));
   check('TV: o que as pessoas fazem no sistema não vai para a tela', !seen1.novidades.length && !/Herbicida|Salário|Tratorista/.test(text));
+  const vivo = (versao = '', tem = [], segredo = ask.segredo) => tv('tv_servicos', { p_segredo: segredo, p_versao: versao, p_tem: tem });
+  check('TV: sem o Acompanhamento, ou com segredo errado, não há pintura', (await vivo('', [], 'x'.repeat(64))).estado === 'desligado');
   const jornal = await req('/functions/v1/noticias');
   check('TV: notícias públicas chegam com título, fonte e data', jornal.s === 200 && Array.isArray(jornal.j) && jornal.j.every((n) => n.titulo && n.fonte && /^\d{4}-\d\d-\d\d$/.test(n.data)), jornal);
   check('TV: ninguém escreve notícia', (await req('/rest/v1/noticias', { t: adm, method: 'POST', body: { link: 'x', titulo: 'x', fonte: 'x', data: '2026-01-01' } })).s >= 400);

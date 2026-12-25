@@ -1,13 +1,20 @@
 import type { Kind } from './store';
 
-/** Desenhos dos serviços: precisam ser entendidos por quem não lê. */
+/** Desenhos dos serviços, com a máquina de cada um: precisam ser entendidos por quem não lê. São fixos, a empresa não troca. `@` é a cor do fundo. */
+const wheel = (x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="@" stroke-width="2.6"/><circle cx="${x}" cy="${y}" r="${r * 0.38}" fill="@" stroke="none"/>`;
+const TRACTOR = `<path d="M55 27v-9" stroke-width="3"/><path d="M30 12h16l4 14h9a3 3 0 0 1 3 3v15H30z" fill="#fff" stroke="none"/><path d="M34.500 16.500h8.500l2.800 9.500H34.500z" fill="@" stroke="none"/>${wheel(38, 45, 11)}${wheel(56, 49.5, 6.5)}`;
 const ART: Record<Kind | 'outro', string> = {
   outro: '<path d="M44 8a14 14 0 0 0-17 18L8 45a7 7 0 0 0 10 10l19-19a14 14 0 0 0 18-17l-9 9-8-2-2-8z" fill="#fff" stroke="none"/>',
-  preparo: '<path d="M6 14h52M14 14v10M32 14v10M50 14v10" stroke-width="5"/><path d="M14 24c-7 3-7 13 0 17M32 24c-7 3-7 13 0 17M50 24c-7 3-7 13 0 17" stroke-width="5"/><path d="M4 53c5-6 9-6 14 0s9 6 14 0 9-6 14 0 9 6 14 0" stroke-width="5"/>',
-  plantio: '<path d="M32 58V30" stroke-width="5"/><path d="M32 34C32 20 22 12 8 12c0 14 9 23 24 22z" fill="#fff" stroke="none"/><path d="M32 40c0-11 8-18 23-18 0 12-9 19-23 18z" fill="#fff" stroke="none"/><path d="M10 58h44" stroke-width="5"/>',
-  adubacao: '<path d="M18 8h28l-5 9c8 5 12 14 12 24 0 11-7 17-21 17S11 52 11 41c0-10 4-19 12-24z" fill="#fff" stroke="none"/><path d="M23 42h.1M32 34h.1M41 42h.1M32 48h.1" stroke="@" stroke-width="7"/>',
-  pulverizacao: '<path d="M4 14h56M12 14v7M32 14v7M52 14v7" stroke-width="5"/><path d="M12 28l-6 26M12 28v26M12 28l6 26M32 28l-6 26M32 28v26M32 28l6 26M52 28l-6 26M52 28v26M52 28l6 26" stroke-width="3" stroke-dasharray="2 6"/>',
-  colheita: '<path d="M32 60V20" stroke-width="5"/><path d="M32 6c6 5 6 11 0 16-6-5-6-11 0-16zM30 34c-9 0-14-5-14-13 9 0 14 5 14 13zM34 34c9 0 14-5 14-13-9 0-14 5-14 13zM30 50c-9 0-14-5-14-13 9 0 14 5 14 13zM34 50c9 0 14-5 14-13-9 0-14 5-14 13z" fill="#fff" stroke="none"/>',
+  // trator com grade de discos
+  preparo: `<path d="M3 36h26M9 36v10M20 36v10" stroke-width="4"/>${TRACTOR}${wheel(9, 49, 7)}${wheel(20, 49, 7)}`,
+  // trator com plantadeira, e a planta nascendo atrás
+  plantio: `<path d="M4 31h22v9H4z" fill="#fff" stroke="none"/><path d="M9 40v14M21 40v14" stroke-width="4"/><path d="M15 27V17" stroke-width="3.500"/><path d="M15 20C15 12 9 8 2 8c0 8 5 13 13 12zM15 20c0-8 5-12 12-12 0 8-4 13-12 12z" fill="#fff" stroke="none"/>${TRACTOR}`,
+  // trator com o distribuidor de adubo
+  adubacao: `<path d="M1 18h26l-7 19H8z" fill="#fff" stroke="none"/><path d="M14 37v4" stroke-width="5"/><path d="M4 45h.1M12 48h.1M20 45h.1M3 55h.1M12 57h.1M21 55h.1" stroke-width="5.500"/>${TRACTOR}`,
+  // pulverizador de frente, com a barra aberta
+  pulverizacao: `<path d="M22 8h20l3 22H19z" fill="#fff" stroke="none"/><path d="M26 12h12l1.500 9h-15z" fill="@" stroke="none"/><path d="M3 32h58" stroke-width="5"/><path d="M21 34v24M43 34v24" stroke-width="8"/><path d="M5 40v18M13 40v18M32 40v18M51 40v18M59 40v18" stroke-width="3.500" stroke-dasharray="1 7"/>`,
+  // colhedeira, com a plataforma na frente
+  colheita: `<path d="M22 14L5 8" stroke-width="4.500"/><path d="M5 17h27v-5h11l5 14v18H8z" fill="#fff" stroke="none"/><path d="M35 16h6l3.500 10H35z" fill="@" stroke="none"/><path d="M46 38l7 8" stroke-width="5"/>${wheel(35, 46, 11)}${wheel(13, 50, 7)}<circle cx="55" cy="48" r="7" stroke-width="3"/><path d="M55 41v14M48 48h14" stroke-width="2.500"/>`,
 };
 export const KindArt = ({ kind, color }: { kind: Kind | 'outro'; color: string }) => (
   <span className="kind" style={{ background: color }} aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="#fff" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: ART[kind].replace(/@/g, color) }} /></span>

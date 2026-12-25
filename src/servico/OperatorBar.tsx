@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Crop, Field } from '../types';
 import { isApp } from '../native';
 import { KindArt } from './Kinds';
-import { colorOf, kindOf, type Service, type Working } from './store';
+import { pct, colorOf, kindOf, type Service, type Working } from './store';
 
 const Play = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.500v15l13-7.500z" fill="currentColor" /></svg>;
 const Stop = () => <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.500" y="5.500" width="13" height="13" rx="1.500" fill="currentColor" /></svg>;
@@ -21,7 +21,7 @@ export function OperatorBar({ list, fields, crops, working, selected, onPick, on
         <>
           <KindArt kind={s.tipo} color={color} />
           <div className="op-text"><b>{number(s)}</b><span>{k.name}</span></div>
-          <div className="op-pct"><b>{working.percent}%</b><i><u style={{ width: `${working.percent}%`, background: color }} /></i></div>
+          <div className="op-pct"><b>{pct(working.percent)}</b><i><u style={{ width: `${working.percent}%`, background: color }} /></i></div>
           <button className="round stop" aria-label="Parar o serviço" onClick={onStop}><Stop /></button>
           <p className={working.phase === 'on' && !working.blind ? 'live' : 'wait'} role="status">{working.blind ? 'Procurando o sinal do GPS.' : working.phase === 'on' ? (isApp ? 'Trabalhando. Pode guardar o celular.' : 'Trabalhando. Deixe a tela ligada.') : working.phase === 'indo' ? `Vá até o talhão ${number(s)}.` : 'Você saiu do talhão. Volte para continuar.'}</p>
         </>
@@ -33,7 +33,7 @@ export function OperatorBar({ list, fields, crops, working, selected, onPick, on
     return (
       <section className="opbar ready" aria-label={`Talhão ${number(one)}, ${kindOf(one.tipo).name}`}>
         <KindArt kind={one.tipo} color={colorOf(one, crops)} />
-        <div className="op-text"><b>{number(one)}</b><span>{kindOf(one.tipo).name}</span>{one.feito > 0 && <small>{one.feito}% feito</small>}</div>
+        <div className="op-text"><b>{number(one)}</b><span>{kindOf(one.tipo).name}</span>{one.feito > 0 && <small>{pct(one.feito)} feito</small>}</div>
         <button className="back" aria-label="Voltar" onClick={() => { setChosen(null); onPick(null); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
         <button className="round play" aria-label={one.feito ? 'Continuar o serviço' : 'Iniciar o serviço'} onClick={() => onStart(one)}><Play /></button>
         <p className="op-seen">Enquanto você trabalha, a administração vê onde você está. Ao parar, deixa de ver.</p>

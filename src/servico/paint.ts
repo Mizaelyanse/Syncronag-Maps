@@ -131,3 +131,6 @@ export function away(g: Polygon, p: Position): number {
   }
   return best;
 }
+
+/** No começo, com uma casa: em talhão grande, 0% parece que travou. */
+export const pct = (n: number) => (n > 0 && n < 10 ? `${(Math.floor(n * 10) / 10).toFixed(1).replace('.', ',')}%` : `${Math.floor(n)}%`);

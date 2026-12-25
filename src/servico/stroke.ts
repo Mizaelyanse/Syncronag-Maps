@@ -84,13 +84,13 @@ export function cover(g: Grid, area: Polygon, paints: Paint[], reach: number): M
   }
   return m;
 }
-/** Porcentagem feita. Quando o quadradinho é maior que o implemento, a conta pelo comprimento não deixa exagerar. */
+/** Porcentagem feita, com uma casa. Quando o quadradinho é maior que o implemento, a conta pelo comprimento não deixa exagerar. */
 export function share(g: Grid, filled: Mask, paints: Paint[], reach: number): number {
   let n = 0, long = 0;
   for (const v of filled) n += v;
   const total = filled.length * g.cell ** 2 || 1;
-  if (g.cell > reach && paints.every((p) => !p.old)) { for (const p of paints) for (const s of p.strokes) for (let i = 1; i < s.length; i++) long += dist(s[i - 1], s[i]); return Math.floor(Math.min(n * g.cell ** 2, long * 2 * reach) / total * 100); }
-  return filled.length ? Math.floor((n / filled.length) * 100) : 0;
+  if (g.cell > reach && paints.every((p) => !p.old)) { for (const p of paints) for (const s of p.strokes) for (let i = 1; i < s.length; i++) long += dist(s[i - 1], s[i]); return Math.floor(Math.min(n * g.cell ** 2, long * 2 * reach) / total * 1000) / 10; }
+  return filled.length ? Math.floor((n / filled.length) * 1000) / 10 : 0;
 }
 
 const ROUND = 20;
@@ -108,11 +108,12 @@ const crosses = (a: P, b: P, c: P, d: P) => { const o = (p: P, q: P, r: P) => (q
 export function brush(g: Grid, area: Polygon, reach: number) {
   const rings = area.coordinates.map((r) => r.map((p) => toLocal(g, p))), whole = polygon(rings), done = new Map<string, Position[][][]>();
   const near = (a: P, b: P) => rings.some((r) => r.some((p, i) => i > 0 && (crosses(a, b, r[i - 1], p) || Math.min(toLine(a, r[i - 1], p), toLine(b, r[i - 1], p), toLine(p, a, b), toLine(r[i - 1], a, b)) <= reach + 0.1)));
+  const inside = ([x, y]: P) => { let on = false; for (const r of rings) for (let i = 1; i < r.length; i++) { const p = r[i - 1], q = r[i]; if (p[1] > y !== q[1] > y && x < ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1]) + p[0]) on = !on; } return on; };
   const piece = (a: P, b: P): Position[][][] => {
     const key = `${a[0].toFixed(1)},${a[1].toFixed(1)},${b[0].toFixed(1)},${b[1].toFixed(1)}`, old = done.get(key);
     if (old) return old;
     const ring = band(a, b, reach);
-    let out: P[][][] = [[ring]];
+    let out: P[][][] = inside(a) ? [[ring]] : []; // longe da divisa: ou está todo dentro, ou todo fora
     if (near(a, b)) {
       try { const cut = intersect(featureCollection([whole, polygon([ring])])); out = !cut ? [] : ((cut.geometry.type === 'Polygon' ? [cut.geometry.coordinates] : cut.geometry.coordinates) as P[][][]); } catch { out = []; }
     }

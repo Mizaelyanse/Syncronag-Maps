@@ -7,7 +7,7 @@ import { br, num } from '../solo/store';
 import type { Data } from '../types';
 import { cloud } from '../cloud';
 import { KindArt } from '../servico/Kinds';
-import { kindOf, useOperators, type Service } from '../servico/store';
+import { pct, kindOf, useOperators, type Service } from '../servico/store';
 import { plantingAt } from '../planting';
 import { check, flags, FUEL, kindOfService, hours, parseNum, SERVICES, span, SPRAY, today, typed, WITH_PRODUCT, type Machine, type Order, type Setup } from './store';
 
@@ -51,19 +51,20 @@ export function OrderForm({ data, setup, field, edit, painting, linked, onRegist
   const operators = useOperators(painting), worker = workers.find((w) => w.id === v.funcionario), tool = tools.find((t) => t.id === v.implemento);
   const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(), first = (t: string) => plain(t).split(/\s+/)[0];
   const named = worker ? operators.filter((o) => plain(o.nome) === plain(worker.nome)).concat(operators.filter((o) => first(o.nome) === first(worker.nome))) : [];
-  const [paint, setPaint] = useState<{ on: boolean; operador: string | null; largura: string | null; cultura: string | null }>({ on: false, operador: null, largura: null, cultura: null });
+  const [paint, setPaint] = useState<{ /** Nulo: ninguém mexeu. */ on: boolean | null; operador: string | null; largura: string | null; cultura: string | null }>({ on: null, operador: null, largura: null, cultura: null });
   const operador = paint.operador ?? operators.find((o) => o.id === worker?.usuario)?.id ?? named[0]?.id ?? '', width = tool?.largura ?? machine?.largura ?? null;
   const largura = paint.largura ?? typed(width ?? (canPaint ? kindOf(kind).width : null)), cultura = paint.cultura ?? (v.campo ? plantingAt(data, v.campo, data.seasonId).cropId : '') ?? '';
-  const program = canPaint && paint.on;
+  // ordem nova já vai para o operador. Papel de dia que passou, ou correção, só se pedir
+  const sending = paint.on ?? (!edit && operators.length > 0 && (!v.data || v.data >= today())), program = canPaint && sending, goesTo = operators.find((o) => o.id === operador)?.nome.split(' ')[0];
 
   function problem(): string {
     if (!v.campo) return 'Escolha o talhão.';
     if (!v.tipo) return 'Escolha o serviço.';
     if (!v.data || !v.inicio || !v.fim) return 'Preencha a data, a hora de início e a hora final.';
-    if (v.data > (program ? ahead(60) : today())) return program ? 'Programe para no máximo 60 dias à frente.' : 'A data não pode ser no futuro. Para um dia que ainda vem, marque a pintura no fim da ordem.';
+    if (v.data > (program ? ahead(60) : today())) return program ? 'Programe para no máximo 60 dias à frente.' : 'A data não pode ser no futuro. Para um dia que ainda vem, marque o envio para o operador, no fim da ordem.';
     if (program) {
       const w = parseNum(largura);
-      if (!operador) return 'Escolha o operador que vai executar a pintura.';
+      if (!operador) return 'Escolha o operador que vai receber o serviço.';
       if (w === null || !(w >= 0.5 && w <= 60)) return 'Confira a largura de trabalho: de 0,5 a 60 metros.';
       if (kind === 'plantio' && !cultura) return 'Escolha a cultura que vai ser plantada.';
     }
@@ -100,7 +101,7 @@ export function OrderForm({ data, setup, field, edit, painting, linked, onRegist
         observacao: v.observacao.trim(), produtos: lines.map((l) => ({ item: l.item, quantidade: parseNum(l.total) })),
       } });
       check(error);
-      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program ? `, e a pintura está na lista de ${operators.find((o) => o.id === operador)?.nome.split(' ')[0]}` : ''}.`);
+      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program ? `. O serviço já chegou para ${goesTo}` : ''}.`);
     });
   }
   const line = (i: number, patch: Partial<Line>) => setLines((l) => l.map((x, k) => (k === i ? { ...x, ...patch } : x)));
@@ -151,20 +152,20 @@ export function OrderForm({ data, setup, field, edit, painting, linked, onRegist
         </>}
       </fieldset> : v.tipo && <button type="button" className="os-link" onClick={() => setLines([{ item: '', total: '' }])}>Usou algum produto do estoque?</button>}
       <label>Observação{v.tipo === 'Outro serviço' ? '' : ' (opcional)'}<textarea rows={2} maxLength={1000} {...text('observacao')} /></label>
-      {linked && <p className="solo-soft">Esta ordem já tem a pintura do talhão{linked.status === 'programado' ? ', esperando o operador' : `, com ${linked.feito}% feito`}.</p>}
-      {canPaint && <fieldset className={paint.on ? 'os-paint on' : 'os-paint'}><legend>Pintura do talhão</legend>
-        <label className="check os-wide"><input type="checkbox" checked={paint.on} onChange={(e) => setPaint({ ...paint, on: e.target.checked })} />Programar a pintura para o operador executar</label>
-        {paint.on ? <>
+      {linked && <p className="solo-soft">Esta ordem já tem a pintura do talhão{linked.status === 'programado' ? ', esperando o operador' : `, com ${pct(linked.feito)} feito`}.</p>}
+      {canPaint && <fieldset className={sending ? 'os-paint on' : 'os-paint'}><legend>Enviar para o operador</legend>
+        <label className="check os-wide"><input type="checkbox" checked={sending} onChange={(e) => setPaint({ ...paint, on: e.target.checked })} />Mandar este serviço para o celular do operador</label>
+        {sending ? <>
           <label>Operador que executa<select value={operador} onChange={(e) => setPaint({ ...paint, operador: e.target.value })}><option value="" disabled>{operators.length ? 'Escolha o operador' : 'Nenhum usuário operador'}</option>{operators.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>
           <label>Largura de trabalho (m)<input inputMode="decimal" maxLength={5} value={largura} onChange={(e) => setPaint({ ...paint, largura: e.target.value })} /></label>
           {kind === 'plantio' && <label>Cultura<select value={cultura} onChange={(e) => setPaint({ ...paint, cultura: e.target.value })}><option value="" disabled>Escolha a cultura</option>{data.crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
-          <p className="os-wide">{width !== null && paint.largura === null ? `Largura do cadastro de ${(tool?.largura != null ? tool : machine)!.nome}. ` : width === null ? 'Ponha a largura no cadastro do implemento ou da máquina, e ela já vem preenchida. ' : ''}Só este operador vê o serviço para iniciar. Se ele não executar, a ordem continua valendo. Se a data ainda não chegou, ponha os horários previstos e deixe o horímetro final e o diesel vazios. Depois, complete em Corrigir.</p>
-        </> : <p className="os-wide">Sem marcar, fica só a ordem. Dá para programar depois, em Corrigir.</p>}
+          <p className="os-wide">{width !== null && paint.largura === null ? `Largura do cadastro de ${(tool?.largura != null ? tool : machine)!.nome}. ` : width === null ? 'Ponha a largura no cadastro do implemento ou da máquina, e ela já vem preenchida. ' : ''}O talhão abre no celular dele, pronto para iniciar, e vai pintando enquanto ele trabalha. Só ele recebe. Se ele não executar, a ordem continua valendo. Se a data ainda não chegou, ponha os horários previstos e deixe o horímetro final e o diesel vazios. Depois, complete em Corrigir.</p>
+        </> : <p className="os-wide">Sem marcar, fica só a ordem. Dá para mandar depois, em Corrigir.</p>}
       </fieldset>}
       {flagged.length > 0 && <div className="warn os-flag" role="status"><b>Isto será sinalizado na auditoria, com o seu nome:</b><ul>{flagged.map((f) => <li key={f}>{f}</li>)}</ul></div>}
       {tried && wrong && <p className="warn" role="alert">{wrong}</p>}
       {error && <p className="warn" role="alert">{error}</p>}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : edit ? 'Salvar correção' : 'Registrar ordem'}</button><button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>{edit && <span className="solo-soft">Lançada para {br(edit.data)}</span>}</div>
+      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : edit ? (program ? 'Salvar e enviar' : 'Salvar correção') : program ? (goesTo ? `Registrar e enviar para ${goesTo}` : 'Registrar e enviar') : 'Registrar ordem'}</button><button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>{edit && <span className="solo-soft">Lançada para {br(edit.data)}</span>}</div>
       {asking && <Confirm title="Gravar mesmo assim?" text={`Esta ordem ficará sinalizada na auditoria, com o seu nome e a hora. ${flagged.join(' ')} Se foi engano, volte e corrija.`} ok="Gravar e sinalizar" onYes={save} onClose={() => setAsking(false)} />}
     </form>
   );

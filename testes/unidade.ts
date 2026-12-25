@@ -12,6 +12,7 @@ import { every } from '../src/cloud';
 import { daysLeft, satelliteSources } from '../src/satellite';
 import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, unpack } from '../src/servico/paint';
 import { newRun, step, tick } from '../src/servico/run';
+import { pct } from '../src/servico/paint';
 import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write, type Paint } from '../src/servico/stroke';
 import { pickNews } from '../src/tv/api';
 import { ler } from '../supabase/functions/noticias/ler';
@@ -328,6 +329,7 @@ test('pintura: fecha a falha pequena e deixa a grande', () => {
   const done = closed(grid, all), empty = done.length - done.reduce((s, v) => s + v, 0);
   assert.ok(empty * 6.25 > 1300 && empty * 6.25 < 1800, String(empty * 6.25));
   assert.equal(percent(closed(grid, blank(grid))), 0);
+  assert.deepEqual([0, 0.04, 0.6, 9.99, 10, 47.8, 100].map(pct), ['0%', '0,0%', '0,6%', '9,9%', '10%', '47%', '100%']);
 });
 test('pintura: vai e volta do servidor igual, e duas pessoas somam', () => {
   const g = lot(700, 500), grid = makeGrid(g), a = blank(grid), b = blank(grid);
@@ -368,7 +370,12 @@ test('serviço: de carro, a 50 km/h, entrando de fora, pinta a faixa inteira des
   for (let s = -300; s <= 1700; s += 14) a.go(200, s, 1, 12);
   for (let s = -300; s <= 1700; s += 110) b.go(200, s, 8, 40); // GPS falhando, uma posição a cada 8 s
   assert.ok(a.pct() >= 7 && a.pct() <= 8, String(a.pct()));
-  assert.equal(b.pct(), a.pct());
+  assert.ok(Math.abs(b.pct() - a.pct()) < 0.5, String(b.pct())); // só a saída do talhão pode faltar um pedaço
+});
+test('pincelada: manobra fora da divisa não deixa pingo', () => {
+  const g = lot(400, 400), grid = makeGrid(g), reach = reachOf(18), draw = (x: number) => { const p: Paint = { strokes: [[[x, 200], [x, 201]]], old: '' }, m = cover(grid, g, [p], reach); return brush(grid, g, reach)([p], m, closed(grid, m)); };
+  assert.equal(draw(-14.5).length, 0);
+  assert.equal(draw(200).length, 1);
 });
 test('pincelada: endireita o tremor, guarda pouco e volta igual', () => {
   const d = drive(lot(300, 1000), 20), wobble = (i: number) => Math.sin(i * 2.3) * 1.2;

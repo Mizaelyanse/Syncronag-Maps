@@ -16,7 +16,7 @@ import { Registers } from './Registers';
 import { Stock } from './Stock';
 import { byService, canCare, check, hours, money, span, sumCosts, useSetup, type Order } from './store';
 import { KindArt } from '../servico/Kinds';
-import { daysOf, kindOf, type Service, type Services } from '../servico/store';
+import { pct, daysOf, kindOf, type Service, type Services } from '../servico/store';
 import './os.css';
 
 const times = (n: number) => `${n} ${n === 1 ? 'ordem' : 'ordens'}`;
@@ -58,7 +58,7 @@ function OrderLine({ o, name, work, onSee, acts }: { o: Order; /** Pintura progr
         {(o.hor_inicial !== null || diesel !== null) && <p>{[o.hor_inicial !== null && `Horímetro ${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)} (${num(o.hor_final! - o.hor_inicial, 1)} h)`, diesel !== null && `diesel ${num(diesel, 1)} L`, o.abastecido && `abastecido ${num(o.abastecido, 1)} L`].filter(Boolean).join(', ')}</p>}
         {o.ordens_produtos.length > 0 && <p>{o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}${o.area ? ` (${num(p.quantidade / o.area)} por ha)` : ''}`).join(', ')}</p>}
         {o.observacao && <p>{o.observacao}</p>}
-        {work && <p className="os-work"><KindArt kind={work.tipo} color={kindOf(work.tipo).color} /><span>{work.status === 'programado' ? 'Pintura esperando o operador' : `Pintura ${work.feito}% feita, ${daysOf(work)}`}</span>{work.status !== 'programado' && <button onClick={() => onSee(work)}>Ver no mapa</button>}</p>}
+        {work && <p className="os-work"><KindArt kind={work.tipo} color={kindOf(work.tipo).color} /><span>{work.status === 'programado' ? 'Pintura esperando o operador' : `Pintura ${pct(work.feito)} feita, ${daysOf(work)}`}</span>{work.status !== 'programado' && <button onClick={() => onSee(work)}>Ver no mapa</button>}</p>}
         {cost && <p className="os-cost">{money(cost.total)}{(c!.mao_obra === null || c!.diesel === null) && ', falta valor para completar'}</p>}
       </div>
       {acts && <div className="acts"><button disabled={acts.busy} onClick={acts.edit}>Corrigir</button><button className="danger" disabled={acts.busy} onClick={acts.remove}>Excluir</button></div>}
@@ -67,13 +67,13 @@ function OrderLine({ o, name, work, onSee, acts }: { o: Order; /** Pintura progr
 }
 
 /** Histórico de ordens de serviço: de um talhão, ou de todos para o administrador. Um ano por vez, uma pasta por serviço. */
-export function OrdersPage({ data, user, orders, reload, costs = false, season, field: first, services, onSee, onNote, onBack }: { data: Data; user: User; /** Só as da safra aberta. */ orders: Order[]; reload: () => Promise<void>; /** Já abre nos custos. */ costs?: boolean; season: string; field?: string; services: Services; /** Mostra no mapa o que foi pintado. */ onSee: (s: Service) => Promise<void>; onNote: (text: string) => void; onBack: () => void }) {
+export function OrdersPage({ data, user, orders, reload, costs = false, fresh = false, season, field: first, services, onSee, onNote, onBack }: { data: Data; user: User; /** Só as da safra aberta. */ orders: Order[]; reload: () => Promise<void>; /** Já abre nos custos. */ costs?: boolean; /** Já abre registrando. */ fresh?: boolean; season: string; field?: string; services: Services; /** Mostra no mapa o que foi pintado. */ onSee: (s: Service) => Promise<void>; onNote: (text: string) => void; onBack: () => void }) {
   const [field, setField] = useState(first);
   const [year, setYear] = useState<string>();
   const [open, setOpen] = useState<string>();
   const care = canCare(user), adm = user.papel === 'ADM';
   const [tab, setTab] = useState<'list' | 'costs'>(costs ? 'costs' : 'list');
-  const [form, setForm] = useState<{ edit?: Order } | null>(null);
+  const [form, setForm] = useState<{ edit?: Order } | null>(fresh ? {} : null);
   const [removing, setRemoving] = useState<Order | null>(null);
   const { busy, error, act } = useAction(reload);
   const f = data.fields.find((x) => x.id === field), nameOf = (id: string) => { const x = data.fields.find((y) => y.id === id); return x ? `talhão ${x.number}` : 'talhão excluído'; };
@@ -87,7 +87,7 @@ export function OrdersPage({ data, user, orders, reload, costs = false, season, 
   if (form) return <Editing data={data} user={user} field={field} edit={form.edit} season={season} orders={orders} services={services} onCancel={() => setForm(null)} onSaved={async (text) => { onNote(text); await Promise.all([reload(), services.load()]); setForm(null); }} />;
   return (
     <Page icon="tool" title="Ordens de serviço" back={field && !first ? 'Voltar' : first ? 'Voltar' : 'Mapa'} onBack={back}>
-      <div className="solo-title"><div><h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : 'Todos os talhões'}</h2><p className="solo-soft">{[season, f && formatHa(hectares(f.geometry)), y && `${times(list.length)} em ${y}`, total > 0 && `${span(total)} de serviço`, spent > 0 && `${money(spent)}`].filter(Boolean).join(', ')}</p></div>{care && <button className="primary" onClick={() => setForm({})}>Registrar OS</button>}</div>
+      <div className="solo-title"><div><h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : 'Todos os talhões'}</h2><p className="solo-soft">{[season, f && formatHa(hectares(f.geometry)), y && `${times(list.length)} em ${y}`, total > 0 && `${span(total)} de serviço`, spent > 0 && `${money(spent)}`].filter(Boolean).join(', ')}</p></div>{care && <button className="primary" onClick={() => setForm({})}>{services.on ? 'Programar serviço' : 'Registrar OS'}</button>}</div>
       {adm && !field && <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'list'} onClick={() => setTab('list')}>Ordens</button><button role="tab" aria-selected={tab === 'costs'} onClick={() => setTab('costs')}>Custos por talhão</button></div>}
       {error && <p className="warn" role="alert">{error}</p>}
       {adm && !field && tab === 'costs' ? <Costs data={data} orders={orders} onField={(id) => { setField(id); setOpen(undefined); }} /> : <>
@@ -116,7 +116,7 @@ function Editing({ data, user, season, field, edit, orders, services, onSaved, o
   const back = () => { setAside(null); load(); };
   const here = useMemo(() => ({ ...data, fields: data.fields.filter((f) => f.id === edit?.campo || isHere(data, f.id, data.seasonId)) }), [data, edit]);
   return (
-    <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : 'Registrar OS'} back="Voltar" onBack={onCancel}>
+    <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : services.on ? 'Programar serviço' : 'Registrar OS'} back="Voltar" onBack={onCancel}>
       <p className="solo-soft">Fica na {/^safr/i.test(season) ? season : `safra ${season}`}.</p>
       {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <OrderForm data={here} setup={setup} field={field} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={onCancel} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} />}
       {aside === 'cadastros' && <Registers user={user} back="Voltar à ordem" onBack={back} />}
