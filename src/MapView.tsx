@@ -84,7 +84,7 @@ async function loadImages(m: maplibregl.Map) {
 }
 
 /** Camadas de imagem, da de baixo para a de cima, e a camada que fica logo acima de cada uma. */
-const RASTERS = [['sat', 'area'], ['roads', 'selected'], ['names', 'selected']] as const;
+const RASTERS = [['sat', 'area'], ['names', 'selected']] as const;
 
 const BASE: maplibregl.StyleSpecification = {
   version: 8,
@@ -177,12 +177,11 @@ function styleNow(shown: boolean): maplibregl.StyleSpecification {
 function swapRasters(m: maplibregl.Map) {
   const rasters = satelliteSources(satelliteKey());
   for (const [id, above] of RASTERS) {
-    const paint = id === 'sat' && m.getLayer(id) ? (m.getStyle().layers.find((l) => l.id === id) as maplibregl.RasterLayerSpecification).paint : undefined;
     if (m.getLayer(id)) m.removeLayer(id);
     if (m.getSource(id)) m.removeSource(id);
     if (!rasters[id]) continue;
     m.addSource(id, rasters[id]);
-    m.addLayer({ id, type: 'raster', source: id, ...(paint && { paint }) }, above);
+    m.addLayer({ id, type: 'raster', source: id }, above);
   }
 }
 
@@ -210,10 +209,10 @@ export function MapView(props: Props) {
     const ground = groundNow(), c = PAINT[ground === 'satelite' && bare.current ? 'falha' : ground];
     if (box.current) box.current.style.background = ground === 'satelite' ? '' : c.bg;
     for (const x of [map.current, other.current?.map]) {
-      if (!x?.getLayer('sat')) continue;
+      if (!x?.getLayer('bg')) continue;
       // escondido, o satélite não é nem baixado
-      x.setLayoutProperty('sat', 'visibility', ground === 'satelite' ? 'visible' : 'none');
-      for (const id of ['roads', 'names']) if (x.getLayer(id)) x.setLayoutProperty(id, 'visibility', live.current.names && ground === 'satelite' ? 'visible' : 'none');
+      if (x.getLayer('sat')) x.setLayoutProperty('sat', 'visibility', ground === 'satelite' ? 'visible' : 'none');
+      if (x.getLayer('names')) x.setLayoutProperty('names', 'visibility', live.current.names && ground === 'satelite' ? 'visible' : 'none');
       x.setPaintProperty('bg', 'background-color', c.bg);
       x.setPaintProperty('line', 'line-color', c.line);
       x.setPaintProperty('sk-next', 'line-color', c.next);
@@ -308,14 +307,16 @@ export function MapView(props: Props) {
     m.setPaintProperty('fill', 'fill-opacity', fill);
     const { sun, compare } = live.current;
     for (const x of [m, other.current?.map]) {
-      if (!x?.getLayer('sat')) continue;
-      x.setPaintProperty('sat', 'raster-brightness-min', sun ? 0.16 : 0);
-      x.setPaintProperty('sat', 'raster-contrast', sun ? 0.12 : 0);
-      x.setPaintProperty('sat', 'raster-saturation', sun ? 0.25 : 0);
+      if (!x?.getLayer('bg')) continue;
+      if (x.getLayer('sat')) {
+        x.setPaintProperty('sat', 'raster-brightness-min', sun ? 0.16 : 0);
+        x.setPaintProperty('sat', 'raster-contrast', sun ? 0.12 : 0);
+        x.setPaintProperty('sat', 'raster-saturation', sun ? 0.25 : 0);
+      }
       x.setLayoutProperty('number', 'text-size', ['interpolate', ['linear'], ['zoom'], 11, sun ? 16 : 12, 15, sun ? 30 : 24]);
     }
     const second = other.current?.map;
-    if (compare && second?.getLayer('sat')) {
+    if (compare && second?.getLayer('bg')) {
       second.setPaintProperty('fill', 'fill-opacity', fill);
       const put = (id: string, of: (i: MapField) => any) => (second.getSource(id) as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: compare.items.map((i) => ({ type: 'Feature', properties: p(i), geometry: of(i) })) });
       put('fields', (i) => i.field.geometry);
@@ -413,10 +414,15 @@ export function MapView(props: Props) {
       lately.length = 0;
       bare.current = false;
       paintGround();
+      syncFields();
     };
     const stopSwap = onSatellite(() => (m.isStyleLoaded() || m.getLayer('bg') ? swap() : m.once('style.load', swap)));
     if (!live.current.plain) refreshSatellite();
-    const recheck = setInterval(() => { if (!live.current.plain) refreshSatellite(bare.current); }, 36e5);
+    const again = () => { if (!live.current.plain) refreshSatellite(bare.current || !satelliteKey()); };
+    const recheck = setInterval(again, 36e5);
+    addEventListener('online', again);
+    // aparelho novo e sem internet: a chave não chegou, e o fundo escuro esconderia os talhões
+    const noKey = setTimeout(() => { if (!satelliteKey() && m.getLayer('bg')) { bare.current = true; paintGround(); } }, 3000);
 
     m.once('style.load', () => {
       loadImages(m).catch(() => {}); // o mapa coloca cada figura quando ela chega
@@ -469,7 +475,7 @@ export function MapView(props: Props) {
     });
     m.on('mouseout', () => { tip.current!.hidden = true; });
 
-    return () => { stopSwap(); clearInterval(recheck); sketch.current?.stop(); sketch.current = null; m.remove(); };
+    return () => { stopSwap(); clearInterval(recheck); clearTimeout(noKey); removeEventListener('online', again); sketch.current?.stop(); sketch.current = null; m.remove(); };
   }, []);
 
   useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.guide, props.sun, props.compare, props.ground]);

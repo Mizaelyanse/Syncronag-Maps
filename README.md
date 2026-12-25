@@ -93,7 +93,7 @@ npm run dev
 
 Para publicar site e APK juntos: `ferramentas/publicar.sh 1.9.0 "Novidade"`.
 
-Imagens de satélite: Esri, ArcGIS Location Platform, com chave própria guardada no banco (`028_satelite.sql`) e trocada pelo suporte em Chave do satélite. Sem chave cadastrada, vale o endereço público antigo, que não tem licença para uso comercial.
+Imagens de satélite: Esri, ArcGIS Location Platform, com chave própria guardada no banco (`028_satelite.sql`) e trocada pelo suporte em Chave do satélite. Sem chave, o mapa abre com fundo claro.
 
 Fundo da tela de entrada (`src/fundo-largo.webp` e `src/fundo-alto.webp`): foto do INPE, satélite CBERS-4A/WPM, 24/07/2025, licença CC BY 4.0, com cores corrigidas e talhões desenhados por cima. O crédito na tela é obrigação da licença.
 

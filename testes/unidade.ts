@@ -296,12 +296,11 @@ test('listas com mais de mil linhas chegam inteiras, e pela metade não valem', 
   assert.deepEqual(await every((a, b) => Promise.resolve({ data: rows.slice(a, b + 1), error: null })), rows);
   assert.equal(await every((a, b) => Promise.resolve(a ? { data: null, error: 'x' } : { data: rows.slice(a, b + 1), error: null })), null);
 });
-test('com chave, o satélite vem do endereço oficial; sem chave, do antigo', () => {
+test('com chave, o satélite vem do endereço oficial; sem chave, não há satélite', () => {
   const key = satelliteSources('a.b-c_d'), old = satelliteSources(null);
-assert.match(key.sat.tiles![0], /^https:\/\/ibasemaps-api\.arcgis\.com\/.+\/World_Imagery\/.+token=a\.b-c_d$/);
-  assert.equal(key.roads, undefined);
-  assert.match(old.sat.tiles![0], /server\.arcgisonline\.com/);
-  assert.match(key.sat.attribution!, /Powered by Esri/);
+assert.match(key.sat!.tiles![0], /^https:\/\/ibasemaps-api\.arcgis\.com\/.+\/World_Imagery\/.+token=a\.b-c_d$/);
+  assert.deepEqual(old, {});
+  assert.match(key.sat!.attribution!, /Powered by Esri/);
 });
 test('aviso da chave: a partir de 30 dias', () => {
   const now = new Date(2027, 10, 25);

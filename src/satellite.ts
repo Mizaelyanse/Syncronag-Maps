@@ -6,21 +6,17 @@ const SAVED = 'syncronag-maps:satelite';
 /** Endereços que a própria Esri informa no estilo oficial `arcgis/imagery`. */
 const PHOTO = 'https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const LABELS = 'https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/imagery/labels/static/tile/{z}/{y}/{x}';
-const OLD = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 export const CREDIT = 'Powered by Esri. Imagens: Esri, Vantor, GeoEye, Earthstar Geographics, CNES/Airbus DS, USDA, USGS, AeroGRID, IGN e GIS User Community';
 
-/** Imagem e nomes de lugares. Sem chave cadastrada, o endereço antigo continua valendo. */
-export function satelliteSources(key: string | null): { sat: maplibregl.RasterSourceSpecification; names: maplibregl.RasterSourceSpecification; roads?: maplibregl.RasterSourceSpecification } {
-  if (key) {
-    const token = `token=${encodeURIComponent(key)}`;
-    return {
-      sat: { type: 'raster', tiles: [`${PHOTO}?blankTile=false&${token}`], tileSize: 256, maxzoom: 19, attribution: CREDIT },
-      // os nomes oficiais já trazem as estradas
-      names: { type: 'raster', tiles: [`${LABELS}?${token}`], tileSize: 512, maxzoom: 18 },
-    };
-  }
-  const of = (service: string) => [`${OLD}/${service}/MapServer/tile/{z}/{y}/{x}?blankTile=false`], base = { type: 'raster', tileSize: 256, maxzoom: 19 } as const;
-  return { sat: { ...base, tiles: of('World_Imagery'), attribution: CREDIT }, roads: { ...base, tiles: of('Reference/World_Transportation') }, names: { ...base, tiles: of('Reference/World_Boundaries_and_Places') } };
+/** Imagem e nomes de lugares. Sem chave não há satélite: o fundo fica claro. */
+export function satelliteSources(key: string | null): { sat?: maplibregl.RasterSourceSpecification; names?: maplibregl.RasterSourceSpecification } {
+  if (!key) return {};
+  const token = `token=${encodeURIComponent(key)}`;
+  return {
+    sat: { type: 'raster', tiles: [`${PHOTO}?blankTile=false&${token}`], tileSize: 256, maxzoom: 19, attribution: CREDIT },
+    // os nomes oficiais já trazem as estradas
+    names: { type: 'raster', tiles: [`${LABELS}?${token}`], tileSize: 512, maxzoom: 18 },
+  };
 }
 
 let current: string | null = null;
