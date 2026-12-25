@@ -3,8 +3,9 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { Feature, FeatureCollection, Position } from 'geojson';
 import type { Field, Path, Place, Tool } from './types';
+import { forestCutter, isForest, labelOf } from './forest';
 import { placeFeatures, placeImages, placeType } from './placeTypes';
-import { boundsOf, labelPoint } from './geo';
+import { boundsOf } from './geo';
 import { Icon } from './Icon';
 import { COMPACT } from './native';
 import { blocked, nearest } from './route';
@@ -45,11 +46,11 @@ const wide = (a: number, b: number): any => ['interpolate', ['linear'], ['zoom']
 const REACH = matchMedia('(pointer: coarse)').matches ? 26 : 14;
 const role = (r: string): any => ['==', ['get', 'role'], r];
 
-/** Áreas especiais: transparentes e por baixo dos talhões, para não disputar com as culturas. Só a que fica dentro de um talhão vem por cima. */
+/** Áreas especiais: transparentes e por baixo dos talhões, para não disputar com as culturas. Por cima, só a mata e a que fica dentro de um talhão. */
 const areaLayers = (over: boolean): any[] => {
   const id = (n: string) => (over ? `${n}-over` : n), base = { source: 'areas', filter: ['==', ['get', 'over'], over] };
   return [
-    { ...base, id: id('area'), type: 'fill', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': over ? 0.85 : ['get', 'strength'] } },
+    { ...base, id: id('area'), type: 'fill', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', over ? 'above' : 'strength'] } },
     { ...base, id: id('area-texture'), type: 'fill', paint: { 'fill-pattern': ['image', ['get', 'texture']], 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0, 14, 0.8] } },
     { ...base, id: id('area-edge'), type: 'line', layout: round, paint: { 'line-color': ['case', ['get', 'selected'], '#ff7a00', '#fffdf8'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 15, ['case', ['get', 'selected'], 5, 3.6]] } },
     { ...base, id: id('area-line'), type: 'line', paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 1.8], 'line-dasharray': [3, 2] } },
@@ -271,7 +272,8 @@ export function MapView(props: Props) {
         m.setPaintProperty('line', 'line-opacity', 0.95);
         m.setPaintProperty('number', 'text-opacity', 1);
         m.setLayoutProperty('number', 'text-size', 30);
-        for (const id of ['guide', 'track', 'erase', 'sketch']) (m.getSource(id) as maplibregl.GeoJSONSource).setData(empty);
+        // e nunca onde alguém está
+        for (const id of ['guide', 'track', 'erase', 'sketch', 'crew']) (m.getSource(id) as maplibregl.GeoJSONSource).setData(empty);
         for (let i = 0; !(m.loaded() && m.areTilesLoaded()); i++) {
           if (i > 600) throw new Error('demorou');
           await new Promise((ok) => setTimeout(ok, 100));
@@ -294,6 +296,14 @@ export function MapView(props: Props) {
   const setData = (id: string, features: FeatureCollection['features']) => (map.current?.getSource(id) as maplibregl.GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features });
   const lines = (paths: Path[]): FeatureCollection['features'] => paths.map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }));
 
+  /** O recorte da mata, refeito só quando alguma mata muda. */
+  const cutter = useRef({ key: [] as Place[], wood: forestCutter([]) });
+  function woodOf(list: Place[]) {
+    const key = list.filter(isForest), old = cutter.current;
+    if (key.length !== old.key.length || key.some((p, i) => p !== old.key[i])) cutter.current = { key, wood: forestCutter(key) };
+    return cutter.current.wood;
+  }
+
   function syncFields() {
     const m = map.current;
     if (!m?.getSource('fields')) return;
@@ -302,10 +312,11 @@ export function MapView(props: Props) {
     const alone = tool === 'draw' || tool === 'zone';
     const shown = alone ? [] : items.filter((i) => !(tool === 'edit' && i.field.id === selectedId));
     const p = (i: MapField) => ({ id: i.field.id, number: i.field.number, color: i.color, dim: i.dim });
-    setData('fields', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: i.field.geometry })));
-    setData('labels', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: { type: 'Point', coordinates: labelPoint(i.field.geometry) } })));
+    const around = alone ? [] : places.filter((p) => !((tool === 'edit' || tool === 'place') && p.id === selectedId)), wood = woodOf(around), seen = (i: MapField) => wood.cut(i.field.geometry) ?? i.field.geometry;
+    setData('fields', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: seen(i) })));
+    setData('labels', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: { type: 'Point', coordinates: labelOf(seen(i)) } })));
     setData('route', alone ? [] : lines(route));
-    const marked = placeFeatures(alone ? [] : places.filter((p) => !((tool === 'edit' || tool === 'place') && p.id === selectedId)), selectedId, shown.map((i) => i.field));
+    const marked = placeFeatures(around, selectedId, shown.map((i) => i.field), wood);
     setData('areas', marked.areas);
     setData('icons', marked.icons);
     setData('guide', guide && guide.length > 1 ? lines([guide]) : []);
@@ -328,8 +339,8 @@ export function MapView(props: Props) {
     if (compare && second?.getLayer('bg')) {
       second.setPaintProperty('fill', 'fill-opacity', fill);
       const put = (id: string, of: (i: MapField) => any) => (second.getSource(id) as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: compare.items.map((i) => ({ type: 'Feature', properties: p(i), geometry: of(i) })) });
-      put('fields', (i) => i.field.geometry);
-      put('labels', (i) => ({ type: 'Point', coordinates: labelPoint(i.field.geometry) }));
+      put('fields', seen);
+      put('labels', (i) => ({ type: 'Point', coordinates: labelOf(seen(i)) }));
       for (const id of ['route', 'areas', 'icons']) (second.getSource(id) as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: id === 'route' ? lines(route) : id === 'areas' ? marked.areas : marked.icons });
     }
     paintGround();
@@ -489,10 +500,10 @@ export function MapView(props: Props) {
   }, []);
 
   function syncWork() {
-    setData('work', live.current.work ?? []);
+    setData('work', (live.current.work ?? []).map(cutter.current.wood.paint));
     setData('crew', live.current.crew ?? []);
   }
-  useEffect(syncWork, [props.work, props.crew]);
+  useEffect(syncWork, [props.work, props.crew, props.places, props.tool, props.selectedId]);
   useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.guide, props.sun, props.compare, props.ground]);
   // segundo mapa, preso ao primeiro, para comparar duas safras
   const comparing = !!props.compare;

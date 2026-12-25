@@ -1,4 +1,5 @@
-import type { Feature } from 'geojson';
+import type { Feature, Polygon } from 'geojson';
+import { forestCutter, isForest } from './forest';
 import type { Field, Place } from './types';
 import { labelPoint } from './geo';
 import { inRing } from './route';
@@ -37,6 +38,8 @@ export const PLACE_TYPES: PlaceType[] = [
 /** O que pode ser desenhado como área. O resto se marca com um ponto; áreas antigas de outros tipos continuam no mapa. */
 const AREAS = ['mata', 'represa', 'curral', 'perigo', 'energia'];
 export const typesFor = (area: boolean) => (area ? AREAS.map((id) => PLACE_TYPES.find((t) => t.id === id)!) : PLACE_TYPES);
+/** Quanto cobrem quando ficam por cima dos talhões. */
+const ABOVE: Record<Texture, number> = { waves: 0.85, trees: 0.78, leaves: 0.78, lines: 0.85 };
 /** Água e mata cobrem mais, para o azul e o verde se destacarem; as outras deixam ver o terreno. */
 const STRENGTH: Record<Texture, number> = { waves: 0.62, trees: 0.55, leaves: 0.55, lines: 0.36 };
 
@@ -81,13 +84,17 @@ function roomFor(p: Place): number {
   return Math.log2(((longest + 3) * 9 * 360) / (512 * Math.max(Math.max(...xs) - Math.min(...xs), 1e-6)));
 }
 
-export function placeFeatures(places: Place[], selectedId: string | null, fields: Field[]): { areas: Feature[]; icons: Feature[] } {
+export function placeFeatures(places: Place[], selectedId: string | null, fields: Field[], wood = forestCutter(places)): { areas: Feature[]; icons: Feature[] } {
   const props = (p: Place) => {
     const t = placeType(p.type), selected = p.id === selectedId;
-    return { id: p.id, name: placeTitle(p), color: t.color, texture: `texture-${t.texture}`, strength: STRENGTH[t.texture], selected, order: selected ? -1 : PLACE_TYPES.indexOf(t), icon: `pin-${t.id}`, area: isArea(p), room: roomFor(p) };
+    return { id: p.id, name: placeTitle(p), color: t.color, texture: `texture-${t.texture}`, strength: STRENGTH[t.texture], above: ABOVE[t.texture], selected, order: selected ? -1 : PLACE_TYPES.indexOf(t), icon: `pin-${t.id}`, area: isArea(p), room: roomFor(p) };
   };
   return {
-    areas: places.filter(isArea).map((p) => ({ type: 'Feature', properties: { ...props(p), over: fields.some((f) => inRing(placeCenter(p), f.geometry.coordinates[0])) }, geometry: p.geometry })),
+    // a mata por último, por cima de tudo. O que ela cobre sai do desenho, menos o que está inteiro dentro dela
+    areas: places.filter(isArea).map((p) => {
+      const forest = isForest(p), left = forest ? (p.geometry as Polygon) : wood.cut(p.geometry as Polygon), inside = fields.some((f) => inRing(placeCenter(p), f.geometry.coordinates[0]));
+      return { rank: !left ? 2 : forest ? 1 : 0, at: { type: 'Feature' as const, properties: { ...props(p), over: forest || !left || inside }, geometry: left ?? p.geometry } };
+    }).sort((a, b) => a.rank - b.rank).map((x) => x.at),
     icons: places.map((p) => ({ type: 'Feature', properties: props(p), geometry: { type: 'Point', coordinates: placeCenter(p) } })),
   };
 }

@@ -13,6 +13,8 @@ import { daysLeft, satelliteSources } from '../src/satellite';
 import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, unpack } from '../src/servico/paint';
 import { newRun, step, tick } from '../src/servico/run';
 import { pct } from '../src/servico/paint';
+import { forestCutter, labelOf } from '../src/forest';
+import { placeFeatures } from '../src/placeTypes';
 import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write, type Paint } from '../src/servico/stroke';
 import { pickNews } from '../src/tv/api';
 import { ler } from '../supabase/functions/noticias/ler';
@@ -403,4 +405,23 @@ test('talhão comprido e torto não fica com quadradinho gigante, e o que era do
   assert.ok(makeGrid(g, true).cell > 40);
   const f = lot(200, 100), o = makeGrid(f, true), m = blank(o).fill(1), k = makeGrid(f);
   assert.ok(percent(cover(k, f, [readPaint(pack(m))], 5)) >= 99);
+});
+
+test('mata: fica por cima e tira do desenho o que está embaixo', () => {
+  const box = (w: number, s: number, e: number, n: number): any => ({ type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] });
+  const place = (id: string, type: string, geometry: any): any => ({ id, type, geometry, farmId: 'x', name: '' });
+  const mata = place('m', 'mata', box(4, 0, 6, 10)), agua = place('a', 'represa', box(5, 2, 9, 4)), lago = place('l', 'represa', box(4.5, 6, 5.5, 7)), field: any = { id: 'f', geometry: box(0, 0, 10, 10) };
+  for (const order of [[mata, agua, lago], [lago, agua, mata]]) {
+    const wood = forestCutter(order), cut = wood.cut(field.geometry)!;
+    assert.equal(cut.type, 'MultiPolygon'); // a mata atravessa e divide o desenho em dois
+    assert.ok(![...cut.coordinates.flat(2)].some((p: any) => p[0] > 4.01 && p[0] < 5.99));
+    const at = labelOf(cut); assert.ok(at[0] < 4 || at[0] > 6);
+    const { areas } = placeFeatures(order, null, [field]), of = (id: string) => areas.find((x) => x.properties!.id === id)!;
+    assert.deepEqual(areas.map((x) => x.properties!.id), ['a', 'm', 'l']); // água, mata, e o lago de dentro da mata por cima
+    assert.ok(areas.every((x) => x.properties!.over));
+    assert.ok(Math.min(...(of('a').geometry as any).coordinates[0].map((p: any) => p[0])) >= 5.99);
+    assert.deepEqual(of('l').geometry, lago.geometry);
+    assert.equal(wood.paint({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: [box(3, 1, 7, 2).coordinates, box(4.2, 1, 5, 2).coordinates] } }).geometry.type === 'MultiPolygon' && (wood.paint({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: [box(3, 1, 7, 2).coordinates, box(4.2, 1, 5, 2).coordinates] } }).geometry as any).coordinates.length, 2);
+  }
+  assert.equal(forestCutter([agua]).cut(field.geometry), field.geometry); // sem mata, nada muda
 });
