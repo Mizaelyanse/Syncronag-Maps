@@ -595,7 +595,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   }
   /** O que o operador tem para fazer, de qualquer safra: ele não escolhe safra. */
   const opened = useRef<string | null>(null);
-  const chores = operator ? services.list.filter((s) => s.status !== 'feito' && (!s.operador || s.operador === user!.id) && s.dia <= today() && data.fields.some((f) => f.id === s.campo)).sort((a, b) => a.dia.localeCompare(b.dia) || a.criado_em.localeCompare(b.criado_em)) : [];
+  const chores = operator ? services.list.filter((s) => s.status !== 'feito' && (!s.operador || s.operador === user!.id) && data.fields.some((f) => f.id === s.campo)).sort((a, b) => a.dia.localeCompare(b.dia) || a.criado_em.localeCompare(b.criado_em)) : [];
   function pickChore(campo: string | null) {
     const f = data.fields.find((x) => x.id === campo), s = chores.find((x) => x.campo === campo);
     setSheet(false);
@@ -606,7 +606,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   }
   useArrival(!!operator, !!services.ready, chores.map((s) => s.id), (id) => {
     const s = chores.find((x) => x.id === id)!;
-    setToast({ text: `Novo serviço: talhão ${data.fields.find((f) => f.id === s.campo)?.number}, ${kindOf(s.tipo).name.toLowerCase()}.` });
+    setToast({ text: `Novo serviço: talhão ${data.fields.find((f) => f.id === s.campo)?.number}, ${kindOf(s.tipo).name.toLowerCase()}${s.dia > today() ? `, para ${s.dia.split('-').reverse().join('/')}` : ''}.` });
     if (!working && !panel) pickChore(s.campo);
   });
   // um serviço só para fazer: já abre no talhão, com o botão de iniciar. Uma vez por serviço
@@ -806,7 +806,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           </div>
         )}
         {toast && (
-          <div className="toast" role="status">
+          <div className={operator ? 'toast high' : 'toast'} role="status">
             <p>{toast.text}</p>
             {toast.undo && <button onClick={() => { store.undo(); setToast(null); }}>Desfazer</button>}
           </div>

@@ -25,12 +25,12 @@ export type Move = { id: string; tipo: 'entrada' | 'saida' | 'ajuste'; quantidad
 
 /** Os serviços da ordem, juntos pelo mesmo desenho do acompanhamento. "Outro" não tem pintura. */
 export const SERVICES: { kind: Kind | 'outro'; name: string; list: string[] }[] = [
-  { kind: 'preparo', name: 'Preparo do solo', list: ['Gradagem', 'Aração', 'Subsolagem', 'Terraplanagem', 'Terraço e curva de nível', 'Calagem', 'Gessagem'] },
+  { kind: 'preparo', name: 'Preparo do solo', list: ['Gradagem', 'Aração', 'Subsolagem', 'Terraplanagem', 'Terraço e curva de nível', 'Calagem', 'Gessagem', 'Limpeza de área'] },
   { kind: 'plantio', name: 'Plantio', list: ['Plantio', 'Replantio'] },
   { kind: 'adubacao', name: 'Adubação', list: ['Adubação de plantio', 'Adubação de cobertura', 'Adubação orgânica', 'Adubação foliar'] },
   { kind: 'pulverizacao', name: 'Pulverização e tratos', list: ['Pulverização', 'Dessecação', 'Aplicação com drone', 'Controle de formiga', 'Capina', 'Roçada'] },
   { kind: 'colheita', name: 'Colheita', list: ['Colheita', 'Transporte da colheita'] },
-  { kind: 'outro', name: 'Outros', list: ['Irrigação', 'Poda e desbrota', 'Carreador e estrada', 'Cerca e porteira', 'Limpeza de área', 'Outro serviço'] },
+  { kind: 'outro', name: 'Outros', list: ['Irrigação', 'Poda e desbrota', 'Carreador e estrada', 'Cerca e porteira', 'Outro serviço'] },
 ];
 export const kindOfService = (tipo: string) => SERVICES.find((s) => s.list.includes(tipo))?.kind;
 /** Só estas são máquinas que trabalham com largura própria. As outras puxam o implemento. */

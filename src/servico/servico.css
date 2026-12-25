@@ -35,3 +35,6 @@
 @media (max-width: 760px) { .recall { bottom: calc(84px + env(safe-area-inset-bottom)); width: calc(100% - 20px); } .recall > button { margin-left: auto; } }
 .ask-alerts { position: absolute; z-index: 5; top: 118px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; background: var(--bg); color: var(--ink); box-shadow: 0 6px 24px #0008; } .ask-alerts svg { flex: none; width: 30px; color: var(--accent); } .ask-alerts p { flex: 1 1 190px; margin: 0; } .ask-alerts button { min-height: 46px; }
 .ask-alerts.inline { position: static; margin: 0 0 16px; box-shadow: none; background: var(--raise); }
+.opbar .op-day { color: var(--link); font-weight: 600; font-size: 14px; }
+/* com a barra do operador embaixo, a mensagem vai para cima: ela tapava o botão de iniciar */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) { .toast.high { top: 62px; bottom: auto; } }

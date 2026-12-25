@@ -17,11 +17,13 @@ export function CloseOrder({ user, ...p }: Props & { user: User }) {
 }
 
 function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup: Setup }) {
-  const [end, setEnd] = useState(today() < o.data ? '' : today()), [meter, setMeter] = useState(''), [worked, setWorked] = useState(''), [tried, setTried] = useState(false);
+  // o operador pode ter começado antes do dia programado
+  const began = work?.inicio_em ? new Date(Date.parse(work.inicio_em) - 3 * 36e5).toISOString().slice(0, 10) : '', start = began && began < o.data ? began : o.data;
+  const [end, setEnd] = useState(today() < start ? '' : today()), [meter, setMeter] = useState(''), [worked, setWorked] = useState(''), [tried, setTried] = useState(false);
   const { busy, error, act } = useAction(async () => {});
   const machine = setup.machines.find((m) => m.id === o.maquina), byMeter = o.hor_inicial !== null, last = parseNum(meter);
   const run = byMeter ? (last === null ? null : last - o.hor_inicial!) : parseNum(worked), fuel = useFuel(setup.items, o)(machine, byMeter ? run : null);
-  const wrong = !end ? 'Escolha a data final.' : end < o.data ? `A data final não pode ser antes do início, que foi em ${br(o.data)}.` : end > today() ? 'A data final não pode ser no futuro.'
+  const wrong = !end ? 'Escolha a data final.' : end < start ? `A data final não pode ser antes do início, que foi em ${br(start)}.` : end > today() ? 'A data final não pode ser no futuro.'
     : run === null || Number.isNaN(run) ? (byMeter ? 'Preencha o horímetro final.' : 'Informe quantas horas foram trabalhadas.') : run < 0 ? 'O horímetro final não pode ser menor que o inicial.' : run > 5000 ? 'São horas demais. Confira o número.' : fuel.wrong;
   function send(e: FormEvent) {
     e.preventDefault();
@@ -34,13 +36,13 @@ function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup
   }
   return (
     <form className="os-close" onSubmit={send} noValidate>
-      <p>{field}, {o.tipo.toLowerCase()}, com {o.funcionario_nome}. Começou em {br(o.data)}.</p>
+      <p>{field}, {o.tipo.toLowerCase()}, com {o.funcionario_nome}. Começou em {br(start)}.</p>
       {work && <p className="os-work"><KindArt kind={work.tipo} color={kindOf(work.tipo).color} /><span>{work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `Pintura ${pct(work.feito)} feita. ${work.status === 'andando' ? 'O operador ainda está trabalhando: fechar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
-      <label>Data final<input type="date" min={o.data} max={today()} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+      <label>Data final<input type="date" min={start} max={today()} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       {byMeter ? <label>Horímetro final<input inputMode="decimal" maxLength={10} value={meter} placeholder={`Começou em ${num(o.hor_inicial!, 1)}`} onChange={(e) => setMeter(e.target.value)} /></label>
         : <label>Horas trabalhadas<input inputMode="decimal" maxLength={8} value={worked} onChange={(e) => setWorked(e.target.value)} /></label>}
-      {(run ?? 0) > 0 && end >= o.data && <p className="os-total"><b>{span(run!)}</b> de trabalho em {days(o.data, end)}{fuel.guess !== null && fuel.gasto !== null && `, com ${num(fuel.gasto, 1)} L de diesel`}.</p>}
-      {(run ?? 0) > 24 * (Date.parse(end) - Date.parse(o.data) + 864e5) / 864e5 && <p className="warn">São mais horas do que cabem nesses dias. Confira o horímetro e as datas.</p>}
+      {(run ?? 0) > 0 && end >= start && <p className="os-total"><b>{span(run!)}</b> de trabalho em {days(start, end)}{fuel.guess !== null && fuel.gasto !== null && `, com ${num(fuel.gasto, 1)} L de diesel`}.</p>}
+      {(run ?? 0) > 24 * (Date.parse(end) - Date.parse(start) + 864e5) / 864e5 && <p className="warn">São mais horas do que cabem nesses dias. Confira o horímetro e as datas.</p>}
       {fuel.fields && <details><summary>Diesel e abastecimento (opcional)</summary><div className="os-fuel">{fuel.fields}</div></details>}
       <Flags list={run !== null ? fuel.flagged : []} />
       {tried && wrong && <p className="warn" role="alert">{wrong}</p>}

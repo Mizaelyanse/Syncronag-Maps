@@ -29,3 +29,4 @@
 .os-work { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 8px !important; } .os-list .os-work .kind { display: grid; width: 28px; height: 28px; border-radius: 7px; }
 .os-open { margin-bottom: 22px; } .os-open > .os-list { margin-top: 10px; } .os-close label { display: block; margin-top: 12px; } .os-close details { margin-top: 14px; } .os-close summary { padding: 8px 0; cursor: pointer; } .os-total { margin-top: 12px; padding: 11px 13px; border-radius: 8px; background: var(--raise); }
 .os-close .os-work { flex-wrap: nowrap; } .os-close .os-work .kind { width: 40px; height: 40px; border-radius: 10px; }
+.os-note { padding: 11px 13px; border-radius: 8px; background: var(--raise); border-left: 4px solid var(--accent); }

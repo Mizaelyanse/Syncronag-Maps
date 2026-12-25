@@ -1,8 +1,12 @@
 import { useState } from 'react';
 import type { Crop, Field } from '../types';
 import { isApp } from '../native';
+import { today } from '../os/store';
 import { KindArt } from './Kinds';
 import { pct, colorOf, kindOf, type Service, type Working } from './store';
+
+/** "28/12", só quando ainda não chegou. */
+const later = (s: Service) => (s.dia > today() ? s.dia.split('-').reverse().slice(0, 2).join('/') : '');
 
 const Play = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.500v15l13-7.500z" fill="currentColor" /></svg>;
 const Stop = () => <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.500" y="5.500" width="13" height="13" rx="1.500" fill="currentColor" /></svg>;
@@ -33,7 +37,7 @@ export function OperatorBar({ list, fields, crops, working, selected, onPick, on
     return (
       <section className="opbar ready" aria-label={`Talhão ${number(one)}, ${kindOf(one.tipo).name}`}>
         <KindArt kind={one.tipo} color={colorOf(one, crops)} />
-        <div className="op-text"><b>{number(one)}</b><span>{kindOf(one.tipo).name}</span>{one.feito > 0 && <small>{pct(one.feito)} feito</small>}</div>
+        <div className="op-text"><b>{number(one)}</b><span>{kindOf(one.tipo).name}</span>{one.feito > 0 ? <small>{pct(one.feito)} feito</small> : later(one) && <small className="op-day">Dia {later(one)}</small>}</div>
         <button className="back" aria-label="Voltar" onClick={() => { setChosen(null); onPick(null); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
         <button className="round play" aria-label={one.feito ? 'Continuar o serviço' : 'Iniciar o serviço'} onClick={() => onStart(one)}><Play /></button>
         <p className="op-seen">Enquanto você trabalha, a administração vê onde você está. Ao parar, deixa de ver.</p>
@@ -46,7 +50,7 @@ export function OperatorBar({ list, fields, crops, working, selected, onPick, on
     <section className="opbar tasks" aria-label="Serviços para fazer">
       {shown.map((s) => (
         <button key={s.id} onClick={() => { setChosen(s.id); onPick(s.campo); }}>
-          <KindArt kind={s.tipo} color={colorOf(s, crops)} /><b>{number(s)}</b><span>{kindOf(s.tipo).name}</span>
+          <KindArt kind={s.tipo} color={colorOf(s, crops)} /><b>{number(s)}</b><span>{kindOf(s.tipo).name}</span>{later(s) && <small className="op-day">Dia {later(s)}</small>}
           {s.feito > 0 && <i><u style={{ width: `${s.feito}%`, background: colorOf(s, crops) }} /></i>}
         </button>
       ))}

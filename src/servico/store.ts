@@ -103,7 +103,15 @@ export function useServices(user: User | null) {
     let t = 0;
     const soon = () => { clearTimeout(t); t = window.setTimeout(load, 500); };
     const mine = { schema: 'public', filter: `empresa=eq.${user!.empresa}` } as const;
-    let live = cloud.channel(`servicos:${user!.id}`).on('postgres_changes', { event: '*', table: 'servicos', ...mine }, soon)
+    // o aviso já traz a linha: aparece na hora, e a conferência com o servidor vem depois
+    const apply = ({ eventType, new: n, old }: { eventType: string; new: Partial<Service>; old: { id?: string } }) => {
+      if (eventType === 'DELETE') return setList((l) => l.filter((s) => s.id !== old.id));
+      if (!n?.id) return;
+      if (n.contorno) areas.current[n.id] = n.contorno;
+      const known = Object.fromEntries([...COLUMNS.split(',')].filter((k) => (n as any)[k] !== undefined).map((k) => [k, k === 'largura' || k === 'feito' ? Number((n as any)[k]) : (n as any)[k]])) as Partial<Service>;
+      setList((l) => (l.some((s) => s.id === n.id) ? l.map((s) => (s.id === n.id ? { ...s, ...known } : s)) : n.contorno && known.campo ? [{ ...known, contorno: n.contorno } as Service, ...l] : l));
+    };
+    let live = cloud.channel(`servicos:${user!.id}`).on('postgres_changes', { event: '*', table: 'servicos', ...mine }, (e: any) => { apply(e); soon(); })
       .on('postgres_changes', { event: '*', table: 'servicos_pintura', ...mine }, ({ new: r }: any) => { if (r?.servico) setPaint((old) => ({ ...old, [r.servico]: { ...old[r.servico], [r.por]: r.pintura } })); });
     if (boss) live = live.on('postgres_changes', { event: '*', table: 'servicos_posicao', ...mine }, ({ new: r, old: gone, eventType }: any) => setCrew((l) => [...l.filter((x) => x.por !== (r?.por ?? gone?.por)), ...(eventType === 'DELETE' ? [] : [r as Spot])]));
     live.subscribe((s) => { if (s === 'SUBSCRIBED') load(); });

@@ -57,8 +57,8 @@ export function OrderForm({ data, setup, field, edit, painting, linked, onRegist
   const [paint, setPaint] = useState<{ /** Nulo: ninguém mexeu. */ on: boolean | null; operador: string | null; largura: string | null; cultura: string | null }>({ on: null, operador: null, largura: null, cultura: null });
   const operador = paint.operador ?? operators.find((o) => o.id === worker?.usuario)?.id ?? named[0]?.id ?? '', width = tool?.largura ?? machine?.largura ?? null;
   const largura = paint.largura ?? typed(width ?? (canPaint ? kindOf(kind).width : null)), cultura = paint.cultura ?? (v.campo ? plantingAt(data, v.campo, data.seasonId).cropId : '') ?? '';
-  // ordem nova já vai para o operador. Papel de dia que passou, ou correção, só se pedir
-  const sending = paint.on ?? (!edit && operators.length > 0 && (!v.data || v.data >= today())), program = canPaint && sending, goesTo = operators.find((o) => o.id === operador)?.nome.split(' ')[0];
+  // ordem nova, ou aberta que não foi, já vai para o operador. Papel de dia que passou, ou correção de fechada, só se pedir
+  const sending = paint.on ?? ((!edit || edit.aberta) && operators.length > 0 && (!v.data || v.data >= today())), program = canPaint && sending, goesTo = operators.find((o) => o.id === operador)?.nome.split(' ')[0];
 
   function problem(): string {
     if (!v.campo) return 'Escolha o talhão.';
@@ -159,6 +159,7 @@ export function OrderForm({ data, setup, field, edit, painting, linked, onRegist
       </fieldset> : v.tipo && <button type="button" className="os-link" onClick={() => setLines([{ item: '', total: '' }])}>Usou algum produto do estoque?</button>}
       <label>Observação{v.tipo === 'Outro serviço' ? '' : ' (opcional)'}<textarea rows={2} maxLength={1000} {...text('observacao')} /></label>
       {linked && <p className="solo-soft">Esta ordem já tem a pintura do talhão{linked.status === 'programado' ? ', esperando o operador' : `, com ${pct(linked.feito)} feito`}.</p>}
+      {painting && kind === 'outro' && <p className="os-note">{v.tipo} não vai para o celular do operador, porque não tem pintura no mapa. Fica só a ordem.</p>}
       {canPaint && <fieldset className={sending ? 'os-paint on' : 'os-paint'}><legend>Enviar para o operador</legend>
         <label className="check os-wide"><input type="checkbox" checked={sending} onChange={(e) => setPaint({ ...paint, on: e.target.checked })} />Mandar este serviço para o celular do operador</label>
         {sending ? <>
