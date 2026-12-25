@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import type { FeatureCollection, Position } from 'geojson';
+import type { Feature, FeatureCollection, Position } from 'geojson';
 import type { Field, Path, Place, Tool } from './types';
 import { placeFeatures, placeImages, placeType } from './placeTypes';
 import { boundsOf, labelPoint } from './geo';
@@ -91,6 +91,8 @@ const BASE: maplibregl.StyleSpecification = {
   projection: { type: 'globe' },
   sources: {
     fields: { type: 'geojson', data: empty },
+    work: { type: 'geojson', data: empty },
+    crew: { type: 'geojson', data: empty },
     areas: { type: 'geojson', data: empty },
     icons: { type: 'geojson', data: empty },
     labels: { type: 'geojson', data: empty },
@@ -104,6 +106,7 @@ const BASE: maplibregl.StyleSpecification = {
     { id: 'bg', type: 'background', paint: { 'background-color': '#10130f' } },
     ...areaLayers(false),
     { id: 'fill', type: 'fill', source: 'fields', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.8 } },
+    { id: 'work', type: 'fill', source: 'work', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.95, 'fill-antialias': false } },
     { id: 'line', type: 'line', source: 'fields', layout: round, paint: { 'line-color': '#fffdf7', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 15, 2.2], 'line-opacity': ['case', ['get', 'dim'], 0.35, 0.95] } },
     ...areaLayers(true),
     { id: 'selected', type: 'line', source: 'fields', filter: ['==', ['get', 'id'], ''], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 5 } },
@@ -125,6 +128,8 @@ const BASE: maplibregl.StyleSpecification = {
       layout: { 'text-field': ['get', 'name'], 'text-font': ['Arial Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 11, 17, 15], 'text-max-width': 6 },
       paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(25,18,12,.9)', 'text-halo-width': 1.7 } },
     icon('icon-pin', ['interpolate', ['linear'], ['zoom'], 10, 0.42, 13, 0.64, 16, ['case', ['get', 'selected'], 1.12, 0.92]], { 'icon-anchor': 'bottom', 'icon-offset': [0, 5], 'text-offset': [0, 0.35] }),
+    { id: 'crew', type: 'circle', source: 'crew', paint: { 'circle-radius': 9, 'circle-color': '#1f7ae0', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } },
+    { id: 'crew-name', type: 'symbol', source: 'crew', minzoom: 11, layout: { 'text-field': ['get', 'name'], 'text-font': ['Arial Bold'], 'text-size': 13, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-allow-overlap': true }, paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(25,18,12,.9)', 'text-halo-width': 1.8 } },
     { id: 'sk-fill', type: 'fill', source: 'sketch', filter: role('fill'), paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.3 } },
     { id: 'sk-edge', type: 'line', source: 'sketch', filter: role('line'), layout: round, paint: { 'line-color': '#fff', 'line-width': 5 } },
     { id: 'sk-line', type: 'line', source: 'sketch', filter: role('line'), layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': 3 } },
@@ -139,6 +144,10 @@ type Props = {
   ref: Ref<MapHandle>;
   items: MapField[];
   route: Path[];
+  /** Pedaços já feitos dos serviços em andamento, com a cor de cada um. */
+  work?: Feature[];
+  /** Quem está trabalhando agora. */
+  crew?: Feature[];
   /** Percurso sendo gravado agora. */
   track: Path;
   guide: Path | null;
@@ -222,8 +231,8 @@ export function MapView(props: Props) {
 
   /** Parte do mapa coberta pelo painel do celular: embaixo com a tela em pé, à direita com ela deitada. */
   function covered() {
-    const panel = document.querySelector('aside.open'), size = box.current!.getBoundingClientRect();
-    if (!panel || !matchMedia(COMPACT).matches) return { bottom: 0, right: 0 };
+    const panel = document.querySelector('aside.open'), size = box.current!.getBoundingClientRect(), bar = document.querySelector('.opbar')?.getBoundingClientRect();
+    if (!panel || !matchMedia(COMPACT).matches) return { bottom: bar && matchMedia(COMPACT).matches ? bar.height + 20 : 0, right: 0 };
     const p = panel.getBoundingClientRect();
     return p.width > size.width * 0.9 ? { bottom: Math.min(p.height, size.height * 0.7), right: 0 } : { bottom: 0, right: p.width };
   }
@@ -427,6 +436,7 @@ export function MapView(props: Props) {
     m.once('style.load', () => {
       loadImages(m).catch(() => {}); // o mapa coloca cada figura quando ela chega
       syncFields();
+      syncWork();
       syncTool();
       const { track } = live.current;
       if (track.length > 1) setData('track', lines([track]));
@@ -478,6 +488,11 @@ export function MapView(props: Props) {
     return () => { stopSwap(); clearInterval(recheck); clearTimeout(noKey); removeEventListener('online', again); sketch.current?.stop(); sketch.current = null; m.remove(); };
   }, []);
 
+  function syncWork() {
+    setData('work', live.current.work ?? []);
+    setData('crew', live.current.crew ?? []);
+  }
+  useEffect(syncWork, [props.work, props.crew]);
   useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.guide, props.sun, props.compare, props.ground]);
   // segundo mapa, preso ao primeiro, para comparar duas safras
   const comparing = !!props.compare;

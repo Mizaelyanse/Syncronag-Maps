@@ -6,6 +6,10 @@ export const soilKey = (userId: string) => `syncronag-maps:solo:${userId}`;
 /** Ordens de serviço, inclusive as que esperam a internet. */
 export const ordersKey = (userId: string) => `syncronag-maps:os:${userId}`;
 
+/** Serviços do campo: a lista, para abrir sem internet, e o que está sendo feito agora. */
+export const servicesKey = (userId: string) => `syncronag-maps:servicos:${userId}`;
+export const workingKey = (userId: string) => `syncronag-maps:executando:${userId}`;
+
 export const read = (key: string): any => {
   try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; }
 };

@@ -10,6 +10,8 @@ import { flags, hours, parseNum, sumCosts, type Order } from '../src/os/store';
 import { leading } from '../src/num';
 import { every } from '../src/cloud';
 import { daysLeft, satelliteSources } from '../src/satellite';
+import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, unpack } from '../src/servico/paint';
+import { newRun, step, tick } from '../src/servico/run';
 import { pickNews } from '../src/tv/api';
 import { ler } from '../supabase/functions/noticias/ler';
 import { isHere, seasonOf, setPresent, splitHere, startHere, withoutSeason } from '../src/presence';
@@ -305,4 +307,53 @@ assert.match(key.sat!.tiles![0], /^https:\/\/ibasemaps-api\.arcgis\.com\/.+\/Wor
 test('aviso da chave: a partir de 30 dias', () => {
   const now = new Date(2027, 10, 25);
   assert.deepEqual(['2027-12-25', '2027-11-25', '2027-11-20'].map((d) => daysLeft(d, now)), [30, 0, -5]);
+});
+
+// pintura do serviço: talhão de 200 por 100 m perto do equador do teste
+const lot = (w: number, h: number) => { const x = -47, y = -22, mx = 111320 * Math.cos((y * Math.PI) / 180), a = w / mx, b = h / 110574; return { type: 'Polygon' as const, coordinates: [[[x, y], [x + a, y], [x + a, y - b], [x, y - b], [x, y]]] }; };
+const spot = (g: ReturnType<typeof lot>, east: number, south: number) => { const [x, y] = g.coordinates[0][0]; return [x + east / (111320 * Math.cos((y * Math.PI) / 180)), y - south / 110574]; };
+test('pintura: só dentro do talhão, com a largura do implemento', () => {
+  const g = lot(200, 100), grid = makeGrid(g), m = blank(grid);
+  assert.equal(grid.cell, 2.5);
+  assert.ok(Math.abs(grid.inside.length * 6.25 - 20000) < 400);
+  assert.equal(stamp(grid, m, spot(g, -50, -200), spot(g, 250, -200), 10), false);
+  stamp(grid, m, spot(g, -50, 50), spot(g, 250, 50), 10);
+  assert.ok(percent(m) >= 19 && percent(m) <= 21, String(percent(m)));
+  assert.deepEqual([12, 2].map((w) => +reachOf(w).toFixed(2)), [9.8, 1.9]);
+});
+test('pintura: fecha a falha pequena e deixa a grande', () => {
+  const g = lot(200, 100), grid = makeGrid(g), all = blank(grid).fill(1), hole = (east: number, size: number) => { for (let i = 0; i < grid.inside.length; i++) { const c = (grid.inside[i] % grid.cols) * grid.cell, r = Math.floor(grid.inside[i] / grid.cols) * grid.cell; if (Math.abs(c - east) < size / 2 && Math.abs(r - 50) < size / 2) all[i] = 0; } };
+  hole(40, 12); hole(140, 40);
+  const done = closed(grid, all), empty = done.length - done.reduce((s, v) => s + v, 0);
+  assert.ok(empty * 6.25 > 1300 && empty * 6.25 < 1800, String(empty * 6.25));
+  assert.equal(percent(closed(grid, blank(grid))), 0);
+});
+test('pintura: vai e volta do servidor igual, e duas pessoas somam', () => {
+  const g = lot(700, 500), grid = makeGrid(g), a = blank(grid), b = blank(grid);
+  for (let i = 0; i < 9; i++) stamp(grid, a, spot(g, 10, i * 50), spot(g, 680, i * 50 + 13), 7);
+  stamp(grid, b, spot(g, 300, 0), spot(g, 310, 500), 9);
+  assert.deepEqual(unpack(grid, pack(a)), a);
+  assert.ok(pack(a).length < 4000, String(pack(a).length));
+  assert.deepEqual(unpack(grid, ''), blank(grid));
+  assert.deepEqual(unpack(grid, '***'), blank(grid));
+  assert.ok(percent(join(a, b)) > percent(a));
+  const m2 = shape(grid, a).reduce((s, [r]) => s + Math.abs((r[2][0] - r[0][0]) * grid.mx * (r[1][1] - r[0][1]) * grid.my), 0);
+  assert.ok(Math.abs(m2 - a.reduce((s, v) => s + v, 0) * grid.cell ** 2) < 60);
+});
+test('serviço: entra, pinta, sai e para em um minuto, volta e continua, some e desliga', () => {
+  const g = lot(200, 100), grid = makeGrid(g), m = blank(grid);
+  let r = newRun(0), t = 0;
+  const go = (e: number, s: number, dt = 5, accuracy = 6) => { t += dt * 1000; const x = step(r, { p: spot(g, e, s), accuracy, time: t }, g, grid, m, 6); r = x.run; return x.painted; };
+  go(-300, 50); assert.equal(r.phase, 'indo'); assert.equal(percent(m), 0);
+  go(5, 50, 60); assert.equal(r.phase, 'on');
+  for (let e = 20; e <= 195; e += 15) go(e, 50);
+  assert.equal(go(100, 90, 5, 80), false); // sinal ruim não pinta
+  go(212, 50); assert.equal(r.left, null); // manobra na borda não conta como saída
+  const pct = percent(m); assert.ok(pct >= 9, String(pct));
+  go(260, 50); go(300, 50, 40); assert.equal(r.phase, 'on');
+  go(300, 60, 40); assert.equal(r.phase, 'fora');
+  assert.equal(percent(m), pct);
+  go(190, 80, 600); assert.equal(r.phase, 'on');
+  go(260, 80); r = tick(r, t + 61e3)!; assert.equal(r.phase, 'fora'); // GPS calado do lado de fora
+  assert.equal(tick(r, t + 3 * 36e5), null);
 });

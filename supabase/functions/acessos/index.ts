@@ -18,7 +18,7 @@ const codigo = (v: unknown, extra = '') => String(v ?? '').normalize('NFD').repl
 // mesmos códigos de src/pluginCatalog.ts
 // sem os nomes que todo objeto herda, como "constructor": o que chega de fora é procurado aqui
 const lista = <T>(v: Record<string, T>): Record<string, T> => Object.assign(Object.create(null), v);
-const PLUGINS = lista({ trajeto: 'Rotas', locais: 'Locais e áreas especiais', solo: 'Análise de solo', tv: 'TV da fazenda', ordens: 'Ordem de serviço', estoque: 'Estoque' });
+const PLUGINS = lista({ trajeto: 'Rotas', locais: 'Locais e áreas especiais', solo: 'Análise de solo', tv: 'TV da fazenda', ordens: 'Ordem de serviço', estoque: 'Estoque', servico: 'Acompanhamento de serviço' });
 // um não funciona sem o outro: são pedidos, ativados e desativados juntos
 const PAR = lista({ ordens: 'estoque', estoque: 'ordens' });
 const juntos = (plugin: string) => [plugin, PAR[plugin]].filter(Boolean);

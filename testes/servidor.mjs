@@ -296,6 +296,23 @@ async function main() {
   check('solo: gravar direto na tabela é recusado', (await req('/rest/v1/solo_amostras', { t: adm, method: 'POST', body: { laudo, empresa: A, campo: 'x', data: '2026-01-01', de: 0, ate: 20, valores: {} } })).s >= 400);
   const amostra = (await req('/rest/v1/solo_amostras?select=id', { t: adm })).j[0].id;
   check('solo: editor não troca o talhão', /SOLO_ACESSO/.test((await call(ed, 'solo_vincular', { p_amostra: amostra, p_campo: 'zz-solo' })).j?.message));
+  // acompanhamento de serviço: ADM e Editor programam, o operador executa, todos da empresa veem
+  {
+    await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'servico', ativo: true });
+    const lote = 'zz-lote', sv = crypto.randomUUID(), geo = { type: 'Polygon', coordinates: [[[-55, -12], [-55.002, -12], [-55.002, -12.002], [-55, -12]]] };
+    await req('/rest/v1/maps_items', { t: ed, method: 'POST', body: { empresa: A, kind: 'fields', id: lote, data: { id: lote, number: '99', geometry: geo } } });
+    const plano = (t) => rpc('servico_programar', t, { p: { id: sv, campo: lote, safra: 's1', tipo: 'pulverizacao', largura: 24 } });
+    check('serviço: operador e visitante não programam', (await plano(tec)).s >= 400 && (await plano(vis)).s >= 400);
+    check('serviço: ADM programa', (await plano(adm)).s < 300);
+    const anda = (t, e) => rpc('servico_enviar', t, { p_id: sv, p_pintura: 'AQID', p_feito: 10, p_estado: e, p_lng: -55, p_lat: -12 });
+    check('serviço: operador executa, visitante e outra empresa não', (await anda(tec, 'andando')).j === 'ok' && (await anda(vis, 'andando')).s >= 400 && (await anda(admB, 'andando')).s >= 400);
+    const ve = async (t, x) => (await req(`/rest/v1/${x}?select=empresa`, { t })).j.length;
+    check('serviço: todos veem a pintura, só ADM e Editor veem a posição', (await ve(vis, 'servicos_pintura')) === 1 && (await ve(ed, 'servicos_posicao')) === 1 && (await ve(tec, 'servicos_posicao')) === 0 && (await ve(admB, 'servicos')) === 0);
+    await anda(tec, 'parado');
+    check('serviço: parar tira a posição', (await ve(adm, 'servicos_posicao')) === 0);
+    await rpc('servico_excluir', adm, { p_id: sv });
+  }
+
   // ordens de serviço e estoque: ADM e Editor lançam, salário e custo são só do ADM, operador só vê
   const quem = crypto.randomUUID(), veneno = crypto.randomUUID(), os1 = crypto.randomUUID();
   const pessoa = (t) => req('/rest/v1/ordens_funcionarios', { t, method: 'POST', body: { id: quem, nome: 'Zz Tratorista' } });

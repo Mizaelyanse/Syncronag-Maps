@@ -6,13 +6,13 @@ import { meters } from './route';
 import { drop, read, write } from './storage';
 
 const native = registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation');
-type Fix = { latitude: number; longitude: number; accuracy: number; time: number };
+export type Fix = { latitude: number; longitude: number; accuracy: number; time: number };
 
 /** Acompanha o GPS mesmo com a tela apagada, no aplicativo. Devolve como parar. */
-async function watch(onFix: (f: Fix) => void, onError: (denied: boolean) => void): Promise<() => void> {
+export async function watch(onFix: (f: Fix) => void, onError: (denied: boolean) => void, title = 'Gravando trajeto', message = 'Continue andando. Abra o Syncronag Maps para salvar.'): Promise<() => void> {
   if (Capacitor.isPluginAvailable('BackgroundGeolocation')) {
     const id = await native.addWatcher(
-      { backgroundTitle: 'Gravando trajeto', backgroundMessage: 'Continue andando. Abra o Syncronag Maps para salvar.', requestPermissions: true, stale: false, distanceFilter: 2 },
+      { backgroundTitle: title, backgroundMessage: message, requestPermissions: true, stale: false, distanceFilter: 2 },
       (p, e) => { if (e) onError(e.code === 'NOT_AUTHORIZED'); else if (p) onFix({ latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy, time: p.time ?? Date.now() }); },
     );
     return () => { native.removeWatcher({ id }).catch(() => {}); };

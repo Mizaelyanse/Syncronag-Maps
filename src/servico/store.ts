@@ -1,0 +1,214 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Feature, Polygon, Position } from 'geojson';
+import { cloud } from '../cloud';
+import { isApp } from '../native';
+import { hasPlugin } from '../pluginCatalog';
+import { watch } from '../recorder';
+import type { User } from '../session';
+import { read, servicesKey, workingKey, write, drop } from '../storage';
+import type { Crop } from '../types';
+import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, unpack, type Grid, type Mask } from './paint';
+import { newRun, step, tick, type Phase, type Run } from './run';
+
+export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita';
+export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; criado_em: string; fim_em: string | null; mudou_em: string };
+export type Spot = { por: string; servico: string; nome: string; lng: number; lat: number; mudou_em: string };
+export const KINDS: { id: Kind; name: string; color: string; hint: string; width: number }[] = [
+  { id: 'preparo', name: 'Preparo do solo', color: '#8a5a34', hint: 'Grade, arado, subsolador, calcário', width: 4 },
+  { id: 'plantio', name: 'Plantio', color: '#4f9a3a', hint: 'Pinta com a cor da cultura', width: 6 },
+  { id: 'adubacao', name: 'Adubação', color: '#a855c7', hint: 'Adubo e cobertura', width: 12 },
+  { id: 'pulverizacao', name: 'Pulverização', color: '#2f8fe0', hint: 'Defensivo, dessecação e capina', width: 18 },
+  { id: 'colheita', name: 'Colheita', color: '#8d8a86', hint: 'O talhão vai ficando cinza', width: 7 },
+];
+export const kindOf = (k: Kind) => KINDS.find((x) => x.id === k)!;
+/** Terra sem nada plantado: colhida, ou esperando a plantadeira passar. */
+export const BARE = '#a7a29b';
+export const colorOf = (s: Service, crops: Crop[]) => (s.tipo === 'plantio' ? crops.find((c) => c.id === s.cultura)?.color : s.tipo === 'colheita' ? BARE : undefined) ?? kindOf(s.tipo).color;
+
+const COLUMNS = 'id,campo,safra,tipo,cultura,largura,contorno,dia,status,feito,criado_em,fim_em,mudou_em';
+const FAIL: Record<string, string> = {
+  SERVICO_ACESSO: 'Só o administrador e o Editor, com o plugin ativo, podem fazer isto.', SERVICO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SERVICO_LIMITE: 'Há serviços demais em aberto. Encerre ou exclua os antigos.',
+};
+export async function call(name: string, args: Record<string, unknown>) {
+  const { data, error } = await cloud!.rpc(name, args);
+  if (!error) return data;
+  const again = error.message.match(/SERVICO_REPETIDO\|(.*)/);
+  throw new Error(again ? `O talhão ${again[1]} já tem este serviço em aberto.` : Object.entries(FAIL).find(([k]) => error.message.includes(k))?.[1] ?? 'Não consegui gravar. Verifique a internet e tente de novo.');
+}
+
+const grids = new Map<string, Grid>();
+export const gridOf = (s: Pick<Service, 'id' | 'contorno'>) => { let g = grids.get(s.id); if (!g) grids.set(s.id, (g = makeGrid(s.contorno))); return g; };
+
+/** Os serviços da empresa e quanto cada um já foi pintado, ao vivo. */
+export function useServices(user: User | null) {
+  const on = !!user && user.papel !== 'SUPORTE' && hasPlugin(user, 'servico'), key = on ? servicesKey(user!.id) : '';
+  const [list, setList] = useState<Service[]>(() => (key && Array.isArray(read(key)) ? read(key) : []));
+  /** Por serviço, a pintura de cada pessoa. */
+  const [paint, setPaint] = useState<Record<string, Record<string, string>>>({});
+  const [crew, setCrew] = useState<Spot[]>([]);
+  const boss = on && (user!.papel === 'ADM' || user!.papel === 'EDITOR');
+  const load = useCallback(async () => {
+    if (!on || !cloud) return;
+    const { data, error } = await cloud.from('servicos').select(COLUMNS).order('criado_em', { ascending: false }).limit(1000);
+    if (error) return;
+    const all = data as Service[], open = all.filter((s) => s.status === 'andando' || s.status === 'parado').map((s) => s.id);
+    setList((old) => (JSON.stringify(old) === JSON.stringify(all) ? old : all));
+    write(key, all);
+    const [p, c] = await Promise.all([open.length ? cloud.from('servicos_pintura').select('servico,por,pintura').in('servico', open) : { data: [] }, boss ? cloud.from('servicos_posicao').select('por,servico,nome,lng,lat,mudou_em') : { data: [] }]);
+    if (p.data) { const map: Record<string, Record<string, string>> = {}; for (const r of p.data as { servico: string; por: string; pintura: string }[]) (map[r.servico] ??= {})[r.por] = r.pintura; setPaint(map); }
+    if (c.data) setCrew(c.data as Spot[]);
+  }, [on, key, boss]);
+  useEffect(() => {
+    if (!on || !cloud) { setList([]); return; }
+    load();
+    let t = 0;
+    const soon = () => { clearTimeout(t); t = window.setTimeout(load, 500); };
+    const mine = { schema: 'public', filter: `empresa=eq.${user!.empresa}` } as const;
+    let live = cloud.channel(`servicos:${user!.id}`).on('postgres_changes', { event: '*', table: 'servicos', ...mine }, soon)
+      .on('postgres_changes', { event: '*', table: 'servicos_pintura', ...mine }, ({ new: r }: any) => { if (r?.servico) setPaint((old) => ({ ...old, [r.servico]: { ...old[r.servico], [r.por]: r.pintura } })); });
+    if (boss) live = live.on('postgres_changes', { event: '*', table: 'servicos_posicao', ...mine }, ({ new: r, old: gone, eventType }: any) => setCrew((l) => [...l.filter((x) => x.por !== (r?.por ?? gone?.por)), ...(eventType === 'DELETE' ? [] : [r as Spot])]));
+    live.subscribe((s) => { if (s === 'SUBSCRIBED') load(); });
+    const wake = () => { if (document.visibilityState === 'visible') load(); }, every = setInterval(wake, 120000);
+    addEventListener('online', wake);
+    document.addEventListener('visibilitychange', wake);
+    return () => { cloud!.removeChannel(live); clearInterval(every); clearTimeout(t); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
+  }, [on, boss, load]);
+  return useMemo(() => ({ on, boss, list, paint, crew, load }), [on, boss, list, paint, crew, load]);
+}
+export type Services = ReturnType<typeof useServices>;
+
+/** O que o celular guarda enquanto a pessoa trabalha: sobrevive a fechar o app e a ficar sem internet. */
+type Saved = { service: Service; mask: string; run: Run };
+type Ending = { id: string; mask: string; feito: number; estado: 'parado' | 'feito' };
+type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[] };
+export type Working = { service: Service; phase: Phase; percent: number; mask: Mask; accuracy: number | null; sent: boolean };
+
+/** Executa um serviço: pinta pelo GPS, mesmo com o celular no bolso, e manda como está a cada 20 segundos. */
+export function useWorking(user: User | null, services: Services, onNotice: (t: string) => void) {
+  const key = user ? workingKey(user.id) : '';
+  const [view, setView] = useState<Working | null>(null);
+  const saved = useRef<Store>({ now: null, endings: [] });
+  const live = useRef<{ service: Service; grid: Grid; mask: Mask; run: Run; accuracy: number | null; dirty: boolean; sent: boolean } | null>(null);
+  const halt = useRef<(() => void) | null>(null), turn = useRef(0), others = useRef(services.paint);
+  others.current = services.paint;
+  const keep = () => { const w = live.current; saved.current.now = w ? { service: w.service, mask: pack(w.mask), run: w.run } : null; if (key) (saved.current.now || saved.current.endings.length ? write(key, saved.current) : drop(key)); };
+  /** Com o que os colegas já fizeram no mesmo talhão. */
+  const whole = () => { const w = live.current!; let m = w.mask; for (const [por, t] of Object.entries(others.current[w.service.id] ?? {})) if (por !== user!.id) m = join(m, unpack(w.grid, t)); return closed(w.grid, m); };
+  const show = () => { const w = live.current; if (!w) return setView(null); const mask = whole(); setView({ service: w.service, phase: w.run.phase, percent: percent(mask), mask, accuracy: w.accuracy, sent: w.sent }); };
+
+  const flush = useCallback(async () => {
+    for (const e of [...saved.current.endings]) {
+      try { await call('servico_enviar', { p_id: e.id, p_pintura: e.mask, p_feito: e.feito, p_estado: e.estado }); } catch { return; }
+      saved.current.endings = saved.current.endings.filter((x) => x !== e);
+      keep();
+    }
+  }, [key]);
+  const send = useCallback(async () => {
+    await flush();
+    const w = live.current;
+    if (!w) return;
+    try {
+      const r = await call('servico_enviar', { p_id: w.service.id, p_pintura: pack(w.mask), p_feito: percent(whole()), p_estado: w.run.phase === 'fora' ? 'parado' : 'andando', p_lng: w.run.last?.p[0] ?? null, p_lat: w.run.last?.p[1] ?? null });
+      if (live.current !== w) return;
+      w.sent = true;
+      w.dirty = false;
+      if (r === 'feito' || r === 'sumiu') { end(null); onNotice(r === 'feito' ? 'Este serviço foi encerrado pela administração.' : 'Este serviço foi cancelado.'); }
+    } catch { if (live.current === w) w.sent = false; }
+    show();
+  }, [key]);
+
+  /** `null` só desliga: o servidor já sabe. */
+  function end(estado: Ending['estado'] | null) {
+    const w = live.current;
+    turn.current++;
+    halt.current?.();
+    halt.current = null;
+    if (w && estado) saved.current.endings.push({ id: w.service.id, mask: pack(w.mask), feito: percent(whole()), estado });
+    live.current = null;
+    keep();
+    setView(null);
+    if (estado) flush().then(services.load);
+  }
+
+  async function begin(service: Service, from?: Saved) {
+    halt.current?.();
+    const me = ++turn.current, grid = gridOf(service), mask = from ? unpack(grid, from.mask) : blank(grid);
+    const own = others.current[service.id]?.[user!.id], last = saved.current.endings.filter((e) => e.id === service.id).at(-1);
+    const start = [own, last?.mask].reduce<Mask>((m, t) => (t ? join(m, unpack(grid, t)) : m), mask);
+    live.current = { service, grid, mask: start, run: from ? { ...from.run, last: null } : newRun(Date.now()), accuracy: null, dirty: true, sent: false };
+    keep();
+    show();
+    const reach = reachOf(service.largura);
+    let drawn = 0;
+    const stop = await watch((f) => {
+      const w = live.current;
+      if (me !== turn.current || !w) return;
+      const before = w.run.phase, r = step(w.run, { p: [+f.longitude.toFixed(7), +f.latitude.toFixed(7)] as Position, accuracy: f.accuracy, time: f.time }, service.contorno, grid, w.mask, reach);
+      w.run = r.run;
+      w.accuracy = f.accuracy;
+      if (r.painted) w.dirty = true;
+      if (before !== w.run.phase) { keep(); send(); }
+      else if (Date.now() - drawn > 3000) { drawn = Date.now(); show(); }
+    }, (denied) => {
+      if (me !== turn.current || !denied) return;
+      end(null);
+      onNotice('Ligue a localização do celular e permita o acesso preciso para executar o serviço.');
+    }, kindOf(service.tipo).name, 'Serviço em andamento. Pode guardar o celular.').catch(() => null);
+    if (me !== turn.current) stop?.(); else halt.current = stop;
+    send();
+  }
+
+  // continua de onde estava se o app fechou no meio
+  useEffect(() => {
+    if (!key) return;
+    const s = read(key) as Store | null;
+    if (s) saved.current = { now: null, endings: s.endings ?? [] };
+    if (s?.now) {
+      if (tick(s.now.run, Date.now() - 1) && Date.now() - (s.now.run.last?.time ?? s.now.run.since) < 2 * 36e5) begin(s.now.service, s.now);
+      else { live.current = { service: s.now.service, grid: gridOf(s.now.service), mask: unpack(gridOf(s.now.service), s.now.mask), run: s.now.run, accuracy: null, dirty: false, sent: false }; end('parado'); }
+    } else flush();
+    const every = setInterval(() => {
+      const w = live.current;
+      if (!w) { if (saved.current.endings.length) flush(); return; }
+      const next = tick(w.run, Date.now());
+      if (!next) { end('parado'); onNotice('O serviço foi parado: você saiu do talhão. Toque em iniciar quando voltar.'); return; }
+      w.run = next;
+      keep();
+      send();
+    }, 20000);
+    const wake = () => { send(); };
+    addEventListener('online', wake);
+    return () => { clearInterval(every); removeEventListener('online', wake); turn.current++; halt.current?.(); halt.current = null; };
+  }, [key]);
+  // no navegador, com a tela apagada o GPS para
+  const running = !!view;
+  useEffect(() => {
+    if (!running || isApp) return;
+    let lock: WakeLockSentinel | undefined, on = true;
+    const ask = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (on) lock = l; else l.release(); }, () => {}); };
+    ask();
+    document.addEventListener('visibilitychange', ask);
+    return () => { on = false; document.removeEventListener('visibilitychange', ask); lock?.release(); };
+  }, [running]);
+  return { view, start: (s: Service) => begin(s), stop: (done: boolean) => end(done ? 'feito' : 'parado') };
+}
+
+const DAY = 864e5;
+/** O que os serviços mudam no mapa: a cor de fundo de cada talhão e os pedaços pintados por cima. */
+export function workOf(services: Services, working: Working | null, safra: string, crops: Crop[], now = Date.now()) {
+  const base: Record<string, string> = {}, painted: Feature[] = [];
+  // do mais antigo para o mais novo: o último serviço é o que aparece
+  for (const s of [...services.list].reverse()) {
+    if (s.safra !== safra) continue;
+    const color = colorOf(s, crops), mine = working?.service.id === s.id ? working : null;
+    if (s.status === 'feito' && !mine) {
+      if (s.tipo === 'colheita' || s.tipo === 'plantio' || (s.fim_em && now - Date.parse(s.fim_em) < DAY)) base[s.campo] = color;
+      continue;
+    }
+    if (s.status === 'programado' && !mine) continue;
+    if (s.tipo === 'plantio') base[s.campo] = BARE;
+    const g = gridOf(s), m = mine?.mask ?? closed(g, Object.values(services.paint[s.id] ?? {}).reduce<Mask>((a, t) => join(a, unpack(g, t)), blank(g)));
+    painted.push({ type: 'Feature', properties: { color }, geometry: { type: 'MultiPolygon', coordinates: shape(g, m) } });
+  }
+  return { base, painted };
+}
