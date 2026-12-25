@@ -372,7 +372,9 @@ header > .primary { flex: none; }
 .reader .desk { display: none !important; }
 .notice { padding: 10px 14px; margin: 12px 0 0; background: var(--raise); border-left: 4px solid var(--accent); border-radius: 6px; }
 .who { margin-left: auto; color: var(--soft); }
-.login { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 20px; overflow: auto; background: linear-gradient(#2a242099, #2a2420dd), url(./login-fundo.jpg) center / cover var(--bg); }
+.login { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 20px; overflow: auto; background: linear-gradient(#2a242040, #2a242080), url(./fundo-largo.webp) center / cover var(--bg); }
+/* tela em pé: outro recorte, com o trator logo abaixo do cartão */
+@media (max-aspect-ratio: 4/5) { .login { background-image: linear-gradient(#2a242040, #2a242070), url(./fundo-alto.webp); background-position: center bottom; } }
 .login form { width: 340px; max-width: 100%; display: grid; gap: 14px; padding: 28px; background: var(--bg); border-radius: 12px; }
 .login h1 { display: block; font-size: 26px; }
 .login label { display: grid; gap: 4px; }
@@ -389,7 +391,9 @@ dialog:has(> .newuser) { width: min(440px, calc(100vw - 24px)) !important; }
 .edit-map { position: absolute; z-index: 4; left: 12px; bottom: 30px; display: flex; align-items: center; gap: 9px; padding: 12px 17px; border: 0; border-radius: 28px; background: var(--accent); color: var(--on-accent); font-weight: 700; box-shadow: 0 4px 16px #0009; }
 .edit-row { flex-wrap: wrap; margin: 0; padding: 12px 16px; }
 .who-asks { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 8px 0 12px; } .who-asks dt { color: var(--soft); }
-.login small { position: fixed; right: 8px; bottom: 6px; font-size: 11px; color: #f5efe699; }
+.login small { position: fixed; right: 8px; bottom: 6px; font-size: 11px; color: #f5efe6; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+/* tela baixa: o crédito vai para depois do cartão, e não por cima dele */
+@media (max-height: 760px) and (max-aspect-ratio: 4/5), (max-height: 620px) { .login { align-content: start; } .login small { position: static; margin-top: 10px; } }
 .login .apk { text-align: center; padding: 6px; }
 .login form.wide { width: 620px; grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 760px) { .login:has(.wide) { padding: 12px; } .login form.wide { padding: 18px 16px; } .terms { max-height: 60dvh; } }

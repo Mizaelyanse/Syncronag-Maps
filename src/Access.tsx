@@ -53,7 +53,7 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
         <button type="button" className="link" onClick={() => setTerms(true)}>Termos e privacidade</button>
         {APK && <a className="apk" href={APK}>Baixar o aplicativo Android</a>}
       </form>
-      <small>Imagem: Esri, Maxar, Earthstar Geographics</small>
+      <small>Imagem: INPE, CBERS-4A, CC BY 4.0, modificada</small>
       {terms && <TermsDialog onClose={() => setTerms(false)} />}
     </div>
   );

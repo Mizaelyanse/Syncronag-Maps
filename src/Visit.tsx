@@ -31,7 +31,7 @@ export function VisitForm({ company, notice, onBack }: { company: string; /** Po
         <button className="primary" disabled={busy}>{busy ? 'Entrando' : 'Entrar'}</button>
         <button type="button" className="link" onClick={onBack}>Tenho usuário e senha</button>
       </form>
-      <small>Imagem: Esri, Maxar, Earthstar Geographics</small>
+      <small>Imagem: INPE, CBERS-4A, CC BY 4.0, modificada</small>
     </div>
   );
 }

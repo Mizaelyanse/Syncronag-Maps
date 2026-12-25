@@ -95,6 +95,8 @@ Para publicar site e APK juntos: `ferramentas/publicar.sh 1.9.0 "Novidade"`.
 
 Imagens de satélite: Esri World Imagery. Conferir a licença antes do uso comercial.
 
+Fundo da tela de entrada (`src/fundo-largo.webp` e `src/fundo-alto.webp`): foto do INPE, satélite CBERS-4A/WPM, 24/07/2025, licença CC BY 4.0, com cores corrigidas e talhões desenhados por cima. O crédito na tela é obrigação da licença.
+
 ## Android
 
 O aplicativo usa o mesmo código (`src/native.ts`). Só ele grava o trajeto andando, e só para quem edita (`src/recorder.ts`). A gravação continua com a tela apagada por meio do plugin `@capacitor-community/background-geolocation`, que exige `useLegacyBridge` em `capacitor.config.json`.
