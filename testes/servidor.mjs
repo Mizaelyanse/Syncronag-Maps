@@ -270,7 +270,7 @@ async function main() {
   await Promise.all([
     denied('ADM não cria ADM', adm, { acao: 'criar_usuario', nome: 'x', login: 'x1', senha: S, funcao: 'ADM' }),
     denied('Editor não cria ninguém', ed, { acao: 'criar_usuario', nome: 'x', login: 'x2', senha: S, funcao: 'VISITANTE' }),
-    denied('Editor não pede plugin', ed, { acao: 'pedir_plugin', plugin: 'locais' }),
+    denied('operador não pede plugin', tec, { acao: 'pedir_plugin', plugin: 'locais' }),
     denied('ADM não exclui TI', adm, { acao: 'excluir_usuario', id: id('ti') }),
     denied('ADM não promove a ADM', adm, { acao: 'mudar_funcao', id: id('visitante'), funcao: 'ADM' }),
     denied('visitante não cria ninguém', vis, { acao: 'criar_usuario', nome: 'x', login: 'x2', senha: S, funcao: 'VISITANTE' }),
@@ -324,7 +324,8 @@ async function main() {
   check('solo: ADM salva', typeof laudo === 'string', laudo);
   const sees = async (t) => (await Promise.all(['solo_laudos', 'solo_arquivos', 'solo_amostras'].map((x) => list(t, x)))).join();
   check('solo: ADM vê tudo', (await sees(adm)) === '1,1,1');
-  check('solo: editor só vê o resultado', (await sees(ed)) === '0,0,1', await sees(ed));
+  check('solo: editor vê o laudo e o PDF, como o ADM', (await sees(ed)) === '1,1,1', await sees(ed));
+  check('solo: operador só vê o resultado', (await sees(tec)) === '0,0,1', await sees(tec));
   check('solo: outra empresa não vê nada', (await sees(admB)) === '0,0,0', await sees(admB));
   check('solo: gravar direto na tabela é recusado', (await req('/rest/v1/solo_amostras', { t: adm, method: 'POST', body: { laudo, empresa: A, campo: 'x', data: '2026-01-01', de: 0, ate: 20, valores: {} } })).s >= 400);
   const amostra = (await req('/rest/v1/solo_amostras?select=id', { t: adm })).j[0].id;
