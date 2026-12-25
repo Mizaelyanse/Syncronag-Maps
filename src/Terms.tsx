@@ -45,7 +45,6 @@ function Text() {
       <ul>
         <li><b>Supabase:</b> guarda os dados do sistema, em servidores em São Paulo.</li>
         <li><b>Esri:</b> fornece as imagens de satélite e recebe a região do mapa que está na tela e o endereço de internet do aparelho.</li>
-        <li><b>OpenStreetMap:</b> recebe o texto digitado na busca de lugares.</li>
         <li><b>Notícias na TV:</b> os títulos vêm da Conab e do Ministério da Agricultura, buscados pelo nosso servidor. Nada da fazenda é enviado a eles.</li>
         <li><b>GitHub:</b> hospeda o site e o arquivo do aplicativo.</li>
         <li><b>Google Maps:</b> só se você tocar em "Abrir no Google Maps".</li>

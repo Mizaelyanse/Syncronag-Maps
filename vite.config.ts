@@ -15,7 +15,7 @@ const policy = (supabase: string): Plugin => ({
         'http-equiv': 'Content-Security-Policy',
         content: [
           "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "form-action 'self'",
-          `connect-src 'self' data: blob: ${supabase} ${supabase.replace('https', 'wss')} https://ibasemaps-api.arcgis.com https://static-map-tiles-api.arcgis.com https://nominatim.openstreetmap.org`,
+          `connect-src 'self' data: blob: ${supabase} ${supabase.replace('https', 'wss')} https://ibasemaps-api.arcgis.com https://static-map-tiles-api.arcgis.com`,
           "img-src 'self' data: blob: https://ibasemaps-api.arcgis.com https://static-map-tiles-api.arcgis.com",
         ].join('; '),
       },

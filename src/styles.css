@@ -34,7 +34,9 @@ h1 { font-size: 18px; white-space: nowrap; margin-right: 10px; }
 .pick { display: flex; align-items: center; gap: 8px; color: var(--soft); }
 .pick select { width: auto; max-width: 210px; color: var(--ink); font-weight: 600; }
 .search { display: flex; margin-left: auto; width: 270px; }
-.search input { border-radius: 5px 0 0 5px; border-right: 0; }
+.search { position: relative; } .search input { border-radius: 5px 0 0 5px; border-right: 0; }
+.search ul { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; width: max(100%, 320px); max-height: 60vh; overflow-y: auto; margin: 0; padding: 5px; list-style: none; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 8px 26px #0009; }
+.search li { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 7px 10px; border-radius: 6px; cursor: pointer; } .search li[aria-selected='true'] { background: var(--raise); } .search li i { flex: none; width: 16px; height: 16px; border-radius: 4px; border: 1px solid #0004; } .search li svg { flex: none; width: 18px; height: 18px; color: var(--accent); } .search li b { flex: none; max-width: 60%; overflow-wrap: anywhere; } .search li span { color: var(--soft); font-size: 14px; } .search .more { min-height: 0; color: var(--soft); font-size: 14px; cursor: default; }
 .search button { border-radius: 0 5px 5px 0; padding: 0 10px; display: grid; place-items: center; }
 .menu { position: relative; }
 .menu > button { display: flex; gap: 8px; align-items: center; }
@@ -474,7 +476,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; backgrou
   .pick { flex: 1; }
   .pick select { width: 100%; max-width: none; padding-inline: 8px; }
   .find { display: grid; place-items: center; flex: none; padding: 7px 9px; }
-  .search { display: none; position: absolute; left: 8px; right: 8px; top: calc(100% + 8px); width: auto; margin: 0; box-shadow: 0 4px 18px #0009; }
+  .search ul { left: 0; width: auto; } .search { display: none; position: absolute; left: 8px; right: 8px; top: calc(100% + 8px); width: auto; margin: 0; box-shadow: 0 4px 18px #0009; }
   .search.open { display: flex; }
   .search.open input { padding: 11px 12px; }
   .burger { position: relative; }

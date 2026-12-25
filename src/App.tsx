@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Feature, Position } from 'geojson';
 import { MapView, type Ground, type MapField, type MapHandle } from './MapView';
 import { FieldForm } from './FieldForm';
@@ -29,6 +29,8 @@ import { today } from './os/store';
 import { KindArt } from './servico/Kinds';
 import { CloseOrder } from './os/CloseOrder';
 import { AskAlerts, useArrival } from './servico/alerts';
+import type { Hit } from './find';
+import { Search } from './Search';
 import { OperatorBar } from './servico/OperatorBar';
 import { OpenWork, PastWork } from './servico/FieldWork';
 import { ServicesPage } from './servico/ServicesPage';
@@ -152,7 +154,6 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [menu, setMenu] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [query, setQuery] = useState('');
   const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'os-cadastros' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | null>(() => (LINK_TV ? 'tv' : null));
   const logo = useLogo(user);
   const [sun, setSun] = useSun();
@@ -161,7 +162,6 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [points, setPoints] = useState<Position[]>([]);
   const [here, setHere] = useState<Position | null>(null);
   const [goal, setGoal] = useState<string | null>(null);
-  const [searching, setSearching] = useState(false);
 
   // no celular o mapa ocupa a tela toda e as informações abrem pelo botão "i"
   const narrow = useSyncExternalStore((on) => { const q = matchMedia(COMPACT); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, () => matchMedia(COMPACT).matches);
@@ -455,7 +455,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       change((d) => ({ ...d, farms: [...d.farms, { id, name }], farmId: id }));
       setSelectedId(null);
       setOnly(null);
-      setToast({ text: 'Busque o município ou as coordenadas e desenhe o primeiro talhão.' });
+      setToast({ text: 'Vá até a fazenda no mapa e desenhe o primeiro talhão. Na lupa, dá para colar as coordenadas.' });
     },
   });
   const deleteFarm = (id: string) => {
@@ -540,24 +540,12 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     }
   }
 
-  async function search(e: FormEvent) {
-    e.preventDefault();
-    const q = query.trim();
-    if (!q) return;
-    const c = q.match(/^(-?\d+(?:\.\d+)?)[\s,;]+(-?\d+(?:\.\d+)?)$/);
-    if (c && Math.abs(+c[1]) <= 90 && Math.abs(+c[2]) <= 180) return map.current?.goTo([+c[2], +c[1]], 15);
-    setSearching(true);
-    try {
-      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&accept-language=pt-BR&q=${encodeURIComponent(q)}`);
-      if (!r.ok) throw new Error();
-      const [hit] = await r.json();
-      if (!hit) return setToast({ text: 'Local não encontrado. Tente "município, UF" ou "latitude, longitude".' });
-      map.current?.goTo([+hit.lon, +hit.lat], 12.5);
-    } catch {
-      setToast({ text: 'A busca de locais está fora do ar. Use as coordenadas: -12.68, -55.72' });
-    } finally {
-      setSearching(false);
-    }
+  /** Resultado da busca: abre a fazenda, se for outra, e mostra o talhão. Desenhando, só leva o mapa até lá. */
+  function openHit(h: Hit) {
+    if (h.kind === 'farm') return h.farm.id === data.farmId ? map.current?.fit(fields, route, places) : openFarm(h.farm.id);
+    if (h.farm.id !== data.farmId) openFarm(h.farm.id);
+    if (tool === 'pan') { setOnly(null); setSheet(false); setSelectedId(h.field.id); }
+    setTimeout(() => map.current?.fit([h.field]), 80);
   }
 
   const signOut = () => setDialog({
@@ -729,11 +717,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
             {!reader && <option value="+">+ Nova safra</option>}
           </select>
         </label>
-        {narrow && <button className="find" aria-label="Buscar local" aria-expanded={finding} onClick={() => setFinding(!finding)}><Icon name="search" /></button>}
-        <form className={finding ? 'search open' : 'search'} onSubmit={(e) => { setFinding(false); search(e); }}>
-          <input aria-label="Buscar local" placeholder="Município ou coordenadas" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <button aria-label="Buscar" disabled={searching}><Icon name="search" /></button>
-        </form>
+        {narrow && <button className="find" aria-label="Buscar talhão" aria-expanded={finding} onClick={() => setFinding(!finding)}><Icon name="search" /></button>}
+        <Search data={data} open={finding} onlyHere={tool !== 'pan'} colorOf={(f) => cropOf(f)?.color ?? NO_CROP_COLOR} onHit={openHit} onPoint={(at) => map.current?.goTo(at, 15)} onClose={() => setFinding(false)} />
         <div hidden={visitor || operator} className={adm && !isApp ? 'menu export' : 'menu desk'}>
           <button disabled={tool !== 'pan'} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="file" /> Arquivo</button>
           {menu && <>

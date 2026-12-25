@@ -13,6 +13,7 @@ import { daysLeft, satelliteSources } from '../src/satellite';
 import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, unpack } from '../src/servico/paint';
 import { newRun, step, tick } from '../src/servico/run';
 import { pct } from '../src/servico/paint';
+import { coordinates, findPlaces } from '../src/find';
 import { forestCutter, labelOf } from '../src/forest';
 import { placeFeatures } from '../src/placeTypes';
 import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write, type Paint } from '../src/servico/stroke';
@@ -424,4 +425,21 @@ test('mata: fica por cima e tira do desenho o que está embaixo', () => {
     assert.equal(wood.paint({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: [box(3, 1, 7, 2).coordinates, box(4.2, 1, 5, 2).coordinates] } }).geometry.type === 'MultiPolygon' && (wood.paint({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: [box(3, 1, 7, 2).coordinates, box(4.2, 1, 5, 2).coordinates] } }).geometry as any).coordinates.length, 2);
   }
   assert.equal(forestCutter([agua]).cut(field.geometry), field.geometry); // sem mata, nada muda
+});
+
+test('busca: talhão pelo número, código ou nome, na safra, e fazenda', () => {
+  const g: any = { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] }, f = (id: string, farmId: string, number: string, name = ''): any => ({ id, farmId, number, name, soil: '', geometry: g });
+  const d: any = normalize({ farms: [{ id: 'a', name: 'São Caetano' }, { id: 'b', name: 'Santa Rita' }], seasons: [{ id: 's', name: '26/27' }], crops: [], places: [], plantings: {}, farmId: 'a', seasonId: 's', fields: [f('1', 'a', '1', 'Baixada'), f('2', 'a', '10'), f('3', 'a', '05', 'Pivô Central'), f('4', 'b', '1'), f('5', 'b', 'SR-81', 'Várzea')] } as any);
+  const ids = (q: string, only = false) => findPlaces(d, q, only).map((h) => (h.kind === 'farm' ? h.farm.name : h.field.id)).join();
+  assert.equal(ids('1'), '1,2,4'); // o igual antes, e a fazenda aberta primeiro
+  assert.equal(ids('talhão 5'), '3');
+  assert.equal(ids('pivo'), '3');
+  assert.equal(ids('central'), '3');
+  assert.equal(ids('sr-81'), '5');
+  assert.equal(ids('81'), '5');
+  assert.equal(ids('varzea', true), ''); // desenhando, não sai da fazenda
+  assert.equal(ids('sao caetano'), 'São Caetano');
+  assert.equal(ids('  '), '');
+  assert.deepEqual(coordinates('-12.68, -55.72'), [-55.72, -12.68]);
+  assert.equal(coordinates('12'), null);
 });
