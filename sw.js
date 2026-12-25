@@ -24,3 +24,16 @@ self.addEventListener('message', (e) => e.waitUntil(caches.open(CACHE).then(asyn
   for (const r of await c.keys()) if (r.url.includes('/assets/') && !keep.has(r.url)) await c.delete(r);
   await Promise.all(e.data.map(async (u) => (await c.match(u, any)) ?? c.add(u)));
 })));
+// aviso de serviço novo, mesmo com a página fechada
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data.json(); } catch { /* sem texto: avisa assim mesmo */ }
+  e.waitUntil(self.registration.showNotification(d.titulo ?? 'Novo serviço', { body: d.texto ?? 'Abra o Syncronag Maps.', icon: 'icon.svg', tag: d.id, vibrate: [300, 150, 300], requireInteraction: true }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => {
+    const open = all.find((c) => c.url.startsWith(self.registration.scope) && !c.url.includes('?tv'));
+    return open ? open.focus() : self.clients.openWindow(self.registration.scope);
+  }));
+});
