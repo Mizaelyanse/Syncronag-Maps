@@ -76,7 +76,7 @@ async function lockout(sup, adm, admB, A) {
   const who = await newcomer(adm, A, 'erra'), wrong = async () => (await enter(A, 'erra', 'errada-99')).j.erro;
   const said = [];
   for (let i = 0; i < 5; i++) said.push(await wrong());
-  check('quatro erros não travam', said.slice(0, 4).every((m) => m === 'Empresa, usuário ou senha incorretos.'), said);
+  check('quatro erros não travam', said.slice(0, 4).every((m) => m === 'Empresa, usuário ou senha incorretos. Confira também o nome da empresa.'), said);
   check('no quinto erro, espera', /Espere 5 minutos/.test(said[4]), said[4]);
   check('durante a espera, nem a senha certa entra', /Muitas tentativas/.test((await enter(A, 'erra', S)).j.erro));
   check('não dá para pular o limite indo direto ao Supabase', (await req('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: `erra@${A}.syncronag.app`, password: S } })).s === 400);
@@ -192,7 +192,7 @@ async function reports(sup, adm) {
   check('termos: aceitou uma vez, não pede mais', (await asks(adm)) === false);
   await rpc('registrar_entrada', adm, { aplicativo: false });
   const log = (await req('/rest/v1/auditoria?por_nome=eq.ADM&select=tipo,alvo', { t: sup })).j;
-  check('aceite dos termos fica na auditoria', log.some((a) => a.alvo.endsWith('versão 2026-01-01')), log);
+  check('aceite dos termos fica na auditoria', log.some((a) => a.alvo.endsWith('versão 2026-01-01, com a Syncronag Inova Simples')), log);
   check('entrada pelo site fica como site', log.some((a) => a.tipo === 'entrou' && a.alvo === 'Site') && !log.some((a) => a.alvo === 'Aplicativo Android'), log);
   await rpc('registrar_uso', adm, { p_versao: '1.0.0', p_aplicativo: true });
   check('versão em uso', (await req('/rest/v1/perfis?versao=eq.1.0.0&aplicativo=eq.true&select=login', { t: sup })).j.length === 1);
