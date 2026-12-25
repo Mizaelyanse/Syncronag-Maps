@@ -40,6 +40,8 @@ export type MapHandle = {
 
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] };
 const RED = '#ff1a1a';
+/** Preenchimento dos talhões vizinhos enquanto se desenha outro. O contorno e o número continuam fortes. */
+const SHADE = 0.2;
 const round = { 'line-join': 'round', 'line-cap': 'round' } as const;
 const wide = (a: number, b: number): any => ['interpolate', ['linear'], ['zoom'], 11, a, 17, b];
 /** Distância, em pontos de tela, para grudar no trajeto. O dedo precisa de mais folga que o mouse. */
@@ -308,9 +310,9 @@ export function MapView(props: Props) {
     const m = map.current;
     if (!m?.getSource('fields')) return;
     const { items, tool, selectedId, opacity, places, route, guide } = live.current;
-    // ao criar um talhão some tudo o que já existe; ao ajustar, some só o que está em edição
+    // ao criar um talhão ou uma área, os talhões que já existem viram sombra, para ver a divisa sem cobrir a foto; ao ajustar, some só o que está em edição
     const alone = tool === 'draw' || tool === 'zone';
-    const shown = alone ? [] : items.filter((i) => !(tool === 'edit' && i.field.id === selectedId));
+    const shown = items.filter((i) => !(tool === 'edit' && i.field.id === selectedId));
     const p = (i: MapField) => ({ id: i.field.id, number: i.field.number, color: i.color, dim: i.dim });
     const around = alone ? [] : places.filter((p) => !((tool === 'edit' || tool === 'place') && p.id === selectedId)), wood = woodOf(around), seen = (i: MapField) => wood.cut(i.field.geometry) ?? i.field.geometry;
     setData('fields', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: seen(i) })));
@@ -321,7 +323,7 @@ export function MapView(props: Props) {
     setData('icons', marked.icons);
     setData('guide', guide && guide.length > 1 ? lines([guide]) : []);
     if (tool !== 'erase') setData('erase', []);
-    const strength = tool === 'route' || tool === 'erase' || tool === 'place' ? opacity * 0.35 : opacity;
+    const strength = tool === 'route' || tool === 'erase' || tool === 'place' ? opacity * 0.35 : alone ? SHADE : opacity;
     m.setFilter('selected', ['==', ['get', 'id'], selectedId ?? '']);
     const fill: any = ['case', ['get', 'dim'], strength * 0.12, strength];
     m.setPaintProperty('fill', 'fill-opacity', fill);
@@ -500,7 +502,9 @@ export function MapView(props: Props) {
   }, []);
 
   function syncWork() {
-    setData('work', (live.current.work ?? []).map(cutter.current.wood.paint));
+    const { tool, work } = live.current;
+    // a pintura do serviço cobriria a foto de quem está desenhando
+    setData('work', (tool === 'draw' || tool === 'zone' ? [] : work ?? []).map(cutter.current.wood.paint));
     setData('crew', live.current.crew ?? []);
   }
   useEffect(syncWork, [props.work, props.crew, props.places, props.tool, props.selectedId]);
