@@ -12,16 +12,24 @@ const inRing = (r: Position[], x: number, y: number) => {
 };
 export const within = (g: Polygon, [x, y]: Position) => inRing(g.coordinates[0], x, y) && !g.coordinates.slice(1).some((h) => inRing(h, x, y));
 
-export function makeGrid(g: Polygon): Grid {
+export function makeGrid(g: Polygon, /** Como era até a 1.31, para abrir o que foi guardado assim. */ old = false): Grid {
   const xs = g.coordinates[0].map((p) => p[0]), ys = g.coordinates[0].map((p) => p[1]);
   const west = Math.min(...xs), north = Math.max(...ys), mid = (north + Math.min(...ys)) / 2;
   const my = 110574, mx = 111320 * Math.cos((mid * Math.PI) / 180), w = (Math.max(...xs) - west) * mx, h = (north - Math.min(...ys)) * my;
-  // talhão grande usa quadradinho maior: o celular simples precisa dar conta
-  const cell = Math.max(2.5, Math.ceil(Math.sqrt((w * h) / 90000) * 2) / 2), cols = Math.max(1, Math.ceil(w / cell)), rows = Math.max(1, Math.ceil(h / cell));
-  const index = new Uint32Array(cols * rows), list: number[] = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (within(g, [west + ((c + 0.5) * cell) / mx, north - ((r + 0.5) * cell) / my])) { list.push(r * cols + c); index[r * cols + c] = list.length; }
+  const size = (r: Position[]) => Math.abs(r.reduce((s, p, i) => (i ? s + (r[i - 1][0] - west) * (p[1] - north) - (p[0] - west) * (r[i - 1][1] - north) : 0), 0) / 2) * mx * my;
+  // talhão grande usa quadradinho maior: o celular simples precisa dar conta. O comprido e torto não paga pelo vazio em volta
+  const fit = old ? (w * h) / 90000 : Math.max(size(g.coordinates[0]) / 120000, (w * h) / 2000000);
+  const cell = Math.max(2.5, Math.ceil(Math.sqrt(fit) * 2) / 2), cols = Math.max(1, Math.ceil(w / cell)), rows = Math.max(1, Math.ceil(h / cell));
+  const index = new Uint32Array(cols * rows), list: number[] = [], edges = g.coordinates.flatMap((r) => r.slice(1).map((p, i) => [r[i], p]));
+  for (let r = 0; r < rows; r++) {
+    // onde a linha do meio desta fileira corta o contorno: entre um corte e outro é dentro
+    const y = north - ((r + 0.5) * cell) / my, cuts = edges.filter(([a, b]) => a[1] > y !== b[1] > y).map(([a, b]) => ((((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0] - west) * mx) / cell - 0.5).sort((a, b) => a - b);
+    for (let k = 0; k + 1 < cuts.length; k += 2) for (let c = Math.max(0, Math.ceil(cuts[k])); c < Math.min(cols, cuts[k + 1]); c++) { list.push(r * cols + c); index[r * cols + c] = list.length; }
+  }
   return { cell, cols, rows, west, north, mx, my, inside: Uint32Array.from(list), index };
 }
+/** Um quadradinho de dentro e os vizinhos, também de dentro. */
+export const pixels = (g: Grid, i: number) => { const at = g.inside[i], c = at % g.cols, out = [i]; for (const n of [c ? at - 1 : -1, c < g.cols - 1 ? at + 1 : -1, at - g.cols, at + g.cols]) if (n >= 0 && n < g.index.length && g.index[n]) out.push(g.index[n] - 1); return out; };
 export const blank = (g: Grid): Mask => new Uint8Array(g.inside.length);
 
 /** Quanto pinta para cada lado: a largura do implemento, mais 30% e mais 4 m do erro do GPS, sem passar de 90% a mais. */

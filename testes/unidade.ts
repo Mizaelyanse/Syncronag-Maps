@@ -12,6 +12,7 @@ import { every } from '../src/cloud';
 import { daysLeft, satelliteSources } from '../src/satellite';
 import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, unpack } from '../src/servico/paint';
 import { newRun, step, tick } from '../src/servico/run';
+import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write, type Paint } from '../src/servico/stroke';
 import { pickNews } from '../src/tv/api';
 import { ler } from '../supabase/functions/noticias/ler';
 import { isHere, seasonOf, setPresent, splitHere, startHere, withoutSeason } from '../src/presence';
@@ -340,30 +341,58 @@ test('pintura: vai e volta do servidor igual, e duas pessoas somam', () => {
   const m2 = shape(grid, a).reduce((s, [r]) => s + Math.abs((r[2][0] - r[0][0]) * grid.mx * (r[1][1] - r[0][1]) * grid.my), 0);
   assert.ok(Math.abs(m2 - a.reduce((s, v) => s + v, 0) * grid.cell ** 2) < 60);
 });
-test('serviço: entra, pinta, sai e para em um minuto, volta e continua, some e desliga', () => {
-  const g = lot(200, 100), grid = makeGrid(g), m = blank(grid);
+const drive = (g: ReturnType<typeof lot>, width: number) => {
+  const grid = makeGrid(g), reach = reachOf(width), paint: Paint = { strokes: [], old: '' };
   let r = newRun(0), t = 0;
-  const go = (e: number, s: number, dt = 5, accuracy = 6) => { t += dt * 1000; const x = step(r, { p: spot(g, e, s), accuracy, time: t }, g, grid, m, 6); r = x.run; return x.painted; };
-  go(-300, 50); assert.equal(r.phase, 'indo'); assert.equal(percent(m), 0);
-  go(5, 50, 60); assert.equal(r.phase, 'on');
-  for (let e = 20; e <= 195; e += 15) go(e, 50);
-  assert.equal(go(100, 90, 5, 80), false); // sinal ruim não pinta
-  go(212, 50); assert.equal(r.left, null); // manobra na borda não conta como saída
-  const pct = percent(m); assert.ok(pct >= 9, String(pct));
-  go(260, 50); go(300, 50, 40); assert.equal(r.phase, 'on');
-  go(300, 60, 40); assert.equal(r.phase, 'fora');
-  assert.equal(percent(m), pct);
-  go(190, 80, 600); assert.equal(r.phase, 'on');
-  go(260, 80); r = tick(r, t + 61e3)!; assert.equal(r.phase, 'fora'); // GPS calado do lado de fora
-  assert.equal(tick(r, t + 3 * 36e5), null);
+  return { grid, reach, paint, get run() { return r; }, set run(v) { r = v; }, get time() { return t; },
+    go(e: number, s: number, dt = 5, accuracy = 6) { t += dt * 1000; const x = step(r, { p: spot(g, e, s), accuracy, time: t }, g); r = x.run; if (x.from) extend(paint, toLocal(grid, x.from), toLocal(grid, r.last!.p)); return !!x.from; },
+    pct() { const m = cover(grid, g, [paint], reach); return share(grid, closed(grid, m), [paint], reach); } };
+};
+test('serviço: entra, pinta, sai e para em um minuto, volta e continua, some e desliga', () => {
+  const d = drive(lot(200, 100), 8);
+  d.go(-300, 50); assert.equal(d.run.phase, 'indo'); assert.equal(d.pct(), 0);
+  d.go(5, 50, 60); assert.equal(d.run.phase, 'on');
+  for (let e = 20; e <= 195; e += 15) d.go(e, 50);
+  assert.equal(d.go(100, 90, 5, 80), false); // sinal ruim não pinta
+  d.go(212, 50); assert.equal(d.run.left, null); // manobra na borda não conta como saída
+  const pct = d.pct(); assert.ok(pct >= 9, String(pct));
+  d.go(260, 50); d.go(300, 50, 40); assert.equal(d.run.phase, 'on');
+  d.go(300, 60, 40); assert.equal(d.run.phase, 'fora');
+  assert.equal(d.pct(), pct);
+  d.go(190, 80, 600); assert.equal(d.run.phase, 'on');
+  d.go(260, 80); d.run = tick(d.run, d.time + 61e3)!; assert.equal(d.run.phase, 'fora'); // GPS calado do lado de fora
+  assert.equal(tick(d.run, d.time + 3 * 36e5), null);
 });
 test('serviço: de carro, a 50 km/h, entrando de fora, pinta a faixa inteira desde a borda', () => {
-  const g = lot(400, 1400), grid = makeGrid(g), m = blank(grid);
-  let r = newRun(0), t = 0;
-  for (let s = -300; s <= 1700; s += 14) { t += 1000; r = step(r, { p: spot(g, 200, s), accuracy: 12, time: t }, g, grid, m, reachOf(20)).run; }
-  const strip = percent(m); // faixa de 30 m em 400: 7,5%
-  assert.ok(strip >= 7 && strip <= 8, String(strip));
-  const far = blank(grid); r = newRun(0); t = 0;
-  for (let s = -300; s <= 1700; s += 110) { t += 8000; r = step(r, { p: spot(g, 200, s), accuracy: 40, time: t }, g, grid, far, reachOf(20)).run; } // GPS falhando, uma posição a cada 8 s
-  assert.equal(percent(far), strip);
+  const a = drive(lot(400, 1400), 20), b = drive(lot(400, 1400), 20);
+  for (let s = -300; s <= 1700; s += 14) a.go(200, s, 1, 12);
+  for (let s = -300; s <= 1700; s += 110) b.go(200, s, 8, 40); // GPS falhando, uma posição a cada 8 s
+  assert.ok(a.pct() >= 7 && a.pct() <= 8, String(a.pct()));
+  assert.equal(b.pct(), a.pct());
+});
+test('pincelada: endireita o tremor, guarda pouco e volta igual', () => {
+  const d = drive(lot(300, 1000), 20), wobble = (i: number) => Math.sin(i * 2.3) * 1.2;
+  for (let i = 0; i <= 98; i++) d.go(60 + wobble(i), 5 + i * 10);
+  for (let i = 98; i >= 0; i--) d.go(82 + wobble(i), 5 + i * 10);
+  const one = straighten(d.paint.strokes[0], slackOf(d.reach));
+  assert.equal(d.paint.strokes.length, 1);
+  assert.ok(one.length <= 8, String(one.length)); // ida, curva e volta
+  const back = readPaint(write({ strokes: [one], old: '' }));
+  assert.ok(back.strokes[0].every((p, i) => Math.hypot(p[0] - one[i][0], p[1] - one[i][1]) < 0.1));
+  assert.ok(write({ strokes: [one], old: '' }).length < 60);
+  assert.deepEqual(readPaint('AQID'), { strokes: [], old: 'AQID' });
+});
+test('pincelada: nada passa da divisa, e a área bate com a porcentagem', () => {
+  const g = lot(200, 300), d = drive(g, 20);
+  for (let s = -40; s <= 340; s += 10) d.go(8, s); // rente à divisa
+  const mask = cover(d.grid, g, [d.paint], d.reach), out = brush(d.grid, g, d.reach)([d.paint], mask, closed(d.grid, mask)), [w, n] = g.coordinates[0][0], [e, s] = g.coordinates[0][2];
+  for (const p of out) for (const [x, y] of p[0]) assert.ok(x > w - 1e-6 && x < e + 1e-6 && y < n + 1e-6 && y > s - 1e-6);
+  assert.ok(d.pct() >= 10 && d.pct() <= 12, String(d.pct())); // 23 m de 200
+});
+test('talhão comprido e torto não fica com quadradinho gigante, e o que era do jeito antigo ainda abre', () => {
+  const g = { type: 'Polygon' as const, coordinates: [[[-47, -22], [-46.999, -22], [-46.86, -22.1], [-46.861, -22.1], [-47, -22]]] };
+  assert.ok(makeGrid(g).cell < 12, String(makeGrid(g).cell));
+  assert.ok(makeGrid(g, true).cell > 40);
+  const f = lot(200, 100), o = makeGrid(f, true), m = blank(o).fill(1), k = makeGrid(f);
+  assert.ok(percent(cover(k, f, [readPaint(pack(m))], 5)) >= 99);
 });

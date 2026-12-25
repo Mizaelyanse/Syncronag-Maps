@@ -1,5 +1,5 @@
 import type { Polygon, Position } from 'geojson';
-import { away, stamp, type Grid, type Mask } from './paint';
+import { away } from './paint';
 
 export type Fix = { p: Position; accuracy: number; time: number };
 /** `indo`: ainda não entrou no talhão. `on`: pintando. `fora`: saiu, e volta sozinho se entrar de novo. */
@@ -19,23 +19,22 @@ export const BLUR = 50;
 
 export const newRun = (now: number): Run => ({ phase: 'indo', last: null, left: null, since: now });
 
-/** Uma posição nova do GPS. Pinta em `mask` e devolve como ficou e se a pintura mudou. */
-export function step(run: Run, fix: Fix, area: Polygon, grid: Grid, mask: Mask, reach: number): { run: Run; painted: boolean } {
-  if (fix.accuracy > BLUR) return { run, painted: false };
+/** Uma posição nova do GPS. Devolve como ficou e o trecho a pintar, de onde até onde. */
+export function step(run: Run, fix: Fix, area: Polygon): { run: Run; from?: Position } {
+  if (fix.accuracy > BLUR) return { run };
   const mx = 111320 * Math.cos((fix.p[1] * Math.PI) / 180), prev = run.last;
   const dist = prev ? Math.hypot((fix.p[0] - prev.p[0]) * mx, (fix.p[1] - prev.p[1]) * 110574) : 0, dt = prev ? (fix.time - prev.time) / 1000 : 0;
-  if (prev && dt <= 0) return { run, painted: false };
-  if (prev && dist / dt > 45) return { run, painted: false };
+  if (prev && dt <= 0) return { run };
+  if (prev && dist / dt > 45) return { run };
   const out = away(area, fix.p) > EDGE;
   if (out) {
     const left = run.left ?? fix.time;
     const phase: Phase = run.phase === 'on' && fix.time - left > OUT ? 'fora' : run.phase;
-    return { run: { ...run, phase, left, last: fix, since: phase === 'fora' && run.phase === 'on' ? fix.time : run.since }, painted: false };
+    return { run: { ...run, phase, left, last: fix, since: phase === 'fora' && run.phase === 'on' ? fix.time : run.since } };
   }
   // liga ao ponto anterior, mesmo o de fora: quem entra já vai pintando desde a borda. Depois de um tempo sem sinal, só marca onde está
   const link = !!prev && dt < 180 && dist / dt < FAST;
-  const painted = stamp(grid, mask, link ? prev!.p : fix.p, fix.p, reach);
-  return { run: { phase: 'on', last: fix, left: null, since: run.phase === 'on' ? run.since : fix.time }, painted };
+  return { run: { phase: 'on', last: fix, left: null, since: run.phase === 'on' ? run.since : fix.time }, from: link ? prev!.p : fix.p };
 }
 /** O relógio também conta: parado do lado de fora, o GPS pode não mandar nada. Devolve `null` quando é hora de desligar. */
 export function tick(run: Run, now: number): Run | null {

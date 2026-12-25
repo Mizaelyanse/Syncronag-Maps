@@ -8,7 +8,8 @@ import { watch } from '../recorder';
 import type { User } from '../session';
 import { read, servicesKey, workingKey, write, drop } from '../storage';
 import type { Crop } from '../types';
-import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, unpack, type Grid, type Mask } from './paint';
+import { closed, makeGrid, reachOf } from './paint';
+import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write as writePaint, type Paint } from './stroke';
 import { BLUR, newRun, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita';
@@ -46,8 +47,24 @@ export async function call(name: string, args: Record<string, unknown>) {
   throw new Error(again ? `O talhão ${again[1]} já tem este serviço em aberto.` : Object.entries(FAIL).find(([k]) => error.message.includes(k))?.[1] ?? (offline ? 'Não consegui gravar. Verifique a internet e tente de novo.' : 'O sistema não conseguiu gravar. O suporte já foi avisado.'));
 }
 
-const grids = new Map<string, Grid>();
-export const gridOf = (s: Pick<Service, 'id' | 'contorno'>) => { let g = grids.get(s.id); if (!g) grids.set(s.id, (g = makeGrid(s.contorno))); return g; };
+type Area = Pick<Service, 'id' | 'contorno' | 'largura'>;
+const kits = new Map<string, ReturnType<typeof makeKit>>();
+function makeKit({ contorno, largura }: Area) {
+  const grid = makeGrid(contorno), reach = reachOf(largura), draw = brush(grid, contorno, reach);
+  /** O desenho e a porcentagem do que todos fizeram juntos. */
+  const paint = (all: Paint[]) => { const mask = cover(grid, contorno, all, reach), full = closed(grid, mask); return { percent: share(grid, full, all, reach), shape: draw(all, mask, full) }; };
+  return { grid, reach, paint };
+}
+const kitOf = (s: Area) => { let k = kits.get(s.id); if (!k) kits.set(s.id, (k = makeKit(s))); return k; };
+const drawn = new Map<string, { key: string; out: ReturnType<ReturnType<typeof makeKit>['paint']> }>();
+/** Pintura vinda do servidor: só refaz quando mudou. */
+function paintOf(s: Area, texts: string[]) {
+  const key = texts.join(' '), old = drawn.get(s.id);
+  if (old?.key === key) return old.out;
+  const out = kitOf(s).paint(texts.map(readPaint));
+  drawn.set(s.id, { key, out });
+  return out;
+}
 
 /** Os serviços da empresa e quanto cada um já foi pintado, ao vivo. */
 export function useServices(user: User | null) {
@@ -94,35 +111,36 @@ export function useServices(user: User | null) {
   const recall = useCallback(async (s: Service): Promise<Feature> => {
     const [a, p] = await Promise.all([areas.current[s.id] ? null : cloud!.from('servicos').select('contorno').eq('id', s.id).single(), cloud!.from('servicos_pintura').select('pintura').eq('servico', s.id)]);
     if (a?.error || p.error) throw new Error('Não consegui abrir. Verifique a internet e tente de novo.');
-    const contorno = areas.current[s.id] ?? (areas.current[s.id] = (a!.data as { contorno: Polygon }).contorno), g = gridOf({ id: s.id, contorno });
-    return { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: shape(g, closed(g, (p.data as { pintura: string }[]).reduce<Mask>((m, x) => join(m, unpack(g, x.pintura)), blank(g)))) } };
+    const contorno = areas.current[s.id] ?? (areas.current[s.id] = (a!.data as { contorno: Polygon }).contorno);
+    return { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: paintOf({ id: s.id, contorno, largura: s.largura }, (p.data as { pintura: string }[]).map((x) => x.pintura)).shape } };
   }, []);
   return useMemo(() => ({ on, boss, list, paint, crew, load, recall }), [on, boss, list, paint, crew, load, recall]);
 }
 export type Services = ReturnType<typeof useServices>;
 
 /** O que o celular guarda enquanto a pessoa trabalha: sobrevive a fechar o app e a ficar sem internet. */
-type Saved = { service: Service; mask: string; run: Run };
-type Ending = { id: string; mask: string; feito: number; estado: 'parado' | 'feito' };
-type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[] };
-export type Working = { service: Service; phase: Phase; percent: number; mask: Mask; /** Sem posição boa nos últimos segundos. */ blind: boolean; sent: boolean };
+type Saved = { service: Service; paint: string; run: Run };
+type Ending = { id: string; paint: string; feito: number; estado: 'parado' | 'feito' };
+type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[]; /** O que esta pessoa já pintou nos serviços em aberto: continuar sem internet não pode começar do zero. */ mine: Record<string, string> };
+export type Working = { service: Service; phase: Phase; percent: number; shape: Position[][][]; /** Sem posição boa nos últimos segundos. */ blind: boolean; sent: boolean };
 
 /** Executa um serviço: pinta pelo GPS, mesmo com o celular no bolso, e manda como está a cada 20 segundos. */
 export function useWorking(user: User | null, services: Services, onNotice: (t: string) => void) {
   const key = user ? workingKey(user.id) : '';
   const [view, setView] = useState<Working | null>(null);
-  const saved = useRef<Store>({ now: null, endings: [] });
-  const live = useRef<{ service: Service; grid: Grid; mask: Mask; run: Run; /** Última posição boa. */ seen: number; dirty: boolean; sent: boolean } | null>(null);
+  const saved = useRef<Store>({ now: null, endings: [], mine: {} });
+  const live = useRef<{ service: Service; paint: Paint; run: Run; /** Última posição boa. */ seen: number; dirty: boolean; sent: boolean } | null>(null);
   const halt = useRef<(() => void) | null>(null), turn = useRef(0), others = useRef(services.paint);
   others.current = services.paint;
-  const keep = () => { const w = live.current; saved.current.now = w ? { service: w.service, mask: pack(w.mask), run: w.run } : null; if (key) (saved.current.now || saved.current.endings.length ? write(key, saved.current) : drop(key)); };
+  const tidy = (w: { service: Service; paint: Paint }) => { const slack = slackOf(kitOf(w.service).reach) / 2; w.paint.strokes = w.paint.strokes.map((s, i, all) => (i < all.length - 1 ? straighten(s, slack) : s.length > 40 ? [...straighten(s.slice(0, -12), slack), ...s.slice(-12)] : s)); return writePaint(w.paint); };
+  const keep = () => { const w = live.current; saved.current.now = w ? { service: w.service, paint: tidy(w), run: w.run } : null; if (key) (saved.current.now || saved.current.endings.length || Object.keys(saved.current.mine).length ? write(key, saved.current) : drop(key)); };
   /** Com o que os colegas já fizeram no mesmo talhão. */
-  const whole = () => { const w = live.current!; let m = w.mask; for (const [por, t] of Object.entries(others.current[w.service.id] ?? {})) if (por !== user!.id) m = join(m, unpack(w.grid, t)); return closed(w.grid, m); };
-  const show = () => { const w = live.current; if (!w) return setView(null); const mask = whole(); setView({ service: w.service, phase: w.run.phase, percent: percent(mask), mask, blind: Date.now() - w.seen > 15000, sent: w.sent }); };
+  const whole = () => { const w = live.current!; return kitOf(w.service).paint([w.paint, ...Object.entries(others.current[w.service.id] ?? {}).filter(([por]) => por !== user!.id).map(([, t]) => readPaint(t))]); };
+  const show = () => { const w = live.current; if (!w) return setView(null); setView({ service: w.service, phase: w.run.phase, ...whole(), blind: Date.now() - w.seen > 15000, sent: w.sent }); };
 
   const flush = useCallback(async () => {
     for (const e of [...saved.current.endings]) {
-      try { await call('servico_enviar', { p_id: e.id, p_pintura: e.mask, p_feito: e.feito, p_estado: e.estado }); } catch { return; }
+      try { await call('servico_enviar', { p_id: e.id, p_pintura: e.paint, p_feito: e.feito, p_estado: e.estado }); } catch { return; }
       saved.current.endings = saved.current.endings.filter((x) => x !== e);
       keep();
     }
@@ -132,7 +150,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     const w = live.current;
     if (!w) return;
     try {
-      const r = await call('servico_enviar', { p_id: w.service.id, p_pintura: pack(w.mask), p_feito: percent(whole()), p_estado: w.run.phase === 'fora' ? 'parado' : 'andando', p_lng: w.run.last?.p[0] ?? null, p_lat: w.run.last?.p[1] ?? null });
+      const r = await call('servico_enviar', { p_id: w.service.id, p_pintura: tidy(w), p_feito: whole().percent, p_estado: w.run.phase === 'fora' ? 'parado' : 'andando', p_lng: w.run.last?.p[0] ?? null, p_lat: w.run.last?.p[1] ?? null });
       if (live.current !== w) return;
       w.sent = true;
       w.dirty = false;
@@ -147,7 +165,8 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     turn.current++;
     halt.current?.();
     halt.current = null;
-    if (w && estado) saved.current.endings.push({ id: w.service.id, mask: pack(w.mask), feito: percent(whole()), estado });
+    if (w) saved.current.mine[w.service.id] = tidy(w);
+    if (w && estado) saved.current.endings.push({ id: w.service.id, paint: tidy(w), feito: whole().percent, estado });
     live.current = null;
     keep();
     setView(null);
@@ -156,21 +175,26 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
 
   async function begin(service: Service, from?: Saved) {
     halt.current?.();
-    const me = ++turn.current, grid = gridOf(service), mask = from ? unpack(grid, from.mask) : blank(grid);
-    const own = others.current[service.id]?.[user!.id], last = saved.current.endings.filter((e) => e.id === service.id).at(-1);
-    const start = [own, last?.mask].reduce<Mask>((m, t) => (t ? join(m, unpack(grid, t)) : m), mask);
-    live.current = { service, grid, mask: start, run: from ? { ...from.run, last: null } : newRun(Date.now()), seen: Date.now(), dirty: true, sent: false };
+    const me = ++turn.current, { grid } = kitOf(service);
+    // continua do que já fez: o que está no celular vale mais que o do servidor, porque pode não ter sido enviado
+    let known = [from?.paint, saved.current.mine[service.id], others.current[service.id]?.[user!.id]].filter((t): t is string => !!t);
+    if (!known.length && service.status !== 'programado') {
+      const { data } = await cloud!.from('servicos_pintura').select('pintura').eq('servico', service.id).eq('por', user!.id).maybeSingle();
+      if (me !== turn.current) return;
+      if (data) known = [(data as { pintura: string }).pintura];
+    }
+    const last = known.sort((a, b) => b.length - a.length)[0];
+    live.current = { service, paint: last ? readPaint(last) : { strokes: [], old: '' }, run: from ? { ...from.run, last: null } : newRun(Date.now()), seen: Date.now(), dirty: true, sent: false };
     keep();
     show();
-    const reach = reachOf(service.largura);
     let drawn = 0;
     const stop = await watch((f) => {
       const w = live.current;
       if (me !== turn.current || !w) return;
-      const before = w.run.phase, r = step(w.run, { p: [+f.longitude.toFixed(7), +f.latitude.toFixed(7)] as Position, accuracy: f.accuracy, time: f.time }, service.contorno, grid, w.mask, reach);
+      const before = w.run.phase, r = step(w.run, { p: [+f.longitude.toFixed(7), +f.latitude.toFixed(7)] as Position, accuracy: f.accuracy, time: f.time }, service.contorno);
       w.run = r.run;
       if (f.accuracy <= BLUR) w.seen = Date.now();
-      if (r.painted) w.dirty = true;
+      if (r.from) { extend(w.paint, toLocal(grid, r.from), toLocal(grid, r.run.last!.p)); w.dirty = true; }
       if (before !== w.run.phase) { keep(); send(); }
       else if (Date.now() - drawn > 1000) { drawn = Date.now(); show(); }
     }, (denied) => {
@@ -186,11 +210,14 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
   useEffect(() => {
     if (!key) return;
     const s = read(key) as Store | null;
-    if (s) saved.current = { now: null, endings: s.endings ?? [] };
+    if (s) saved.current = { now: null, endings: (s.endings ?? []).filter((e) => e.paint), mine: s.mine ?? {} };
+    if (s?.now && !s.now.paint) s.now = null; // guardado por versão anterior; o servidor já tem
     if (s?.now) {
       if (tick(s.now.run, Date.now() - 1) && Date.now() - (s.now.run.last?.time ?? s.now.run.since) < 2 * 36e5) begin(s.now.service, s.now);
-      else { live.current = { service: s.now.service, grid: gridOf(s.now.service), mask: unpack(gridOf(s.now.service), s.now.mask), run: s.now.run, seen: 0, dirty: false, sent: false }; end('parado'); }
+      else { live.current = { service: s.now.service, paint: readPaint(s.now.paint), run: s.now.run, seen: 0, dirty: false, sent: false }; end('parado'); }
     } else flush();
+    // o que já foi encerrado não precisa ficar no celular
+    for (const id of Object.keys(saved.current.mine)) if (!services.list.some((x) => x.id === id && isOpen(x)) && services.list.length) delete saved.current.mine[id];
     const every = setInterval(() => {
       const w = live.current;
       if (!w) { if (saved.current.endings.length) flush(); return; }
@@ -232,8 +259,7 @@ export function workOf(services: Services, working: Working | null, safra: strin
     }
     if ((s.status === 'programado' && !mine) || !s.contorno) continue;
     if (s.tipo === 'plantio') base[s.campo] = BARE;
-    const g = gridOf(s), m = mine?.mask ?? closed(g, Object.values(services.paint[s.id] ?? {}).reduce<Mask>((a, t) => join(a, unpack(g, t)), blank(g)));
-    painted.push({ type: 'Feature', properties: { color }, geometry: { type: 'MultiPolygon', coordinates: shape(g, m) } });
+    painted.push({ type: 'Feature', properties: { color }, geometry: { type: 'MultiPolygon', coordinates: mine?.shape ?? paintOf(s, Object.values(services.paint[s.id] ?? {})).shape } });
   }
   return { base, painted };
 }

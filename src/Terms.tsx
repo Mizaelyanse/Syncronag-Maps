@@ -37,7 +37,7 @@ function Text() {
       <ul>
         <li>Sua posição é usada no aparelho, para mostrar a bolinha azul e guiar pelo trajeto. Ela não é enviada para nós nem mostrada a outras pessoas, fora as exceções abaixo.</li>
         <li>A exceção é a ferramenta <b>Gravar trajeto</b>, usada só por quem edita os mapas. O caminho percorrido é gravado, inclusive com a tela apagada, e uma notificação avisa durante a gravação. Ao salvar, ele vira o trajeto da empresa.</li>
-        <li>A outra exceção é o <b>Acompanhamento de serviço</b>, quando a empresa usa. Do Iniciar ao Parar, inclusive com a tela apagada, a posição de quem executa vai para o servidor e o administrador e o Editor veem onde a pessoa está. Fora do serviço, não. Guardamos só o pedaço do talhão que foi feito e a posição do momento, sem histórico do caminho. A empresa deve avisar os funcionários.</li>
+        <li>A outra exceção é o <b>Acompanhamento de serviço</b>, quando a empresa usa. Do Iniciar ao Parar, inclusive com a tela apagada, a posição de quem executa vai para o servidor e o administrador e o Editor veem onde a pessoa está. Fora do serviço, não. Guardamos o desenho do que foi feito no talhão, sem os horários, e a posição do momento, que some ao parar. A empresa deve avisar os funcionários.</li>
         <li>Você pode retirar a permissão de localização nas configurações do celular.</li>
       </ul>
       <h3>Com quem os dados passam</h3>

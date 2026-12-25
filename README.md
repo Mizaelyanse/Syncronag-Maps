@@ -91,7 +91,7 @@ npm run dev
 - `src/Support.tsx`, `src/Audit.tsx`, `src/Notices.tsx`: pastas das empresas, auditoria e notificações.
 - `src/App.tsx`, `src/FieldForm.tsx`: interface.
 
-- `src/servico`: acompanhamento de serviço. `paint.ts` pinta o talhão em quadradinhos, `run.ts` decide quando a pessoa entrou, saiu ou esqueceu, `store.ts` executa e recebe ao vivo.
+- `src/servico`: acompanhamento de serviço. `stroke.ts` guarda e desenha as pinceladas, `paint.ts` mede a porcentagem em quadradinhos, `run.ts` decide quando a pessoa entrou, saiu ou esqueceu, `store.ts` executa e recebe ao vivo.
 
 Para publicar site e APK juntos: `ferramentas/publicar.sh 1.9.0 "Novidade"`.
 

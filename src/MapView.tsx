@@ -106,7 +106,7 @@ const BASE: maplibregl.StyleSpecification = {
     { id: 'bg', type: 'background', paint: { 'background-color': '#10130f' } },
     ...areaLayers(false),
     { id: 'fill', type: 'fill', source: 'fields', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.8 } },
-    { id: 'work', type: 'fill', source: 'work', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.95, 'fill-antialias': false } },
+    { id: 'work', type: 'fill', source: 'work', paint: { 'fill-color': ['get', 'color'] } },
     { id: 'line', type: 'line', source: 'fields', layout: round, paint: { 'line-color': '#fffdf7', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 15, 2.2], 'line-opacity': ['case', ['get', 'dim'], 0.35, 0.95] } },
     ...areaLayers(true),
     { id: 'selected', type: 'line', source: 'fields', filter: ['==', ['get', 'id'], ''], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 5 } },
