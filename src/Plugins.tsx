@@ -64,6 +64,7 @@ export function CompanyPlugins({ company, rows, reload }: { company: string; row
         );
       })}
     </ul>
+    <div className="pair-foot"><Pair id="ordens" /></div>
     {error && <p className="warn" role="alert">{error}</p>}
   </>;
 }
