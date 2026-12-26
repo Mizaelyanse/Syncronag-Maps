@@ -86,20 +86,31 @@ function android({ ref, session, user }) {
     await p.addInitScript(android, { ref: REF, session, user });
     await p.goto(url);
     await p.waitForSelector('.go.start');
+    /** Dois toques: abre o serviço em andamento e para. */
+    const halt = async () => { await p.locator('.op-going').click(); await p.locator('.halt').click(); };
     let i = 0;
     const walk = async (ms) => { const end = Date.now() + ms; while (Date.now() < end) { const l = Math.floor(i / 20), k = i % 20; await p.evaluate(([a, b]) => window.__gps(a, b), [X + 0.0008 + (l % 2 ? 19 - k : k) * 0.00006, Y - 0.0006 - l * 0.00018]); i++; await sleep(300); } };
-    const bar = async () => (await p.locator('.opbar').innerText()).replace(/\s+/g, ' '), start = async () => { await p.locator('.go.start').first().click(); await p.waitForSelector('.halt'); };
+    const bar = async () => (await p.locator('.folha').innerText()).replace(/\s+/g, ' '), start = async () => { await p.locator('.go.start').first().click(); await p.waitForSelector('.op-going'); };
     const net = (v) => p.evaluate((x) => { window.__net = x; sessionStorage.setItem('net', x); if (x === 'ok') dispatchEvent(new Event('online')); }, v);
-    return { p, db, walk, bar, start, net };
+    return { p, db, walk, bar, start, net, halt };
   };
 
   const dark = async () => {
-    const { p, db, walk, start, bar } = await phone();
+    const { p, db, walk, start, bar, halt } = await phone();
     check('pede para funcionar em segundo plano', await p.locator('.ask-alerts', { hasText: 'tela apagada' }).isVisible());
     await p.locator('.ask-alerts button', { hasText: 'Permitir' }).click();
     check('abre a permissão do Android', (await p.evaluate(() => window.__log.battery)) === 1);
+    // a tela do operador: menu, folha e o talhão no mapa
+    check('menu do operador', (await p.locator('.op-nav button').allInnerTexts()).map((x) => x.trim()).filter(Boolean).join() === 'Mapa,Serviços,Conta');
+    await p.locator('.op-links .back').click();
+    check('lista de serviços', /Seus serviços[\s\S]*Pulverização/.test(await p.locator('.folha').innerText()));
+    await p.locator('.op-go').click();
+    check('botão do meio abre o próximo serviço, sem iniciar', (await p.locator('.go.start').count()) === 1 && (await p.locator('.op-going').count()) === 0);
     await start();
     await walk(3000);
+    await p.locator('.op-going').click();
+    check('um toque no serviço em andamento não para', (await p.locator('.halt').isVisible()) && (await p.evaluate(() => window.__gps(0, 0))) === 1);
+    await p.locator('.op-links button').click();
     check('mantém o celular acordado', (await p.evaluate(() => window.__log.awake)) === true);
     await p.evaluate(() => window.__screen(false));
     const off = Date.now();
@@ -111,24 +122,24 @@ function android({ ref, session, user }) {
     await p.evaluate(() => window.__screen(true));
     await sleep(800);
     check('tela acesa: mostra que trabalha', /Trabalhando/.test(await bar()), await bar());
-    await p.locator('.halt').click();
+    await halt();
     await sleep(1500);
     check('parar chega ao servidor', db.got.at(-1).p_estado === 'parado');
     check('parar desliga o GPS e solta o celular', (await p.evaluate(() => window.__gps(0, 0))) === 0 && (await p.evaluate(() => window.__log.awake)) === false);
   };
   const offline = async () => {
-    const { p, db, walk, start, bar, net } = await phone();
+    const { p, db, walk, start, bar, net, halt } = await phone();
     await start();
     await walk(4000);
     await net('off');
     await walk(4000);
     const pct = async () => +((await bar()).match(/([\d,]+)%/)?.[1] ?? '0').replace(',', '.'), before = await pct();
     await p.reload();
-    await p.waitForSelector('.halt');
+    await p.waitForSelector('.op-going');
     await sleep(500);
     check('aplicativo fechado no meio: volta trabalhando', (await pct()) > before * 0.6, `${before} para ${await pct()}`);
     await walk(2000);
-    await p.locator('.halt').click();
+    await halt();
     const n0 = db.got.length, size = meters(db.paint);
     await net('ok');
     await sleep(2500);
@@ -148,7 +159,7 @@ function android({ ref, session, user }) {
     // sinal lento: um "andando" atrasado não pode chegar depois do "parou"
     await net('slow');
     await walk(10500);
-    await p.locator('.halt').click();
+    await halt();
     await sleep(9500);
     check('sinal lento: termina parado', db.got.at(-1).p_estado === 'parado', JSON.stringify(db.got.slice(-3).map((g) => g.p_estado)));
   };

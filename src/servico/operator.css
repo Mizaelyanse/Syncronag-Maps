@@ -1,0 +1,71 @@
+/* Tela do operador: o mapa ocupa tudo, os botões flutuam, os serviços ficam em uma folha embaixo e o menu é fixo. */
+
+/* claro é o normal dele; o escuro usa as cores do resto do sistema */
+:root[data-sun][data-campo] { --bg: #fff; --bar: #fff; --raise: #f3f0ec; --line: #e2ddd6; --ink: #1d1a17; --soft: #625b53; --accent: #f08a1a; --on-accent: #1f1206; --link: #a84f00; --danger: #b3240f; font-size: 16px; }
+[data-campo][data-sun] header { border-bottom: 1px solid var(--line); } [data-campo][data-sun] aside { border-left: 0; }
+[data-campo] { --float: 0 3px 14px #0003; --go: #1f9d57; } [data-campo]:not([data-sun]) { --float: 0 3px 14px #0008; }
+
+.op-home { display: contents; }
+.op-nav { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr 1fr 72px 1fr 1fr; height: calc(74px + env(safe-area-inset-bottom)); padding: 0 4px env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--bg); }
+.op-home.bare .op-nav { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.op-nav button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 0; padding: 4px 2px; border: 0; border-radius: 0; background: none; color: var(--soft); font-size: 13px; line-height: 1.1; font-weight: 600; } .op-nav button[aria-current] { color: var(--ink); } .op-nav svg { width: 25px; height: 25px; stroke-width: 1.900; }
+.op-nav > .op-go + .op-me { grid-column: 4 / 6; }
+.op-nav .op-go { position: relative; padding: 0; } .op-go .kind.line { position: absolute; top: -21px; left: 50%; width: 66px; height: 66px; margin-left: -33px; border: 0; border-radius: 50%; background: var(--go); color: #fff; box-shadow: 0 5px 14px #0004; } .op-go .kind.line svg { width: 39px; height: 39px; stroke-width: 3; }
+.op-go:active .kind.line { background: #17824a; }
+
+/* a folha: sobe e desce. Nunca toda opaca: de ponta a ponta, o navegador recortava o mapa por baixo e mostrava o pedaço errado */
+.opbar.folha { z-index: 4; left: 0; right: 0; bottom: calc(74px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; max-height: min(37dvh, calc(100dvh - 210px)); padding: 0; overflow: hidden; border-radius: 20px 20px 0 0; background: var(--bg); box-shadow: 0 -4px 20px #0003; opacity: .999; interpolate-size: allow-keywords; }
+.opbar.folha.high { height: calc(100dvh - 74px - 78px - env(safe-area-inset-bottom)); max-height: none; } .opbar.folha:is(.one, .run) { max-height: calc(100dvh - 74px - 78px - env(safe-area-inset-bottom)); }
+@media (prefers-reduced-motion: no-preference) { .folha { transition: height .2s ease-out; } }
+.opbar.folha > header, .opbar.folha > div:first-child { position: static; display: block; flex: none; margin: 0; padding: 0 18px 10px; border: 0 !important; background: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+.puxa { display: block; width: 100%; min-height: 0 !important; height: 30px; margin-bottom: -4px; padding: 0; border: 0; background: none; } .puxa::before { content: ''; display: block; width: 42px; height: 4px; margin: 0 auto 8px; border-radius: 3px; background: color-mix(in srgb, var(--soft) 45%, transparent); }
+.folha h2 { margin: 0; font-size: 23px; line-height: 1.2; letter-spacing: -.2px; } .op-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .op-title button, .op-links :is(button, a) { min-height: 0; padding: 6px 0; border: 0; background: none; color: var(--link); font-size: 16px; font-weight: 600; text-decoration: none; } .folha header p { color: var(--soft); font-size: 15.500px; }
+.op-days { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 18px 26px; }
+.day-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px !important; padding: 6px 0; border: 0; border-radius: 0; background: none; color: var(--soft); text-align: left; font-size: 14.500px; } .day-head b { flex: 1; font-weight: 600; } .day-head svg { width: 18px; height: 18px; } .day + .day { border-top: 1px solid var(--line); }
+.op-days li + li { border-top: 1px solid var(--line); } .op-days li > button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 70px; padding: 10px 0; border: 0; border-radius: 0; background: none; text-align: left; } .op-days li > button:active { background: var(--raise); } .op-days li.over > button { opacity: .65; }
+.folha .kind.line { width: 46px; height: 46px; border: 0; border-radius: 0; background: none; } .folha .kind.line svg { width: 100%; height: 100%; stroke-width: 2.400; }
+.op-days .what { flex: 1; } .what > * { display: block; overflow-wrap: anywhere; } .what b { font-size: 18px; line-height: 1.25; } .what span { color: var(--soft); font-size: 15.500px; } .what small { color: var(--link); font-size: 14px; font-weight: 600; } .what .returned { color: var(--danger); } .op-days em { max-width: 84px; font-style: normal; font-size: 15px; font-weight: 600; text-align: right; line-height: 1.2; }
+.folha .level b { width: 28px; height: 28px; border-radius: 5px; font-size: 17px; } .folha .level { gap: 8px; font-size: 16px; font-weight: 600; }
+
+/* um serviço */
+.op-one { display: flex; align-items: center; gap: 14px; } .op-one > div { flex: 1; } .op-one h2 { font-size: 25px; } .op-one p { color: var(--soft); font-size: 17px; } .folha .op-one .kind.line { width: 58px; height: 58px; } .op-one > strong { font-size: 30px; font-variant-numeric: tabular-nums; }
+.op-body { overflow-y: auto; padding: 0 18px 26px; } .op-with { margin: 2px 0 8px; color: var(--soft); font-size: 16px; }
+.op-note { margin: 4px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); font-size: 18px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; } .op-note b { display: block; margin-bottom: 1px; color: var(--soft); font-size: 14.500px; font-weight: 400; } .op-note.sent-back b { color: var(--danger); font-weight: 600; }
+.op-acts { display: grid; gap: 10px; margin-top: 15px; } .op-acts button { width: 100%; min-height: 57px; border-radius: 11px; font-size: 19px; font-weight: 700; } .op-acts .go { border: 0; background: var(--go); color: #fff; } .op-acts .halt { border: 0; background: #cc2f1d; color: #fff; } .op-state { font-size: 17px; font-weight: 600; }
+.op-links { display: flex; justify-content: space-around; gap: 14px; margin-top: 11px; } .op-links :is(button, a) { min-height: 42px; display: inline-grid; place-items: center; }
+.op-seen { margin-top: 8px; color: var(--soft); font-size: 13.500px; line-height: 1.35; }
+
+/* trabalhando */
+.op-going { display: flex; align-items: center; justify-content: center; gap: 11px; width: 100%; min-height: 57px; border: 0; border-radius: 11px; background: var(--go); color: #fff; font-size: 19px; font-weight: 700; } .op-going i { width: 11px; height: 11px; border-radius: 50%; background: #fff; animation: beat 1.6s infinite; } @media (prefers-reduced-motion: reduce) { .op-going i { animation: none; } }
+.op-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 13px; font-size: 18px; } .op-now strong { font-size: 29px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.op-bar { display: block; height: 6px; margin: 11px 0 3px; border-radius: 3px; background: var(--line); overflow: hidden; } .op-bar u { display: block; height: 100%; border-radius: 3px; background: var(--go); transition: width .6s; }
+.op-say { display: flex; align-items: center; gap: 9px; margin-top: 7px; font-size: 16px; } .op-say::before { content: ''; flex: none; width: 11px; height: 11px; border-radius: 50%; background: #e59a12; } .op-say.live::before { background: var(--go); }
+.folha.run > div { padding-bottom: 28px; }
+
+/* sobre o mapa */
+.op-herd { position: absolute; z-index: 3; right: 14px; bottom: calc(var(--opbar, 74px) + 76px); display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 17px 0 13px; border: 0; border-radius: 26px; background: var(--bg); color: var(--link); font-size: 17px; font-weight: 700; box-shadow: var(--float); }
+.op-face { position: relative; flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #e07b0e; color: #fff; font-size: 14.500px; font-weight: 700; } .burger .op-face i { right: -2px; top: auto; bottom: -1px; border-color: var(--bg); }
+.op-who { display: flex; align-items: center; gap: 10px; text-align: left; } .op-name { color: var(--soft); font-size: 13px; line-height: 1.25; } .op-name b { display: block; color: var(--ink); font-size: 17px; }
+@media (min-width: 761px) { .op-nav, .opbar.folha { right: auto; width: 440px; border-right: 1px solid var(--line); } .op-herd { left: 456px; right: auto; bottom: 16px; } .op-name { display: none; } .op-who { padding: 3px; border-radius: 50%; } .field-worker .maplibregl-ctrl-bottom-left { left: 440px; } }
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .app.field-worker { grid: minmax(0, 1fr) / minmax(0, 1fr); }
+  .field-worker > header { position: absolute; z-index: 6; left: 0; right: 0; top: env(safe-area-inset-top); min-height: 0; padding: 10px 14px; border: 0 !important; background: none; box-shadow: none; pointer-events: none; } .field-worker > header > * { pointer-events: auto; } .field-worker > header .pick { display: none; }
+  .field-worker .op-who { min-height: 50px; max-width: calc(100vw - 150px); padding: 5px 19px 5px 6px; border: 0; border-radius: 30px; background: var(--bg); box-shadow: var(--float); } .op-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app.field-worker :is(.find, .sun, .info) { width: 48px; height: 48px; min-height: 48px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--bg); color: var(--ink); box-shadow: var(--float); }
+  .field-worker .find { margin-left: auto; margin-right: 56px; } .app.field-worker .sun { left: auto; right: 14px; top: calc(11px + env(safe-area-inset-top)); z-index: 6; } .app.field-worker .info { right: 14px; top: calc(69px + env(safe-area-inset-top)); bottom: auto; }
+  .field-worker .search { left: 14px; right: 14px; top: calc(100% + 2px); }
+  .field-worker .help.nav { top: calc(68px + env(safe-area-inset-top)); left: 14px; right: 72px; border-radius: 14px; box-shadow: var(--float); } .field-worker .chip { top: calc(70px + env(safe-area-inset-top)); left: 14px; }
+  .field-worker .toast.high, .field-worker .ask-alerts { top: calc(69px + env(safe-area-inset-top)); left: 14px; right: 72px; width: auto; max-width: none; translate: none; bottom: auto; border-radius: 14px; box-shadow: var(--float); }
+  .app.field-worker:has(.op-home) .maplibregl-ctrl-bottom-right { right: 4px; bottom: calc(var(--opbar, 74px) + 4px); } .app.field-worker:has(.op-home) .maplibregl-ctrl-bottom-left { bottom: calc(var(--opbar, 74px) + 2px); }
+  .app.field-worker .maplibregl-ctrl-group { border-radius: 50%; overflow: hidden; background: var(--bg); box-shadow: var(--float); } .app.field-worker .maplibregl-ctrl-group button { width: 48px; height: 48px; min-height: 48px; background-color: var(--bg); } [data-campo]:not([data-sun]) .field-worker .maplibregl-ctrl-group .maplibregl-ctrl-icon { filter: invert(1); }
+  /* a bússola só interessa com o mapa girado */
+  .app.field-worker .maplibregl-ctrl-group:has(.maplibregl-ctrl-compass) { display: none; } .app.field-worker .maplibregl-ctrl-group:has(.maplibregl-ctrl-compass .maplibregl-ctrl-icon[style*='rotate']:not([style*='rotate(0deg)'], [style*='rotateZ(0deg)'], [style*='rotateZ(-0deg)'], [style*='rotate(-0deg)'])) { display: block; }
+  /* com a folha em cima não sobra mapa para estes botões */
+  .field-worker:has(.folha.high) :is(.op-herd, .info, .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left) { display: none; }
+  .app.field-worker > aside { z-index: 7; } .app.field-worker:has(> aside.open) :is(.op-herd, .maplibregl-ctrl-bottom-right) { display: none; }
+}
+/* celular baixo: a ficha do serviço já ocupa quase tudo */
+@media (max-height: 700px) and (max-width: 760px) { .field-worker:has(.folha.one) .op-herd { display: none; } .opbar.folha.agenda:not(.high) { max-height: 40dvh; } }
+/* deitado: a folha vai para o lado */
+@media (max-height: 500px) and (pointer: coarse) { .op-go .kind.line { top: 5px; width: 60px; height: 60px; margin-left: -30px; } .op-nav, .opbar.folha { right: auto; width: min(380px, 52vw); } .opbar.folha, .opbar.folha:is(.one, .run, .high) { max-height: calc(100dvh - 74px - 66px); } .op-herd { left: auto; right: 14px; bottom: 76px; } .app.field-worker:has(.op-home) .maplibregl-ctrl-bottom-right { bottom: 4px; } .app.field-worker:has(.op-home) .maplibregl-ctrl-bottom-left { left: min(380px, 52vw); bottom: 2px; } }
+[data-campo][data-sun] .silo-text .crop { color: var(--link) !important; }

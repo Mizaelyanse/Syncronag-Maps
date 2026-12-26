@@ -330,6 +330,8 @@ dialog:has(.bars) { width: min(600px, calc(100vw - 24px)); max-width: none; }
   color-scheme: light;
   --bg: #fff; --bar: #fff; --raise: #f1ede6; --line: #6d6259;
   --ink: #000; --soft: #2e2721; --accent: #000; --on-accent: #fff; --link: #7a3b00; --danger: #9b1408;
+  /* no fundo branco o leite branco sumia */
+  --milk: #cddff0;
   --st0: #d3e5b4; --st1: #a9cb74; --st2: #78a43a; --st3: #4d7422; --st4: #2b4510;
   font-size: 17px;
 }

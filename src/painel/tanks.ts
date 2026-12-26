@@ -11,7 +11,7 @@ export const reais = (n: number) => n.toLocaleString('pt-BR', { style: 'currency
 export const waiting = (m: Move) => !!m.exclusao && !m.exclusao.recusou;
 /** Cada tipo com a sua cor por fora e o que costuma ter dentro. */
 export const TANKS: { id: TankKind; name: string; hint: string; color: string }[] = [
-  { id: 'leite', name: 'Leite', hint: 'Tanque de resfriamento', color: '#ffffff' },
+  { id: 'leite', name: 'Leite', hint: 'Tanque de resfriamento', color: 'var(--milk, #fff)' },
   { id: 'combustivel', name: 'Diesel', hint: 'Tambor', color: '#e0352b' },
   { id: 'colheita', name: 'Colheita', hint: 'Silo de fundo plano', color: '#dc8219' },
   { id: 'beneficiamento', name: 'Ração', hint: 'Silo com funil', color: '#63a838' },

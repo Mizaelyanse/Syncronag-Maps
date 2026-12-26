@@ -4,7 +4,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { isApp } from './native';
 import { read, write } from './storage';
 
-const frame = registerPlugin<{ cor(o: { cor: string }): Promise<void> }>('Janela');
+export const frame = registerPlugin<{ cor(o: { cor: string }): Promise<void> }>('Janela');
 const SEEN = 'syncronag-maps:abertura2';
 const BRAND = 2600, FADE = 400;
 

@@ -1,14 +1,28 @@
 import { useEffect, useState } from 'react';
+import { SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { isApp } from './native';
+import { frame } from './Intro';
 import { read, write } from './storage';
 
 const KEY = 'syncronag-maps:modo-sol';
+/** A faixa do relógio e a de baixo, na cor da tela. Se o Android não trocar a cor das letras, ficam escuras como sempre. */
+function paintBars(light: boolean) {
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#ffffff' : '#1f1a17');
+  if (isApp) SystemBars.setStyle({ style: light ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).then(() => frame.cor({ cor: light ? '#ffffff' : '#1f1a17' })).catch(() => {});
+}
 
-/** Modo sol: fundo branco, letras maiores e cores vivas, para ler o celular sob sol forte. Só na tela do mapa. */
-export function useSun(): [boolean, (v: boolean) => void] {
-  const [sun, setSun] = useState(() => read(KEY) === true);
+/** Modo sol: fundo branco, letras maiores e cores vivas, para ler o celular sob sol forte. Só na tela do mapa. No operador, que trabalha na claridade, o claro é o normal e o escuro é que se escolhe. */
+export function useSun(worker = false): [boolean, (v: boolean) => void] {
+  const key = worker ? `${KEY}-campo` : KEY, [sun, setSun] = useState(() => (worker ? read(key) !== false : read(key) === true));
   useEffect(() => {
-    document.documentElement.toggleAttribute('data-sun', sun);
-    return () => { document.documentElement.removeAttribute('data-sun'); };
+    const root = document.documentElement;
+    root.toggleAttribute('data-sun', sun);
+    root.toggleAttribute('data-campo', worker);
+    // ao girar, o Android volta a pintar a faixa com a cor de fábrica
+    let t = 0;
+    const again = () => { clearTimeout(t); t = window.setTimeout(() => paintBars(sun), 400); };
+    if (worker) { paintBars(sun); addEventListener('resize', again); }
+    return () => { clearTimeout(t); removeEventListener('resize', again); root.removeAttribute('data-sun'); root.removeAttribute('data-campo'); if (worker) paintBars(false); };
   }, [sun]);
-  return [sun, (v) => { setSun(v); write(KEY, v); }];
+  return [sun, (v) => { setSun(v); write(key, v); }];
 }

@@ -326,10 +326,13 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     for (const id of Object.keys(saved.current.mine)) if (!services.list.some((x) => x.id === id && isOpen(x)) && services.list.length) delete saved.current.mine[id];
     const every = setInterval(beat, 10000);
     const look = setInterval(() => { if (live.current) show(); }, 5000);
-    const wake = () => { if (document.visibilityState === 'hidden') return; show(); send(); };
+    // saindo do aplicativo: guarda na hora, porque ele pode ser fechado em seguida
+    const leave = () => { if (live.current) keep(); };
+    const wake = () => { if (document.visibilityState === 'hidden') return leave(); show(); send(); };
+    addEventListener('pagehide', leave);
     addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
-    return () => { clearInterval(every); clearInterval(look); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); turn.current++; halt.current?.(); halt.current = null; };
+    return () => { clearInterval(every); clearInterval(look); removeEventListener('pagehide', leave); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); turn.current++; halt.current?.(); halt.current = null; };
   }, [key]);
   const running = !!view;
   useEffect(() => { if (!running) return; stayAwake(true); return () => stayAwake(false); }, [running]);

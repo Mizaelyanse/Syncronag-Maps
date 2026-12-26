@@ -248,9 +248,12 @@ export function MapView(props: Props) {
   /** Parte do mapa coberta pelo painel do celular: embaixo com a tela em pé, à direita com ela deitada. */
   function covered() {
     const panel = document.querySelector('aside.open'), size = box.current!.getBoundingClientRect(), bar = document.querySelector('.opbar')?.getBoundingClientRect();
-    if (!panel || !matchMedia(COMPACT).matches) return { bottom: bar && matchMedia(COMPACT).matches ? size.bottom - bar.top : 0, right: 0 };
+    const small = matchMedia(COMPACT).matches, head = small && document.querySelector('.field-worker > header')?.getBoundingClientRect(), top = head ? Math.max(0, head.bottom - size.top) : 0;
+    // deitado, ou no computador, a folha do operador fica do lado esquerdo
+    const side = !!bar && bar.width < size.width * 0.9, left = side ? bar.right - size.left : 0;
+    if (!panel || !small) return { top, left, bottom: bar && small && !side ? size.bottom - bar.top : 0, right: 0 };
     const p = panel.getBoundingClientRect();
-    return p.width > size.width * 0.9 ? { bottom: Math.min(p.height, size.height * 0.7), right: 0 } : { bottom: 0, right: p.width };
+    return p.width > size.width * 0.9 ? { top, left: 0, bottom: Math.min(p.height, size.height * 0.7), right: 0 } : { top, left, bottom: 0, right: p.width };
   }
   // espera a tela atualizar para medir o painel já aberto ou fechado
   const soon = (fn: () => void) => { setTimeout(() => { if (map.current) fn(); }, 60); };
@@ -274,8 +277,8 @@ export function MapView(props: Props) {
   useImperativeHandle(props.ref, () => ({
     fit: (fields, route = [], places = [], duration = 900) => soon(() => {
       const b = boundsOf(fields, route, places), c = covered();
-      const edge = matchMedia(COMPACT).matches ? 34 : 56;
-      if (b) map.current!.fitBounds(b, { padding: { top: edge, left: edge, bottom: edge + c.bottom, right: edge + c.right }, maxZoom: 16, duration });
+      const edge = c.top ? 20 : matchMedia(COMPACT).matches ? 34 : 56;
+      if (b) map.current!.fitBounds(b, { padding: { top: edge + c.top, left: edge + c.left, bottom: edge + c.bottom, right: edge + c.right }, maxZoom: 16, duration });
     }),
     reveal: (at) => soon(() => {
       const m = map.current!, c = covered(), size = box.current!.getBoundingClientRect();
