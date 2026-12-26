@@ -407,7 +407,7 @@ async function main() {
   const tk = (await tonel(ed)).j[0].id, mover = (t, tipo, kg) => call(t, 'tonel_mover', { p_id: crypto.randomUUID(), p_tonel: tk, p_tipo: tipo, p_quilos: kg, p_data: new Date().toISOString().slice(0, 10) });
   check('tonéis: entrada e saída', (await mover(ed, 'entrada', 3000)).s < 300 && (await mover(ed, 'saida', 1000)).s < 300 && (await mover(ed, 'saida', 9000)).s >= 400 && (await mover(adm, 'entrada', 1)).s >= 400);
   check('tonéis: o ADM vê os totais, outra empresa não', (await tonel(adm)).j[0]?.entrou === 3000 && (await tonel(adm)).j[0]?.saiu === 1000 && (await tonel(admB)).j.length === 0);
-  const oper = (await req('/rest/v1/perfis?select=id,funcao&funcao=eq.OPERADOR', { t: adm })).j[0].id, libera = (l) => req(`/rest/v1/toneis?id=eq.${tk}`, { t: ed, method: 'PATCH', body: { liberados: l, minimo: 500 } });
+  const oper = (await req('/rest/v1/perfis?select=id&login=eq.tecnico', { t: adm })).j[0].id, libera = (l) => req(`/rest/v1/toneis?id=eq.${tk}`, { t: ed, method: 'PATCH', body: { liberados: l, minimo: 500 } });
   check('tonéis: operador só dá saída no liberado', (await mover(tec, 'saida', 10)).s >= 400 && (await libera([oper])).s < 300 && (await tonel(tec)).j.length === 1 && (await mover(tec, 'saida', 1600)).s < 300 && (await mover(tec, 'entrada', 5)).s >= 400 && (await tonel(admB)).j.length === 0);
   const baixo = async (t) => (await req('/rest/v1/avisos?select=titulo&titulo=like.Diesel*', { t })).j.length;
   check('diesel baixo: avisa só o ADM, uma vez', (await mover(tec, 'saida', 10)).s < 300 && (await baixo(adm)) === 1 && (await baixo(tec)) === 0 && (await baixo(admB)) === 0);
