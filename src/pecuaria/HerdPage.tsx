@@ -84,20 +84,12 @@ function History({ c, goal, list, reload }: { c: Ctx; goal: Goal; list: HerdEven
   const [undo, setUndo] = useState<HerdEvent | null>(null), { busy, error, act } = useAction(async () => { await Promise.all([reload(), c.herd.load()]); });
   if (!list) return <p className="solo-soft">Carregando.</p>;
   const ask = undo && <Confirm title={`Excluir ${EVENTS[undo.tipo].toLowerCase()}?`} text={`Registro de ${br(undo.data)}${undo.lote && 'animal' in goal ? ', feito para o lote inteiro' : ''}. ${['medicacao', 'vacina'].includes(undo.tipo) ? 'O que foi usado volta para o Estoque, e a carência é refeita.' : undo.tipo === 'baixa' ? 'O animal volta para o rebanho.' : 'Isso fica na auditoria.'}`} ok="Excluir" onYes={() => act(async () => herdFail((await cloud!.rpc('pecuaria_desfazer', { p_id: undo.id })).error))} onClose={() => setUndo(null)} />;
-  if (c.herd.money) return <section><h3>Histórico</h3>{error && <p className="warn" role="alert">{error}</p>}
+  return <section><h3>Histórico</h3>{error && <p className="warn" role="alert">{error}</p>}
     {list.length ? <ul className="beast-log">{list.map((e) => { const m = e.pecuaria_custos, money_ = m?.valor ?? m?.venda; return <li key={e.id}><time dateTime={e.data} title={br(e.data)}>{e.data.slice(0, 4) === farmDay().slice(0, 4) ? br(e.data).slice(0, 5) : `${br(e.data).slice(0, 6)}${e.data.slice(2, 4)}`}</time><div><b>{EVENTS[e.tipo]}{e.tipo === 'peso' && `, ${num(e.quantidade ?? 0)} kg`}{e.lote && 'animal' in goal && ' do lote'}</b>{e.texto && <span className="ev-text">{e.texto}</span>}
       <span>{[e.quantidade !== null && e.tipo !== 'peso' && (e.tipo !== 'baixa' || e.lote) && `${num(e.quantidade, 3)} ${e.unidade === 'cabeça' && e.quantidade !== 1 ? 'cabeças' : e.unidade}`, e.veterinario && `${e.veterinario}${e.crmv && `, CRMV ${e.crmv}`}`, e.ate && `até ${br(e.ate)}`, e.carencia_ate && `leite liberado em ${freeOn(e.carencia_ate)}`, e.proxima && `próxima dose em ${br(e.proxima)}`, e.por_nome && `por ${e.por_nome}`].filter(Boolean).join(', ')}</span></div>
       <span>{money_ != null && `${m?.venda != null ? 'Venda ' : ''}${money(Number(money_))}`}</span>{c.herd.manage && <More of={`${EVENTS[e.tipo]} de ${br(e.data)}`} disabled={busy} items={[{ label: 'Excluir', danger: true, run: () => setUndo(e) }]} />}</li>; })}</ul> : <p className="solo-soft">Nada registrado ainda.</p>}{ask}
   </section>;
-  return <section><h3>Histórico</h3>{error && <p className="warn" role="alert">{error}</p>}
-    {list.length ? <ul className="os-list">{list.map((e) => { const m = e.pecuaria_custos; return <li key={e.id} className={`ev-${e.tipo}`}><div><b>{EVENTS[e.tipo]}{e.tipo === 'peso' && `: ${num(e.quantidade ?? 0)} kg`}{e.lote && 'animal' in goal && ' do lote'}</b>{e.texto && <span className="ev-text">{e.texto}</span>}
-      <span>{[br(e.data), e.quantidade !== null && e.tipo !== 'peso' && (e.tipo !== 'baixa' || e.lote) && `${num(e.quantidade, 3)} ${e.unidade === 'cabeça' && e.quantidade !== 1 ? 'cabeças' : e.unidade}`, e.veterinario && `veterinário ${e.veterinario}${e.crmv && `, CRMV ${e.crmv}`}`, e.ate && `até ${br(e.ate)}`, e.carencia_ate && `leite liberado em ${freeOn(e.carencia_ate)}`, e.proxima && `próxima dose em ${br(e.proxima)}`, e.por_nome && `por ${e.por_nome}`].filter(Boolean).join(', ')}</span>
-      {m?.valor != null && <span>Custo {money(Number(m.valor))}</span>}{m?.venda != null && <span>Venda {money(Number(m.venda))}</span>}</div>{c.herd.manage && <div className="acts"><button className="danger" disabled={busy} onClick={() => setUndo(e)}>Excluir</button></div>}</li>; })}</ul> : <p className="solo-soft">Nada registrado ainda.</p>}
-    {ask}
-  </section>;
 }
-const Actions = ({ kinds, onPick }: { kinds: EventKind[]; onPick: (k: EventKind) => void }) => <div className="herd-actions">{kinds.map((k, i) => <button key={k} className={i === 0 ? 'primary' : ''} onClick={() => onPick(k)}>{k === 'peso' ? 'Pesar' : k === 'saude' ? 'Mudar saúde' : k === 'nota' ? 'Anotar' : k === 'baixa' ? 'Dar baixa' : EVENTS[k]}</button>)}</div>;
-const Fact = ({ name, children }: { name: string; children: ReactNode }) => (children ? <div><dt>{name}</dt><dd>{children}</dd></div> : null);
 
 function AnimalCard({ c, animal: a, onOpen }: { c: Ctx; animal: Animal; onOpen: (id: string | null) => void }) {
   const goal = useMemo<Goal>(() => ({ animal: a }), [a]), h = useHistory(goal), [kind, setKind] = useState<EventKind | null>(null), [form, setForm] = useState(false), [gone, setGone] = useState(false), [tag, setTag] = useState(false), { error, act } = useAction(c.herd.load);
@@ -110,29 +102,15 @@ function AnimalCard({ c, animal: a, onOpen }: { c: Ctx; animal: Animal; onOpen: 
     {gone && <Confirm title={`Excluir ${animalTitle(a)}?`} text="Use só se foi cadastrado por engano. Se foi vendido ou morreu, use Dar baixa." ok="Excluir" onClose={() => setGone(false)} onYes={() => act(async () => { herdFail((await cloud!.from('animais').delete().eq('id', a.id)).error); onOpen(null); })} />}{qr}
   </>;
   const alert = [held(a) && `Leite só a partir de ${freeOn(a.carencia_ate!)}.`, held({ carencia_ate: a.carne_ate }) && `Não vender para abate antes de ${freeOn(a.carne_ate!)}.`].filter(Boolean).join(' '), state = a.saude !== 'saudavel' ? `${HEALTH[a.saude]}.` : '';
-  if (c.herd.money) return <>
+  return <>
     <div className="beast"><button type="button" className="qr" title="Baixar e imprimir" aria-label={`QR Code de ${animalTitle(a)}: baixar e imprimir`} onClick={() => setTag(true)}><TagCode id={a.id} /></button>
       <div><h2>{a.nome || kindName(a)} <span>{a.numero}</span></h2><p>{[[a.nome ? kindName(a) : '', a.raca].filter(Boolean).join(' '), a.nascimento && ageOf(a.nascimento), a.prenhe && `prenhe${a.parto_previsto ? `, parto em ${br(a.parto_previsto)}` : ''}`].filter(Boolean).join(', ')}</p></div>
-      <div className="beast-acts">{c.herd.manage && <><button className="primary" onClick={() => setKind('medicacao')}>Medicar</button><button onClick={() => setKind('peso')}>Pesar</button></>}
+      <div className="beast-acts">{c.herd.launch && <><button className="primary" onClick={() => setKind('medicacao')}>Medicar</button><button onClick={() => setKind('peso')}>Pesar</button></>}
         <More of={animalTitle(a)} label="Mais" items={[...kinds.filter((k) => k !== 'medicacao' && k !== 'peso' && k !== 'baixa').map((k): MoreItem => ({ label: name(k), run: () => setKind(k) })), { label: 'Imprimir QR Code', run: () => setTag(true) }, c.herd.manage && { label: 'Editar ou mudar de lugar', run: () => setForm(true) }, c.herd.manage && { label: 'Dar baixa', danger: true, run: () => setKind('baixa') }, c.herd.manage && h.list?.length === 0 && { label: 'Excluir', danger: true, run: () => setGone(true) }]} /></div></div>
     {(alert || state) && <p className="herd-stop" role="alert">{alert && <b>{alert}</b>} {state}</p>}
     {error && <p className="warn" role="alert">{error}</p>}
     <div className="beast-body"><History c={c} goal={goal} list={h.list} reload={h.load} />
       <section><h3>Ficha</h3><dl>{([['Peso', a.peso && `${num(a.peso)} kg${gain !== null ? `, ${gain >= 0 ? '+' : ''}${num(gain, 1)}` : ''}`], ['Lote', lot && <button onClick={() => onOpen(lot.id)}>{lot.nome}</button>], ['Lugar', spot && placeTitle(spot)], ['Leite', a.leite && 'Em lactação'], ['Nascimento', a.nascimento && br(a.nascimento)], ['Mãe', mom && <button onClick={() => onOpen(mom.id)}>{animalTitle(mom)}</button>], ['Filhotes', kids.length > 0 && kids.map((k) => <button key={k.id} onClick={() => onOpen(k.id)}>{animalTitle(k)}</button>)], ['Observação', a.observacao]] as [string, ReactNode][]).map(([k, v]) => (v ? <div key={k}><dt>{k}</dt><dd>{v}</dd></div> : null))}</dl></section></div>
-    {forms}
-  </>;
-  return <>
-    <div className="herd-card"><button type="button" className="card-qr" aria-label={`QR Code de ${animalTitle(a)}`} onClick={() => setTag(true)}><TagCode id={a.id} /></button>
-      <div><h2>{kindName(a)} {animalTitle(a)}</h2><Marks a={a} />
-        <dl className="facts"><Fact name="Raça">{a.raca}</Fact><Fact name="Idade">{a.nascimento && ageOf(a.nascimento)}</Fact><Fact name="Peso">{a.peso && <>{num(a.peso)} kg{gain !== null && <small>{gain >= 0 ? '+' : ''}{num(gain, 1)} kg</small>}</>}</Fact><Fact name="Lote">{lot && <button className="os-link" onClick={() => onOpen(lot.id)}>{lot.nome}</button>}</Fact><Fact name="Lugar">{(() => { const p = c.areas.find((x) => x.id === areaOf(a, c.herd.lots)); return p && placeTitle(p); })()}</Fact><Fact name="Mãe">{mom && <button className="os-link" onClick={() => onOpen(mom.id)}>{animalTitle(mom)}</button>}</Fact></dl>
-        {a.observacao && <p>{a.observacao}</p>}
-      </div></div>
-    {held(a) && <p className="herd-stop" role="alert"><b>Leite em carência.</b> Não pode ir para o tanque até o fim de {br(a.carencia_ate!)}. Liberado em {freeOn(a.carencia_ate!)}.</p>}
-    {held({ carencia_ate: a.carne_ate }) && <p className="herd-stop"><b>Carne em carência</b> até {br(a.carne_ate!)}. Não vender para abate antes.</p>}
-    {kinds.length > 0 && <Actions kinds={kinds} onPick={setKind} />}
-    {error && <p className="warn" role="alert">{error}</p>}
-    {kids.length > 0 && <section><h3>Filhotes</h3><div className="chips">{kids.map((k) => <button key={k.id} onClick={() => onOpen(k.id)}>{kindName(k)} {animalTitle(k)}</button>)}</div></section>}
-    <History c={c} goal={goal} list={h.list} reload={h.load} />
     {forms}
   </>;
 }
@@ -150,11 +128,10 @@ function LotCard({ c, lot: l, onOpen }: { c: Ctx; lot: Lot; onOpen: (id: string 
   const kinds: EventKind[] = !l.ativo ? [] : c.herd.manage ? ['medicacao', 'vacina', 'receita', 'saude', 'nota', ...(l.cabecas ? ['baixa'] as EventKind[] : [])] : c.herd.launch ? ['medicacao', 'vacina', 'saude', 'nota'] : [];
   return <>
     <div className="solo-title"><div><h2>{goalName(goal)}</h2><p className="solo-soft">{[heads(all), l.cabecas > 0 && `${l.cabecas} sem cadastro um a um`, spots.length === 1 && spot(spots[0][0])].filter(Boolean).join(', ')}</p>{spots.length > 1 && <p className="lot-spots">{spots.map(([k, n]) => <span key={k ?? ''}><b>{n}</b> {spot(k)}</span>)}</p>}</div>
-      {!c.herd.money ? l.ativo && c.herd.launch && all > 0 && <button className="primary" onClick={() => c.turn(spots[0]?.[0] ?? null)}>Girar</button> : c.herd.manage && <div className="beast-acts">{l.ativo && <button className="primary" onClick={() => setKind('medicacao')}>Medicar</button>}{l.ativo && all > 0 && <button onClick={() => c.turn(spots[0]?.[0] ?? null)}>Girar</button>}
-        <More of={l.nome} label="Mais" disabled={busy} items={[...kinds.filter((k) => k !== 'medicacao' && k !== 'baixa').map((k): MoreItem => ({ label: k === 'saude' ? 'Mudar saúde' : k === 'nota' ? 'Anotar' : EVENTS[k], run: () => setKind(k) })), { label: 'Editar', run: () => setForm(true) }, kinds.includes('baixa') && { label: 'Dar baixa', danger: true, run: () => setKind('baixa') }, { label: l.ativo ? 'Encerrar lote' : 'Reabrir', run: () => act(async () => { herdFail((await cloud!.from('lotes').update({ ativo: !l.ativo }).eq('id', l.id)).error); c.note(l.ativo ? 'Lote encerrado.' : 'Lote reaberto.'); }) }]} /></div>}</div>
+      {c.herd.launch && (c.herd.manage || l.ativo) && <div className="beast-acts">{l.ativo && <button className="primary" onClick={() => setKind('medicacao')}>Medicar</button>}{l.ativo && all > 0 && <button onClick={() => c.turn(spots[0]?.[0] ?? null)}>Girar</button>}
+        <More of={l.nome} label="Mais" disabled={busy} items={[...kinds.filter((k) => k !== 'medicacao' && k !== 'baixa').map((k): MoreItem => ({ label: k === 'saude' ? 'Mudar saúde' : k === 'nota' ? 'Anotar' : EVENTS[k], run: () => setKind(k) })), c.herd.manage && { label: 'Editar', run: () => setForm(true) }, kinds.includes('baixa') && { label: 'Dar baixa', danger: true, run: () => setKind('baixa') }, c.herd.manage && { label: l.ativo ? 'Encerrar lote' : 'Reabrir', run: () => act(async () => { herdFail((await cloud!.from('lotes').update({ ativo: !l.ativo }).eq('id', l.id)).error); c.note(l.ativo ? 'Lote encerrado.' : 'Lote reaberto.'); }) }]} /></div>}</div>
     {held(l) && <p className="herd-stop" role="alert"><b>Lote com leite em carência.</b> Liberado em {freeOn(l.carencia_ate!)}.</p>}
     {error && <p className="warn" role="alert">{error}</p>}
-    {kinds.length > 0 && !c.herd.money && <Actions kinds={kinds} onPick={setKind} />}
     {inside.length > 0 && <section><h3>Animais do lote</h3><ul className="herd-list">{inside.map((a) => <AnimalRow key={a.id} c={c} a={a} onOpen={onOpen} />)}</ul></section>}
     <History c={c} goal={goal} list={h.list} reload={h.load} />
     {kind && <EventForm key={kind} kind={kind} goal={goal} manage={c.herd.manage} onSaved={async (t) => { await Promise.all([h.load(), c.herd.load()]); c.note(t); }} onClose={() => setKind(null)} />}

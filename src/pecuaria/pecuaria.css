@@ -17,7 +17,7 @@
 .milk-day { margin-top: 8px; padding: 0 14px; border-radius: 10px; background: var(--raise); } .milk-day summary { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 13px 0; cursor: pointer; } .milk-day summary span { color: var(--soft); }
 .herd-dates { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; } .herd-dates label { display: grid; gap: 4px; } .herd-sum .all { background: #5b3a12; }
 .area-herd p b { font-size: 20px; } .area-herd .list { margin-top: 8px; } .tank-group h3 { margin: 0; } .solo-width .tank-group { padding-top: 14px; }
-.op-tanks.op-herd { top: 134px; }
+
 @media (max-width: 620px) { .herd-list li button { flex-wrap: wrap; } .herd-list .herd-marks { justify-content: flex-start; flex-basis: 100%; } .herd-list .herd-marks:empty { display: none; } .herd-tanks button { flex: 1 1 130px; width: auto; } .herd-head h2, .herd-head select { width: 100%; } .herd-actions button { flex: 1 1 40%; } }
 .tag-box { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 12px; } .tag-box canvas { flex: none; width: 170px; height: 238px; border-radius: 6px; background: #fff; } .tag-box > div { flex: 1 1 240px; } .tag-box > div > p:first-child { margin-top: 0; } .tag-box .os-label { display: block; margin-top: 12px; } .tag-box .herd-pick { grid-template-columns: repeat(3, 1fr); } dialog:not(.solo-page):has(.tag-box) { width: min(580px, calc(100vw - 24px)); max-width: none; }
 .herd-qr { margin-top: 10px; } .herd-qr button, .with-icon { display: inline-flex; align-items: center; gap: 8px; } .herd-qr svg, .with-icon svg { width: 20px; height: 20px; }
