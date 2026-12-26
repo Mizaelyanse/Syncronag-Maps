@@ -30,6 +30,7 @@ import { today } from './os/store';
 import { KindArt } from './servico/Kinds';
 import { CloseOrder } from './os/CloseOrder';
 import { AskAlerts, useArrival } from './servico/alerts';
+import { AskBattery } from './servico/phone';
 import type { Hit } from './find';
 import { Search } from './Search';
 import { useNewer } from './newer';
@@ -954,6 +955,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {fresher.length > 0 && !close && !past && !goal && !panel && <LiveCall list={fresher} data={data} crops={data.crops} services={services} onYes={() => { goLive(null, 'aviso'); setSheet(false); }} onNo={() => setTold([...told, ...fresher.map((s) => s.id)])} />}
       {watching && close && !past && !panel && !(narrow && sheet) && <LiveBar list={nowWorking} on={eyed?.id ?? null} data={data} services={services} onPick={(id) => goLive(id, 'menu')} onExit={wholeFarm} />}
       {operator && services.on && !working && !goal && !past && <AskAlerts />}
+      {operator && services.on && !working && !goal && !past && !panel && <AskBattery />}
       {operator && panel === 'saida' && <OperatorTanks me={user!.id} milking={herd.on} places={data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)} list={tanks.list} load={tanks.load} onBack={() => setPanel(null)} />}
       {operator && !goal && !past && !panel && (tanks.list.length > 0 || (herd.on && pens.length > 0 && !working)) && <nav className="op-nav" aria-label="Lançamentos">
         {tanks.list.length > 0 && <button className="op-tanks" onClick={() => setPanel('saida')}>{canEnter(tanks.list, user!.id) ? 'Entrada e saída' : 'Saída'}</button>}

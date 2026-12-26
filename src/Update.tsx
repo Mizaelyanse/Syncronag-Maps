@@ -19,7 +19,8 @@ const newer = (a: string, b: string) => {
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
   return false;
 };
-const recording = () => { try { return Object.keys(localStorage).some((k) => k.startsWith('syncronag-maps:gravacao:')); } catch { return false; } };
+/** No meio de um serviço ou de uma gravação ninguém é interrompido: atualizar fecha o aplicativo. */
+const recording = () => { try { return Object.keys(localStorage).some((k) => k.startsWith('syncronag-maps:gravacao:') || (k.startsWith('syncronag-maps:executando:') && !!JSON.parse(localStorage.getItem(k) ?? 'null')?.now)); } catch { return false; } };
 
 /** A versão publicada, se for mais nova que a instalada. Lança erro sem internet. */
 export async function findUpdate(): Promise<Release | null> {

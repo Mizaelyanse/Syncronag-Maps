@@ -9,7 +9,7 @@ import { fillOf, type Stocked, type Tank } from './tanks';
 
 export const DOING: Record<Service['tipo'], string> = { preparo: 'preparando', plantio: 'plantando', adubacao: 'adubando', pulverizacao: 'pulverizando', colheita: 'colhendo', outro: '' };
 /** "está colhendo o talhão 5", ou "está no talhão 5: cerca e porteira". */
-const busyAt = (s: Service, number = '?') => (covers(s) ? `está ${DOING[s.tipo]} o talhão ${number}` : `está no talhão ${number}: ${titleOf(s).toLowerCase()}`);
+const busyAt = (s: Service, number = '?', many = false) => (covers(s) ? `${many ? 'estão' : 'está'} ${DOING[s.tipo]} o talhão ${number}` : `${many ? 'estão' : 'está'} no talhão ${number}: ${titleOf(s).toLowerCase()}`);
 /** Quem está neste serviço agora, pelo primeiro nome. */
 export const whoIn = (s: Service, services: Services) => services.crew.filter((c) => c.servico === s.id && Date.now() - Date.parse(c.mudou_em) < 3e5).map((c) => c.nome.split(' ')[0]).join(' e ');
 
@@ -64,7 +64,7 @@ export function LiveCall({ list, data, crops, services, onYes, onNo }: { list: S
   return (
     <div className="live-call" role="alertdialog" aria-label="Operação ao vivo">
       <KindArt kind={s.tipo} color={colorOf(s, crops)} />
-      <p><b>{list.length > 1 ? `${list.length} serviços em andamento` : `${who || 'O operador'} ${busyAt(s, number)}`}</b>Quer ver a operação ao vivo?</p>
+      <p><b>{list.length > 1 ? `${list.length} serviços em andamento` : `${who || 'O operador'} ${busyAt(s, number, who.includes(' e '))}`}</b>Quer ver a operação ao vivo?</p>
       <div className="row"><button className="primary" onClick={onYes}>Ver ao vivo</button><button onClick={onNo}>Agora não</button></div>
     </div>
   );

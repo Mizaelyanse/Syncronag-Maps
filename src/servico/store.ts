@@ -14,6 +14,7 @@ import { closed, makeGrid, reachOf } from './paint';
 import { pct } from './paint';
 export { pct };
 import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write as writePaint, type Paint } from './stroke';
+import { stayAwake } from './phone';
 import { BLUR, newRun, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita' | 'outro';
@@ -48,14 +49,19 @@ export const stateOf = (s: Service) => ({ programado: 'Programado', andando: 'Fa
 const FAIL: Record<string, string> = {
   SERVICO_OUTRO: 'Este serviço é de outro operador.', SERVICO_OPERADOR: 'Este operador não tem mais acesso. Escolha outro.', SERVICO_ACESSO: 'Só o administrador e o Editor, com o plugin ativo, podem fazer isto.', SERVICO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SERVICO_LIMITE: 'Há serviços demais em aberto. Encerre ou exclua os antigos.',
 };
+type Refused = Error & { /** Foi a internet, e não o servidor. */ offline?: boolean; code?: string };
 export async function call(name: string, args: Record<string, unknown>) {
-  const { data, error } = await cloud!.rpc(name, args);
+  // sinal fraco pode deixar um pedido pendurado: desiste, para o próximo poder ir
+  const stop = new AbortController(), late = { data: null, error: { message: 'network timeout' } };
+  let t = 0;
+  const { data, error } = await Promise.race([cloud!.rpc(name, args).abortSignal(stop.signal), new Promise<typeof late>((done) => { t = window.setTimeout(() => { done(late); stop.abort(); }, 25000); })]);
+  clearTimeout(t);
   if (!error) return data;
   // só culpa a internet quando foi ela
-  const offline = !navigator.onLine || /fetch|network|load failed/i.test(error.message);
+  const offline = !navigator.onLine || /fetch|network|load failed|abort/i.test(error.message);
   if (!offline && !/SERVICO_/.test(error.message)) report(new Error(`${name}: ${error.message}`));
   const again = error.message.match(/SERVICO_REPETIDO\|(.*)/);
-  throw new Error(again ? `O talhão ${again[1]} já tem este serviço em aberto.` : Object.entries(FAIL).find(([k]) => error.message.includes(k))?.[1] ?? (offline ? 'Não consegui gravar. Verifique a internet e tente de novo.' : 'O sistema não conseguiu gravar. O suporte já foi avisado.'));
+  throw Object.assign(new Error(again ? `O talhão ${again[1]} já tem este serviço em aberto.` : Object.entries(FAIL).find(([k]) => error.message.includes(k))?.[1] ?? (offline ? 'Não consegui gravar. Verifique a internet e tente de novo.' : 'O sistema não conseguiu gravar. O suporte já foi avisado.')), { offline, code: error.message.match(/SERVICO_[A-Z]+/)?.[0] });
 }
 
 type Area = Pick<Service, 'id' | 'contorno' | 'largura'>;
@@ -86,6 +92,8 @@ export function useServices(user: User | null) {
   const [crew, setCrew] = useState<Spot[]>([]);
   /** Já veio do servidor. */
   const [ready, setReady] = useState(false);
+  const now = useRef(list);
+  now.current = list;
   const areas = useRef<Record<string, Polygon>>(Object.fromEntries(list.filter((s) => s.contorno).map((s) => [s.id, s.contorno])));
   const boss = on && (user!.papel === 'ADM' || user!.papel === 'EDITOR');
   /** Programa, fecha e exclui. Quem só assiste vê tudo, mas não mexe. */
@@ -111,7 +119,7 @@ export function useServices(user: User | null) {
   useEffect(() => {
     if (!on || !cloud) { setList([]); return; }
     load();
-    let t = 0;
+    let t = 0, up = false, heard = 0, closed = false;
     const soon = () => { clearTimeout(t); t = window.setTimeout(load, 500); };
     const mine = { schema: 'public', filter: `empresa=eq.${user!.empresa}` } as const;
     // o aviso já traz a linha: aparece na hora, e a conferência com o servidor vem depois
@@ -123,13 +131,24 @@ export function useServices(user: User | null) {
       setList((l) => (l.some((s) => s.id === n.id) ? l.map((s) => (s.id === n.id ? { ...s, ...known } : s)) : (n.contorno || n.local) && known.campo ? [{ ...known, contorno: n.contorno } as Service, ...l] : l));
     };
     let live = cloud.channel(`servicos:${user!.id}`).on('postgres_changes', { event: '*', table: 'servicos', ...mine }, (e: any) => { apply(e); soon(); })
-      .on('postgres_changes', { event: '*', table: 'servicos_pintura', ...mine }, ({ new: r }: any) => { if (r?.servico) setPaint((old) => ({ ...old, [r.servico]: { ...old[r.servico], [r.por]: r.pintura } })); });
-    if (boss) live = live.on('postgres_changes', { event: '*', table: 'servicos_posicao', ...mine }, ({ new: r, old: gone, eventType }: any) => setCrew((l) => [...l.filter((x) => x.por !== (r?.por ?? gone?.por)), ...(eventType === 'DELETE' ? [] : [r as Spot])]));
-    live.subscribe((s) => { if (s === 'SUBSCRIBED') load(); });
+      .on('postgres_changes', { event: '*', table: 'servicos_pintura', ...mine }, ({ new: r }: any) => { heard = Date.now(); if (r?.servico) setPaint((old) => ({ ...old, [r.servico]: { ...old[r.servico], [r.por]: r.pintura } })); });
+    if (boss) live = live.on('postgres_changes', { event: '*', table: 'servicos_posicao', ...mine }, ({ new: r, old: gone, eventType }: any) => { heard = Date.now(); setCrew((l) => [...l.filter((x) => x.por !== (r?.por ?? gone?.por)), ...(eventType === 'DELETE' ? [] : [r as Spot])]); });
+    live.subscribe((s) => { up = s === 'SUBSCRIBED'; if (up) load(); });
+    // o ao vivo não depende só da conexão permanente: se ela cair ou ficar muda com máquina ligada, pergunta
+    const ask = setInterval(async () => {
+      if (!boss || document.visibilityState !== 'visible') return;
+      if (!up) return load();
+      const doing = now.current.filter((s) => s.status === 'andando' && !s.bracal && Date.now() - Date.parse(s.mudou_em) < 18e5).map((s) => s.id);
+      if (!doing.length || Date.now() - heard < 25000) return;
+      const [p, c] = await Promise.all([cloud!.from('servicos_pintura').select('servico,por,pintura').in('servico', doing), cloud!.from('servicos_posicao').select('por,servico,nome,lng,lat,mudou_em')]);
+      if (closed || Date.now() - heard < 5000) return;
+      if (p.data) setPaint((old) => { const map = { ...old }; for (const r of p.data as { servico: string; por: string; pintura: string }[]) map[r.servico] = { ...map[r.servico], [r.por]: r.pintura }; return map; });
+      if (c.data) setCrew(c.data as Spot[]);
+    }, 20000);
     const wake = () => { if (document.visibilityState === 'visible') load(); }, every = setInterval(wake, 120000);
     addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
-    return () => { cloud!.removeChannel(live); clearInterval(every); clearTimeout(t); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
+    return () => { closed = true; cloud!.removeChannel(live); clearInterval(every); clearInterval(ask); clearTimeout(t); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
   }, [on, boss, load]);
   /** A pintura guardada de um serviço, encerrado ou não, para rever no mapa. */
   const recall = useCallback(async (s: Service): Promise<Feature> => {
@@ -161,43 +180,79 @@ export function useOperators(on: boolean) {
 /** O que o celular guarda enquanto a pessoa trabalha: sobrevive a fechar o app e a ficar sem internet. */
 type Saved = { service: Service; paint: string; run: Run };
 type Ending = { id: string; paint: string; feito: number; estado: 'parado' | 'feito' | 'andando'; /** Braçal: não tem pintura. */ hand?: boolean };
-type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[]; /** O que esta pessoa já pintou nos serviços em aberto: continuar sem internet não pode começar do zero. */ mine: Record<string, string> };
-export type Working = { service: Service; phase: Phase; percent: number; shape: Position[][][]; /** Sem posição boa nos últimos segundos. */ blind: boolean; sent: boolean };
+type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[]; /** O que esta pessoa já pintou nos serviços em aberto: continuar sem internet não pode começar do zero. */ mine: Record<string, string>; /** Serviços em que o servidor já tinha pintura desta pessoa e este celular não. Junta antes de enviar, para não apagar. */ lack?: string[] };
+export type Working = { service: Service; phase: Phase; percent: number; shape: Position[][][]; /** Sem posição boa nos últimos segundos. */ blind: boolean; /** Faz tempo que nada chega ao servidor. */ late: boolean };
 
 /** Executa um serviço: pinta pelo GPS, mesmo com o celular no bolso, e manda como está a cada 10 segundos. */
 export function useWorking(user: User | null, services: Services, onNotice: (t: string) => void) {
   const key = user ? workingKey(user.id) : '';
   const [view, setView] = useState<Working | null>(null);
   const saved = useRef<Store>({ now: null, endings: [], mine: {} });
-  const live = useRef<{ service: Service; paint: Paint; run: Run; /** Última posição boa. */ seen: number; dirty: boolean; sent: boolean } | null>(null);
+  const live = useRef<{ service: Service; paint: Paint; run: Run; /** Última posição boa. */ seen: number; /** Último envio que chegou. */ sent: number } | null>(null);
   const halt = useRef<(() => void) | null>(null), turn = useRef(0), others = useRef(services.paint);
   others.current = services.paint;
+  const line = useRef<Promise<unknown>>(Promise.resolve()), sending = useRef(false), last = useRef(0);
+  /** Um envio de cada vez: um "andando" atrasado não pode chegar depois do "parou". */
+  const inTurn = (job: () => Promise<void>) => { const p = line.current.then(job); line.current = p.catch(() => {}); return line.current; };
   const tidy = (w: { service: Service; paint: Paint }) => { const slack = slackOf(kitOf(w.service).reach) / 2; w.paint.strokes = w.paint.strokes.map((s, i, all) => (i < all.length - 1 ? straighten(s, slack) : s.length > 40 ? [...straighten(s.slice(0, -12), slack), ...s.slice(-12)] : s)); return writePaint(w.paint); };
   const keep = () => { const w = live.current; saved.current.now = w ? { service: w.service, paint: tidy(w), run: w.run } : null; if (key) (saved.current.now || saved.current.endings.length || Object.keys(saved.current.mine).length ? write(key, saved.current) : drop(key)); };
   /** Com o que os colegas já fizeram no mesmo talhão. */
   const whole = () => { const w = live.current!; return kitOf(w.service).paint([w.paint, ...Object.entries(others.current[w.service.id] ?? {}).filter(([por]) => por !== user!.id).map(([, t]) => readPaint(t))]); };
-  const show = () => { const w = live.current; if (!w) return setView(null); setView({ service: w.service, phase: w.run.phase, ...whole(), blind: Date.now() - w.seen > 15000, sent: w.sent }); };
+  /** Com a tela apagada não há o que desenhar, e desenhar gasta bateria. */
+  const show = () => { const w = live.current; if (!w) return setView(null); if (document.visibilityState === 'hidden') return; setView({ service: w.service, phase: w.run.phase, ...whole(), blind: Date.now() - w.seen > 15000, late: Date.now() - w.sent > 45000 }); };
 
-  const flush = useCallback(async () => {
+  const join = async (id: string) => {
+    const { data, error } = await cloud!.from('servicos_pintura').select('pintura').eq('servico', id).eq('por', user!.id).maybeSingle().retry(false);
+    if (error) throw error;
+    const old = readPaint((data as { pintura: string } | null)?.pintura ?? ''), add = (p: Paint): Paint => ({ strokes: [...old.strokes, ...p.strokes], old: p.old || old.old }), text = (t: string) => writePaint(add(readPaint(t)));
+    const w = live.current, now = saved.current;
+    if (w?.service.id === id) w.paint = add(w.paint);
+    now.endings = now.endings.map((e) => (e.id === id && !e.hand ? { ...e, paint: text(e.paint) } : e));
+    if (now.mine[id]) now.mine[id] = text(now.mine[id]);
+    now.lack = now.lack?.filter((x) => x !== id);
+    keep();
+  };
+  const flushNow = async () => {
+    try { for (const id of [...(saved.current.lack ?? [])]) await join(id); } catch { return; }
     for (const e of [...saved.current.endings]) {
-      try { await call('servico_enviar', { p_id: e.id, p_pintura: e.paint, p_feito: Math.floor(e.feito), p_estado: e.estado }); } catch { return; }
+      try { await call('servico_enviar', { p_id: e.id, p_pintura: e.paint, p_feito: Math.floor(e.feito), p_estado: e.estado }); } catch (x) {
+        if ((x as Refused).offline) return;
+        // recusado: não pode segurar os que vêm depois. Se passou para outro operador, não adianta insistir
+        if ((x as Refused).code !== 'SERVICO_OUTRO') continue;
+      }
       saved.current.endings = saved.current.endings.filter((x) => x !== e);
       keep();
     }
-  }, [key]);
+  };
+  const flush = useCallback(() => inTurn(flushNow), [key]);
   const send = useCallback(async () => {
-    await flush();
-    const w = live.current;
-    if (!w) return;
-    try {
-      const r = await call('servico_enviar', { p_id: w.service.id, p_pintura: tidy(w), p_feito: Math.floor(whole().percent), p_estado: w.run.phase === 'fora' ? 'parado' : 'andando', p_lng: w.run.last?.p[0] ?? null, p_lat: w.run.last?.p[1] ?? null });
-      if (live.current !== w) return;
-      w.sent = true;
-      w.dirty = false;
-      if (r === 'feito' || r === 'sumiu') { end(null); onNotice(r === 'feito' ? 'Este serviço foi encerrado pela administração.' : 'Este serviço foi cancelado.'); }
-    } catch { if (live.current === w) w.sent = false; }
+    if (sending.current) return;
+    sending.current = true;
+    await inTurn(async () => {
+      await flushNow();
+      const w = live.current;
+      if (!w || saved.current.lack?.includes(w.service.id)) return;
+      try {
+        const r = await call('servico_enviar', { p_id: w.service.id, p_pintura: tidy(w), p_feito: Math.floor(whole().percent), p_estado: w.run.phase === 'fora' ? 'parado' : 'andando', p_lng: w.run.last?.p[0] ?? null, p_lat: w.run.last?.p[1] ?? null });
+        if (live.current !== w) return;
+        w.sent = Date.now();
+        if (r === 'feito' || r === 'sumiu') { end(null); onNotice(r === 'feito' ? 'Este serviço foi encerrado pela administração.' : 'Este serviço foi cancelado.'); }
+      } catch (x) { if (live.current === w && (x as Refused).code === 'SERVICO_OUTRO') { end(null); onNotice('Este serviço passou para outro operador.'); } }
+    });
+    sending.current = false;
     show();
   }, [key]);
+  /** A cada 10 segundos. Com a tela apagada o Android atrasa os relógios da página, então o GPS também puxa. */
+  const beat = () => {
+    last.current = Date.now();
+    const w = live.current;
+    if (!w) { if (saved.current.endings.length) flush().then(showMarks); return; }
+    const next = tick(w.run, Date.now());
+    if (!next) { end('parado'); onNotice('O serviço foi parado: você saiu do talhão. Toque em iniciar quando voltar.'); return; }
+    w.run = next;
+    keep();
+    send();
+  };
 
   /** `null` só desliga: o servidor já sabe. */
   function end(estado: Ending['estado'] | null) {
@@ -217,31 +272,30 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     halt.current?.();
     const me = ++turn.current, { grid } = kitOf(service);
     // continua do que já fez: o que está no celular vale mais que o do servidor, porque pode não ter sido enviado
-    let known = [from?.paint, saved.current.mine[service.id], others.current[service.id]?.[user!.id]].filter((t): t is string => !!t);
-    if (!known.length && service.status !== 'programado') {
-      const { data } = await cloud!.from('servicos_pintura').select('pintura').eq('servico', service.id).eq('por', user!.id).maybeSingle();
-      if (me !== turn.current) return;
-      if (data) known = [(data as { pintura: string }).pintura];
-    }
-    const last = known.sort((a, b) => b.length - a.length)[0];
-    live.current = { service, paint: last ? readPaint(last) : { strokes: [], old: '' }, run: from ? { ...from.run, last: null } : newRun(Date.now()), seen: Date.now(), dirty: true, sent: false };
+    // vale a que cobre mais: a mais nova pode ter o texto menor, porque os trechos retos são simplificados
+    const known = [from?.paint, saved.current.mine[service.id], others.current[service.id]?.[user!.id]].filter((t): t is string => !!t).map((t) => { const p = readPaint(t); return { p, n: kitOf(service).paint([p]).percent, long: t.length }; }).sort((a, b) => b.n - a.n || b.long - a.long)[0];
+    // sem nenhuma à mão, começa já e junta a do servidor antes de enviar: o botão não pode esperar a internet
+    if (!known && service.status !== 'programado' && !saved.current.lack?.includes(service.id)) saved.current.lack = [...(saved.current.lack ?? []), service.id];
+    live.current = { service, paint: known?.p ?? { strokes: [], old: '' }, run: from?.run ?? newRun(Date.now()), seen: Date.now(), sent: Date.now() };
     keep();
     show();
-    let drawn = 0;
+    let drawn = 0, kept = Date.now();
     const stop = await watch((f) => {
       const w = live.current;
       if (me !== turn.current || !w) return;
       const before = w.run.phase, r = step(w.run, { p: [+f.longitude.toFixed(7), +f.latitude.toFixed(7)] as Position, accuracy: f.accuracy, time: f.time }, service.contorno, covers(service) ? undefined : 80);
       w.run = r.run;
       if (f.accuracy <= BLUR) w.seen = Date.now();
-      if (r.from) { extend(w.paint, toLocal(grid, r.from), toLocal(grid, r.run.last!.p)); w.dirty = true; }
+      if (r.from) extend(w.paint, toLocal(grid, r.from), toLocal(grid, r.run.last!.p));
       if (before !== w.run.phase) { keep(); send(); }
       else if (Date.now() - drawn > 1000) { drawn = Date.now(); show(); }
+      if (Date.now() - last.current > 9500) beat();
+      else if (Date.now() - kept > 3000) { kept = Date.now(); keep(); } // se o aplicativo for fechado, perde no máximo isto
     }, (denied) => {
       if (me !== turn.current || !denied) return;
       end(null);
       onNotice('Ligue a localização do celular e permita o acesso preciso para executar o serviço.');
-    }, titleOf(service), 'Serviço em andamento. Pode guardar o celular.').catch(() => null);
+    }, titleOf(service), 'Serviço em andamento. Pode guardar o celular.', 0).catch(() => null);
     if (me !== turn.current) stop?.(); else halt.current = stop;
     send();
   }
@@ -261,31 +315,25 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
   useEffect(() => {
     if (!key) return;
     const s = read(key) as Store | null;
-    if (s) saved.current = { now: null, endings: (s.endings ?? []).filter((e) => e.paint || e.hand), mine: s.mine ?? {} };
+    if (s) saved.current = { now: null, endings: (s.endings ?? []).filter((e) => e.paint || e.hand), mine: s.mine ?? {}, lack: s.lack ?? [] };
     if (s?.now && !s.now.paint) s.now = null; // guardado por versão anterior; o servidor já tem
     if (s?.now) {
       if (tick(s.now.run, Date.now() - 1) && Date.now() - (s.now.run.last?.time ?? s.now.run.since) < 2 * 36e5) begin(s.now.service, s.now);
-      else { live.current = { service: s.now.service, paint: readPaint(s.now.paint), run: s.now.run, seen: 0, dirty: false, sent: false }; end('parado'); }
+      else { live.current = { service: s.now.service, paint: readPaint(s.now.paint), run: s.now.run, seen: 0, sent: 0 }; end('parado'); }
     } else flush();
     showMarks();
     // o que já foi encerrado não precisa ficar no celular
     for (const id of Object.keys(saved.current.mine)) if (!services.list.some((x) => x.id === id && isOpen(x)) && services.list.length) delete saved.current.mine[id];
-    const every = setInterval(() => {
-      const w = live.current;
-      if (!w) { if (saved.current.endings.length) flush().then(showMarks); return; }
-      const next = tick(w.run, Date.now());
-      if (!next) { end('parado'); onNotice('O serviço foi parado: você saiu do talhão. Toque em iniciar quando voltar.'); return; }
-      w.run = next;
-      keep();
-      send();
-    }, 10000);
+    const every = setInterval(beat, 10000);
     const look = setInterval(() => { if (live.current) show(); }, 5000);
-    const wake = () => { send(); };
+    const wake = () => { if (document.visibilityState === 'hidden') return; show(); send(); };
     addEventListener('online', wake);
-    return () => { clearInterval(every); clearInterval(look); removeEventListener('online', wake); turn.current++; halt.current?.(); halt.current = null; };
+    document.addEventListener('visibilitychange', wake);
+    return () => { clearInterval(every); clearInterval(look); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); turn.current++; halt.current?.(); halt.current = null; };
   }, [key]);
-  // no navegador, com a tela apagada o GPS para
   const running = !!view;
+  useEffect(() => { if (!running) return; stayAwake(true); return () => stayAwake(false); }, [running]);
+  // no navegador, com a tela apagada o GPS para
   useEffect(() => {
     if (!running || isApp) return;
     let lock: WakeLockSentinel | undefined, on = true;

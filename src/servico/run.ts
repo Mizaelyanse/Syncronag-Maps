@@ -14,6 +14,8 @@ export const OUT = 60e3;
 export const GONE = 2 * 36e5;
 /** Acima de 90 km/h é erro do GPS. Abaixo disso, dentro do talhão com o serviço ligado, sempre pinta. */
 const FAST = 25;
+/** Menos que isto, em metros, é tremor de quem está parado. */
+const STILL = 2;
 /** Pior que isto, em metros, a posição não serve para pintar. */
 export const BLUR = 50;
 
@@ -26,6 +28,8 @@ export function step(run: Run, fix: Fix, area: Polygon, edge = EDGE): { run: Run
   const dist = prev ? Math.hypot((fix.p[0] - prev.p[0]) * mx, (fix.p[1] - prev.p[1]) * 110574) : 0, dt = prev ? (fix.time - prev.time) / 1000 : 0;
   if (prev && dt <= 0) return { run };
   if (prev && dist / dt > 45) return { run };
+  // parado no lugar: o tremor do GPS não vira pincelada, mas o sinal continua valendo
+  if (prev && run.phase === 'on' && run.left === null && dist < STILL) return { run: { ...run, last: { ...prev, time: fix.time } } };
   const out = away(area, fix.p) > edge;
   if (out) {
     const left = run.left ?? fix.time;

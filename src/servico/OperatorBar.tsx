@@ -41,8 +41,7 @@ export function OperatorBar({ list, fields, crops, working, selected, me, task, 
           <div className="op-text"><b>{number(s)}</b><span>{titleOf(s)}</span></div>
           <div className="op-pct">{covers(s) ? <><b>{pct(working.percent)}</b><i><u style={{ width: `${working.percent}%`, background: color }} /></i></> : <b className="plain">{titleOf(s)}</b>}</div>
           {s.recado && <details className="op-note"><summary>Ver o recado</summary>{s.recado}</details>}
-          
-          <p className={working.phase === 'on' && !working.blind ? 'live' : 'wait'} role="status">{working.blind ? 'Procurando o sinal do GPS.' : working.phase === 'on' ? (isApp ? 'Trabalhando. Pode guardar o celular.' : 'Trabalhando. Deixe a tela ligada.') : working.phase === 'indo' ? `Vá até o talhão ${number(s)}.` : 'Você saiu do talhão. Volte para continuar.'}</p>
+          <p className={working.phase === 'on' && !working.blind ? 'live' : 'wait'} role="status">{working.blind ? 'Procurando o sinal do GPS.' : working.phase === 'on' ? (working.late ? 'Trabalhando sem internet. A pintura fica guardada e segue sozinha quando o sinal voltar.' : isApp ? 'Trabalhando. Pode guardar o celular.' : 'Trabalhando. Deixe a tela ligada.') : working.phase === 'indo' ? `Vá até o talhão ${number(s)}.` : 'Você saiu do talhão. Volte para continuar.'}</p>
           <button className="halt" aria-label="Parar o serviço" onClick={onStop}>Parar</button>
         </>
       </section>

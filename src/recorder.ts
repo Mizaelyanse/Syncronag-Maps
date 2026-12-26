@@ -9,13 +9,25 @@ const native = registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocatio
 export type Fix = { latitude: number; longitude: number; accuracy: number; time: number };
 
 /** Acompanha o GPS mesmo com a tela apagada, no aplicativo. Devolve como parar. */
-export async function watch(onFix: (f: Fix) => void, onError: (denied: boolean) => void, title = 'Gravando trajeto', message = 'Continue andando. Abra o Syncronag Maps para salvar.'): Promise<() => void> {
+export async function watch(onFix: (f: Fix) => void, onError: (denied: boolean) => void, title = 'Gravando trajeto', message = 'Continue andando. Abra o Syncronag Maps para salvar.', /** Metros andados para mandar outra posição. Zero: uma por segundo, mesmo parado. */ every = 2): Promise<() => void> {
   if (Capacitor.isPluginAvailable('BackgroundGeolocation')) {
-    const id = await native.addWatcher(
-      { backgroundTitle: title, backgroundMessage: message, requestPermissions: true, stale: false, distanceFilter: 2 },
-      (p, e) => { if (e) onError(e.code === 'NOT_AUTHORIZED'); else if (p) onFix({ latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy, time: p.time ?? Date.now() }); },
-    );
-    return () => { native.removeWatcher({ id }).catch(() => {}); };
+    let id = '', off = false, again = 0;
+    const add = async () => {
+      id = await native.addWatcher(
+        { backgroundTitle: title, backgroundMessage: message, requestPermissions: true, stale: false, distanceFilter: every },
+        (p, e) => {
+          if (p) onFix({ latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy, time: p.time ?? Date.now() });
+          else if (e) {
+            onError(e.code === 'NOT_AUTHORIZED');
+            // aberto agora há pouco, o serviço de localização do Android pode ainda não ter subido
+            if (e.code !== 'NOT_AUTHORIZED' && !off) { clearTimeout(again); again = window.setTimeout(() => { if (!off) add().catch(() => {}); }, 2000); }
+          }
+        },
+      );
+      if (off) native.removeWatcher({ id }).catch(() => {});
+    };
+    await add();
+    return () => { off = true; clearTimeout(again); native.removeWatcher({ id }).catch(() => {}); };
   }
   const id = navigator.geolocation.watchPosition(
     (p) => onFix({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy, time: p.timestamp }),
