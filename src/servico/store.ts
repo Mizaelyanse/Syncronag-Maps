@@ -5,7 +5,7 @@ import { report } from '../errors';
 import { isApp } from '../native';
 import { hasPlugin } from '../pluginCatalog';
 import { watch } from '../recorder';
-import type { Order } from '../os/store';
+import type { Level, Order } from '../os/store';
 import { canEdit } from '../roles';
 import type { User } from '../session';
 import { read, servicesKey, workingKey, write, drop } from '../storage';
@@ -17,7 +17,7 @@ import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, w
 import { BLUR, newRun, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita' | 'outro';
-export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Editor escreveu para o operador. */ recado?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
+export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Editor escreveu para o operador. */ recado?: string | null; /** Braçal: a pessoa toca em iniciar e em terminei, sem GPS. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
 export type Spot = { por: string; servico: string; nome: string; lng: number; lat: number; mudou_em: string };
 export const KINDS: { id: Kind; name: string; color: string; hint: string; width: number }[] = [
   { id: 'preparo', name: 'Preparo do solo', color: '#8a5a34', hint: 'Grade, arado, subsolador, calcário', width: 4 },
@@ -35,10 +35,11 @@ export const covers = (s: Pick<Service, 'tipo'>) => s.tipo !== 'outro';
 export const doneIn = (s: Pick<Service, 'tipo'>, n: number) => (covers(s) ? pct(n) : '');
 /** Terra sem nada plantado: colhida, ou esperando a plantadeira passar. */
 export const BARE = '#a7a29b';
-export const colorOf = (s: Service, crops: Crop[]) => (s.tipo === 'plantio' ? crops.find((c) => c.id === s.cultura)?.color : s.tipo === 'colheita' ? BARE : undefined) ?? kindOf(s.tipo).color;
+export const HAND_COLOR = '#7b5ea7';
+export const colorOf = (s: Service, crops: Crop[]) => (s.bracal ? HAND_COLOR : s.tipo === 'plantio' ? crops.find((c) => c.id === s.cultura)?.color : s.tipo === 'colheita' ? BARE : undefined) ?? kindOf(s.tipo).color;
 
 // o contorno é pesado e não muda: vem uma vez só, e apenas dos que vão ser pintados
-const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,nome,recado,criado_em,inicio_em,fim_em,mudou_em';
+const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,nome,recado,bracal,prioridade,equipe,local,criado_em,inicio_em,fim_em,mudou_em';
 export const isOpen = (s: Service) => s.status !== 'feito';
 const short = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 /** Em que dias foi feito. */
@@ -93,7 +94,7 @@ export function useServices(user: User | null) {
     if (!on || !cloud) return;
     const { data, error } = await cloud.from('servicos').select(COLUMNS).order('criado_em', { ascending: false }).limit(1000);
     if (error) return;
-    const raw = data as Omit<Service, 'contorno'>[], need = raw.filter((s) => s.status !== 'feito' && !areas.current[s.id]).map((s) => s.id);
+    const raw = data as Omit<Service, 'contorno'>[], need = raw.filter((s) => s.status !== 'feito' && !s.local && !areas.current[s.id]).map((s) => s.id);
     for (let i = 0; i < need.length; i += 100) {
       const r = await cloud.from('servicos').select('id,contorno').in('id', need.slice(i, i + 100));
       if (r.error) return;
@@ -119,7 +120,7 @@ export function useServices(user: User | null) {
       if (!n?.id) return;
       if (n.contorno) areas.current[n.id] = n.contorno;
       const known = Object.fromEntries([...COLUMNS.split(',')].filter((k) => (n as any)[k] !== undefined).map((k) => [k, k === 'largura' || k === 'feito' ? Number((n as any)[k]) : (n as any)[k]])) as Partial<Service>;
-      setList((l) => (l.some((s) => s.id === n.id) ? l.map((s) => (s.id === n.id ? { ...s, ...known } : s)) : n.contorno && known.campo ? [{ ...known, contorno: n.contorno } as Service, ...l] : l));
+      setList((l) => (l.some((s) => s.id === n.id) ? l.map((s) => (s.id === n.id ? { ...s, ...known } : s)) : (n.contorno || n.local) && known.campo ? [{ ...known, contorno: n.contorno } as Service, ...l] : l));
     };
     let live = cloud.channel(`servicos:${user!.id}`).on('postgres_changes', { event: '*', table: 'servicos', ...mine }, (e: any) => { apply(e); soon(); })
       .on('postgres_changes', { event: '*', table: 'servicos_pintura', ...mine }, ({ new: r }: any) => { if (r?.servico) setPaint((old) => ({ ...old, [r.servico]: { ...old[r.servico], [r.por]: r.pintura } })); });
@@ -159,7 +160,7 @@ export function useOperators(on: boolean) {
 
 /** O que o celular guarda enquanto a pessoa trabalha: sobrevive a fechar o app e a ficar sem internet. */
 type Saved = { service: Service; paint: string; run: Run };
-type Ending = { id: string; paint: string; feito: number; estado: 'parado' | 'feito' };
+type Ending = { id: string; paint: string; feito: number; estado: 'parado' | 'feito' | 'andando'; /** Braçal: não tem pintura. */ hand?: boolean };
 type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[]; /** O que esta pessoa já pintou nos serviços em aberto: continuar sem internet não pode começar do zero. */ mine: Record<string, string> };
 export type Working = { service: Service; phase: Phase; percent: number; shape: Position[][][]; /** Sem posição boa nos últimos segundos. */ blind: boolean; sent: boolean };
 
@@ -245,21 +246,33 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     send();
   }
 
+  /** O que a pessoa tocou no serviço braçal e o servidor ainda não sabe. */
+  const [marks, setMarks] = useState<Record<string, Pick<Service, 'status' | 'feito'>>>({});
+  const showMarks = () => setMarks(Object.fromEntries(saved.current.endings.filter((e) => e.hand).map((e) => [e.id, { status: e.estado, feito: e.feito }])));
+  /** Braçal: começou ou terminou. Sem internet fica guardado e vai depois. */
+  function mark(s: Service, done: boolean) {
+    saved.current.endings = [...saved.current.endings.filter((e) => e.id !== s.id), { id: s.id, paint: '', feito: done ? 100 : 0, estado: done ? 'parado' : 'andando', hand: true }];
+    keep();
+    showMarks();
+    flush().then(services.load).then(showMarks);
+  }
+
   // continua de onde estava se o app fechou no meio
   useEffect(() => {
     if (!key) return;
     const s = read(key) as Store | null;
-    if (s) saved.current = { now: null, endings: (s.endings ?? []).filter((e) => e.paint), mine: s.mine ?? {} };
+    if (s) saved.current = { now: null, endings: (s.endings ?? []).filter((e) => e.paint || e.hand), mine: s.mine ?? {} };
     if (s?.now && !s.now.paint) s.now = null; // guardado por versão anterior; o servidor já tem
     if (s?.now) {
       if (tick(s.now.run, Date.now() - 1) && Date.now() - (s.now.run.last?.time ?? s.now.run.since) < 2 * 36e5) begin(s.now.service, s.now);
       else { live.current = { service: s.now.service, paint: readPaint(s.now.paint), run: s.now.run, seen: 0, dirty: false, sent: false }; end('parado'); }
     } else flush();
+    showMarks();
     // o que já foi encerrado não precisa ficar no celular
     for (const id of Object.keys(saved.current.mine)) if (!services.list.some((x) => x.id === id && isOpen(x)) && services.list.length) delete saved.current.mine[id];
     const every = setInterval(() => {
       const w = live.current;
-      if (!w) { if (saved.current.endings.length) flush(); return; }
+      if (!w) { if (saved.current.endings.length) flush().then(showMarks); return; }
       const next = tick(w.run, Date.now());
       if (!next) { end('parado'); onNotice('O serviço foi parado: você saiu do talhão. Toque em iniciar quando voltar.'); return; }
       w.run = next;
@@ -281,7 +294,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     document.addEventListener('visibilitychange', ask);
     return () => { on = false; document.removeEventListener('visibilitychange', ask); lock?.release(); };
   }, [running]);
-  return { view, start: (s: Service) => begin(s), stop: () => end('parado') };
+  return { view, start: (s: Service) => begin(s), stop: () => end('parado'), mark, marks };
 }
 
 /** O que os serviços mudam no mapa: a cor de fundo de cada talhão e os pedaços pintados por cima. */
@@ -290,7 +303,7 @@ export function workOf(services: Pick<Services, 'list' | 'paint'>, working: Work
   const base: Record<string, string> = {}, painted: Feature[] = [];
   // do mais antigo para o mais novo: o último serviço é o que aparece
   for (const s of [...services.list].reverse()) {
-    if (s.safra !== safra) continue;
+    if (s.safra !== safra || s.bracal) continue;
     const color = colorOf(s, crops), mine = working?.service.id === s.id ? working : null;
     if (s.status === 'feito' && !mine) {
       // encerrado: colheita e plantio mudaram o talhão de verdade; o resto fica só no histórico

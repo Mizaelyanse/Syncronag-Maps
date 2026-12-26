@@ -1,7 +1,7 @@
 import { formatHa, hectares } from '../geo';
 import { KindArt } from '../servico/Kinds';
 import { colorOf, covers, doneIn, titleOf, type Service, type Services } from '../servico/store';
-import { money, sumCosts, type Order } from '../os/store';
+import { firsts, money, sumCosts, type Order } from '../os/store';
 import { upcoming } from '../tv/api';
 import type { Crop, Data, Field, Planting } from '../types';
 import { TankCard } from './Silo';
@@ -14,11 +14,12 @@ const busyAt = (s: Service, number = '?') => (covers(s) ? `está ${DOING[s.tipo]
 export const whoIn = (s: Service, services: Services) => services.crew.filter((c) => c.servico === s.id && Date.now() - Date.parse(c.mudou_em) < 3e5).map((c) => c.nome.split(' ')[0]).join(' e ');
 
 /** Painel de quem só assiste: o que está sendo feito, os silos e os números da safra. */
-export function Panel({ live, on, onWhole, data, fields, tanks, working, services, orders, plantingOf, onField, onCosts, onOrders }: { /** Só as máquinas ligadas, mais nada. */ live: boolean; /** Máquina escolhida no ao vivo. */ on?: string; onWhole: () => void; data: Data; fields: Field[]; /** O Editor cria. Aqui é só para olhar. */ tanks: { list: Tank[]; stock: Stocked[] }; working: Service[]; services: Services; /** Só as da safra. Vazio sem o plugin. */ orders?: Order[]; plantingOf: (f: Field) => Planting; /** Vê esta máquina ao vivo. */ onField: (service: string) => void; onCosts: () => void; onOrders: () => void }) {
+export function Panel({ live, on, onWhole, data, fields, tanks, hands, working, services, orders, plantingOf, onField, onCosts, onOrders }: { /** Só as máquinas ligadas, mais nada. */ live: boolean; /** Máquina escolhida no ao vivo. */ on?: string; onWhole: () => void; data: Data; fields: Field[]; /** O Editor cria. Aqui é só para olhar. */ tanks: { list: Tank[]; stock: Stocked[] }; /** Serviço braçal em andamento. */ hands: Service[]; working: Service[]; services: Services; /** Só as da safra. Vazio sem o plugin. */ orders?: Order[]; plantingOf: (f: Field) => Planting; /** Vê esta máquina ao vivo. */ onField: (service: string) => void; onCosts: () => void; onOrders: () => void }) {
   const number = (s: Service) => data.fields.find((f) => f.id === s.campo)?.number ?? '?', total = fields.reduce((n, f) => n + hectares(f.geometry), 0), here = new Set(fields.map((f) => f.id));
   const waiting = services.list.filter((s) => here.has(s.campo) && s.safra === data.seasonId && (s.status === 'programado' || s.status === 'parado')).length, open = orders?.filter((o) => o.aberta && here.has(o.campo)).length ?? 0, spent = orders ? sumCosts(orders.filter((o) => here.has(o.campo))).total : 0, next = upcoming(fields, plantingOf).slice(0, 3);
   const doing = working.length > 0 && <section aria-label="Fazendo agora"><h2><i className="beat" />Fazendo agora</h2>
         <ul className="doing">{working.map((s) => <li key={s.id}><button aria-pressed={live ? on === s.id : undefined} onClick={() => onField(s.id)}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><span><b>Talhão {number(s)}</b><small>{[whoIn(s, services) || 'sem sinal do celular', titleOf(s).toLowerCase()].filter(Boolean).join(', ')}</small>{covers(s) && <i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i>}</span><strong>{doneIn(s, s.feito)}</strong></button></li>)}</ul></section>;
+  const asked = orders?.filter((o) => !o.aberta && o.exclusao && !o.exclusao.recusou).length ?? 0;
   if (live) return (
     <div className="watch">
       {doing || <section aria-label="Fazendo agora"><h2>Nenhuma máquina trabalhando</h2><p className="empty">Quando um operador iniciar, ele aparece aqui e no mapa.</p></section>}
@@ -27,7 +28,9 @@ export function Panel({ live, on, onWhole, data, fields, tanks, working, service
   );
   return (
     <div className="watch">
+      {asked > 0 && <section><button className="asked" onClick={onOrders}><b>{asked === 1 ? '1 exclusão de OS para autorizar' : `${asked} exclusões de OS para autorizar`}</b><span>Abrir</span></button></section>}
       {doing}
+      {hands.length > 0 && <section aria-label="Serviço braçal agora"><h2><i className="beat" />Braçal agora</h2><ul className="doing">{hands.map((s) => <li key={s.id}><div><KindArt kind={s.tipo} hand color={colorOf(s, data.crops)} /><span><b>{titleOf(s)}</b><small>{[s.local ?? `talhão ${number(s)}`, firsts((s.equipe ?? []).map((e) => e.nome))].filter(Boolean).join(', ')}</small></span></div></li>)}</ul></section>}
       {tanks.list.length > 0 && <section aria-label="Silos e tonéis"><h2>Silos e tonéis</h2><div className="silos">{tanks.list.map((t) => <TankCard key={t.id} filled={fillOf(t, tanks.stock)} />)}</div></section>}
       <section aria-label="A fazenda"><h2>A fazenda</h2>
         <dl className="facts">

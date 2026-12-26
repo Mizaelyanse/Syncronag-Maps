@@ -4,9 +4,9 @@ import { cloud } from '../cloud';
 import type { User } from '../session';
 import { br, num } from '../solo/store';
 import { KindArt } from '../servico/Kinds';
-import { covers, kindOf, pct, type Service } from '../servico/store';
+import { covers, HAND_COLOR, kindOf, pct, type Service } from '../servico/store';
 import { Flags, useFuel } from './Fuel';
-import { check, days, parseNum, span, today, useSetup, type Order, type Setup } from './store';
+import { check, days, parseNum, span, teamOf, today, useSetup, type Order, type Setup } from './store';
 
 type Props = { order: Order; /** Como se chama o talhão. */ field: string; /** A pintura desta ordem. */ work?: Service; onDone: (text: string) => Promise<void>; onClose: () => void };
 
@@ -38,11 +38,11 @@ function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup
   }
   return (
     <form className="os-close" onSubmit={send} noValidate>
-      <p>{field}, {o.tipo.toLowerCase()}, com {o.funcionario_nome}. {began ? `Começou em ${br(start)}.` : `Programada para ${br(o.data)}.`}</p>
-      {work && <p className="os-work"><KindArt kind={work.tipo} color={kindOf(work.tipo).color} /><span>{work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `${covers(work) ? `Pintura ${pct(work.feito)} feita.` : 'O operador executou.'} ${work.status === 'andando' ? 'O operador ainda está trabalhando: fechar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
+      <p>{field}, {o.tipo.toLowerCase()}, com {teamOf(o).join(', ')}. {began ? `Começou em ${br(start)}.` : `Programada para ${br(o.data)}.`}</p>
+      {work && <p className="os-work"><KindArt kind={work.tipo} hand={work.bracal} color={work.bracal ? HAND_COLOR : kindOf(work.tipo).color} /><span>{work.bracal ? (work.feito >= 100 ? 'Eles marcaram que terminou.' : work.status === 'andando' ? 'Eles ainda não marcaram que terminou. Fechar encerra para eles.' : 'Ninguém iniciou. O serviço sai da lista deles.') : work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `${covers(work) ? `Pintura ${pct(work.feito)} feita.` : 'O operador executou.'} ${work.status === 'andando' ? 'O operador ainda está trabalhando: fechar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
       <label>Data final<input type="date" min={began ? start : undefined} max={today()} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       {byMeter ? <label>Horímetro final<input inputMode="decimal" maxLength={10} value={meter} placeholder={`Começou em ${num(o.hor_inicial!, 1)}`} onChange={(e) => setMeter(e.target.value)} /></label>
-        : <label>Horas trabalhadas<input inputMode="decimal" maxLength={8} value={worked} onChange={(e) => setWorked(e.target.value)} /></label>}
+        : <label>Horas trabalhadas{o.equipe?.length ? ' (de cada pessoa)' : ''}<input inputMode="decimal" maxLength={8} value={worked} onChange={(e) => setWorked(e.target.value)} /></label>}
       {(run ?? 0) > 0 && end >= start && <p className="os-total"><b>{span(run!)}</b> de trabalho em {days(start, end)}{fuel.guess !== null && fuel.gasto !== null && `, com ${num(fuel.gasto, 1)} L de diesel`}.</p>}
       {(run ?? 0) > 24 * (Date.parse(end) - Date.parse(start) + 864e5) / 864e5 && <p className="warn">São mais horas do que cabem nesses dias. Confira o horímetro e as datas.</p>}
       {fuel.fields && <details><summary>Diesel e abastecimento (opcional)</summary><div className="os-fuel">{fuel.fields}</div></details>}

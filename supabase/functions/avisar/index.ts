@@ -26,7 +26,7 @@ async function enviar(aparelhos: webpush.PushSubscription[], mensagem: { titulo:
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
   try {
-    const { servico, alerta } = await req.json();
+    const { servico, servicos, alerta } = await req.json();
     if (alerta) {
       // só a função de acesso chama, com a chave que nunca sai do servidor
       if (req.headers.get('Authorization') !== `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`) return say({ erro: 'pedido' }, 403);
@@ -34,6 +34,18 @@ Deno.serve(async (req) => {
       if (error) throw error;
       return say(await enviar(data.map((x) => ({ endpoint: x.endereco, keys: { p256dh: x.chave, auth: x.segredo } })), { titulo: String(alerta.titulo).slice(0, 80), texto: String(alerta.texto).slice(0, 240), id: crypto.randomUUID() }));
     }
+    // um ou vários, como o cronograma da semana: cada pessoa recebe um aviso só
+    if (Array.isArray(servicos)) {
+      if (!servicos.length || servicos.length > 200 || servicos.some((x) => typeof x !== 'string' || !/^[0-9a-f-]{36}$/.test(x))) return say({ erro: 'pedido' }, 400);
+      const quem = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { ...opts, global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
+      const { data: pode } = await quem.rpc('servicos_para_avisar', { p_ids: servicos });
+      if (!pode?.length) return say({ enviados: 0 });
+      const { data: lista, error } = await db.rpc('servicos_avisar', { p_ids: pode });
+      if (error) throw error;
+      const r = await Promise.all((lista as { id: string; titulo: string; texto: string; aparelhos: webpush.PushSubscription[] }[]).map((x) => enviar(x.aparelhos, { titulo: x.titulo, texto: x.texto, id: x.id })));
+      return say({ enviados: r.reduce((n, x) => n + x.enviados, 0), aparelhos: r.reduce((n, x) => n + x.aparelhos, 0) });
+    }
+    // até a versão 1.41
     if (typeof servico !== 'string' || !/^[0-9a-f-]{36}$/.test(servico)) return say({ erro: 'pedido' }, 400);
     // com o acesso de quem pediu: o banco decide se pode
     const quem = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { ...opts, global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });

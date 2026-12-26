@@ -27,7 +27,7 @@ const summary = (o?: Order) => (o ? <><br />{[`OS ${o.numero}`, o.funcionario_no
 export function OpenWork({ list, services, crops, working, number }: { list: Service[]; services: Services; crops: Crop[]; working: Working | null; number: string }) {
   return <>{list.map((s) => (
     <div key={s.id} className="sv-line">
-      <div><KindArt kind={s.tipo} color={colorOf(s, crops)} /><span>{titleOf(s)}, {stateOf(s).toLowerCase()}</span><b>{s.status === 'programado' ? '' : doneIn(s, working?.service.id === s.id ? working.percent : s.feito)}</b></div>
+      <div><KindArt kind={s.tipo} hand={s.bracal} color={colorOf(s, crops)} /><span>{titleOf(s)}, {stateOf(s).toLowerCase()}</span><b>{s.status === 'programado' ? '' : doneIn(s, working?.service.id === s.id ? working.percent : s.feito)}</b></div>
       {services.manage && <div className="row"><Manage s={s} services={services} number={number} /></div>}
     </div>
   ))}</>;

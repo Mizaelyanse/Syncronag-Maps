@@ -382,10 +382,12 @@ async function main() {
   await gradear({ abastecido: 15 }, true);
   const acusou = await sinais();
   check('OS: litros a menos ficam sinalizados na auditoria', limpo === 0 && acusou.length === 2 && /abaixo do calculado de 40 L/.test(acusou[0].alvo), acusou);
-  await call(ed, 'ordem_excluir', { p_id: os2 });
+  await call(adm, 'ordem_excluir', { p_id: os2 });
   check('OS: excluir fica sinalizado, com o que ela tinha', (await sinais()).length === 3 && (await req(`/rest/v1/auditoria?empresa=eq.${A}&tipo=eq.excluiu&alvo=like.OS*&select=antes`, { t: adm })).j[0]?.antes?.abastecido === '15');
   check('OS: corrigir acerta o estoque', (await lanca(adm, os1, { produtos: [{ item: veneno, quantidade: 50 }] }, true)).j === nova.j && (await saldo()) === 50);
-  check('OS: excluir devolve ao estoque', (await call(ed, 'ordem_excluir', { p_id: os1 })).s < 300 && (await saldo()) === 100);
+  const pede = (t, m) => call(t, 'ordem_pedir_exclusao', { p_id: os1, p_motivo: m }), decide = (t, sim) => call(t, 'ordem_decidir_exclusao', { p_id: os1, p_sim: sim });
+  check('OS: do histórico, o Editor só pede para apagar', (await call(ed, 'ordem_excluir', { p_id: os1 })).s >= 400 && (await pede(tec, 'x')).s >= 400 && (await pede(ed, 'Lancei errado')).s < 300 && (await decide(ed, true)).s >= 400 && (await decide(admB, true), (await saldo()) !== 100));
+  check('OS: o ADM autoriza, e devolve ao estoque', (await decide(adm, true)).s < 300 && (await saldo()) === 100);
   const os9 = crypto.randomUUID(), fecha = (t, p) => call(t, 'ordem_fechar', { p_id: os9, p }), dia = new Date().toISOString().slice(0, 10), ver = async () => (await req(`/rest/v1/ordens?select=aberta,horas,data_final&id=eq.${os9}`, { t: adm })).j[0];
   await lanca(ed, os9, { etapa: 'aberta', tipo: 'Gradagem', produtos: [], maquina: null, hor_inicial: null, hor_final: null });
   check('OS em duas etapas: abre sem horas', (await ver())?.aberta === true && (await ver()).horas === null, await ver());
@@ -405,6 +407,19 @@ async function main() {
   const tk = (await tonel(ed)).j[0].id, mover = (t, tipo, kg) => call(t, 'tonel_mover', { p_id: crypto.randomUUID(), p_tonel: tk, p_tipo: tipo, p_quilos: kg, p_data: new Date().toISOString().slice(0, 10) });
   check('tonéis: entrada e saída', (await mover(ed, 'entrada', 3000)).s < 300 && (await mover(ed, 'saida', 1000)).s < 300 && (await mover(ed, 'saida', 9000)).s >= 400 && (await mover(adm, 'entrada', 1)).s >= 400);
   check('tonéis: o ADM vê os totais, outra empresa não', (await tonel(adm)).j[0]?.entrou === 3000 && (await tonel(adm)).j[0]?.saiu === 1000 && (await tonel(admB)).j.length === 0);
+  const oper = (await req('/rest/v1/perfis?select=id,funcao&funcao=eq.OPERADOR', { t: adm })).j[0].id, libera = (l) => req(`/rest/v1/toneis?id=eq.${tk}`, { t: ed, method: 'PATCH', body: { liberados: l, minimo: 500 } });
+  check('tonéis: operador só dá saída no liberado', (await mover(tec, 'saida', 10)).s >= 400 && (await libera([oper])).s < 300 && (await tonel(tec)).j.length === 1 && (await mover(tec, 'saida', 1600)).s < 300 && (await mover(tec, 'entrada', 5)).s >= 400 && (await tonel(admB)).j.length === 0);
+  const baixo = async (t) => (await req('/rest/v1/avisos?select=titulo&titulo=like.Diesel*', { t })).j.length;
+  check('diesel baixo: avisa só o ADM, uma vez', (await mover(tec, 'saida', 10)).s < 300 && (await baixo(adm)) === 1 && (await baixo(tec)) === 0 && (await baixo(admB)) === 0);
+  // cronograma: guarda sem mandar, e manda tudo de uma vez
+  const semana = [1, 2].map(() => crypto.randomUUID()), guarda = (t, id) => call(t, 'ordem_programar', { p_id: id, p_editar: false, p_enviar: false, p_servico: { id: crypto.randomUUID(), tipo: 'outro', largura: 3, operador: oper, equipe: [oper] }, p: { etapa: 'aberta', campo: 'local', local: 'Silo 2', safra: 'zz-s1', tipo: 'Limpeza', data: dia, funcionario: quem, equipe: [], bracal: true, prioridade: 1, produtos: [] } });
+  const recebeu = async () => (await req(`/rest/v1/servicos?select=id&ordem=in.(${semana.join()})`, { t: tec })).j.length;
+  for (const id of semana) await guarda(ed, id);
+  check('cronograma: guardar não manda', (await recebeu()) === 0 && (await guarda(tec, crypto.randomUUID())).s >= 400 && (await call(tec, 'ordens_enviar', { p_ids: semana })).s >= 400);
+  check('cronograma: enviar manda tudo, sem duplicar', (await call(ed, 'ordens_enviar', { p_ids: semana })).s < 300 && (await call(ed, 'ordens_enviar', { p_ids: semana })).s < 300 && (await recebeu()) === 2);
+  check('cronograma: só o servidor lê os celulares', (await call(adm, 'servicos_avisar', { p_ids: semana })).s >= 400);
+  for (const id of semana) await call(ed, 'ordem_excluir', { p_id: id });
+  check('cronograma: excluir tira do celular', (await recebeu()) === 0);
   await call(ed, 'colheita_excluir', { p_id: col });
   check('colheita: Editor exclui', (await silo(adm)) === 0);
   check('OS: a tabela antiga está fechada', (await req('/rest/v1/solo_tratos', { t: adm, method: 'POST', body: { campo: 'zz-solo', tipo: 'Gradagem', data: '2026-02-01' } })).s >= 400);

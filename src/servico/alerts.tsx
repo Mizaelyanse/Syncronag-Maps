@@ -25,8 +25,8 @@ export async function leaveAlerts() {
     await sub.unsubscribe();
   } catch { /* sem internet: quem entrar depois assume o aparelho */ }
 }
-/** Pede ao servidor para avisar o operador. Falhar não atrapalha a ordem, que já foi salva. */
-export const tellOperator = (servico: string) => { cloud!.functions.invoke('avisar', { body: { servico } }).catch(() => {}); };
+/** Pede ao servidor para avisar os operadores, um aviso por pessoa. Falhar não atrapalha a ordem, que já foi salva. */
+export const tellOperators = (servicos: string[]) => { if (servicos.length) cloud!.functions.invoke('avisar', { body: { servicos } }).catch(() => {}); };
 
 /** Som e vibração de serviço novo com o aplicativo aberto. */
 function ring() {
@@ -46,13 +46,18 @@ function ring() {
   } catch { /* sem som */ }
 }
 /** Avisa quando entra um serviço que não estava na lista. O que já estava ao abrir não toca. */
-export function useArrival(on: boolean, ready: boolean, ids: string[], onNew: (id: string) => void) {
-  const seen = useRef<Set<string> | null>(null), key = ids.join();
+export function useArrival(on: boolean, ready: boolean, ids: string[], onNew: (ids: string[]) => void) {
+  const seen = useRef<Set<string> | null>(null), key = ids.join(), batch = useRef<string[]>([]), t = useRef(0), tell = useRef(onNew);
+  tell.current = onNew;
   useEffect(() => {
     if (!on || !ready) return;
-    const old = seen.current, fresh = old && ids.find((x) => !old.has(x));
+    const old = seen.current, fresh = old ? ids.filter((x) => !old.has(x)) : [];
     seen.current = new Set([...(old ?? []), ...ids]);
-    if (fresh) { ring(); onNew(fresh); }
+    if (!fresh.length) return;
+    // o cronograma chega um por um: junta e avisa uma vez
+    batch.current.push(...fresh);
+    clearTimeout(t.current);
+    t.current = window.setTimeout(() => { const all = batch.current; batch.current = []; ring(); tell.current(all); }, 500);
   }, [on, ready, key]);
 }
 

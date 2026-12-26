@@ -16,8 +16,10 @@ const ART: Record<Kind, string> = {
   // colhedeira, com a plataforma na frente
   colheita: `<path d="M22 14L5 8" stroke-width="4.500"/><path d="M5 17h27v-5h11l5 14v18H8z" fill="#fff" stroke="none"/><path d="M35 16h6l3.500 10H35z" fill="@" stroke="none"/><path d="M46 38l7 8" stroke-width="5"/>${wheel(35, 46, 11)}${wheel(13, 50, 7)}<circle cx="55" cy="48" r="7" stroke-width="3"/><path d="M55 41v14M48 48h14" stroke-width="2.500"/>`,
 };
+/** Uma pessoa com a enxada. */
+const HAND = '<circle cx="25" cy="13" r="7.500" fill="#fff" stroke="none"/><path d="M25 25v17M25 42l-9 16M25 42l9 16M25 27l17 7" stroke-width="6.500"/><path d="M50 9L38 57" stroke-width="4.500"/><path d="M50 9l-13 1" stroke-width="7"/>';
 /** A máquina em um círculo, para marcar no mapa onde ela está. */
 export const machineSvg = (kind: Kind, color: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56"><circle cx="28" cy="29" r="26" fill="#000" opacity=".28"/><circle cx="28" cy="28" r="26" fill="#fff"/><circle cx="28" cy="28" r="22.500" fill="${color}"/><svg x="11" y="11" width="34" height="34" viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">${ART[kind].replace(/@/g, color)}</svg></svg>`;
-export const KindArt = ({ kind, color }: { kind: Kind; color: string }) => (
-  <span className="kind" style={{ background: color }} aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="#fff" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: ART[kind].replace(/@/g, color) }} /></span>
+export const KindArt = ({ kind, color, hand }: { kind: Kind; color: string; /** Serviço braçal. */ hand?: boolean | null }) => (
+  <span className="kind" style={{ background: color }} aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="#fff" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: (hand ? HAND : ART[kind]).replace(/@/g, color) }} /></span>
 );

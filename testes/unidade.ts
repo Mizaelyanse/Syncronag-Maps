@@ -6,14 +6,14 @@ import { docProblem, formatDoc, formatPhone } from '../src/doc';
 import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { isPerennial, patched, plantingAt } from '../src/planting';
-import { flags, hours, parseNum, sumCosts, inPeriod, type Order } from '../src/os/store';
+import { flags, hours, parseNum, sumCosts, firsts, monday, inPeriod, stateOf, type Order } from '../src/os/store';
 import { leading } from '../src/num';
 import { every } from '../src/cloud';
 import { daysLeft, satelliteSources } from '../src/satellite';
 import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, unpack } from '../src/servico/paint';
 import { newRun, step, tick } from '../src/servico/run';
 import { pct } from '../src/servico/paint';
-import { fillOf, kiloOf } from '../src/painel/tanks';
+import { fillOf, isLow, kiloOf } from '../src/painel/tanks';
 import { coordinates, findPlaces } from '../src/find';
 import { forestCutter, labelOf } from '../src/forest';
 import { placeFeatures } from '../src/placeTypes';
@@ -458,4 +458,15 @@ test('tonéis: entrada menos saída, em quilos', () => {
 test('histórico: a ordem de vários dias aparece se tocar o período', () => {
   const l = [{ id: 1, data: '2026-10-01', data_final: '2026-10-05' }, { id: 2, data: '2026-10-10', data_final: null }, { id: 3, data: '2026-11-01' }], ids = (a: string, b: string) => inPeriod(l, a, b).map((o) => o.id);
   assert.deepEqual([ids('', ''), ids('2026-10-05', '2026-10-09'), ids('2026-10-06', ''), ids('', '2026-10-01'), ids('2026-10-10', '2026-10-10')], [[1, 2, 3], [1], [2, 3], [1], [2]]);
+});
+
+test('cronograma: a semana começa na segunda, e a equipe aparece junta', () => {
+  assert.deepEqual(['2026-12-28', '2026-12-26', '2027-01-03', '2026-03-01'].map(monday), ['2026-12-28', '2026-12-21', '2026-12-28', '2026-02-23']);
+  assert.deepEqual([firsts([]), firsts(['Ana Reis']), firsts(['Ana Reis', 'Oto Lima', 'Leo'])], ['', 'Ana', 'Ana, Oto e Leo']);
+  const o: any = { aberta: true, missao: {}, enviada_em: null }, s = (x: any): any => ({ tipo: 'outro', bracal: true, feito: 0, status: 'programado', ...x });
+  assert.deepEqual([stateOf(o, undefined).tone, stateOf({ ...o, enviada_em: 'x' }, undefined).tone, stateOf(o, s({})).tone, stateOf(o, s({ status: 'andando' })).tone, stateOf(o, s({ status: 'parado', feito: 100 })).tone], ['draft', 'none', 'wait', 'now', 'ended']);
+});
+test('diesel baixo: só no diesel, e só com limite', () => {
+  const low = (x: any) => isLow(fillOf({ id: 'a', nome: 'A', tipo: 'combustivel', capacidade: 5000, origem: 'manual', ref: null, entrou: 1000, saiu: 100, minimo: 900, liberados: null, criado_em: '', ...x } as any, []));
+  assert.deepEqual([low({}), low({ minimo: 899 }), low({ minimo: null }), low({ tipo: 'leite' })], [true, false, false, false]);
 });

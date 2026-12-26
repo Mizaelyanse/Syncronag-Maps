@@ -4,8 +4,13 @@ import { hasPlugin } from '../pluginCatalog';
 import { canEdit } from '../roles';
 import type { User } from '../session';
 import { ordersKey, read, write } from '../storage';
-import type { Kind } from '../servico/store';
+import { pct } from '../servico/paint';
+import type { Kind, Service } from '../servico/store';
 
+export type Level = 1 | 2 | 3;
+export const LEVELS: { id: Level; name: string }[] = [{ id: 1, name: 'Urgente' }, { id: 2, name: 'Importante' }, { id: 3, name: 'Pode esperar' }];
+/** Campo das ordens que não são em talhão. */
+export const LOCAL = 'local';
 export type Used = { item: string; nome: string; unidade: string; quantidade: number };
 /** Vazio quer dizer que falta um valor para calcular, e não que custou zero. */
 export type Cost = { mao_obra: number | null; diesel: number | null; produtos: number };
@@ -14,9 +19,10 @@ export type Order = {
   /** Falta fechar. Enquanto isso, `hor_final` repete o inicial. */ aberta: boolean; data_final: string | null; /** Só nas ordens em duas etapas: antes valiam `inicio` e `fim`. */ horas: number | null;
   funcionario: string; funcionario_nome: string; maquina: string | null; maquina_nome: string; implemento: string | null; implemento_nome: string;
   hor_inicial: number | null; hor_final: number | null; diesel_gasto: number | null; abastecido: number | null; tanque: string | null; diesel_preco: number | null;
-  observacao: string; por_nome: string; ordens_produtos: Used[]; /** Só o administrador recebe. */ ordens_custos: Cost | null;
+  observacao: string; por_nome: string; /** Serviço braçal: sem máquina, com uma ou mais pessoas. */ bracal?: boolean | null; prioridade?: Level | null; /** Quem mais está nela, além do funcionário. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão: "Silo 2". */ local?: string | null;
+  /** O que vai para o celular. Sem `enviada_em`, está guardada no cronograma. */ missao?: object | null; enviada_em?: string | null; exclusao?: { nome: string; em: string; motivo: string; recusou?: string } | null; ordens_produtos: Used[]; /** Só o administrador recebe. */ ordens_custos: Cost | null;
 };
-const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,aberta,data_final,horas,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
+const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,aberta,data_final,horas,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,bracal,prioridade,equipe,local,missao,enviada_em,exclusao,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
 
 export type Worker = { id: string; nome: string; cargo: string; ativo: boolean; tem_salario: boolean; /** Com que usuário entra no aplicativo. */ usuario: string | null };
 export type Wage = { funcionario: string; mensal: number; horas: number };
@@ -33,6 +39,14 @@ export const SERVICES: { kind: Kind | 'outro'; name: string; list: string[] }[] 
   { kind: 'colheita', name: 'Colheita', list: ['Colheita', 'Transporte da colheita'] },
   { kind: 'outro', name: 'Outros', list: ['Irrigação', 'Poda e desbrota', 'Carreador e estrada', 'Cerca e porteira', 'Outro serviço'] },
 ];
+/** Serviço braçal: sem máquina e sem pintura no mapa. */
+export const HAND = ['Capina', 'Cerca e porteira', 'Pintura', 'Limpeza', 'Roçada', 'Poda e desbrota', 'Plantio', 'Colheita', 'Adubação', 'Irrigação', 'Carga e descarga', 'Conserto e manutenção', 'Construção', 'Trato dos animais', 'Outro serviço'];
+/** Todo mundo que está na ordem. */
+export const teamOf = (o: Pick<Order, 'funcionario_nome' | 'equipe'>) => [o.funcionario_nome, ...(o.equipe ?? []).map((e) => e.nome)];
+/** "João, Júlia e Pedro", só com o primeiro nome. */
+export const firsts = (names: string[]) => { const n = names.map((x) => x.split(' ')[0]); return n.length > 1 ? `${n.slice(0, -1).join(', ')} e ${n.at(-1)}` : n[0] ?? ''; };
+/** Guardada no cronograma, ainda não foi para o celular. */
+export const isDraft = (o: Order) => o.aberta && !!o.missao && !o.enviada_em;
 export const kindOfService = (tipo: string) => SERVICES.find((s) => s.list.includes(tipo))?.kind;
 /** Só estas são máquinas que trabalham com largura própria. As outras puxam o implemento. */
 export const WIDE_MACHINES = ['Pulverizador', 'Colhedora', 'Drone', 'Outra máquina'];
@@ -75,7 +89,7 @@ export function sumCosts(list: Order[]): Sum {
 
 const FAIL: Record<string, string> = {
   SOLO_TALHAO: 'Este talhão não existe mais. Escolha outro.', OS_DATA: 'A data não pode ser no futuro.', OS_FINAL: 'Confira a data final: ela não pode ser antes do início nem no futuro.', OS_HORAS: 'Confira o horímetro final e as horas.', OS_ACESSO: 'Só o administrador e o Editor, com o plugin ativo, podem fazer isto.',
-  OS_CADASTRO: 'Um dos itens escolhidos não está mais no cadastro. Escolha de novo.', OS_SUMIU: 'Esta ordem foi excluída por outra pessoa.', OS_PRODUTO: 'Informe pelo menos um produto do estoque para este serviço.',
+  OS_CADASTRO: 'Um dos itens escolhidos não está mais no cadastro. Escolha de novo.', OS_AUTORIZAR: 'Esta ordem já está no histórico. Peça a exclusão, e o administrador autoriza.', OS_SUMIU: 'Esta ordem foi excluída por outra pessoa.', OS_PRODUTO: 'Informe pelo menos um produto do estoque para este serviço.',
   ESTOQUE_VALOR: 'Confira a quantidade e o valor.', SERVICO_OPERADOR: 'Este operador não tem mais acesso. Escolha outro.', SERVICO_ACESSO: 'O Acompanhamento de serviço não está ativo nesta empresa.', SERVICO_REPETIDO: 'Este talhão já tem este serviço em aberto. Encerre antes de programar outro.', ordens_funcionarios_nome: 'Já existe um funcionário com este nome.', ordens_equipamentos_nome: 'Já existe um cadastro com este nome e esta identificação.', estoque_itens_nome: 'Este produto já está cadastrado nesta unidade.',
   'violates foreign key': 'Já foi usado em uma ordem de serviço e faz parte do histórico. Desative em vez de excluir.',
 };
@@ -111,7 +125,9 @@ export function useOrders(user: User | null) {
     setList(saved());
     reload();
     const wake = () => { if (document.visibilityState === 'visible') reload(); };
-    const live = cloud.channel(`ordens:${user!.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'ordens', filter: `empresa=eq.${user!.empresa}` }, () => { reload(); }).subscribe();
+    const live = cloud.channel(`ordens:${user!.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'ordens', filter: `empresa=eq.${user!.empresa}` }, () => { reload(); })
+      // a exclusão não traz a empresa: com o filtro, ela não chegaria
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'ordens' }, () => { reload(); }).subscribe();
     addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
     return () => { cloud!.removeChannel(live); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
@@ -152,3 +168,18 @@ export function flags(now: { gasto: number | null; litros: number | null }, expe
 
 /** Ordens que tocam o período. Uma ordem de vários dias aparece se qualquer um deles estiver dentro. */
 export const inPeriod = <T extends { data: string; data_final?: string | null }>(list: T[], from: string, to: string) => list.filter((o) => (!from || (o.data_final ?? o.data) >= from) && (!to || o.data <= to));
+
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** O dia, tantos dias depois. */
+export const plus = (day: string, n: number) => { const d = new Date(`${day}T12:00`); d.setDate(d.getDate() + n); return iso(d); };
+/** A segunda-feira daquela semana. */
+export const monday = (day: string) => plus(day, -((new Date(`${day}T12:00`).getDay() + 6) % 7));
+
+/** Em que pé está a missão de uma ordem aberta. */
+export function stateOf(o: Order, work: Service | undefined): { text: string; tone: 'draft' | 'wait' | 'now' | 'ended' | 'none' } {
+  if (!work && isDraft(o)) return { text: 'Guardada, falta enviar', tone: 'draft' };
+  if (!work) return { text: 'Sem missão no celular', tone: 'none' };
+  if (work.bracal && work.feito >= 100) return { text: 'Terminada, pode fechar', tone: 'ended' };
+  const done = work.tipo !== 'outro' ? ` ${work.feito ? pct(work.feito) : 'menos de 1%'}` : '';
+  return work.status === 'programado' ? { text: 'Enviada, esperando iniciar', tone: 'wait' } : work.status === 'andando' ? { text: `Fazendo agora${done && `,${done}`}`, tone: 'now' } : { text: `Parou${done && ` em${done}`}, pode fechar`, tone: 'ended' };
+}
