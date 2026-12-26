@@ -110,7 +110,7 @@ export function OrderForm({ data, setup, field, edit, painting, linked, onRegist
       } });
       check(error);
       if (program) tellOperator(paintId);
-      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program ? `. O serviço já está no celular de ${goesTo}` : ''}.`);
+      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program ? `. O serviço foi enviado para ${goesTo}. Quando terminar, feche a OS aqui` : ''}.`);
     });
   }
   const line = (i: number, patch: Partial<Line>) => setLines((l) => l.map((x, k) => (k === i ? { ...x, ...patch } : x)));
@@ -168,13 +168,13 @@ export function OrderForm({ data, setup, field, edit, painting, linked, onRegist
       {program && <fieldset className="os-paint on"><legend>No celular do operador</legend>
         {kind !== 'outro' && <label>Largura de trabalho (m)<input inputMode="decimal" maxLength={5} value={largura} onChange={(e) => setPaint({ ...paint, largura: e.target.value })} /></label>}
         {kind === 'plantio' && <label>Cultura<select value={cultura} onChange={(e) => setPaint({ ...paint, cultura: e.target.value })}><option value="" disabled>Escolha a cultura</option>{data.crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
-        <p className="os-wide"><b>{goesTo ? `Ao ${edit ? 'salvar' : 'registrar'}, o serviço vai na hora para ${goesTo}` : 'Ao registrar, o serviço vai na hora para o operador escolhido'}</b>, que pode começar antes da data. {kind === 'outro' ? 'Este tipo não tem porcentagem: o mapa mostra por onde ele passou.' : width === null ? 'Com a largura no cadastro do implemento ou da máquina, ela já vem preenchida.' : ''}</p>
+        <p className="os-wide"><b>{goesTo ? `Ao tocar em Enviar agora, a ordem é registrada e o serviço vai na hora para ${goesTo}` : 'Ao tocar em Enviar agora, a ordem é registrada e o serviço vai na hora para o operador'}</b>, que pode começar antes da data. {kind === 'outro' ? 'Este tipo não tem porcentagem: o mapa mostra por onde ele passou.' : width === null ? 'Com a largura no cadastro do implemento ou da máquina, ela já vem preenchida.' : ''}</p>
         {list && !list.length && <p className="warn os-wide">Nenhum operador cadastrado. O administrador cadastra em Usuários da empresa.</p>}
       </fieldset>}
       <Flags list={flagged} />
       {tried && wrong && <p className="warn" role="alert">{wrong}</p>}
       {error && <p className="warn" role="alert">{error}</p>}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : edit ? (program ? 'Salvar e enviar' : 'Salvar correção') : program ? (goesTo ? `Registrar e enviar para ${goesTo}` : 'Registrar e enviar') : 'Registrar ordem'}</button><button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>{edit && <span className="solo-soft">Lançada para {br(edit.data)}</span>}</div>
+      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : program || (painting && !edit) ? `Enviar agora para ${goesTo ?? 'o operador'}` : edit ? 'Salvar correção' : 'Registrar ordem'}</button><button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>{edit && <span className="solo-soft">Lançada para {br(edit.data)}</span>}</div>
       {asking && <Confirm title="Gravar mesmo assim?" text={`Esta ordem ficará sinalizada na auditoria, com o seu nome e a hora. ${flagged.join(' ')} Se foi engano, volte e corrija.`} ok="Gravar e sinalizar" onYes={save} onClose={() => setAsking(false)} />}
     </form>
   );

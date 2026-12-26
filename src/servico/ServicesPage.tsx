@@ -24,7 +24,7 @@ export function ServicesPage({ data, fields, services, planning, onOrder, onShow
   return (
     <Page icon="pin" title="Serviço no campo" back={adding && !planning ? 'Voltar' : 'Mapa'} onBack={() => (adding && !planning ? setAdding(false) : onBack())}>
       {adding ? <Plan data={data} fields={fields} start={planning ? null : kind} operators={operators} onDone={async (k) => { await services.load(); setKind(k); setAdding(false); }} /> : <>
-        <div className="solo-title"><div><h2>Acompanhar ao vivo</h2><p>Os serviços em aberto. Os encerrados ficam dentro de cada talhão, na pasta Serviços.</p></div><button className="primary" onClick={onOrder ?? (() => setAdding(true))}>Programar serviço</button></div>
+        <div className="solo-title"><div><h2>Serviços em aberto</h2><p>Os encerrados ficam dentro de cada talhão, na pasta Serviços.</p></div><button className="primary" onClick={onOrder ?? (() => setAdding(true))}>Programar serviço</button></div>
         <div className="sv-tabs" role="group" aria-label="Tipo de serviço">{KINDS.map((k) => { const of = open.filter((s) => s.tipo === k.id); return <button key={k.id} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}><KindArt kind={k.id} color={k.color} /><b>{k.name}</b><small>{of.length ? `${of.length} em aberto` : 'Nenhum'}</small>{of.some((s) => s.status === 'andando') && <i aria-label="Alguém trabalhando agora" />}</button>; })}</div>
         {shown.length ? <ul className="sv-list">{shown.map((s) => {
           const people = crew(s), quiet = s.status === 'andando' && !people.length;

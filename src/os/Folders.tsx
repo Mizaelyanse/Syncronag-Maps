@@ -88,7 +88,7 @@ export function OrdersPage({ data, user, orders, reload, costs = false, fresh = 
   if (form) return <Editing data={data} user={user} field={field} edit={form.edit} season={season} orders={orders} services={services} onCancel={() => setForm(null)} onSaved={async (text) => { onNote(text); await Promise.all([reload(), services.load()]); setForm(null); }} />;
   return (
     <Page icon="tool" title="Ordens de serviço" back={field && !first ? 'Voltar' : first ? 'Voltar' : 'Mapa'} onBack={back}>
-      <div className="solo-title"><div><h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : 'Todos os talhões'}</h2><p className="solo-soft">{[season, f && formatHa(hectares(f.geometry)), y && `${times(list.length)} em ${y}`, total > 0 && `${span(total)} de serviço`, spent > 0 && `${money(spent)}`].filter(Boolean).join(', ')}</p></div>{care && <button className="primary" onClick={() => setForm({})}>{services.on ? 'Programar serviço' : 'Registrar OS'}</button>}</div>
+      <div className="solo-title"><div><h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : 'Todos os talhões'}</h2><p className="solo-soft">{[season, f && formatHa(hectares(f.geometry)), y && `${times(list.length)} em ${y}`, total > 0 && `${span(total)} de serviço`, spent > 0 && `${money(spent)}`].filter(Boolean).join(', ')}</p></div>{care && <button className="primary" onClick={() => setForm({})}>Registrar OS</button>}</div>
       {adm && !field && <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'list'} onClick={() => setTab('list')}>Ordens</button><button role="tab" aria-selected={tab === 'costs'} onClick={() => setTab('costs')}>Custos por talhão</button></div>}
       {error && <p className="warn" role="alert">{error}</p>}
       {adm && !field && tab === 'costs' ? <Costs data={data} orders={orders} onField={(id) => { setField(id); setOpen(undefined); }} /> : <>
@@ -118,7 +118,7 @@ function Editing({ data, user, season, field, edit, orders, services, onSaved, o
   const back = () => { setAside(null); load(); };
   const here = useMemo(() => ({ ...data, fields: data.fields.filter((f) => f.id === edit?.campo || isHere(data, f.id, data.seasonId)) }), [data, edit]);
   return (
-    <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : services.on ? 'Programar serviço' : 'Registrar OS'} back="Voltar" onBack={onCancel}>
+    <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : 'Registro de OS'} back="Voltar" onBack={onCancel}>
       <p className="solo-soft">Fica na {/^safr/i.test(season) ? season : `safra ${season}`}.</p>
       {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <OrderForm data={here} setup={setup} field={field} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={onCancel} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} />}
       {aside === 'cadastros' && <Registers user={user} back="Voltar à ordem" onBack={back} />}
