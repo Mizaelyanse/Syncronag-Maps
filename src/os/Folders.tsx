@@ -59,6 +59,7 @@ function OrderLine({ o, name, work, unsent, onSee, acts }: { o: Order; /** Abert
         {o.ordens_produtos.length > 0 && <p>{o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}${o.area ? ` (${num(p.quantidade / o.area)} por ha)` : ''}`).join(', ')}</p>}
         {o.observacao && <p>{o.observacao}</p>}
         {!work && unsent && <p className="os-work os-note"><span>Não foi enviada para o operador.</span><button className="primary" onClick={unsent}>Enviar agora</button></p>}
+        {work?.recado && <p>Recado: {work.recado}</p>}
         {work && <p className="os-work"><KindArt kind={work.tipo} color={kindOf(work.tipo).color} /><span>{work.status === 'programado' ? `Enviado para ${o.funcionario_nome.split(' ')[0]}, esperando iniciar` : covers(work) ? `Pintura ${work.feito ? pct(work.feito) : 'menos de 1%'} feita, ${daysOf(work)}` : work.status === 'andando' ? 'Fazendo agora' : `Executado em ${daysOf(work)}`}</span>{work.status !== 'programado' && <button onClick={() => onSee(work)}>Ver no mapa</button>}</p>}
         {cost && <p className="os-cost">{money(cost.total)}{o.aberta ? ' até agora' : (c!.mao_obra === null || c!.diesel === null) && ', falta valor para completar'}</p>}
       </div>

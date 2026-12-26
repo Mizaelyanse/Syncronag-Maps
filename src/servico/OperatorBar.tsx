@@ -26,6 +26,7 @@ export function OperatorBar({ list, fields, crops, working, selected, onPick, on
           <KindArt kind={s.tipo} color={color} />
           <div className="op-text"><b>{number(s)}</b><span>{titleOf(s)}</span></div>
           <div className="op-pct">{covers(s) ? <><b>{pct(working.percent)}</b><i><u style={{ width: `${working.percent}%`, background: color }} /></i></> : <b className="plain">{titleOf(s)}</b>}</div>
+          {s.recado && <details className="op-note"><summary>Ver o recado</summary>{s.recado}</details>}
           <button className="round stop" aria-label="Parar o serviço" onClick={onStop}><Stop /></button>
           <p className={working.phase === 'on' && !working.blind ? 'live' : 'wait'} role="status">{working.blind ? 'Procurando o sinal do GPS.' : working.phase === 'on' ? (isApp ? 'Trabalhando. Pode guardar o celular.' : 'Trabalhando. Deixe a tela ligada.') : working.phase === 'indo' ? `Vá até o talhão ${number(s)}.` : 'Você saiu do talhão. Volte para continuar.'}</p>
         </>
@@ -40,6 +41,7 @@ export function OperatorBar({ list, fields, crops, working, selected, onPick, on
         <div className="op-text"><b>{number(one)}</b><span>{titleOf(one)}</span>{one.feito > 0 && covers(one) ? <small>{pct(one.feito)} feito</small> : later(one) && <small className="op-day">Dia {later(one)}</small>}</div>
         <button className="back" aria-label="Voltar" onClick={() => { setChosen(null); onPick(null); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
         <button className="round play" aria-label={one.feito ? 'Continuar o serviço' : 'Iniciar o serviço'} onClick={() => onStart(one)}><Play /></button>
+        {one.recado && <p className="op-note"><b>Recado para você</b>{one.recado}</p>}
         <p className="op-seen">Enquanto você trabalha, a administração vê onde você está. Ao parar, deixa de ver.</p>
       </section>
     );
@@ -50,7 +52,7 @@ export function OperatorBar({ list, fields, crops, working, selected, onPick, on
     <section className="opbar tasks" aria-label="Serviços para fazer">
       {shown.map((s) => (
         <button key={s.id} onClick={() => { setChosen(s.id); onPick(s.campo); }}>
-          <KindArt kind={s.tipo} color={colorOf(s, crops)} /><b>{number(s)}</b><span>{titleOf(s)}</span>{later(s) && <small className="op-day">Dia {later(s)}</small>}
+          <KindArt kind={s.tipo} color={colorOf(s, crops)} /><b>{number(s)}</b><span>{titleOf(s)}</span>{later(s) && <small className="op-day">Dia {later(s)}</small>}{s.recado && <small className="op-has">Tem recado</small>}
           {s.feito > 0 && covers(s) && <i><u style={{ width: `${s.feito}%`, background: colorOf(s, crops) }} /></i>}
         </button>
       ))}

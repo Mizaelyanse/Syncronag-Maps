@@ -59,7 +59,7 @@ export function OrderForm({ data, setup, field, edit, painting, linked, onRegist
   const taken = new Set(workers.map((w) => operatorOf(w)?.id)), others = painting && stage === 'aberta' ? operators.filter((o) => !taken.has(o.id)) : [];
   const [newId] = useState(() => crypto.randomUUID());
   const fresh = others.find((o) => `novo:${o.id}` === v.funcionario), operator = fresh ?? operatorOf(worker), goesTo = operator?.nome.split(' ')[0];
-  const [paint, setPaint] = useState<{ largura: string | null; cultura: string | null }>({ largura: linked ? typed(linked.largura) : null, cultura: linked?.cultura ?? null });
+  const [paint, setPaint] = useState<{ largura: string | null; cultura: string | null; recado: string }>({ recado: linked?.recado ?? '', largura: linked ? typed(linked.largura) : null, cultura: linked?.cultura ?? null });
   const width = tool?.largura ?? machine?.largura ?? null, largura = paint.largura ?? typed(width ?? (kind ? kindOf(kind).width : null)), cultura = paint.cultura ?? (v.campo ? plantingAt(data, v.campo, data.seasonId).cropId : '') ?? '';
 
   function problem(): string {
@@ -103,7 +103,7 @@ export function OrderForm({ data, setup, field, edit, painting, linked, onRegist
   function save() {
     act(async () => {
       if (fresh) { const { error } = await cloud!.from('ordens_funcionarios').upsert({ id: newId, nome: fresh.nome, cargo: 'Operador', usuario: fresh.id }, { ignoreDuplicates: true }); check(error); }
-      const { data: numero, error } = await cloud!.rpc(program ? 'ordem_programar' : 'ordem_salvar', { p_id: id, p_editar: !!edit, ...(program && { p_servico: { id: paintId, tipo: kind, largura: parseNum(largura), operador: operator!.id, cultura: kind === 'plantio' ? cultura : null } }), p: {
+      const { data: numero, error } = await cloud!.rpc(program ? 'ordem_programar' : 'ordem_salvar', { p_id: id, p_editar: !!edit, ...(program && { p_servico: { id: paintId, tipo: kind, largura: parseNum(largura), operador: operator!.id, recado: paint.recado.trim() || null, cultura: kind === 'plantio' ? cultura : null } }), p: {
         campo: v.campo, safra: data.seasonId, tipo: v.tipo, data: v.data, ...(stage === 'antiga' ? { inicio: v.inicio, fim: v.fim } : { etapa: stage }), ...(stage === 'fechada' && { data_final: v.final, horas: parseNum(v.horas) }), area, funcionario: fresh ? newId : v.funcionario, maquina: v.maquina || null, implemento: v.implemento || null,
         hor_inicial: engine ? h1 : null, hor_final: engine && stage !== 'aberta' ? h2 : null, ...fuel.send,
         observacao: v.observacao.trim(), produtos: lines.map((l) => ({ item: l.item, quantidade: parseNum(l.total) })),
@@ -163,9 +163,10 @@ export function OrderForm({ data, setup, field, edit, painting, linked, onRegist
           <div className="row"><button type="button" onClick={() => setLines([...lines, { item: '', total: '' }])}>{lines.length ? 'Outro produto' : 'Adicionar produto'}</button><button type="button" className="os-link" onClick={onStock}>Abrir o Estoque</button></div>
         </>}
       </fieldset> : v.tipo && <button type="button" className="os-link" onClick={() => setLines([{ item: '', total: '' }])}>Usou algum produto do estoque?</button>}
-      <label>Observação{v.tipo === 'Outro serviço' ? '' : ' (opcional)'}<textarea rows={2} maxLength={1000} {...text('observacao')} /></label>
+      <label>{v.tipo === 'Outro serviço' ? 'Qual é o serviço' : program ? 'Observação da ordem (opcional, o operador não vê)' : 'Observação (opcional)'}<textarea rows={2} maxLength={1000} {...text('observacao')} /></label>
       {linked && !program && stage === 'aberta' && <p className="os-note">{goesTo ?? 'O operador'} já começou este serviço. A correção vale para a ordem, e o que ele está fazendo não muda.</p>}
       {program && <fieldset className="os-paint on"><legend>No celular do operador</legend>
+        <label className="os-wide">Recado para {goesTo ?? 'o operador'} ler antes de iniciar (opcional)<textarea id="recado" rows={3} maxLength={300} value={paint.recado} placeholder="Passe a trincha no meio, como combinamos hoje cedo." onChange={(e) => setPaint({ ...paint, recado: e.target.value })} /></label>
         {kind !== 'outro' && <label>Largura de trabalho (m)<input inputMode="decimal" maxLength={5} value={largura} onChange={(e) => setPaint({ ...paint, largura: e.target.value })} /></label>}
         {kind === 'plantio' && <label>Cultura<select value={cultura} onChange={(e) => setPaint({ ...paint, cultura: e.target.value })}><option value="" disabled>Escolha a cultura</option>{data.crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
         <p className="os-wide"><b>{goesTo ? `Ao tocar em Enviar agora, a ordem é registrada e o serviço vai na hora para ${goesTo}` : 'Ao tocar em Enviar agora, a ordem é registrada e o serviço vai na hora para o operador'}</b>, que pode começar antes da data. {kind === 'outro' ? 'Este tipo não tem porcentagem: o mapa mostra por onde ele passou.' : width === null ? 'Com a largura no cadastro do implemento ou da máquina, ela já vem preenchida.' : ''}</p>
