@@ -58,7 +58,7 @@ function OrderLine({ o, name, work, unsent, onSee, acts }: { o: Order; /** Abert
         {(o.hor_inicial !== null || diesel !== null) && <p>{[o.hor_inicial !== null && (o.aberta ? `Horímetro inicial ${num(o.hor_inicial, 1)}` : `Horímetro ${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)} (${num(o.hor_final! - o.hor_inicial, 1)} h)`), diesel !== null && `diesel ${num(diesel, 1)} L`, o.abastecido && `abastecido ${num(o.abastecido, 1)} L`].filter(Boolean).join(', ')}</p>}
         {o.ordens_produtos.length > 0 && <p>{o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}${o.area ? ` (${num(p.quantidade / o.area)} por ha)` : ''}`).join(', ')}</p>}
         {o.observacao && <p>{o.observacao}</p>}
-        {!work && unsent && <p className="os-work os-note"><span>Não foi enviada para o operador.</span><button className="primary" onClick={unsent}>Enviar agora</button></p>}
+        {!work && unsent && <p className="os-work os-note"><span>Sem missão no celular do operador: ela foi excluída ou nunca foi enviada.</span><button className="primary" onClick={unsent}>Enviar agora</button></p>}
         {work?.recado && <p>Recado: {work.recado}</p>}
         {work && <p className="os-work"><KindArt kind={work.tipo} color={kindOf(work.tipo).color} /><span>{work.status === 'programado' ? `Enviado para ${o.funcionario_nome.split(' ')[0]}, esperando iniciar` : covers(work) ? `Pintura ${work.feito ? pct(work.feito) : 'menos de 1%'} feita, ${daysOf(work)}` : work.status === 'andando' ? 'Fazendo agora' : `Executado em ${daysOf(work)}`}</span>{work.status !== 'programado' && <button onClick={() => onSee(work)}>Ver no mapa</button>}</p>}
         {cost && <p className="os-cost">{money(cost.total)}{o.aberta ? ' até agora' : (c!.mao_obra === null || c!.diesel === null) && ', falta valor para completar'}</p>}
@@ -68,14 +68,14 @@ function OrderLine({ o, name, work, unsent, onSee, acts }: { o: Order; /** Abert
   );
 }
 
-/** Histórico de ordens de serviço: de um talhão, ou de todos para o administrador. Um ano por vez, uma pasta por serviço. */
-export function OrdersPage({ data, user, orders, reload, costs = false, fresh = false, season, field: first, services, onSee, onNote, onBack }: { data: Data; user: User; /** Só as da safra aberta. */ orders: Order[]; reload: () => Promise<void>; /** Já abre nos custos. */ costs?: boolean; /** Já abre registrando. */ fresh?: boolean; season: string; field?: string; services: Services; /** Mostra no mapa o que foi pintado. */ onSee: (s: Service) => Promise<void>; onNote: (text: string) => void; onBack: () => void }) {
+/** Histórico de ordens de serviço, só para consultar: um ano por vez, uma pasta por serviço. Com `desk`, é o Registro de OS: abrir, enviar, fechar e corrigir ficam só lá. */
+export function OrdersPage({ data, user, orders, reload, costs = false, desk = false, season, field: first, services, onSee, onNote, onBack }: { data: Data; user: User; /** Só as da safra aberta. */ orders: Order[]; reload: () => Promise<void>; /** Já abre nos custos. */ costs?: boolean; /** Registro de OS, do Editor. */ desk?: boolean; season: string; field?: string; services: Services; /** Mostra no mapa o que foi pintado. */ onSee: (s: Service) => Promise<void>; onNote: (text: string) => void; onBack: () => void }) {
   const [field, setField] = useState(first);
   const [year, setYear] = useState<string>();
   const [open, setOpen] = useState<string>();
-  const care = canCare(user), adm = user.papel === 'ADM';
+  const care = desk && canCare(user), adm = user.papel === 'ADM';
   const [tab, setTab] = useState<'list' | 'costs'>(costs ? 'costs' : 'list');
-  const [form, setForm] = useState<{ edit?: Order } | null>(fresh ? {} : null);
+  const [form, setForm] = useState<{ edit?: Order } | null>(desk && !orders.some((o) => o.aberta) ? {} : null);
   const [removing, setRemoving] = useState<Order | null>(null);
   const { busy, error, act } = useAction(reload);
   const f = data.fields.find((x) => x.id === field), nameOf = (id: string) => { const x = data.fields.find((y) => y.id === id); return x ? `talhão ${x.number}` : 'talhão excluído'; };
@@ -87,14 +87,24 @@ export function OrdersPage({ data, user, orders, reload, costs = false, fresh = 
   const spent = adm ? sumCosts(list).total : 0;
   const back = () => { if (field && !first) { setField(undefined); setOpen(undefined); } else onBack(); };
   if (form) return <Editing data={data} user={user} field={field} edit={form.edit} season={season} orders={orders} services={services} onCancel={() => setForm(null)} onSaved={async (text) => { onNote(text); await Promise.all([reload(), services.load()]); setForm(null); }} />;
+  const ask = removing && <Confirm title={`Excluir a OS ${removing.numero}?`} text="Ela sai do histórico do talhão, e o que tinha descontado volta para o estoque. Não dá para desfazer. A exclusão fica sinalizada na auditoria, com o seu nome." ok="Excluir OS" onYes={() => act(async () => check((await cloud!.rpc('ordem_excluir', { p_id: removing.id })).error))} onClose={() => setRemoving(null)} />;
+  if (desk) return (
+    <Page icon="tool" title="Registro de OS" back="Mapa" onBack={onBack}>
+      <div className="solo-title"><div><h2>{waiting.length ? (waiting.length === 1 ? '1 ordem em aberto' : `${waiting.length} ordens em aberto`) : 'Nenhuma ordem em aberto'}</h2><p className="solo-soft">{waiting.length ? 'Quando o serviço terminar, feche com a data e o horímetro finais.' : 'As fechadas ficam no Histórico de OS.'}</p></div><button className="primary" onClick={() => setForm({})}>Nova OS</button></div>
+      {error && <p className="warn" role="alert">{error}</p>}
+      {waiting.length > 0 && <ul className="os-list os-open">{waiting.map((o) => line(o, true))}</ul>}
+      {own.length > 0 && <details className="os-fix"><summary>Corrigir ou excluir uma OS já fechada</summary><ul className="os-list">{[...own].sort((a, b) => b.data.localeCompare(a.data)).map((o) => line(o, true))}</ul></details>}
+      {ask}
+    </Page>
+  );
   return (
-    <Page icon="tool" title="Ordens de serviço" back={field && !first ? 'Voltar' : first ? 'Voltar' : 'Mapa'} onBack={back}>
-      <div className="solo-title"><div><h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : 'Todos os talhões'}</h2><p className="solo-soft">{[season, f && formatHa(hectares(f.geometry)), y && `${times(list.length)} em ${y}`, total > 0 && `${span(total)} de serviço`, spent > 0 && `${money(spent)}`].filter(Boolean).join(', ')}</p></div>{care && <button className="primary" onClick={() => setForm({})}>Registrar OS</button>}</div>
+    <Page icon="tool" title={canCare(user) ? 'Histórico de OS' : 'Ordens de serviço'} back={field && !first ? 'Voltar' : first ? 'Voltar' : 'Mapa'} onBack={back}>
+      <div className="solo-title"><div><h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : 'Todos os talhões'}</h2><p className="solo-soft">{[season, f && formatHa(hectares(f.geometry)), y && `${times(list.length)} em ${y}`, total > 0 && `${span(total)} de serviço`, spent > 0 && `${money(spent)}`].filter(Boolean).join(', ')}</p></div></div>
       {adm && !field && <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'list'} onClick={() => setTab('list')}>Ordens</button><button role="tab" aria-selected={tab === 'costs'} onClick={() => setTab('costs')}>Custos por talhão</button></div>}
       {error && <p className="warn" role="alert">{error}</p>}
       {adm && !field && tab === 'costs' ? <Costs data={data} orders={orders} onField={(id) => { setField(id); setOpen(undefined); }} /> : <>
       {years.length > 1 && <div className="chips solo-dates" role="group" aria-label="Ano">{years.map((v) => <button key={v} aria-pressed={v === y} onClick={() => { setYear(v); setOpen(undefined); }}>{v}</button>)}</div>}
-      {waiting.length > 0 && <section className="os-open"><h3>{waiting.length === 1 ? '1 ordem em aberto' : `${waiting.length} ordens em aberto`}</h3>{care && <p className="solo-soft">Quando o serviço terminar, confira e feche com a data e o horímetro finais.</p>}<ul className="os-list">{waiting.map((o) => line(o, !field))}</ul></section>}
+      {waiting.length > 0 && (canCare(user) ? <p className="solo-soft">{waiting.length === 1 ? '1 ordem em aberto está' : `${waiting.length} ordens em aberto estão`} no Registro de OS. {waiting.length === 1 ? 'Ela entra' : 'Elas entram'} aqui depois de fechar.</p> : <section className="os-open"><h3>{waiting.length === 1 ? '1 ordem em aberto' : `${waiting.length} ordens em aberto`}</h3><ul className="os-list">{waiting.map((o) => line(o, !field))}</ul></section>)}
       {!list.length ? <p className="solo-soft">Nenhuma ordem {waiting.length ? 'fechada' : 'de serviço'} nesta safra.</p> : <>
         <section><h3>Por serviço</h3>
           <ul className="os-groups">{groups.map((g) => (
@@ -106,7 +116,6 @@ export function OrdersPage({ data, user, orders, reload, costs = false, fresh = 
       </>}
       {!field && data.fields.length > 0 && <label className="solo-other">Abrir um talhão<FieldSelect data={data} value="" label="Abrir um talhão" onChange={(id) => { setField(id); setOpen(undefined); }} /></label>}
       </>}
-      {removing && <Confirm title={`Excluir a OS ${removing.numero}?`} text="Ela sai do histórico do talhão, e o que tinha descontado volta para o estoque. Não dá para desfazer. A exclusão fica sinalizada na auditoria, com o seu nome." ok="Excluir OS" onYes={() => act(async () => check((await cloud!.rpc('ordem_excluir', { p_id: removing.id })).error))} onClose={() => setRemoving(null)} />}
     </Page>
   );
 }

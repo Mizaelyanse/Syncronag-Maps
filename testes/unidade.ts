@@ -13,8 +13,8 @@ import { daysLeft, satelliteSources } from '../src/satellite';
 import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, unpack } from '../src/servico/paint';
 import { newRun, step, tick } from '../src/servico/run';
 import { pct } from '../src/servico/paint';
-import { autoSilos, fillTanks, kiloOf } from '../src/painel/tanks';
-import { reapedIn, silosOf } from '../src/painel/silos';
+import { fillOf, kiloOf } from '../src/painel/tanks';
+import { reapedIn } from '../src/painel/silos';
 import { coordinates, findPlaces } from '../src/find';
 import { forestCutter, labelOf } from '../src/forest';
 import { placeFeatures } from '../src/placeTypes';
@@ -446,30 +446,22 @@ test('busca: talhão pelo número, código ou nome, na safra, e fazenda', () => 
   assert.equal(coordinates('12'), null);
 });
 
-test('silo: um por cultura que existe, sobe com a área colhida', () => {
-  const lot2 = (x: number): any => ({ type: 'Polygon', coordinates: [[[x, 0], [x + 0.01, 0], [x + 0.01, 0.01], [x, 0.01], [x, 0]]] }), f = (id: string, i: number): any => ({ id, farmId: 'a', number: id, name: '', soil: '', geometry: lot2(i) });
-  const fields = [f('1', 0), f('2', 1), f('3', 2)], crops = [['soja', 'Soja', 'sc/ha'], ['cafe', 'Café', 'sc/ha'], ['milho', 'Milho', 'sc/ha']].map(([id, name, unit]) => ({ id, name, unit, color: '#112233' }));
-  const d: any = normalize({ farms: [{ id: 'a', name: 'A' }], seasons: [{ id: 's', name: '26/27' }], crops, places: [], fields, farmId: 'a', seasonId: 's', plantings: { '1|s': { cropId: 'soja' }, '2|s': { cropId: 'soja' }, '3|s': { cropId: 'cafe' } } } as any);
-  const ha = hectares(fields[0].geometry), load = (campo: string, cultura: string, quantidade: number, area: number, unidade = 'sc'): any => ({ campo, cultura, quantidade, area, unidade, safra: 's' }), cut = (campo: string, feito: number, status = 'andando'): any => ({ campo, feito, status, safra: 's', tipo: 'colheita' });
-  const of = (loads: any[], sv: any[] = []) => Object.fromEntries(silosOf(d, fields, loads, sv).map((x) => [x.crop.id, x]));
-  assert.deepEqual(Object.keys(of([])), ['soja', 'cafe']); // milho não tem talhão
-  assert.equal(of([]).soja.level, 0);
-  const half = of([load('1', 'soja', 900, ha / 2), load('1', 'soja', 900, ha / 2), load('3', 'cafe', 40, 1, 'kg')]);
-  assert.ok(Math.abs(half.soja.level - 0.5) < 1e-9 && half.soja.amount === 1800 && half.cafe.amount === 0); // outra unidade não soma
-  const live = of([load('1', 'soja', 100, 1)], [cut('2', 50)]).soja;
-  assert.ok(live.filling && live.level > 0.25 && live.level < 0.26);
-  assert.equal(reapedIn(d, fields[0], [load('1', 'soja', 1, ha * 3)], []), ha); // nunca passa do talhão
-  d.plantings['1|s'].status = d.plantings['2|s'].status = 'Colhido';
-  assert.equal(of([]).soja.level, 1);
+test('colheita: quanto do talhão já foi, sem passar dele', () => {
+  const g: any = { type: 'Polygon', coordinates: [[[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01], [0, 0]]] }, f: any = { id: '1', farmId: 'a', number: '1', name: '', soil: '', geometry: g }, ha = hectares(g);
+  const d: any = normalize({ farms: [{ id: 'a', name: 'A' }], seasons: [{ id: 's', name: '26/27' }], crops: [{ id: 'soja', name: 'Soja', color: '#112233', unit: 'sc/ha' }], places: [], fields: [f], farmId: 'a', seasonId: 's', plantings: { '1|s': { cropId: 'soja' } } } as any);
+  const load = (area: number): any => ({ campo: '1', safra: 's', area }), cut = (feito: number): any => ({ campo: '1', safra: 's', tipo: 'colheita', feito });
+  assert.equal(reapedIn(d, f, [], []), 0);
+  assert.equal(reapedIn(d, f, [load(ha * 3)], []), ha);
+  assert.ok(Math.abs(reapedIn(d, f, [load(ha / 4)], [cut(50)]) - ha / 2) < 1e-9);
+  d.plantings['1|s'].status = 'Colhido';
+  assert.equal(reapedIn(d, f, [], []), ha);
 });
-
-test('tonéis: pesam em quilos, somam a colheita e enchem em sequência', () => {
+test('tonéis: entrada menos saída, em quilos', () => {
   assert.deepEqual([kiloOf('sc'), kiloOf('t'), kiloOf('@'), kiloOf('L', true), kiloOf('un')], [60, 1000, 15, 0.84, null]);
-  const d: any = { crops: [{ id: 'cafe', name: 'Café', color: '#6b3a2a' }], seasonId: 's' }, tank = (id: string, x: any): any => ({ id, nome: id, tipo: 'colheita', capacidade: 6000, origem: 'manual', ref: null, quantidade: 0, oculto: false, criado_em: id, ...x });
-  const load = (quantidade: number, unidade = 'sc', safra = 's'): any => ({ cultura: 'cafe', quantidade, unidade, safra }), stock: any = [{ id: 'd', nome: 'Diesel', categoria: 'Combustível', unidade: 'L', saldo: 1000 }];
-  const got = fillTanks([tank('b', { origem: 'cultura', ref: 'cafe' }), tank('a', { origem: 'cultura', ref: 'cafe' }), tank('c', { quantidade: 1500 }), tank('e', { origem: 'estoque', ref: 'd', capacidade: 1000 }), tank('f', { origem: 'cultura', ref: 'x' }), tank('g', { oculto: true })], d, [load(150), load(1, 't'), load(999, 'sc', 'outra')], stock, []);
-  const of = (id: string) => got.find((g) => g.tank.id === id)!;
-  assert.deepEqual([of('a').amount, of('b').amount, of('c').level, of('e').amount, of('f').lost, got.length], [6000, 4000, 0.25, 840, true, 5]);
-  assert.ok(fillTanks([tank('a', { origem: 'cultura', ref: 'cafe', capacidade: 100 })], d, [load(10)], [], [])[0].over);
-  assert.equal(autoSilos([{ crop: { id: 'cafe' } }, { crop: { id: 'cana' } }] as any, [tank('x', { origem: 'cultura', ref: 'cafe', oculto: true })]).length, 1);
+  const tank = (x: any): any => ({ id: 'a', nome: 'A', tipo: 'leite', capacidade: 2000, origem: 'manual', ref: null, entrou: 1500, saiu: 500, criado_em: '', ...x }), stock: any = [{ id: 'd', nome: 'Diesel', categoria: 'Combustível', unidade: 'L', saldo: 1000 }];
+  const of = (x: any) => { const f = fillOf(tank(x), stock); return [Math.round(f.amount), f.level, f.lost]; };
+  assert.deepEqual(of({}), [1000, 0.5, false]);
+  assert.deepEqual(of({ origem: 'estoque', ref: 'd', capacidade: 840 }), [840, 1, false]);
+  assert.deepEqual(of({ origem: 'estoque', ref: 'x' }), [0, 0, true]);
+  assert.deepEqual(of({ capacidade: 500 }), [1000, 1, false]);
 });

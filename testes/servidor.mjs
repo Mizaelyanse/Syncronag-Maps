@@ -398,8 +398,11 @@ async function main() {
   check('colheita: ADM e operador não dão entrada', (await entra(adm)).s >= 400 && (await entra(tec)).s >= 400 && (await silo(adm)) === 0);
   await entra(ed);
   check('colheita: Editor dá entrada e o ADM vê', (await silo(adm)) === 1 && (await silo(ed)) === 1 && !(await silo(tec)) && !(await silo(admB)));
-  const tonel = (t, m = 'GET', body) => req('/rest/v1/toneis?select=id', { t, method: m, body }), novo = { nome: 'Diesel', tipo: 'combustivel', capacidade: 5000, quantidade: 10 };
-  check('tonéis: só o ADM cria e vê', (await tonel(adm, 'POST', novo)).s === 201 && (await tonel(ed, 'POST', novo)).s >= 400 && (await tonel(adm)).j.length === 1 && (await tonel(ed)).j.length === 0 && (await tonel(admB)).j.length === 0);
+  const tonel = (t, m = 'GET', body) => req('/rest/v1/toneis?select=id,entrou,saiu', { t, method: m, body }), novo = { nome: 'Diesel', tipo: 'combustivel', capacidade: 5000 };
+  check('tonéis: só o Editor cria', (await tonel(ed, 'POST', novo)).s === 201 && (await tonel(adm, 'POST', novo)).s >= 400);
+  const tk = (await tonel(ed)).j[0].id, mover = (t, tipo, kg) => call(t, 'tonel_mover', { p_id: crypto.randomUUID(), p_tonel: tk, p_tipo: tipo, p_quilos: kg, p_data: new Date().toISOString().slice(0, 10) });
+  check('tonéis: entrada e saída', (await mover(ed, 'entrada', 3000)).s < 300 && (await mover(ed, 'saida', 1000)).s < 300 && (await mover(ed, 'saida', 9000)).s >= 400 && (await mover(adm, 'entrada', 1)).s >= 400);
+  check('tonéis: o ADM vê os totais, outra empresa não', (await tonel(adm)).j[0]?.entrou === 3000 && (await tonel(adm)).j[0]?.saiu === 1000 && (await tonel(admB)).j.length === 0);
   await call(ed, 'colheita_excluir', { p_id: col });
   check('colheita: Editor exclui', (await silo(adm)) === 0);
   check('OS: a tabela antiga está fechada', (await req('/rest/v1/solo_tratos', { t: adm, method: 'POST', body: { campo: 'zz-solo', tipo: 'Gradagem', data: '2026-02-01' } })).s >= 400);
