@@ -6,9 +6,10 @@ import { Page } from '../os/Page';
 import { today } from '../os/store';
 import { br } from '../solo/store';
 import { TankCard } from './Silo';
-import { amountOf, fillOf, kiloOf, tankOf, TANKS, unitOf, type Move, type Stocked, type Tank, type TankKind } from './tanks';
+import { amountOf, fillOf, fullness, kiloOf, reais, tankOf, TANKS, unitOf, type Move, type Stocked, type Tank, type TankKind } from './tanks';
 import { useOperators } from '../servico/store';
-import { tankFail } from './useTanks';
+import { FleetPick } from './FleetPick';
+import { tankFail, useFleets } from './useTanks';
 import { Vessel } from './Vessel';
 
 type Tanks = { list: Tank[]; stock: Stocked[]; asked: Move[]; load: () => Promise<void> };
@@ -30,35 +31,43 @@ export function TanksPage({ tanks, onNote, onBack }: { tanks: Tanks; onNote: (t:
 }
 
 function OneTank({ tank: t, tanks, onNote, onEdit, onGone }: { tank: Tank; tanks: Tanks; onNote: (t: string) => void; onEdit: () => void; onGone: () => void }) {
-  const people = useOperators(true), free = t.liberados ?? [];
+  const people = useOperators(true), free = t.liberados ?? [], fuel = t.tipo === 'combustivel', /** Ração também se compra; leite e colheita são da fazenda. */ bought = fuel || t.tipo === 'beneficiamento', per = fuel ? 'litro' : 'quilo';
+  const fleets = useFleets(fuel), [fleet, setFleet] = useState(''), [price, setPrice] = useState(''), [seller, setSeller] = useState(''), [bill, setBill] = useState(''), [mean, setMean] = useState<number | null>(null), [pricing, setPricing] = useState<Move | null>(null), p = parseNum(price);
   const f = fillOf(t, tanks.stock), manual = t.origem === 'manual', [moves, setMoves] = useState<Move[] | null>(null), [way, setWay] = useState<Move['tipo']>('entrada'), [amount, setAmount] = useState(''), [day, setDay] = useState(today), [note, setNote] = useState(''), [id, setId] = useState(() => crypto.randomUUID()), [tried, setTried] = useState(false), [asking, setAsking] = useState<Move | 'tank' | null>(null);
-  const load = useCallback(async () => { const { data } = await cloud!.from('tonel_movimentos').select('id,tonel,tipo,quantidade,data,observacao,colheita,por_nome,criado_em').eq('tonel', t.id).order('data', { ascending: false }).order('criado_em', { ascending: false }).limit(200); if (data) setMoves(data as Move[]); }, [t.id]);
+  const load = useCallback(async () => { const { data } = await cloud!.from('tonel_movimentos').select('id,tonel,tipo,quantidade,data,observacao,colheita,por_nome,criado_em,maquina_nome,fornecedor,nota,tonel_custos(preco,valor)').eq('tonel', t.id).order('data', { ascending: false }).order('criado_em', { ascending: false }).limit(200); if (data) setMoves(data as unknown as Move[]); const c = await cloud!.from('tonel_precos').select('custo').eq('tonel', t.id).maybeSingle(); if (!c.error) setMean(c.data ? Number(c.data.custo) : null); }, [t.id]);
   useEffect(() => { load(); }, [load, t.entrou, t.saiu]);
   const { busy, error, act } = useAction(async () => { await Promise.all([tanks.load(), load()]); }), q = parseNum(amount), room = Math.max(0, Number(t.capacidade) - f.amount);
-  const wrong = !((q ?? 0) > 0) ? 'Informe a quantidade.' : way === 'saida' && q! > f.amount + 0.05 ? `Só tem ${amountOf(f.amount, t.tipo)}.` : way === 'entrada' && q! > room + 0.05 ? `Só cabem mais ${amountOf(room, t.tipo)}.` : !day || day > today() ? 'A data não pode ser no futuro.' : '';
+  const wrong = !((q ?? 0) > 0) ? 'Informe a quantidade.' : way === 'saida' && q! > f.amount + 0.05 ? `Só tem ${amountOf(f.amount, t.tipo)}.` : way === 'entrada' && q! > room + 0.05 ? `Só cabem mais ${amountOf(room, t.tipo)}.` : way === 'entrada' && fuel && !((p ?? 0) > 0) ? 'Informe quanto pagou no litro.' : way === 'entrada' && price.trim() && !((p ?? 0) > 0) ? 'Confira o preço.' : way === 'saida' && fuel && !fleet ? 'Escolha para qual frota foi o diesel.' : way === 'saida' && fleet === 'perda' && !note.trim() ? 'Na observação, diga o que aconteceu.' : !day || day > today() ? 'A data não pode ser no futuro.' : '';
   function send(e: FormEvent) {
     e.preventDefault();
     setTried(true);
     if (wrong) return;
     act(async () => {
-      tankFail((await cloud!.rpc('tonel_mover', { p_id: id, p_tonel: t.id, p_tipo: way, p_quilos: q, p_data: day, p_observacao: note.trim() })).error, t.tipo);
+      tankFail((await cloud!.rpc('tonel_mover', { p_id: id, p_tonel: t.id, p_tipo: way, p_quilos: q, p_data: day, p_observacao: note.trim(), p_preco: way === 'entrada' ? p : null, p_maquina: way === 'saida' && fuel && fleet !== 'perda' ? fleet : null, p_fornecedor: way === 'entrada' ? seller.trim() : '', p_nota: way === 'entrada' ? bill.trim() : '' })).error, t.tipo);
       onNote(`${way === 'entrada' ? 'Entrada' : 'Saída'} de ${amountOf(q!, t.tipo)} registrada.`);
-      setId(crypto.randomUUID()); setAmount(''); setNote(''); setTried(false);
+      setId(crypto.randomUUID()); setAmount(''); setNote(''); setFleet(''); setPrice(''); setSeller(''); setBill(''); setTried(false);
     });
   }
+  const unpriced = fuel ? (moves ?? []).filter((m) => m.tipo === 'entrada' && m.tonel_custos?.preco == null) : [];
   return <>
     <div className="tank-top">
       <Vessel kind={t.tipo} color={tankOf(t.tipo).color} level={f.level} label={`${t.nome}, ${Math.floor(f.level * 100)}% cheio`} />
       <div><h2>{t.nome}</h2><p className="solo-soft">{tankOf(t.tipo).name}. Cabem {amountOf(Number(t.capacidade), t.tipo)}</p>
-        <dl className="tank-sum"><div><dt>Tem agora</dt><dd>{f.lost ? 'Sem produto' : amountOf(f.amount, t.tipo)}</dd></div>{manual && <><div className="in"><dt>Entrada total</dt><dd>{amountOf(Number(t.entrou), t.tipo)}</dd></div><div className="out"><dt>Saída total</dt><dd>{amountOf(Number(t.saiu), t.tipo)}</dd></div></>}</dl>
+        <dl className="tank-sum"><div><dt>Tem agora, {fullness(f.level)}</dt><dd>{f.lost ? 'Sem produto' : amountOf(f.amount, t.tipo)}</dd></div>{manual && <><div className="in"><dt>Entrada total</dt><dd>{amountOf(Number(t.entrou), t.tipo)}</dd></div><div className="out"><dt>Saída total</dt><dd>{amountOf(Number(t.saiu), t.tipo)}</dd></div></>}{mean !== null && <div><dt>Preço médio</dt><dd>{reais(mean)} o {per}</dd></div>}</dl>
         <div className="row"><button disabled={busy} onClick={onEdit}>Mudar</button><button className="danger" disabled={busy} onClick={() => setAsking('tank')}>Excluir</button></div></div>
     </div>
+    {unpriced.length > 0 && <div className="week-send price-miss"><p><b>Falta o preço de {amountOf(unpriced.reduce((n, m) => n + Number(m.quantidade), 0), t.tipo)}</b><span>Sem ele, o custo do diesel fica incompleto.</span></p><button className="primary" disabled={busy} onClick={() => setPricing(unpriced[0])}>Informar preço</button></div>}
     {manual ? <form className="os-form sheetless" onSubmit={send} noValidate>
       <fieldset><legend>Registrar</legend>
         <div className="os-wide tank-way" role="group" aria-label="Entrada ou saída"><button type="button" aria-pressed={way === 'entrada'} onClick={() => setWay('entrada')}>Entrada</button><button type="button" aria-pressed={way === 'saida'} onClick={() => setWay('saida')}>Saída</button></div>
         <label>Quantidade ({unitOf(t.tipo)})<input id="tank-kg" inputMode="decimal" maxLength={14} value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
         <label>Data<input type="date" max={today()} value={day} onChange={(e) => setDay(e.target.value)} /></label>
-        <label className="os-wide">Observação (opcional)<input id="tank-note" maxLength={120} value={note} placeholder={way === 'entrada' ? 'De onde veio' : 'Para onde foi'} onChange={(e) => setNote(e.target.value)} /></label>
+        {way === 'entrada' && bought && <>
+          <label>Preço pago por {per} (R$){!fuel && ', opcional'}<input id="tank-price" inputMode="decimal" maxLength={10} value={price} placeholder="6,10" onChange={(e) => setPrice(e.target.value)} />{(p ?? 0) > 0 && (q ?? 0) > 0 && <small>Total da compra: {reais(p! * q!)}</small>}</label>
+          <label>Fornecedor (opcional)<input id="tank-seller" maxLength={80} value={seller} onChange={(e) => setSeller(e.target.value)} /></label>
+          <label>Número da nota (opcional)<input id="tank-bill" maxLength={40} value={bill} onChange={(e) => setBill(e.target.value)} /></label></>}
+        {way === 'saida' && fuel && <div className="os-wide"><FleetPick list={fleets} value={fleet} onChange={setFleet} loss /></div>}
+        <label className="os-wide">Observação{fleet === 'perda' && way === 'saida' ? '' : ' (opcional)'}<input id="tank-note" maxLength={120} value={note} placeholder={way === 'entrada' ? '' : fleet === 'perda' ? 'Vazou, medida errada' : fuel ? '' : 'Para onde foi'} onChange={(e) => setNote(e.target.value)} /></label>
       </fieldset>
       {tried && wrong && <p className="warn" role="alert">{wrong}</p>}
       <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : way === 'entrada' ? 'Dar entrada' : 'Dar saída'}</button></div>
@@ -66,18 +75,35 @@ function OneTank({ tank: t, tanks, onNote, onEdit, onGone }: { tank: Tank; tanks
     {error && <p className="warn" role="alert">{error}</p>}
     {manual && <section className="tank-free"><h3>Quem pode dar saída</h3><p className="solo-soft">O operador marcado vê este tonel no celular dele e lança só a saída. Entrada e exclusão continuam com você.</p>
       {!people ? <p className="solo-soft">Carregando.</p> : !people.length ? <p className="solo-soft">Nenhum operador cadastrado. O administrador cadastra em Usuários da empresa.</p> : <div className="os-team">{people.map((p) => <label key={p.id} className="check"><input type="checkbox" disabled={busy} checked={free.includes(p.id)} onChange={(e) => { const next = e.target.checked ? [...free, p.id] : free.filter((x) => x !== p.id); act(async () => { tankFail((await cloud!.from('toneis').update({ liberados: next }).eq('id', t.id)).error); onNote(e.target.checked ? `${p.nome} já pode dar saída em ${t.nome}.` : `${p.nome} não dá mais saída em ${t.nome}.`); }); }} />{p.nome}</label>)}</div>}</section>}
-    {manual && moves && moves.length > 0 && <section><h3>Movimentos</h3><ul className="os-list">{moves.map((m) => <li key={m.id}><div><b className={m.tipo === 'entrada' ? 'move-in' : 'move-out'}>{m.tipo === 'entrada' ? 'Entrou' : 'Saiu'} {amountOf(Number(m.quantidade), t.tipo)}</b><span>{[br(m.data), m.observacao, m.por_nome && `por ${m.por_nome}`].filter(Boolean).join(', ')}</span></div>{!m.colheita && <div className="acts"><button className="danger" disabled={busy} onClick={() => setAsking(m)}>Excluir</button></div>}</li>)}</ul></section>}
+    {manual && moves && moves.length > 0 && <section><h3>Movimentos</h3><ul className="os-list">{moves.map((m) => <li key={m.id}><div><b className={m.tipo === 'entrada' ? 'move-in' : 'move-out'}>{m.tipo === 'entrada' ? 'Entrou' : 'Saiu'} {amountOf(Number(m.quantidade), t.tipo)}</b><span>{[br(m.data), m.maquina_nome && `para ${m.maquina_nome}`, m.fornecedor, m.nota && `nota ${m.nota}`, m.observacao, m.por_nome && `por ${m.por_nome}`].filter(Boolean).join(', ')}</span>{m.tonel_custos?.valor != null && <span>{reais(Number(m.tonel_custos.valor))}{m.tonel_custos.preco != null && `, a ${reais(Number(m.tonel_custos.preco))} o ${per}`}</span>}</div>{!m.colheita && <div className="acts">{m.tipo === 'entrada' && bought && <button disabled={busy} onClick={() => setPricing(m)}>{m.tonel_custos?.preco != null ? 'Corrigir preço' : 'Informar preço'}</button>}<button className="danger" disabled={busy} onClick={() => setAsking(m)}>Excluir</button></div>}</li>)}</ul></section>}
+    {pricing && <PriceForm move={pricing} label={`${amountOf(Number(pricing.quantidade), t.tipo)}, entrada de ${br(pricing.data)}`} per={per} onSaved={async () => { await Promise.all([tanks.load(), load()]); onNote('Preço gravado. O custo das saídas foi refeito.'); }} onClose={() => setPricing(null)} />}
     {asking === 'tank' && <Confirm title={`Excluir ${t.nome}?`} text="Ele sai do painel do administrador, com todas as entradas e saídas. Não dá para desfazer." ok="Excluir" onClose={() => setAsking(null)} onYes={() => act(async () => { tankFail((await cloud!.from('toneis').delete().eq('id', t.id)).error); onGone(); onNote(`${t.nome} foi excluído.`); })} />}
     {asking && asking !== 'tank' && <Confirm title={`Excluir esta ${asking.tipo === 'entrada' ? 'entrada' : 'saída'}?`} text={`${amountOf(Number(asking.quantidade), t.tipo)} ${asking.tipo === 'entrada' ? 'saem do' : 'voltam para o'} tonel.`} ok="Excluir" onClose={() => setAsking(null)} onYes={() => act(async () => tankFail((await cloud!.rpc('tonel_desfazer', { p_id: asking.id })).error))} />}
   </>;
 }
 
+/** Preço que faltou, ou que foi digitado errado: refaz o custo de tudo o que já saiu. */
+function PriceForm({ move: m, label, per, onSaved, onClose }: { move: Move; label: string; per: string; onSaved: () => Promise<void>; onClose: () => void }) {
+  const old = m.tonel_custos?.preco, [v, setV] = useState(old != null ? String(Number(old)).replace('.', ',') : ''), [tried, setTried] = useState(false), { busy, error, act } = useAction(onSaved), p = parseNum(v);
+  return (
+    <Modal title="Preço pago" onClose={busy ? undefined : onClose}>
+      <form className="tank-form" noValidate onSubmit={(e) => { e.preventDefault(); setTried(true); if ((p ?? 0) > 0) act(async () => { tankFail((await cloud!.rpc('tonel_preco', { p_id: m.id, p_preco: p })).error); onClose(); }); }}>
+        <p>{label}.</p>
+        <label>Preço por {per} (R$)<input id="fix-price" inputMode="decimal" maxLength={10} autoFocus value={v} onChange={(e) => setV(e.target.value)} />{(p ?? 0) > 0 && <small>Total: {reais(p! * Number(m.quantidade))}</small>}</label>
+        {tried && !((p ?? 0) > 0) && <p className="warn" role="alert">Informe o preço.</p>}
+        {error && <p className="warn" role="alert">{error}</p>}
+        <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : 'Salvar'}</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
+      </form>
+    </Modal>
+  );
+}
+
 const show = (n?: number) => (n ? Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1, useGrouping: false }) : '');
 function TankForm({ tank, stock, reload, onClose }: { tank?: Tank; stock: Stocked[]; reload: () => Promise<void>; onClose: () => void }) {
-  const [id] = useState(() => tank?.id ?? crypto.randomUUID()), [first] = useState(() => crypto.randomUUID()), [nome, setNome] = useState(tank?.nome ?? ''), [tipo, setTipo] = useState<TankKind>(tank?.tipo ?? 'leite'), [cap, setCap] = useState(show(tank?.capacidade)), [now, setNow] = useState(''), [from, setFrom] = useState(tank?.origem === 'estoque' ? tank.ref! : ''), [low, setLow] = useState(show(tank?.minimo ?? undefined)), [tried, setTried] = useState(false);
+  const [id] = useState(() => tank?.id ?? crypto.randomUUID()), [first] = useState(() => crypto.randomUUID()), [nome, setNome] = useState(tank?.nome ?? ''), [tipo, setTipo] = useState<TankKind>(tank?.tipo ?? 'leite'), [cap, setCap] = useState(show(tank?.capacidade)), [now, setNow] = useState(''), [from, setFrom] = useState(tank?.origem === 'estoque' ? tank.ref! : ''), [low, setLow] = useState(show(tank?.minimo ?? undefined)), [price, setPrice] = useState(''), [tried, setTried] = useState(false);
   const { busy, error, act } = useAction(reload), c = parseNum(cap), q = now.trim() ? parseNum(now) : 0, fuels = useMemo(() => stock.filter((s) => (s.categoria === 'Combustível' && kiloOf(s.unidade)) || s.id === from), [stock, from]), has = tank && tank.origem === 'manual' ? Number(tank.entrou) - Number(tank.saiu) : 0, link = tipo === 'combustivel' && fuels.length > 0 && (!tank || tank.origem === 'estoque' || !Number(tank.entrou));
-  const auto = link && !!from, fuel = tipo === 'combustivel', m = low.trim() ? parseNum(low) : null;
-  const wrong = !nome.trim() ? 'Dê um nome.' : !((c ?? 0) > 0) ? `Informe quantos ${tipo === 'combustivel' ? 'litros' : 'quilos'} cabem.` : c! < has ? `Ele já tem ${amountOf(has, tipo)}. A capacidade não pode ser menor.` : !tank && !auto && !((q ?? -1) >= 0) ? 'Confira a quantidade que já tem.' : !tank && !auto && q! > c! ? `Cabem ${amountOf(c!, tipo)}, e você informou ${amountOf(q!, tipo)}.` : fuel && low.trim() && !((m ?? 0) > 0 && m! < c!) ? 'O limite do aviso precisa ser maior que zero e menor do que cabe.' : '';
+  const auto = link && !!from, fuel = tipo === 'combustivel', m = low.trim() ? parseNum(low) : null, p = parseNum(price);
+  const wrong = !nome.trim() ? 'Dê um nome.' : !((c ?? 0) > 0) ? `Informe quantos ${tipo === 'combustivel' ? 'litros' : 'quilos'} cabem.` : c! < has ? `Ele já tem ${amountOf(has, tipo)}. A capacidade não pode ser menor.` : !tank && !auto && !((q ?? -1) >= 0) ? 'Confira a quantidade que já tem.' : !tank && !auto && q! > c! ? `Cabem ${amountOf(c!, tipo)}, e você informou ${amountOf(q!, tipo)}.` : !tank && !auto && fuel && q! > 0 && !((p ?? 0) > 0) ? 'Informe quanto pagou no litro do diesel que já tem.' : fuel && low.trim() && !((m ?? 0) > 0 && m! < c!) ? 'O limite do aviso precisa ser maior que zero e menor do que cabe.' : '';
   function save(e: FormEvent) {
     e.preventDefault();
     setTried(true);
@@ -87,7 +113,7 @@ function TankForm({ tank, stock, reload, onClose }: { tank?: Tank; stock: Stocke
       if (tank) tankFail((await cloud!.from('toneis').update(row).eq('id', id)).error);
       else {
         tankFail((await cloud!.from('toneis').upsert({ id, ...row }, { ignoreDuplicates: true })).error);
-        if (!auto && q! > 0) tankFail((await cloud!.rpc('tonel_mover', { p_id: first, p_tonel: id, p_tipo: 'entrada', p_quilos: q, p_data: today(), p_observacao: 'Quantidade inicial' })).error);
+        if (!auto && q! > 0) tankFail((await cloud!.rpc('tonel_mover', { p_id: first, p_tonel: id, p_tipo: 'entrada', p_quilos: q, p_data: today(), p_observacao: 'Quantidade inicial', p_preco: fuel ? p : null })).error);
       }
       onClose();
     });
@@ -101,6 +127,7 @@ function TankForm({ tank, stock, reload, onClose }: { tank?: Tank; stock: Stocke
         {fuel && <label>Avisar o administrador quando baixar para (litros)<input id="tank-low" inputMode="decimal" maxLength={14} value={low} placeholder="Sem aviso" onChange={(e) => setLow(e.target.value)} /><small>Ele recebe o aviso de que é hora de comprar diesel.</small></label>}
         {link && <label>Quantidade<select id="tank-from" value={from} onChange={(e) => setFrom(e.target.value)}><option value="">Eu registro as entradas e saídas</option>{fuels.map((s) => <option key={s.id} value={s.id}>Acompanhar o Estoque: {s.nome}, tem {Number(s.saldo).toLocaleString('pt-BR')} {s.unidade}</option>)}</select></label>}
         {auto ? <p>Sobe e desce sozinho com o Estoque.</p> : !tank && <label>Quanto já tem ({unitOf(tipo)})<input id="tank-now" inputMode="decimal" maxLength={14} value={now} placeholder="0" onChange={(e) => setNow(e.target.value)} /></label>}
+        {!auto && !tank && fuel && (q ?? 0) > 0 && <label>Preço pago por litro (R$)<input id="tank-first-price" inputMode="decimal" maxLength={10} value={price} placeholder="6,10" onChange={(e) => setPrice(e.target.value)} /></label>}
         {tried && wrong && <p className="warn" role="alert">{wrong}</p>}
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : 'Salvar'}</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>

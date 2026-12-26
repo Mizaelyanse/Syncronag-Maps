@@ -404,11 +404,14 @@ async function main() {
   check('tonéis: sem o plugin ninguém cria', (await tonel(ed, 'POST', novo)).s >= 400);
   await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'toneis', ativo: true });
   check('tonéis: só o Editor cria', (await tonel(ed, 'POST', novo)).s === 201 && (await tonel(adm, 'POST', novo)).s >= 400);
-  const tk = (await tonel(ed)).j[0].id, mover = (t, tipo, kg) => call(t, 'tonel_mover', { p_id: crypto.randomUUID(), p_tonel: tk, p_tipo: tipo, p_quilos: kg, p_data: new Date().toISOString().slice(0, 10) });
+  const tk = (await tonel(ed)).j[0].id, mover = (t, tipo, kg, x = {}) => call(t, 'tonel_mover', { p_id: crypto.randomUUID(), p_tonel: tk, p_tipo: tipo, p_quilos: kg, p_data: new Date().toISOString().slice(0, 10), ...(tipo === 'entrada' ? { p_preco: 6 } : { p_observacao: 'Acerto', p_maquina: trator }), ...x });
   check('tonéis: entrada e saída', (await mover(ed, 'entrada', 3000)).s < 300 && (await mover(ed, 'saida', 1000)).s < 300 && (await mover(ed, 'saida', 9000)).s >= 400 && (await mover(adm, 'entrada', 1)).s >= 400);
   check('tonéis: o ADM vê os totais, outra empresa não', (await tonel(adm)).j[0]?.entrou === 3000 && (await tonel(adm)).j[0]?.saiu === 1000 && (await tonel(admB)).j.length === 0);
   const oper = (await req('/rest/v1/perfis?select=id&login=eq.tecnico', { t: adm })).j[0].id, libera = (l) => req(`/rest/v1/toneis?id=eq.${tk}`, { t: ed, method: 'PATCH', body: { liberados: l, minimo: 500 } });
   check('tonéis: operador só dá saída no liberado', (await mover(tec, 'saida', 10)).s >= 400 && (await libera([oper])).s < 300 && (await tonel(tec)).j.length === 1 && (await mover(tec, 'saida', 1600)).s < 300 && (await mover(tec, 'entrada', 5)).s >= 400 && (await tonel(admB)).j.length === 0);
+  check('diesel: entrada sem preço e saída de operador sem frota são barradas', (await mover(ed, 'entrada', 10, { p_preco: null })).s >= 400 && (await mover(tec, 'saida', 10, { p_maquina: null })).s >= 400 && (await mover(tec, 'saida', 10, { p_maquina: crypto.randomUUID() })).s >= 400);
+  const olha = async (t, x) => (await req(`/rest/v1/${x}?select=empresa`, { t })).j?.length;
+  check('diesel: operador vê a frota, mas não vê preço', (await call(tec, 'frotas')).j.length > 0 && (await call(admB, 'frotas')).j.length === 0 && (await olha(tec, 'tonel_custos')) === 0 && (await olha(tec, 'tonel_precos')) === 0 && (await olha(adm, 'tonel_precos')) === 1 && (await olha(admB, 'tonel_custos')) === 0);
   const baixo = async (t) => (await req('/rest/v1/avisos?select=titulo&titulo=like.Diesel*', { t })).j.length;
   check('diesel baixo: avisa só o ADM, uma vez', (await mover(tec, 'saida', 10)).s < 300 && (await baixo(adm)) === 1 && (await baixo(tec)) === 0 && (await baixo(admB)) === 0);
   // cronograma: guarda sem mandar, e manda tudo de uma vez

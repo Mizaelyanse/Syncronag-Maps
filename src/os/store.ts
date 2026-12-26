@@ -136,21 +136,23 @@ export function useOrders(user: User | null) {
   return useMemo(() => ({ on, list, reload }), [on, list, reload]);
 }
 
-export type Setup = { workers: Worker[]; wages: Wage[]; machines: Machine[]; items: Item[] };
+export type Setup = { workers: Worker[]; wages: Wage[]; machines: Machine[]; items: Item[]; /** Tonéis de diesel com preço: o litro entra no custo da ordem por ele. */ barrels: Barrel[] };
+export type Barrel = { id: string; nome: string; custo: number };
 /** Funcionários, máquinas e estoque. Busca ao abrir a tela: é dado de quem lança, não de toda a empresa. */
 export function useSetup(user: User) {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
-    const [w, s, m, i] = await Promise.all([
+    const [w, s, m, i, b] = await Promise.all([
       cloud!.from('ordens_funcionarios').select('id,nome,cargo,ativo,tem_salario,usuario').order('nome'),
       user.papel === 'ADM' ? cloud!.from('ordens_salarios').select('funcionario,mensal,horas') : { data: [], error: null },
       cloud!.from('ordens_equipamentos').select('id,classe,tipo,nome,identificacao,consumo,horimetro,largura,ativo').order('nome'),
       cloud!.from('estoque_itens').select('id,nome,categoria,unidade,minimo,saldo,custo,ativo').order('nome'),
+      cloud!.from('tonel_precos').select('custo,toneis!inner(id,nome,tipo)').eq('toneis.tipo', 'combustivel'),
     ]);
     const bad = !!(w.error || s.error || m.error || i.error);
     setFailed(bad);
-    if (!bad) setSetup({ workers: w.data as Worker[], wages: s.data as Wage[], machines: m.data as Machine[], items: i.data as Item[] });
+    if (!bad) setSetup({ workers: w.data as Worker[], wages: s.data as Wage[], machines: m.data as Machine[], items: i.data as Item[], barrels: ((b.data ?? []) as unknown as { custo: number; toneis: { id: string; nome: string } }[]).map((x) => ({ id: x.toneis.id, nome: x.toneis.nome, custo: Number(x.custo) })) });
   }, [user.id]);
   useEffect(() => { load(); }, [load]);
   return { setup, failed, load };

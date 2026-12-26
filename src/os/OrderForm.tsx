@@ -50,7 +50,7 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
   const keep = new Set(edit?.ordens_produtos.map((p) => p.item)), products = setup.items.filter((i) => i.categoria !== FUEL && (i.ativo || keep.has(i.id)));
   const machine = hand ? undefined : machines.find((m) => m.id === v.maquina), drone = machine?.tipo === 'Drone';
   const time = hours({ inicio: v.inicio, fim: v.fim }), h1 = parseNum(v.h1), h2 = parseNum(v.h2), run = h1 !== null && h2 !== null ? h2 - h1 : null, area = parseNum(v.area) ?? 0;
-  const engine = !!machine && !drone, fuel = useFuel(setup.items, edit)(stage === 'aberta' ? undefined : machine, run);
+  const engine = !!machine && !drone, fuel = useFuel(setup.items, setup.barrels, edit)(stage === 'aberta' ? undefined : machine, run);
   const spray = !hand && SPRAY.includes(v.tipo), showProducts = (!hand && WITH_PRODUCT.includes(v.tipo)) || lines.length > 0;
   // ao corrigir, o que esta ordem já tinha tirado volta antes de sair de novo
   const back = useMemo(() => new Map(edit?.ordens_produtos.map((p) => [p.item, p.quantidade])), [edit]);

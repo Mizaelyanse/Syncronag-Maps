@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { cloud } from '../cloud';
 import { hasPlugin } from '../pluginCatalog';
 import type { User } from '../session';
-import { unitOf, waiting, type Move, type Stocked, type Tank, type TankKind } from './tanks';
+import { unitOf, waiting, type Fleet, type Move, type Stocked, type Tank, type TankKind } from './tanks';
 
 /** Os silos e tonéis da empresa, ao vivo, e o saldo do estoque que alguns acompanham. */
 export function useTanks(user: User | null) {
@@ -28,9 +28,21 @@ export function useTanks(user: User | null) {
   }, [on, load]);
   return { on, list, stock, asked, load };
 }
+/** As frotas cadastradas, para escolher na saída. Nulo enquanto carrega. */
+export function useFleets(on: boolean) {
+  const [list, setList] = useState<Fleet[] | null>(null);
+  useEffect(() => {
+    if (!on || !cloud) return;
+    let live = true, t = 0;
+    const load = () => { cloud!.rpc('frotas').then(({ data }) => { if (!live) return; if (data) setList(data as Fleet[]); else t = window.setTimeout(load, 4000); }); };
+    load();
+    return () => { live = false; clearTimeout(t); };
+  }, [on]);
+  return list;
+}
 export const tankFail = (e: { message: string } | null, kind?: TankKind) => {
   const u = kind ? ` ${unitOf(kind)}` : '';
   if (!e) return;
   const m = e.message, n = (k: string) => m.match(new RegExp(`${k}\\|([^"|]*)`))?.[1]?.trim();
-  throw new Error(m.includes('TONEL_FALTA') ? `Só tem ${n('TONEL_FALTA')}${u}. Confira a quantidade.` : m.includes('TONEL_CHEIO') ? `Só cabem mais ${n('TONEL_CHEIO')}${u}. Confira a quantidade, ou aumente quanto cabe.` : m.includes('TONEL_LIMITE') ? 'Cabem até 24 silos e tonéis. Exclua um antes.' : m.includes('TONEL_ACESSO') ? 'Você não tem mais permissão para mexer neste tonel. Fale com o Editor.' : m.includes('TONEL_SUMIU') ? 'Este tonel foi excluído por outra pessoa.' : m.includes('TONEL_DATA') ? 'A data não pode ser no futuro.' : 'Não consegui gravar. Verifique a internet e tente de novo.');
+  throw new Error(m.includes('TONEL_FALTA') ? `Só tem ${n('TONEL_FALTA')}${u}. Confira a quantidade.` : m.includes('TONEL_CHEIO') ? `Só cabem mais ${n('TONEL_CHEIO')}${u}. Confira a quantidade, ou aumente quanto cabe.` : m.includes('TONEL_LIMITE') ? 'Cabem até 24 silos e tonéis. Exclua um antes.' : m.includes('TONEL_ACESSO') ? 'Você não tem mais permissão para mexer neste tonel. Fale com o Editor.' : m.includes('TONEL_SUMIU') ? 'Este tonel foi excluído por outra pessoa.' : m.includes('TONEL_FROTA') ? 'Escolha uma frota cadastrada.' : m.includes('TONEL_PRECO') ? 'Informe o preço pago.' : m.includes('TONEL_DATA') ? 'A data não pode ser no futuro.' : 'Não consegui gravar. Verifique a internet e tente de novo.');
 };

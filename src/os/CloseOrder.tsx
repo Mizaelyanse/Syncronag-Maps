@@ -24,7 +24,7 @@ function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup
   // feito antes do dia sem tocar em iniciar: vale a data em que terminou
   const start = began ? (began < o.data ? began : o.data) : end && end < o.data ? end : o.data;
   const machine = setup.machines.find((m) => m.id === o.maquina), byMeter = o.hor_inicial !== null, last = parseNum(meter);
-  const run = byMeter ? (last === null ? null : last - o.hor_inicial!) : parseNum(worked), fuel = useFuel(setup.items, o)(machine, byMeter ? run : null);
+  const run = byMeter ? (last === null ? null : last - o.hor_inicial!) : parseNum(worked), fuel = useFuel(setup.items, setup.barrels, o)(machine, byMeter ? run : null);
   const wrong = !end ? 'Escolha a data final.' : end < start ? `A data final não pode ser antes do início, que foi em ${br(start)}.` : end > today() ? 'A data final não pode ser no futuro.'
     : run === null || Number.isNaN(run) ? (byMeter ? 'Preencha o horímetro final.' : 'Informe quantas horas foram trabalhadas.') : run < 0 ? 'O horímetro final não pode ser menor que o inicial.' : run > 5000 ? 'São horas demais. Confira o número.' : fuel.wrong;
   function send(e: FormEvent) {
