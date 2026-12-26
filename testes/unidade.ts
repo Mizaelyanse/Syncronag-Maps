@@ -13,6 +13,7 @@ import { daysLeft, satelliteSources } from '../src/satellite';
 import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, unpack } from '../src/servico/paint';
 import { newRun, step, tick } from '../src/servico/run';
 import { pct } from '../src/servico/paint';
+import { autoSilos, fillTanks, kiloOf } from '../src/painel/tanks';
 import { reapedIn, silosOf } from '../src/painel/silos';
 import { coordinates, findPlaces } from '../src/find';
 import { forestCutter, labelOf } from '../src/forest';
@@ -460,4 +461,15 @@ test('silo: um por cultura que existe, sobe com a área colhida', () => {
   assert.equal(reapedIn(d, fields[0], [load('1', 'soja', 1, ha * 3)], []), ha); // nunca passa do talhão
   d.plantings['1|s'].status = d.plantings['2|s'].status = 'Colhido';
   assert.equal(of([]).soja.level, 1);
+});
+
+test('tonéis: pesam em quilos, somam a colheita e enchem em sequência', () => {
+  assert.deepEqual([kiloOf('sc'), kiloOf('t'), kiloOf('@'), kiloOf('L', true), kiloOf('un')], [60, 1000, 15, 0.84, null]);
+  const d: any = { crops: [{ id: 'cafe', name: 'Café', color: '#6b3a2a' }], seasonId: 's' }, tank = (id: string, x: any): any => ({ id, nome: id, tipo: 'colheita', capacidade: 6000, origem: 'manual', ref: null, quantidade: 0, oculto: false, criado_em: id, ...x });
+  const load = (quantidade: number, unidade = 'sc', safra = 's'): any => ({ cultura: 'cafe', quantidade, unidade, safra }), stock: any = [{ id: 'd', nome: 'Diesel', categoria: 'Combustível', unidade: 'L', saldo: 1000 }];
+  const got = fillTanks([tank('b', { origem: 'cultura', ref: 'cafe' }), tank('a', { origem: 'cultura', ref: 'cafe' }), tank('c', { quantidade: 1500 }), tank('e', { origem: 'estoque', ref: 'd', capacidade: 1000 }), tank('f', { origem: 'cultura', ref: 'x' }), tank('g', { oculto: true })], d, [load(150), load(1, 't'), load(999, 'sc', 'outra')], stock, []);
+  const of = (id: string) => got.find((g) => g.tank.id === id)!;
+  assert.deepEqual([of('a').amount, of('b').amount, of('c').level, of('e').amount, of('f').lost, got.length], [6000, 4000, 0.25, 840, true, 5]);
+  assert.ok(fillTanks([tank('a', { origem: 'cultura', ref: 'cafe', capacidade: 100 })], d, [load(10)], [], [])[0].over);
+  assert.equal(autoSilos([{ crop: { id: 'cafe' } }, { crop: { id: 'cana' } }] as any, [tank('x', { origem: 'cultura', ref: 'cafe', oculto: true })]).length, 1);
 });

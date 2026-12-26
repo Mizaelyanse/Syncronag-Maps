@@ -36,6 +36,7 @@ import { useHarvest } from './painel/harvest';
 import { silosOf } from './painel/silos';
 import { HarvestPage } from './painel/HarvestPage';
 import { LiveCall, Panel } from './painel/Panel';
+import { useTanks } from './painel/TankDialog';
 import './painel/painel.css';
 import { OperatorBar } from './servico/OperatorBar';
 import { OpenWork, PastWork } from './servico/FieldWork';
@@ -217,7 +218,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const crewDots = useMemo(() => services.crew.filter((c) => Date.now() - Date.parse(c.mudou_em) < 3e5).map((c): Feature => ({ type: 'Feature', properties: { id: c.por, name: c.nome.split(' ')[0], icon: `machine-${services.list.find((s) => s.id === c.servico)?.tipo ?? 'preparo'}` }, geometry: { type: 'Point', coordinates: [c.lng, c.lat] } })), [services.crew, services.list]);
   const harvest = useHarvest(user);
   const silos = useMemo(() => (watching ? silosOf(data, fields, harvest.list, services.list) : []), [watching, data, fields, harvest.list, services.list]);
-  const feed = useFeed(user, watching);
+  const feed = useFeed(user, watching), tanks = useTanks(user, watching);
   const nameOf = (seasonId: string) => data.seasons.find((x) => x.id === seasonId)?.name ?? '';
   const other = versus && versus !== data.seasonId && nameOf(versus) ? versus : null;
   const compare = useMemo(() => (other ? { items: itemsOf(other), left: nameOf(data.seasonId), right: nameOf(other) } : null), [other, everyField, fields, data.plantings, data.crops, data.seasons, data.seasonId, only]);
@@ -883,7 +884,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
             onClose={() => setSelectedId(null)} onDelete={() => askRemove(selected)}
           />
         ) : watching ? (
-          <Panel data={data} fields={fields} silos={silos} working={nowWorking} services={services} orders={orders.on ? seasonOrders : undefined} plantingOf={plantingOf} onField={showWork} onCosts={() => { setOrderField(undefined); setPanel('os-custos'); }} onOrders={() => { setOrderField(undefined); setFreshOrder(false); setPanel('os'); }} />
+          <Panel data={data} fields={fields} silos={silos} loads={harvest.list} tanks={tanks} working={nowWorking} services={services} orders={orders.on ? seasonOrders : undefined} plantingOf={plantingOf} onField={showWork} onCosts={() => { setOrderField(undefined); setPanel('os-custos'); }} onOrders={() => { setOrderField(undefined); setFreshOrder(false); setPanel('os'); }} />
         ) : <>
           {user?.venceEm && <p className="visit-until">Visita liberada até {until(user.venceEm)}</p>}
           <Fold on={narrow} id="culturas" title="Culturas" sum={`${formatHa(total)} em ${fields.length} ${fields.length === 1 ? 'talhão' : 'talhões'}`} head={<><h2>Culturas</h2><p className="total"><b>{formatHa(total)}</b> em {fields.length} {fields.length === 1 ? 'talhão' : 'talhões'}</p></>}>
