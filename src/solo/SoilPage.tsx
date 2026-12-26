@@ -2,6 +2,7 @@ import { parseNum } from '../num';
 import { seasonOf } from '../presence';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, useAction } from '../Access';
+import { More } from '../More';
 import { cloud } from '../cloud';
 import { formatHa, hectares } from '../geo';
 import { Icon } from '../Icon';
@@ -151,7 +152,7 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
             {data.fields.length > 0 && <label className="solo-other">Abrir outro talhão<FieldSelect data={data} value="" label="Abrir outro talhão" onChange={(id) => show(id)} /></label>}</section>
           <section><h2>Laudos enviados</h2>
             {offline ? <p className="warn">Não consegui carregar os laudos. Verifique a internet.</p> : sent?.length ? <ul className="solo-list">{sent.map((r) => (
-              <li key={r.id}><div><b>{r.laboratorio || 'Laudo'}{r.numero && ` nº ${r.numero}`}</b><span>{br(r.data)}, enviado por {r.por_nome}</span></div><div className="acts"><button disabled={busy} onClick={() => openPdf(r)}>Ver PDF</button><button className="danger" disabled={busy} onClick={() => setRemoving(r)}>Excluir</button></div></li>))}</ul>
+              <li key={r.id}><div><b>{r.laboratorio || 'Laudo'}{r.numero && ` nº ${r.numero}`}</b><span>{br(r.data)}, enviado por {r.por_nome}</span></div><div className="acts"><button disabled={busy} onClick={() => openPdf(r)}>Ver PDF</button><More of={r.laboratorio || 'Laudo'} disabled={busy} items={[{ label: 'Excluir', danger: true, run: () => setRemoving(r) }]} /></div></li>))}</ul>
               : <p className="solo-soft">{reports ? 'Nenhum laudo nesta safra.' : 'Carregando.'}</p>}</section>
         </>}
       </div></div>

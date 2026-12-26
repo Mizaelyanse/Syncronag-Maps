@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Confirm, Modal, useAction, values } from '../Access';
 import { cloud } from '../cloud';
+import { More } from '../More';
 import { hasPlugin } from '../pluginCatalog';
 import type { User } from '../session';
 import { br, num } from '../solo/store';
@@ -27,7 +28,7 @@ export function Stock({ user, orders, back, onBack }: { user: User; orders: Map<
       {setup && !items.length && <p className="solo-soft">Nenhum produto ainda. A pulverização só pode ser lançada com o produto cadastrado aqui.</p>}
       {groups.map((g) => <section key={g.c}><h3>{g.c}</h3><ul className="solo-list">{g.list.map((i) => (
         <li key={i.id} className={i.ativo ? '' : 'os-off'}><div><b>{i.nome}{!i.ativo && ' (desativado)'}</b><span>{num(i.saldo)} {i.unidade} em estoque{i.custo > 0 && `, custo médio ${money(i.custo)} por ${i.unidade}`}{i.minimo !== null && `, mínimo ${num(i.minimo)}`}</span></div>
-          <div className="acts"><button className={i.saldo ? '' : 'primary'} disabled={busy} onClick={() => setOpen({ what: 'entrada', item: i })}>Dar entrada</button><button disabled={busy} onClick={() => setOpen({ what: 'ajuste', item: i })}>Ajustar</button><button disabled={busy} onClick={() => setOpen({ what: 'historico', item: i })}>Histórico</button><button disabled={busy} onClick={() => setOpen({ what: 'item', item: i })}>Editar</button></div></li>))}</ul></section>)}
+          <div className="acts"><button disabled={busy} onClick={() => setOpen({ what: 'entrada', item: i })}>Dar entrada</button><More of={i.nome} disabled={busy} items={[{ label: 'Ajustar', run: () => setOpen({ what: 'ajuste', item: i }) }, { label: 'Histórico', run: () => setOpen({ what: 'historico', item: i }) }, { label: 'Editar', run: () => setOpen({ what: 'item', item: i }) }]} /></div></li>))}</ul></section>)}
       {open?.what === 'item' && <ItemForm cattle={hasPlugin(user, 'pecuaria')} item={open.item} reload={load} onClose={() => setOpen(null)} onOff={open.item && (() => { const i = open.item!; setOpen(null); act(async () => check((await cloud!.from('estoque_itens').update({ ativo: !i.ativo }).eq('id', i.id)).error)); })} onRemove={open.item && (() => { setRemoving(open.item!); setOpen(null); })} />}
       {(open?.what === 'entrada' || open?.what === 'ajuste') && <MoveForm kind={open.what} item={open.item!} reload={load} onClose={() => setOpen(null)} />}
       {open?.what === 'historico' && <History item={open.item!} orders={orders} reload={load} onClose={() => setOpen(null)} />}

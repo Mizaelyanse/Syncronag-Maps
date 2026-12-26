@@ -34,7 +34,7 @@ export function FieldFolders({ soil, orders, work, onSoil, onOrders, onWork }: {
     <section className="field-folders">
       {soil && <button className="folder" onClick={onSoil} disabled={!dates.length}><Icon name="soil" /><b>Análise de solo</b><span>{dates.length ? `${dates.length} ${dates.length === 1 ? 'análise' : 'análises'}` : 'Nenhuma'}</span>{dates.length > 0 && <small>Última em {br(dates.at(-1)!)}</small>}</button>}
       {orders && <button className="folder" onClick={onOrders}><Icon name="tool" /><b>Ordens de serviço</b><span>{orders.length ? times(orders.length) : 'Nenhuma'}</span>{orders.length > 0 && <small>Última em {br(orders[0].data)}</small>}</button>}
-      {work && <button className="folder" onClick={onWork} disabled={!work.n}><Icon name="pin" /><b>Serviços</b><span>{work.n ? `${work.n} ${work.n === 1 ? 'serviço' : 'serviços'}` : 'Nenhum'}</span>{work.n > 0 && <small>Último em {work.last}</small>}</button>}
+      {work && <button className="folder" onClick={onWork} disabled={!work.n}><Icon name="eye" /><b>Serviços</b><span>{work.n ? `${work.n} ${work.n === 1 ? 'serviço' : 'serviços'}` : 'Nenhum'}</span>{work.n > 0 && <small>Último em {work.last}</small>}</button>}
     </section>
   );
 }
@@ -109,7 +109,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
         {error && <p className="warn" role="alert">{error}</p>}
         {asked.length > 0 && <section className="os-asked"><h2>{asked.length === 1 ? '1 exclusão para autorizar' : `${asked.length} exclusões para autorizar`}</h2><ul>{asked.map((o) => <li key={o.id}><p><b>OS {o.numero}, {o.tipo}, {full(o)}</b>{br(o.data)}, {teamOf(o).join(', ')}, {span(hours(o))}</p><p>{o.exclusao!.nome} pediu: {o.exclusao!.motivo}</p><div className="row"><button className="danger" disabled={busy} onClick={() => setOk(o)}>Autorizar</button><button disabled={busy} onClick={() => answer(o, false)}>Recusar</button></div></li>)}</ul></section>}
         {adm && open.length > 0 && <section><h2>{open.length === 1 ? '1 ordem em aberto' : `${open.length} ordens em aberto`}</h2><OrderTable list={open} workOf={workOf} nameOf={nameOf} /></section>}
-        <div className="solo-title os-past-head"><div><h2>{adm ? 'Histórico por talhão e lugar' : 'Uma pasta por talhão ou lugar'}</h2><p className="solo-soft">Só as ordens já fechadas. Abra a pasta para ver tudo e procurar por data.</p></div>{report}</div>
+        <div className="solo-title os-past-head"><div><h2>{adm ? 'Histórico por talhão e lugar' : 'Ordens fechadas'}</h2><p className="solo-soft">Por talhão ou lugar.</p></div>{report}</div>
         {farms.map(({ farm, list }) => <section key={farm.id}>{farms.length > 1 && <h3>{farm.name}</h3>}<div className="blue-folders">{list.map((x) => folder(x.id, x.number, count(x.id)))}</div></section>)}
         {places.length > 0 && <section><h3>Outros lugares</h3><div className="blue-folders">{places.map((x) => <button key={x.id} onClick={() => pick(x.id)}><BlueFolder /><b>{x.name}</b><small>{[x.n > 0 && times(x.n), x.open > 0 && `${x.open} em aberto`].filter(Boolean).join(', ')}</small></button>)}</div></section>}
         {lost > 0 && <section><div className="blue-folders">{folder(GONE, 'Talhões excluídos', lost)}</div></section>}

@@ -12,16 +12,19 @@ export type Herd = ReturnType<typeof useHerd>;
 /** Animais e lotes da empresa, ao vivo. O operador recebe só se o Editor o liberou. */
 export function useHerd(user: User | null) {
   const able = !!user && !!cloud && hasPlugin(user, 'pecuaria'), boss = able && (user!.papel === 'ADM' || user!.papel === 'EDITOR'), worker = able && (user!.funcao === 'OPERADOR' || user!.funcao === 'TECNICO');
-  const [crew, setCrew] = useState(false), [animals, setAnimals] = useState<Animal[]>([]), [lots, setLots] = useState<Lot[]>([]), [ready, setReady] = useState(false), /** Entrou, mas não está liberado. */ [denied, setDenied] = useState(false), on = boss || (worker && crew), wait = useRef(0), seen = useRef(''), [turn, setTurn] = useState<Turn | null>(null), /** Um giro acabou de acontecer, aqui ou em outro aparelho. */ showTurn = useCallback((t: Turn) => { if (seen.current !== t.id) { seen.current = t.id; setTurn(t); } }, []);
+  const [crew, setCrew] = useState(false), [animals, setAnimals] = useState<Animal[]>([]), [lots, setLots] = useState<Lot[]>([]), [ready, setReady] = useState(false), /** Entrou, mas não está liberado. */ [denied, setDenied] = useState(false), on = boss || (worker && crew), wait = useRef(0), loadRef = useRef<() => void>(() => {}), seen = useRef(''), [turn, setTurn] = useState<Turn | null>(null), /** Um giro acabou de acontecer, aqui ou em outro aparelho. */ showTurn = useCallback((t: Turn) => { if (seen.current !== t.id) { seen.current = t.id; setTurn(t); } }, []);
   const load = useCallback(async () => {
     if (!able) return;
-    if (worker) { const { data, error } = await cloud!.from('pecuaria_equipe').select('usuario').eq('usuario', user!.id); if (error) return; setCrew(data.length > 0); setDenied(!data.length); if (!data.length) return; }
+    // sinal fraco: tenta de novo logo, em vez de esperar os dois minutos
+    const again = () => { clearTimeout(wait.current); wait.current = window.setTimeout(() => loadRef.current(), 5000); };
+    if (worker) { const { data, error } = await cloud!.from('pecuaria_equipe').select('usuario').eq('usuario', user!.id); if (error) return again(); setCrew(data.length > 0); setDenied(!data.length); if (!data.length) return; }
     else if (!boss) return;
     const [a, l] = await Promise.all([every<Animal>((from, to) => cloud!.from('animais').select('id,curral,area,lote,numero,nome,especie,raca,sexo,nascimento,mae,peso,saude,prenhe,parto_previsto,leite,carencia_ate,carne_ate,observacao,situacao,baixa_em').eq('situacao', 'ativo').order('id').range(from, to)), cloud!.from('lotes').select('id,curral,area,nome,especie,cabecas,fora,carencia_ate,carne_ate,ativo').order('nome')]);
     if (a) setAnimals(a.sort((x, y) => x.numero.localeCompare(y.numero, 'pt-BR', { numeric: true })));
     if (l.data) setLots(l.data as Lot[]);
-    if (a && l.data) setReady(true);
+    if (a && l.data) setReady(true); else again();
   }, [able, boss, worker, user?.id]);
+  loadRef.current = load;
   useEffect(() => {
     if (!able || (!boss && !worker)) { setDenied(able); setAnimals([]); setLots([]); return; }
     load();

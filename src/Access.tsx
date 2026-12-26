@@ -1,5 +1,6 @@
 import { Brand } from './Brand';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { More } from './More';
 import { cloud } from './cloud';
 import { APK, isMobile, SITE, VERSION } from './native';
 import { Icon } from './Icon';
@@ -216,10 +217,8 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
       {manage && <>
         {!own && !visit && <RoleSelect short value={p.funcao} options={[...(support ? ROLES_SUPPORT : ROLES_COMPANY).filter((x) => x !== 'VISITANTE'), ...(p.funcao === 'TECNICO' ? ['TECNICO'] : [])]} full={full} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} />}
         {locked.includes(p.id) && <button className="primary" disabled={busy} onClick={() => run({ acao: 'liberar_acesso', id: p.id })}>Liberar</button>}
-        <button disabled={busy} onClick={() => reset(p)}>{visit ? 'Outro número' : 'Nova senha'}</button>
-        <button disabled={busy} onClick={() => run({ acao: 'ativar_usuario', id: p.id, ativo: !p.ativo })}>{p.ativo ? 'Bloquear' : 'Desbloquear'}</button>
       </>}
-      {(!support || manage) && <button className="danger" disabled={busy || (!manage && asked.includes(p.id))} onClick={() => setAsking(p)}>{manage ? 'Excluir' : asked.includes(p.id) ? 'Exclusão pedida' : 'Pedir exclusão'}</button>}
+      <More of={p.nome} disabled={busy} items={[manage && { label: visit ? 'Outro número' : 'Nova senha', run: () => { reset(p); } }, manage && { label: p.ativo ? 'Bloquear' : 'Desbloquear', run: () => { run({ acao: 'ativar_usuario', id: p.id, ativo: !p.ativo }); } }, (!support || manage) && { label: manage ? 'Excluir' : asked.includes(p.id) ? 'Exclusão pedida' : 'Pedir exclusão', danger: true, disabled: !manage && asked.includes(p.id), run: () => setAsking(p) }]} />
     </>;
   }
 

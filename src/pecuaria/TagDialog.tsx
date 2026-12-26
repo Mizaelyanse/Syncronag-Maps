@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, useAction } from '../Access';
 import { isApp, SITE } from '../native';
 import { clean, save } from '../sealPdf';
@@ -10,6 +10,12 @@ type Tag = Pick<Animal, 'id' | 'numero' | 'nome' | 'especie' | 'sexo' | 'nascime
 /** Bezerro cresce, a placa fica: nela vai o nome da espécie adulta. */
 const under = (a: Tag, company: string) => [a.nome || kindName({ ...a, nascimento: null }), company];
 const file = (a: Tag) => `qr-${a.numero}`.replace(/[^\w-]+/g, '-').toLowerCase();
+
+/** Só o código, em tela. */
+export function TagCode({ id }: { id: string }) {
+  const m = useMemo(() => tagModules(tagLink(SITE, id)), [id]);
+  return <svg viewBox={`0 0 ${m.length} ${m.length}`} shapeRendering="crispEdges" aria-hidden="true"><path fill="#000" d={m.flatMap((r, y) => r.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ''))).join('')} /></svg>;
+}
 
 /** A placa inteira em um desenho de 1.000 por 1.400 pontos: fura em cima, número grande, código e nome. */
 function draw(c: HTMLCanvasElement, a: Tag, company: string) {

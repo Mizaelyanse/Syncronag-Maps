@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Confirm, Modal, useAction, values } from '../Access';
+import { More } from '../More';
 import { cloud } from '../cloud';
 import type { Depot } from './Exit';
 
@@ -25,9 +26,9 @@ export function Depots() {
   useEffect(() => { load(); }, [load]);
   const { busy, error, act } = useAction(load);
   return <section className="depots">
-    <div className="solo-title"><div><h3>Armazéns de destino</h3><p className="solo-soft">Para onde vão o leite e a colheita: cooperativa, armazém, laticínio. Na saída, o operador só escolhe os que estiverem aqui.</p></div><button className="primary" onClick={() => setForm({})}>Cadastrar armazém</button></div>
+    <div className="solo-title"><div><h3>Armazéns de destino</h3><p className="solo-soft">Para onde vão o leite e a colheita</p></div><button onClick={() => setForm({})}>Cadastrar armazém</button></div>
     {error && <p className="warn" role="alert">{error}</p>}
-    {!list ? <p className="solo-soft">Carregando.</p> : !list.length ? <p className="solo-soft">Nenhum armazém cadastrado.</p> : <ul className="solo-list">{list.map((d) => <li key={d.id} className={d.ativo ? '' : 'os-off'}><div><b>{d.nome}{!d.ativo && ' (desativado)'}</b>{d.cidade && <span>{d.cidade}</span>}</div><div className="acts"><button disabled={busy} onClick={() => setForm({ depot: d })}>Editar</button><button disabled={busy} onClick={() => act(async () => check((await cloud!.from('armazens').update({ ativo: !d.ativo }).eq('id', d.id)).error))}>{d.ativo ? 'Desativar' : 'Ativar'}</button><button className="danger" disabled={busy} onClick={() => setRemoving(d)}>Excluir</button></div></li>)}</ul>}
+    {!list ? <p className="solo-soft">Carregando.</p> : !list.length ? <p className="solo-soft">Nenhum armazém cadastrado.</p> : <ul className="solo-list">{list.map((d) => <li key={d.id} className={d.ativo ? '' : 'os-off'}><div><b>{d.nome}{!d.ativo && ' (desativado)'}</b>{d.cidade && <span>{d.cidade}</span>}</div><div className="acts"><button disabled={busy} onClick={() => setForm({ depot: d })}>Editar</button><More of={d.nome} disabled={busy} items={[{ label: d.ativo ? 'Desativar' : 'Ativar', run: () => act(async () => check((await cloud!.from('armazens').update({ ativo: !d.ativo }).eq('id', d.id)).error)) }, { label: 'Excluir', danger: true, run: () => setRemoving(d) }]} /></div></li>)}</ul>}
     {form && <DepotForm depot={form.depot} onSaved={load} onClose={() => setForm(null)} />}
     {removing && <Confirm title={`Excluir ${removing.nome}?`} text="Ele sai da lista de destinos. As saídas que já foram para ele continuam com o nome." ok="Excluir" onYes={() => act(async () => check((await cloud!.from('armazens').delete().eq('id', removing.id)).error))} onClose={() => setRemoving(null)} />}
   </section>;

@@ -1,6 +1,7 @@
 import { withoutSeason } from './presence';
 import { useState } from 'react';
 import { Modal } from './Access';
+import { More } from './More';
 import { formatHa, hectares } from './geo';
 import { isPerennial } from './planting';
 import { uid, type Crop, type Data } from './types';
@@ -44,7 +45,7 @@ export function Registry({ herd, data, recorded, change, onNewFarm, onOpenFarm, 
         {tab === 'farms' && <>
           <ul>{data.farms.map((f) => {
             const own = data.fields.filter((x) => x.farmId === f.id), pen = f.tipo === 'curral', spots = data.places.filter((p) => p.farmId === f.id).length;
-            return <li key={f.id}><div><b>{f.name}</b><span>{pen ? `Curral, ${spots} ${spots === 1 ? 'área ou ponto' : 'áreas e pontos'}` : `${own.length} ${own.length === 1 ? 'talhão' : 'talhões'}, ${formatHa(own.reduce((s, x) => s + hectares(x.geometry), 0))}`}</span></div><button onClick={() => onOpenFarm(f.id)}>Abrir no mapa</button><button disabled={!pen && data.farms.filter((x) => x.tipo !== 'curral').length < 2} onClick={() => onDeleteFarm(f.id)}>Excluir</button></li>;
+            return <li key={f.id}><div><b>{f.name}</b><span>{pen ? `Curral, ${spots} ${spots === 1 ? 'área ou ponto' : 'áreas e pontos'}` : `${own.length} ${own.length === 1 ? 'talhão' : 'talhões'}, ${formatHa(own.reduce((s, x) => s + hectares(x.geometry), 0))}`}</span></div><button onClick={() => onOpenFarm(f.id)}>Abrir no mapa</button><More of={f.name} items={[{ label: 'Excluir', danger: true, disabled: !pen && data.farms.filter((x) => x.tipo !== 'curral').length < 2, run: () => onDeleteFarm(f.id) }]} /></li>;
           })}</ul>
           <button onClick={onNewFarm}>{herd ? 'Nova fazenda ou curral' : 'Nova fazenda'}</button>
         </>}

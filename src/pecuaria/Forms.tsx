@@ -5,7 +5,6 @@ import { parseNum } from '../num';
 import { Pick } from '../painel/Pick';
 import { placeTitle } from '../placeTypes';
 import type { Place } from '../types';
-import { shrink } from '../logo';
 import { animalTitle, EVENTS, farmDay, HEALTH, herdFail, kindName, SPECIES, type Animal, type EventKind, type Health, type Herd, type Lot, type Medicine, type Pen, type Species } from './store';
 
 export type Goal = { animal: Animal } | { lot: Lot };
@@ -110,13 +109,4 @@ export function LotForm({ lot, pens, here, areas, onSaved, onClose }: { lot?: Lo
       </form>
     </Modal>
   );
-}
-
-/** Foto do animal, reduzida no aparelho. */
-export function Photo({ animal, manage }: { animal: Animal; manage: boolean }) {
-  const [image, setImage] = useState<string | null>(null), { busy, error, act } = useAction(async () => {});
-  useEffect(() => { let on = true; cloud!.from('pecuaria_fotos').select('imagem').eq('dono', animal.id).maybeSingle().then(({ data }) => { if (on) setImage(data?.imagem ?? null); }); return () => { on = false; }; }, [animal.id]);
-  const choose = (f?: File) => { if (f) act(async () => { const url = await shrink(f, true); herdFail((await cloud!.from('pecuaria_fotos').upsert({ dono: animal.id, imagem: url })).error); setImage(url); }); };
-  return <div className="herd-photo">{image ? <img src={image} alt={`Foto: ${animalTitle(animal)}`} /> : <span aria-hidden="true">{animal.numero}</span>}
-    {manage && <label className="button">{busy ? 'Enviando' : image ? 'Trocar foto' : 'Pôr foto'}<input type="file" accept="image/*" hidden disabled={busy} onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ''; }} /></label>}{error && <small role="alert">{error}</small>}</div>;
 }
