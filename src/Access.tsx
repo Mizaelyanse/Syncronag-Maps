@@ -51,6 +51,7 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
         <button type="button" className="visit" onClick={() => setVisiting(company)}>Entrar como visitante</button>
         <button type="button" className="link" onClick={() => setRecovering(true)}>Esqueci a senha ou o usuário</button>
         {!isMobile && <button type="button" className="link" onClick={onDemo}>Ver demonstração sem entrar</button>}
+        <a className="link" href="./?selo=">Conferir documento</a>
         <button type="button" className="link" onClick={() => setTerms(true)}>Termos e privacidade</button>
         {APK && <a className="apk" href={APK}>Baixar o aplicativo Android</a>}
       </form>

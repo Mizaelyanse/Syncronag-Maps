@@ -29,23 +29,24 @@ export async function fingerprint(bytes: Uint8Array): Promise<string> {
 }
 export type Seal = { codigo: string; conteudo: string; gerado_em: string };
 
-/** Folha A4 deitada: a empresa em destaque, e a autenticação da Syncronag, menor, no canto direito. */
+/** Folha A4 em pé: a empresa em destaque, e a autenticação da Syncronag, menor, no canto direito. */
 export async function reportPdf(r: Report, seal: Seal): Promise<Uint8Array> {
   const [{ jsPDF }, { autoTable }, brand, mark] = await Promise.all([import('jspdf'), import('jspdf-autotable'), fetchLogo(r.company).catch(() => null), png('./marca-clara.svg', 300)]);
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }), W = 297, M = 12;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }), W = 210, M = 11;
   const say = (t: string, x: number, y: number, size: number, bold = false, color = 40, font = 'helvetica') => { doc.setFont(font, bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(color); doc.text(clean(t), x, y); };
   doc.setProperties({ title: `Relatório de ordens de serviço ${seal.codigo}`, author: 'Syncronag', subject: r.companyName });
   // a empresa
-  const logo = brand && (await png(brand, 480)), lw = logo ? Math.min(58, 32 * logo.ratio) : 0, lh = logo ? lw / logo.ratio : 0, tx = logo ? M + lw + 7 : M;
+  const logo = brand && (await png(brand, 480)), lw = logo ? Math.min(36, 32 * logo.ratio) : 0, lh = logo ? lw / logo.ratio : 0, tx = logo ? M + lw + 5 : M;
   if (logo) doc.addImage(logo.data, 'PNG', M, 10 + (32 - lh) / 2, lw, lh);
-  const BOX = 101, bx = W - M - BOX, room = bx - tx - 6;
-  let size = 24;
+  const BOX = 80, bx = W - M - BOX, room = bx - tx - 5;
+  let size = 20;
   doc.setFont('helvetica', 'bold');
-  while (size > 13 && doc.setFontSize(size).getTextWidth(clean(r.companyName)) > room) size--;
-  const name = (doc.setFontSize(size).splitTextToSize(clean(r.companyName), room) as string[]).slice(0, 2), ny = name.length > 1 ? 18 : 22;
+  while (size > 14 && doc.setFontSize(size).getTextWidth(clean(r.companyName)) > room - 1.5) size--;
+  const name = (doc.setFontSize(size).splitTextToSize(clean(r.companyName), room) as string[]).slice(0, 2), ny = name.length > 1 ? 17 : 20;
   name.forEach((t, i) => say(t, tx, ny + i * size * 0.42, size, true, 25));
-  say('Relatório de ordens de serviço', tx, ny + (name.length - 1) * size * 0.42 + 8, 13, false, 70);
-  say(`Emitido em ${new Date(seal.gerado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}, por ${r.by}`, tx, ny + (name.length - 1) * size * 0.42 + 14, 9, false, 110);
+  say('Relatório de ordens de serviço', tx, ny + (name.length - 1) * size * 0.42 + 7, 9.5, false, 70);
+  const at = new Date(seal.gerado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }), ey = ny + (name.length - 1) * size * 0.42 + 12;
+  say(`Emitido em ${at}`, tx, ey, 8, false, 110); say(`por ${r.by}`, tx, ey + 4, 8, false, 110);
   // a autenticação, menor, no canto
   doc.setDrawColor(205, 196, 184); doc.setFillColor(251, 249, 245); doc.roundedRect(bx, 10, BOX, 32, 2, 2, 'FD');
   const code = modules(linkOf(seal.codigo)), q = 24 / code.length, qx = bx + BOX - 27.5, qy = 12.2;
@@ -53,41 +54,44 @@ export async function reportPdf(r: Report, seal: Seal): Promise<Uint8Array> {
   code.forEach((line, y) => line.forEach((on, x) => { if (on) doc.rect(qx + x * q, qy + y * q, q + 0.02, q + 0.02, 'F'); }));
   doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(95); doc.text('Aponte a câmera', qx + 12, 40, { align: 'center' });
   if (mark) doc.addImage(mark.data, 'PNG', bx + 3, 12, 9, 9);
-  say('Syncronag', bx + 14, 15.8, 10.5, true); say('Responsável pela emissão deste relatório', bx + 14, 19.8, 7, false, 95);
-  say('Chave de autenticidade', bx + 3, 25.6, 7, false, 95); say(seal.codigo, bx + 3, 30.4, 11.5, true, 20, 'courier');
+  say('Syncronag', bx + 14, 15, 10, true); say('Responsável pela emissão', bx + 14, 18.4, 6.8, false, 95); say('deste relatório', bx + 14, 21.3, 6.8, false, 95);
+  say('Chave de autenticidade', bx + 3, 26, 6.8, false, 95); say(seal.codigo, bx + 3, 30.6, 11, true, 20, 'courier');
   say(`E-mail: ${MAIL}`, bx + 3, 35.4, 7.5, false, 60); say(`WhatsApp: ${PHONE}`, bx + 3, 39.2, 7.5, false, 60);
   const lines = doc.setFont('helvetica', 'normal').setFontSize(9.5).splitTextToSize(clean(r.filters.join('.  ')), W - 2 * M) as string[];
   doc.setTextColor(80); doc.text(lines, M, 49);
   // os totais, em caixas
   const sum = sumCosts(r.orders), total = r.orders.reduce((n, o) => n + hours(o), 0), diesel = r.orders.reduce((n, o) => n + fuel(o), 0), top = 48 + lines.length * 4.4;
-  const boxes: [string, string][] = [['Ordens', String(r.orders.length)], ['Horas de serviço', span(total)], ['Diesel gasto', litres(diesel)], ...(r.costs ? [['Mão de obra', money(sum.mao)], ['Custo do diesel', money(sum.diesel)], ['Produtos', money(sum.produtos)], ['Custo total', money(sum.total)]] as [string, string][] : [])];
-  const w = (W - 2 * M - (boxes.length - 1) * 3) / boxes.length;
-  boxes.forEach(([name, v], i) => { const x = M + i * (w + 3), last = r.costs && i === boxes.length - 1; doc.setDrawColor(last ? 240 : 215, last ? 138 : 208, last ? 26 : 198); doc.setFillColor(last ? 254 : 249, last ? 243 : 247, last ? 229 : 243); doc.roundedRect(x, top, w, 15, 1.6, 1.6, 'FD'); say(name, x + 3, top + 5.2, 8.5, false, 95); say(v, x + 3, top + 11.6, 12.5, true); });
-  const styles = { font: 'helvetica', fontSize: 8, cellPadding: 1.5, overflow: 'linebreak', lineColor: 215, textColor: 40 } as const, head = { fillColor: [240, 138, 26], textColor: [31, 18, 6] } as { fillColor: [number, number, number]; textColor: [number, number, number] };
+  const lineOf = (list: [string, string][], y: number) => { const w = (W - 2 * M - (list.length - 1) * 3) / list.length; list.forEach(([name, v], i) => { const x = M + i * (w + 3), last = name === 'Custo total'; doc.setDrawColor(last ? 240 : 215, last ? 138 : 208, last ? 26 : 198); doc.setFillColor(last ? 254 : 249, last ? 243 : 247, last ? 229 : 243); doc.roundedRect(x, y, w, 14, 1.6, 1.6, 'FD'); say(name, x + 3, y + 5, 8, false, 95); say(v, x + 3, y + 11, 12, true); }); };
+  lineOf([['Ordens', String(r.orders.length)], ['Horas de serviço', span(total)], ['Diesel gasto', litres(diesel)]], top);
+  if (r.costs) lineOf([['Mão de obra', money(sum.mao)], ['Custo do diesel', money(sum.diesel)], ['Produtos', money(sum.produtos)], ['Custo total', money(sum.total)]], top + 17);
+  const styles = { font: 'helvetica', fontSize: 7.5, cellPadding: 1.4, overflow: 'linebreak', lineColor: 215, textColor: 40 } as const, head = { fillColor: [240, 138, 26], textColor: [31, 18, 6] } as { fillColor: [number, number, number]; textColor: [number, number, number] };
   autoTable(doc, {
-    startY: top + 20, margin: { left: M, right: M, bottom: 14 }, theme: 'grid', styles, headStyles: head, alternateRowStyles: { fillColor: [249, 247, 243] }, rowPageBreak: 'avoid',
-    columnStyles: { 0: { cellWidth: 19 }, 1: { cellWidth: 14 }, 2: { cellWidth: 21 }, 3: { cellWidth: 25 }, 4: { cellWidth: 29 }, 5: { cellWidth: 31 }, 6: { cellWidth: 16 }, 7: { cellWidth: 20 }, 8: { cellWidth: 15 }, 9: { cellWidth: r.costs ? 32 : 40 }, ...(r.costs && { 11: { cellWidth: 22, halign: 'right' as const } }) },
-    head: [[...HEAD, ...(r.costs ? ['Custo'] : [])].map(clean)], body: r.orders.map((o) => [...row(r, o), ...(r.costs ? [cost(o) === null ? '' : money(cost(o)!)] : [])].map(clean)),
+    startY: top + (r.costs ? 36 : 19), margin: { left: M, right: M, bottom: 16 }, theme: 'grid', styles, headStyles: head, alternateRowStyles: { fillColor: [249, 247, 243] }, rowPageBreak: 'avoid',
+    // em pé cabe menos: a OS vai com a data, a máquina com o serviço, o horímetro com as horas e a observação com os produtos
+    columnStyles: { 0: { cellWidth: 19 }, 1: { cellWidth: 19 }, 2: { cellWidth: r.costs ? 35 : 42 }, 3: { cellWidth: 23 }, 4: { cellWidth: 25.5 }, 5: { cellWidth: 14 }, ...(r.costs && { 7: { cellWidth: 21, halign: 'right' as const } }) },
+    head: [['Data e OS', 'Talhão ou lugar', 'Serviço e máquina', 'Funcionário', 'Horas e horímetro', 'Diesel', 'Produtos e observação', ...(r.costs ? ['Custo'] : [])].map(clean)],
+    body: r.orders.map((o) => { const x = row(r, o), join = (...l: string[]) => l.filter(Boolean).join('\n'); return [join(x[0], `OS ${x[1]}`), x[2], join(x[3], x[5]), x[4], join(x[6], x[7]), x[8], join(x[9], x[10]), ...(r.costs ? [cost(o) === null ? '' : money(cost(o)!)] : [])].map(clean); }),
   });
   // resumo por lugar
   const places = [...new Set(r.orders.map(r.placeOf))].map((name) => ({ name, of: r.orders.filter((o) => r.placeOf(o) === name) })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
   if (places.length > 1) {
     let y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
-    if (y > 178) { doc.addPage(); y = 18; }
+    if (y > 262) { doc.addPage(); y = 18; }
     say('Resumo por talhão ou lugar', M, y, 12, true);
-    autoTable(doc, { startY: y + 3, margin: { left: M, right: M, bottom: 14 }, theme: 'grid', tableWidth: r.costs ? 170 : 125, styles, headStyles: head, head: [['Talhão ou lugar', 'Ordens', 'Horas', 'Diesel', ...(r.costs ? ['Custo'] : [])].map(clean)],
+    autoTable(doc, { startY: y + 3, margin: { left: M, right: M, bottom: 16 }, theme: 'grid',  styles, headStyles: head, head: [['Talhão ou lugar', 'Ordens', 'Horas', 'Diesel', ...(r.costs ? ['Custo'] : [])].map(clean)],
       body: places.map((p) => [p.name, String(p.of.length), span(p.of.reduce((n, o) => n + hours(o), 0)), litres(p.of.reduce((n, o) => n + fuel(o), 0)), ...(r.costs ? [money(sumCosts(p.of).total)] : [])].map(clean)) });
   }
   // como conferir, no fim do documento
   let end = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
-  if (end > 172) { doc.addPage(); end = 16; }
-  doc.setDrawColor(205, 196, 184); doc.setFillColor(251, 249, 245); doc.roundedRect(M, end, W - 2 * M, 23.5, 2, 2, 'FD');
+  if (end > 255) { doc.addPage(); end = 16; }
+  doc.setDrawColor(205, 196, 184); doc.setFillColor(251, 249, 245); doc.roundedRect(M, end, W - 2 * M, 28, 2, 2, 'FD');
   say('Como conferir se este relatório é verdadeiro', M + 4, end + 5.6, 9.5, true);
-  say(`Aponte a câmera para o código do início, ou abra ${linkOf(seal.codigo)}. A página mostra os totais originais e diz se o arquivo foi alterado.`, M + 4, end + 10.4, 8, false, 70);
-  say(`Se preferir, envie a chave para ${MAIL} ou para o WhatsApp ${PHONE}, e nós conferimos para você.`, M + 4, end + 15, 8, false, 70);
-  say(`Impressão digital do conteúdo (SHA-256): ${seal.conteudo}`, M + 4, end + 19.6, 7.5, false, 110);
+  say('Aponte a câmera para o código do início, ou abra o Syncronag Maps, toque em Conferir documento e digite a chave.', M + 4, end + 10.4, 8, false, 70);
+  say(`Endereço: ${linkOf(seal.codigo)}`, M + 4, end + 14.8, 8, false, 70);
+  say(`Se preferir, envie a chave para ${MAIL} ou para o WhatsApp ${PHONE}, e nós conferimos.`, M + 4, end + 19.2, 8, false, 70);
+  say(`Impressão digital do conteúdo (SHA-256): ${seal.conteudo}`, M + 4, end + 23.8, 7.5, false, 110);
   const pages = doc.getNumberOfPages();
-  for (let n = 1; n <= pages; n++) { doc.setPage(n); if (mark) doc.addImage(mark.data, 'PNG', M, 199.6, 4.6, 4.6); say(`Syncronag. Chave ${seal.codigo}. ${MAIL}, WhatsApp ${PHONE}`, M + 6.5, 203, 8, false, 110); say(`Página ${n} de ${pages}`, W - M - 22, 203, 8, false, 110); }
+  for (let n = 1; n <= pages; n++) { doc.setPage(n); if (mark) doc.addImage(mark.data, 'PNG', M, 285.6, 4.6, 4.6); say(`Syncronag. Chave ${seal.codigo}. ${MAIL}, WhatsApp ${PHONE}`, M + 6.5, 289, 8, false, 110); say(`Página ${n} de ${pages}`, W - M - 20, 289, 8, false, 110); }
   return new Uint8Array(doc.output('arraybuffer'));
 }
 

@@ -96,8 +96,11 @@ export function VerifyScreen({ code }: { code: string }) {
   const [value, setValue] = useState(code);
   const [result, setResult] = useState<Check | null | undefined>(undefined);
   const [state, setState] = useState<'' | 'busy' | 'error'>('');
-  async function check(c: string) {
-    if (!c.trim()) return;
+  async function check(typed: string) {
+    // com ou sem os traços, com espaço, minúscula: é a mesma chave
+    const raw = typed.toUpperCase().replace(/[^A-Z0-9]/g, ''), c = raw.length === 16 ? raw.match(/.{4}/g)!.join('-') : typed.trim();
+    if (!c) return;
+    setValue(c);
     setState('busy');
     const { data, error } = await cloud!.rpc('verificar_selo', { p_codigo: c });
     setState(error ? 'error' : '');
@@ -108,7 +111,8 @@ export function VerifyScreen({ code }: { code: string }) {
     <div className="login">
       <form className="wide" onSubmit={(e: FormEvent) => { e.preventDefault(); check(value); }}>
         <div className="terms-head"><Brand size={44} /><h1>Conferir documento</h1></div>
-        <label>Chave ou selo<input value={value} onChange={(e) => setValue(e.target.value)} placeholder="XXXX-XXXX-XXXX-XXXX" autoCapitalize="characters" maxLength={19} /></label>
+        <label>Chave ou selo<input value={value} onChange={(e) => setValue(e.target.value)} placeholder="XXXX-XXXX-XXXX-XXXX" autoCapitalize="characters" autoComplete="off" autoFocus={!code} maxLength={24} /></label>
+        {result === undefined && <p className="file-note">A chave está no canto do relatório, ao lado do logo da Syncronag, e no rodapé de todas as páginas.</p>}
         <button className="primary" disabled={state === 'busy'}>{state === 'busy' ? 'Conferindo' : 'Conferir'}</button>
         {state === 'error' && <p className="warn" role="alert">Não consegui conferir. Verifique a internet e tente de novo.</p>}
         {state === '' && result === null && <p className="warn" role="alert">Esta chave não existe. Confira se digitou igual ao documento. Se estiver igual, o documento não foi emitido pela Syncronag.</p>}
@@ -145,8 +149,8 @@ export function VerifyScreen({ code }: { code: string }) {
             <FileCheck key={result.codigo} hash={result.arquivo!} />
           </div>
         )}
-        {state === '' && result !== undefined && <div className="ask-us"><b>Ficou com dúvida? Fale com a Syncronag</b><a className="button" target="_blank" rel="noreferrer" href={whats(`Olá! Quero conferir a autenticidade do documento com a chave ${value.trim().toUpperCase()}.`)}>WhatsApp {PHONE}</a><a className="button" href={mailTo(`Conferir documento ${value.trim().toUpperCase()}`)}>{MAIL}</a></div>}
-        <a href={SITE}>Ir para o Syncronag Maps</a>
+        <div className="ask-us"><b>Ficou com dúvida? Fale com a Syncronag</b><a className="button" target="_blank" rel="noreferrer" href={whats(value.trim() ? `Olá! Quero conferir a autenticidade do documento com a chave ${value.trim().toUpperCase()}.` : 'Olá! Quero conferir a autenticidade de um documento.')}>WhatsApp {PHONE}</a><a className="button" href={mailTo(`Conferir documento ${value.trim().toUpperCase()}`.trim())}>{MAIL}</a></div>
+        <a href="./">Ir para o Syncronag Maps</a>
       </form>
     </div>
   );

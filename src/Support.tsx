@@ -156,6 +156,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
         { icon: 'bell', label: 'Início e notificações', run: () => go('home'), count: bellCount },
         { icon: 'file', label: 'Nova empresa', run: () => go('new') },
         { icon: 'users', label: 'Equipe de suporte', run: () => go({ codigo: 'syncronag' }) },
+        { icon: 'lock', label: 'Conferir documento', run: () => { location.href = './?selo='; } },
         'line',
         { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
         { icon: 'key', label: 'Trocar senha', run: onPassword },
