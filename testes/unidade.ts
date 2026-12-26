@@ -13,6 +13,8 @@ import { daysLeft, satelliteSources } from '../src/satellite';
 import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, unpack } from '../src/servico/paint';
 import { newRun, step, tick } from '../src/servico/run';
 import { pct } from '../src/servico/paint';
+import { matches } from '../src/painel/Pick';
+import { targetArgs, targetProblem } from '../src/painel/Exit';
 import { amountOf, fillOf, isLow, kiloOf } from '../src/painel/tanks';
 import { coordinates, findPlaces } from '../src/find';
 import { forestCutter, labelOf } from '../src/forest';
@@ -479,4 +481,14 @@ test('pastas de lugar: o mesmo nome é a mesma pasta, com ou sem maiúscula', ()
   assert.equal(folderOf(o('CURRAL')), f[0].id);
   assert.equal(folderOf(o(null)), 'f1');
   assert.equal(tidy('  casa   de  máquinas '), 'Casa de máquinas');
+});
+
+test('destino da saída: acha escrevendo, e cada tonel pede o seu', () => {
+  const l = [{ id: '1', name: 'John Deere (37)', hint: 'Trator', also: '37' }, { id: '2', name: 'Massey 4275', hint: 'Trator', also: '12' }, { id: '3', name: 'Caminhão Mercedes', hint: 'Caminhão', also: 'ABC-1D37' }], f = (t: string) => matches(l, t).map((x) => x.id).join('');
+  assert.deepEqual([f(''), f('jo'), f('37'), f('trator'), f('caminhao'), f('deere john'), f('zzz')], ['', '1', '13', '12', '3', '1', '']);
+  assert.deepEqual([targetProblem('combustivel', '', ''), targetProblem('leite', '', ''), targetProblem('beneficiamento', ' ', '')].map(Boolean), [true, true, true]);
+  assert.deepEqual([targetProblem('colheita', 'x', ''), targetProblem('leite', 'perda', 'Azedou')], ['', '']);
+  assert.ok(targetProblem('leite', 'perda', ' '));
+  assert.deepEqual(targetArgs('beneficiamento', ' Curral '), { p_maquina: null, p_armazem: null, p_destino: 'Curral' });
+  assert.deepEqual(targetArgs('leite', 'a1'), { p_maquina: null, p_armazem: 'a1', p_destino: '' });
 });

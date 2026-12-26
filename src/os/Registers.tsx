@@ -2,16 +2,17 @@ import { useState } from 'react';
 import { Confirm, Modal, useAction, values } from '../Access';
 import { cloud } from '../cloud';
 import type { User } from '../session';
+import { Depots } from '../painel/Depots';
 import { hasPlugin } from '../pluginCatalog';
 import { useOperators, type Operator } from '../servico/store';
 import { num } from '../solo/store';
 import { Page } from './Page';
 import { check, MACHINES, money, parseNum, TOOLS, typed, useSetup, WIDE_MACHINES, type Machine, type Worker } from './store';
 
-type Tab = 'workers' | 'maquina' | 'implemento';
-const TABS: Record<Tab, string> = { workers: 'Funcionários', maquina: 'Máquinas e veículos', implemento: 'Implementos' };
-const ADD: Record<Tab, string> = { workers: 'Cadastrar funcionário', maquina: 'Cadastrar máquina', implemento: 'Cadastrar implemento' };
-const NONE: Record<Tab, string> = { workers: 'Nenhum funcionário cadastrado.', maquina: 'Nenhuma máquina cadastrada.', implemento: 'Nenhum implemento cadastrado.' };
+type Tab = 'workers' | 'maquina' | 'implemento' | 'armazens';
+const TABS: Record<Tab, string> = { workers: 'Funcionários', maquina: 'Máquinas e veículos', implemento: 'Implementos', armazens: 'Armazéns' };
+const ADD: Record<Tab, string> = { workers: 'Cadastrar funcionário', maquina: 'Cadastrar máquina', implemento: 'Cadastrar implemento', armazens: '' };
+const NONE: Record<Tab, string> = { workers: 'Nenhum funcionário cadastrado.', maquina: 'Nenhuma máquina cadastrada.', implemento: 'Nenhum implemento cadastrado.', armazens: '' };
 
 /** Um número digitado, ou vazio. Recusa o que não for número. */
 export function amount(text: string, what: string): number | null {
@@ -33,14 +34,16 @@ export function Registers({ user, back, onBack }: { user: User; back: string; on
     : setup.machines.filter((m) => m.classe === tab).map((m) => ({ ...m, text: [m.tipo, m.identificacao, m.horimetro !== null && `horímetro ${num(m.horimetro, 1)}`, m.consumo !== null && `${num(m.consumo)} L por hora`, m.largura !== null && `${num(m.largura, 1)} m de largura`], edit: () => setForm({ machine: m }) }));
   return (
     <Page icon="list" title="Cadastros" back={back} onBack={onBack}>
-      <div className="tabs" role="tablist">{(Object.keys(TABS) as Tab[]).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}</button>)}</div>
+      <div className="tabs" role="tablist">{(Object.keys(TABS) as Tab[]).filter((t) => t !== 'armazens' || hasPlugin(user, 'toneis')).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}</button>)}</div>
+      {tab === 'armazens' ? <Depots /> : <>
       <div className="solo-title"><p className="solo-soft">{tab === 'workers' ? 'Você informa o salário no cadastro. Depois de salvo, só o administrador vê o valor.' : tab === 'maquina' ? 'O horímetro acompanha sozinho a última ordem lançada.' : 'Grade, plantadeira, roçadeira e o que mais a máquina puxa. Com a largura, a pintura do talhão já sai certa.'}</p><button className="primary" disabled={!setup} onClick={() => setForm({})}>{ADD[tab]}</button></div>
       {failed && <p className="warn">Não consegui carregar. Verifique a internet.</p>}
       {error && <p className="warn" role="alert">{error}</p>}
       {!setup ? !failed && <p className="solo-soft">Carregando.</p> : !rows.length ? <p className="solo-soft">{NONE[tab]}</p> : (
         <ul className="solo-list">{rows.map((r) => <li key={r.id} className={r.ativo ? '' : 'os-off'}><div><b>{r.nome}{!r.ativo && ' (desativado)'}</b><span>{r.text.filter(Boolean).join(', ')}</span></div>
           <div className="acts"><button disabled={busy} onClick={r.edit}>Editar</button><button disabled={busy} onClick={() => act(async () => check((await cloud!.from(table).update({ ativo: !r.ativo }).eq('id', r.id)).error))}>{r.ativo ? 'Desativar' : 'Ativar'}</button><button className="danger" disabled={busy} onClick={() => setRemoving(r)}>Excluir</button></div></li>)}</ul>)}
-      {form && (tab === 'workers' ? <WorkerForm operators={withOps ? operators : undefined} worker={form.worker} wage={setup?.wages.find((x) => x.funcionario === form.worker?.id)} adm={adm} reload={load} onClose={() => setForm(null)} /> : <MachineForm classe={tab} machine={form.machine} reload={load} onClose={() => setForm(null)} />)}
+      </>}
+      {form && tab !== 'armazens' && (tab === 'workers' ? <WorkerForm operators={withOps ? operators : undefined} worker={form.worker} wage={setup?.wages.find((x) => x.funcionario === form.worker?.id)} adm={adm} reload={load} onClose={() => setForm(null)} /> : <MachineForm classe={tab} machine={form.machine} reload={load} onClose={() => setForm(null)} />)}
       {removing && <Confirm title={`Excluir ${removing.nome}?`} text="Só dá para excluir o que nunca foi usado em uma ordem de serviço. O que já foi usado pode ser desativado." ok="Excluir" onYes={() => act(async () => check((await cloud!.from(table).delete().eq('id', removing.id)).error))} onClose={() => setRemoving(null)} />}
     </Page>
   );

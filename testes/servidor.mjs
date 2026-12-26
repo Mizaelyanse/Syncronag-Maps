@@ -419,6 +419,14 @@ async function main() {
   check('diesel: entrada sem preço e saída de operador sem frota são barradas', (await mover(ed, 'entrada', 10, { p_preco: null })).s >= 400 && (await mover(tec, 'saida', 10, { p_maquina: null })).s >= 400 && (await mover(tec, 'saida', 10, { p_maquina: crypto.randomUUID() })).s >= 400);
   const olha = async (t, x) => (await req(`/rest/v1/${x}?select=empresa`, { t })).j?.length;
   check('diesel: operador vê a frota, mas não vê preço', (await call(tec, 'frotas')).j.length > 0 && (await call(admB, 'frotas')).j.length === 0 && (await olha(tec, 'tonel_custos')) === 0 && (await olha(tec, 'tonel_precos')) === 0 && (await olha(adm, 'tonel_precos')) === 1 && (await olha(admB, 'tonel_custos')) === 0);
+  // leite e colheita saem para um armazém cadastrado; a ração, para um lugar da fazenda
+  const arm = crypto.randomUUID(), poe = (t, id, nome) => req('/rest/v1/armazens', { t, method: 'POST', body: { id, nome } }), novoTq = async (nome, tipo) => (await tonel(ed, 'POST', { nome, tipo, capacidade: 900, liberados: [oper] })).j[0].id, tl = await novoTq('Zz leite', 'leite'), tr = await novoTq('Zz racao', 'beneficiamento');
+  const move = (t, k, tipo, x = {}) => call(t, 'tonel_mover', { p_id: crypto.randomUUID(), p_tonel: k, p_tipo: tipo, p_quilos: tipo === 'entrada' ? 100 : 5, p_data: new Date().toISOString().slice(0, 10), ...x });
+  await move(ed, tl, 'entrada'); await move(ed, tr, 'entrada');
+  check('armazém: só o Editor cadastra', (await poe(ed, arm, 'Zz Coop')).s < 300 && (await poe(adm, crypto.randomUUID(), 'Zz A')).s >= 400 && (await poe(tec, crypto.randomUUID(), 'Zz B')).s >= 400 && (await olha(tec, 'armazens')) === 1 && (await olha(admB, 'armazens')) === 0);
+  check('leite: só sai para armazém cadastrado', (await move(tec, tl, 'saida')).s >= 400 && (await move(tec, tl, 'saida', { p_armazem: crypto.randomUUID() })).s >= 400 && (await move(tec, tl, 'saida', { p_armazem: arm })).s < 300);
+  check('ração: precisa do destino', (await move(tec, tr, 'saida')).s >= 400 && (await move(tec, tr, 'saida', { p_destino: 'Zz curral' })).s < 300);
+  for (const k of [tl, tr]) await req(`/rest/v1/toneis?id=eq.${k}`, { t: ed, method: 'DELETE' });
   const baixo = async (t) => (await req('/rest/v1/avisos?select=titulo&titulo=like.Diesel*', { t })).j.length;
   check('diesel baixo: avisa só o ADM, uma vez', (await mover(tec, 'saida', 10)).s < 300 && (await baixo(adm)) === 1 && (await baixo(tec)) === 0 && (await baixo(admB)) === 0);
   // cronograma: guarda sem mandar, e manda tudo de uma vez
