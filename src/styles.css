@@ -532,3 +532,5 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; backgrou
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib { max-width: min(400px, calc(100% - 20px)); }
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib-inner { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib:hover .maplibregl-ctrl-attrib-inner { white-space: normal; }
+
+.file-check { margin-top: 14px; padding-top: 12px; border-top: 1px solid #fff4; } .file-check input { width: 100%; } .file-check .file-note { margin: 5px 0 0; font-size: 14px; color: var(--soft); } .file-ok { margin: 10px 0 0; padding: 9px 12px; border-radius: 7px; background: #fff; color: #1d5a22; font-weight: 700; } .ask-us { display: grid; gap: 8px; } .ask-us .button { text-align: center; }

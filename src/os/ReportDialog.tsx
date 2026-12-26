@@ -7,13 +7,13 @@ import type { Data } from '../types';
 import type { User } from '../session';
 import { seasonOf } from '../presence';
 import { PdfView } from '../solo/PdfView';
-import { reportCsv, reportFile, reportPdf, type Report } from './reportPdf';
+import { reportCsv, reportFile, sealedReport, type Report } from './reportPdf';
 import { folderOf, hours, inPeriod, money, placeFolders, plus, span, sumCosts, teamOf, today, type Order } from './store';
 
 const by = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { numeric: true });
 /** Escolher o que entra no relatório de ordens fechadas e baixar em PDF ou planilha. */
 export function ReportDialog({ data, user, orders, start, onClose }: { data: Data; user: User; /** Só as fechadas. */ orders: Order[]; /** O que já estava filtrado na pasta aberta. */ start: { place?: string; from?: string; to?: string; kind?: string }; onClose: () => void }) {
-  const [v, setV] = useState({ from: start.from ?? '', to: start.to ?? '', season: '', place: start.place ?? '', who: '', kind: start.kind ?? '', style: '', machine: '' }), [view, setView] = useState<Uint8Array | null>(null);
+  const [v, setV] = useState({ from: start.from ?? '', to: start.to ?? '', season: '', place: start.place ?? '', who: '', kind: start.kind ?? '', style: '', machine: '' }), [view, setView] = useState<Uint8Array | null>(null), [key, setKey] = useState('');
   const set = (p: Partial<typeof v>) => setV((o) => ({ ...o, ...p })), { busy, error, act } = useAction(async () => {}), adm = user.papel === 'ADM', now = today(), first = `${now.slice(0, 8)}01`, before = plus(first, -1);
   const folders = useMemo(() => placeFolders(orders), [orders]), fieldName = (id: string) => data.fields.find((f) => f.id === id)?.number, placeOf = (o: Order) => o.local ? folders.find((f) => f.id === folderOf(o))?.name ?? o.local : fieldName(o.campo) ? `Talhão ${fieldName(o.campo)}` : 'Talhão excluído';
   const uniq = (l: string[]) => [...new Set(l.filter(Boolean))].sort(by), people = useMemo(() => uniq(orders.flatMap(teamOf)), [orders]), kinds = useMemo(() => uniq(orders.map((o) => o.tipo)), [orders]), machines = useMemo(() => uniq(orders.map((o) => o.maquina_nome)), [orders]);
@@ -22,7 +22,7 @@ export function ReportDialog({ data, user, orders, start, onClose }: { data: Dat
   const placeName = v.place && (folders.find((f) => f.id === v.place)?.name ?? (fieldName(v.place) ? `Talhão ${fieldName(v.place)}` : 'Talhões excluídos'));
   const report = (): Report => ({ company: user.empresa, companyName: user.empresaNome, by: user.nome, costs: adm, orders: list, placeOf, filters: [
     v.from || v.to ? `Período: ${v.from ? `de ${br(v.from)}` : 'do início'} ${v.to ? `até ${br(v.to)}` : 'até hoje'}` : 'Período: todas as datas', v.season && `Safra: ${data.seasons.find((s) => s.id === v.season)?.name}`, placeName && `Lugar: ${placeName}`, v.who && `Funcionário: ${v.who}`, v.kind && `Serviço: ${v.kind}`, v.style && `Tipo: ${v.style === 'bracal' ? 'braçal' : 'mecanizado'}`, v.machine && `Máquina: ${v.machine}`].filter((x): x is string => !!x) });
-  const pdf = () => act(async () => { let bytes: Uint8Array; try { bytes = await reportPdf(report()); } catch { throw new Error('Não consegui montar o PDF. Verifique a internet e tente de novo.'); } if (isApp) setView(bytes); else save(bytes, reportFile(report(), 'pdf')); });
+  const pdf = () => act(async () => { const { bytes, code } = await sealedReport(report()); setKey(code); if (isApp) setView(bytes); else save(bytes, reportFile(report(), 'pdf')); });
   const csv = () => { const url = URL.createObjectURL(new Blob([reportCsv(report())], { type: 'text/csv;charset=utf-8' })); Object.assign(document.createElement('a'), { href: url, download: reportFile(report(), 'csv') }).click(); setTimeout(() => URL.revokeObjectURL(url), 5000); };
   const pick = (label: string, key: 'who' | 'kind' | 'machine', all: string, l: string[]) => l.length > 0 && <label>{label}<select id={`rep-${key}`} value={v[key]} onChange={(e) => set({ [key]: e.target.value })}><option value="">{all}</option>{l.map((x) => <option key={x}>{x}</option>)}</select></label>;
   const quick: [string, string, string][] = [['Tudo', '', ''], ['Este mês', first, now], ['Mês passado', `${before.slice(0, 8)}01`, before], ['Últimos 7 dias', plus(now, -6), now]];
@@ -41,6 +41,7 @@ export function ReportDialog({ data, user, orders, start, onClose }: { data: Dat
           {seasons.length > 1 && <label>Safra<select id="rep-season" value={v.season} onChange={(e) => set({ season: e.target.value })}><option value="">Todas</option>{seasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
         </div>
         <p className="report-sum" role="status"><b>{list.length === 1 ? '1 ordem' : `${list.length} ordens`}</b>{list.length > 0 && `, ${span(list.reduce((n, o) => n + hours(o), 0))} de serviço${adm ? `, ${money(sumCosts(list).total)}` : ''}`}</p>
+        {key && <p className="report-key" role="status"><b>Relatório pronto</b>Chave {key}. Quem receber confere pelo código do PDF, sem precisar de senha.</p>}
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className="primary" disabled={busy || !list.length} onClick={pdf}>{busy ? 'Montando' : isApp ? 'Ver PDF' : 'Baixar PDF'}</button>{!isApp && <button disabled={busy || !list.length} onClick={csv}>Baixar planilha</button>}<button disabled={busy} onClick={onClose}>Fechar</button></div>
       </div>

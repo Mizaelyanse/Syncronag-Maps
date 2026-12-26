@@ -2,6 +2,7 @@ import { Brand } from './Brand';
 import { useEffect, useState, type FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
 import { cloud } from './cloud';
+import { MAIL, mailTo, PHONE, whats } from './contact';
 import { SITE } from './native';
 import { ROLE } from './session';
 import { action, detail, type Entry, when } from './auditLog';
@@ -72,7 +73,23 @@ export async function auditRows(company: string, from: string, to: string): Prom
   }
 }
 
-type Check = SealRow & { integro: boolean };
+type Check = SealRow & { integro: boolean; /** Vazio é a auditoria. */ tipo?: 'relatorio'; empresa: string; horas?: number; diesel?: number; total?: number | null; filtros?: string; arquivo?: string };
+const hoursIn = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}min` : ''}`; };
+
+/** Compara o arquivo que a pessoa tem com o que foi emitido. A conta é feita no aparelho: o arquivo não é enviado. */
+function FileCheck({ hash }: { hash: string }) {
+  const [same, setSame] = useState<boolean | null>(null);
+  async function look(f?: File) {
+    if (!f) return;
+    const got = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    setSame(got === hash);
+  }
+  return <div className="file-check">
+    <label>Recebeu o PDF? Confira o arquivo<input type="file" accept="application/pdf" onChange={(e) => look(e.target.files?.[0])} /></label>
+    <p className="file-note">O arquivo não sai do seu aparelho.</p>
+    {same !== null && <p className={same ? 'file-ok' : 'warn'} role="status">{same ? 'É o arquivo original, sem nenhuma alteração.' : 'Este arquivo não é o original: foi alterado, ou é outro documento.'}</p>}
+  </div>;
+}
 
 /** Página aberta, sem login, para conferir um selo: endereço ?selo=CÓDIGO. */
 export function VerifyScreen({ code }: { code: string }) {
@@ -90,12 +107,12 @@ export function VerifyScreen({ code }: { code: string }) {
   return (
     <div className="login">
       <form className="wide" onSubmit={(e: FormEvent) => { e.preventDefault(); check(value); }}>
-        <div className="terms-head"><Brand size={44} /><h1>Conferir selo</h1></div>
-        <label>Código do selo<input value={value} onChange={(e) => setValue(e.target.value)} placeholder="XXXX-XXXX-XXXX-XXXX" autoCapitalize="characters" maxLength={19} /></label>
+        <div className="terms-head"><Brand size={44} /><h1>Conferir documento</h1></div>
+        <label>Chave ou selo<input value={value} onChange={(e) => setValue(e.target.value)} placeholder="XXXX-XXXX-XXXX-XXXX" autoCapitalize="characters" maxLength={19} /></label>
         <button className="primary" disabled={state === 'busy'}>{state === 'busy' ? 'Conferindo' : 'Conferir'}</button>
         {state === 'error' && <p className="warn" role="alert">Não consegui conferir. Verifique a internet e tente de novo.</p>}
-        {state === '' && result === null && <p className="warn" role="alert">Este selo não existe. Confira o código no documento.</p>}
-        {state === '' && result && (
+        {state === '' && result === null && <p className="warn" role="alert">Esta chave não existe. Confira se digitou igual ao documento. Se estiver igual, o documento não foi emitido pela Syncronag.</p>}
+        {state === '' && result && !result.tipo && (
           <div className={result.integro ? 'verdict good' : 'verdict bad'} role="status">
             <h2>{result.integro ? 'Selo verdadeiro' : 'Os registros mudaram'}</h2>
             <p>{result.integro ? 'Os registros no sistema são exatamente os que foram selados.' : 'O selo existe, mas os registros do sistema não são mais os mesmos. Fale com o suporte.'}</p>
@@ -110,6 +127,25 @@ export function VerifyScreen({ code }: { code: string }) {
             <p>Compare a quantidade, o período e o SHA-256 com o documento impresso.</p>
           </div>
         )}
+        {state === '' && result?.tipo === 'relatorio' && (
+          <div className="verdict good" role="status">
+            <h2>Relatório verdadeiro</h2>
+            <p>Emitido pela Syncronag. Compare os números abaixo com os do documento.</p>
+            <dl>
+              <div><dt>Empresa</dt><dd>{result.empresa}</dd></div>
+              <div><dt>Filtro</dt><dd>{result.filtros}</dd></div>
+              <div><dt>Ordens</dt><dd>{result.qtd}</dd></div>
+              <div><dt>Horas de serviço</dt><dd>{hoursIn(Number(result.horas))}</dd></div>
+              <div><dt>Diesel gasto</dt><dd>{Number(result.diesel).toLocaleString('pt-BR')} L</dd></div>
+              {result.total != null && <div><dt>Custo total</dt><dd>{Number(result.total).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</dd></div>}
+              <div><dt>Emitido</dt><dd>{when(result.gerado_em)}, por {result.gerado_por}</dd></div>
+              <div><dt>SHA-256</dt><dd className="hash">{result.hash}</dd></div>
+            </dl>
+            {!result.integro && <p>Depois da emissão, alguma destas ordens foi corrigida ou apagada no sistema. O relatório mostra como estava naquela data.</p>}
+            <FileCheck key={result.codigo} hash={result.arquivo!} />
+          </div>
+        )}
+        {state === '' && result !== undefined && <div className="ask-us"><b>Ficou com dúvida? Fale com a Syncronag</b><a className="button" target="_blank" rel="noreferrer" href={whats(`Olá! Quero conferir a autenticidade do documento com a chave ${value.trim().toUpperCase()}.`)}>WhatsApp {PHONE}</a><a className="button" href={mailTo(`Conferir documento ${value.trim().toUpperCase()}`)}>{MAIL}</a></div>}
         <a href={SITE}>Ir para o Syncronag Maps</a>
       </form>
     </div>

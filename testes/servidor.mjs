@@ -394,6 +394,13 @@ async function main() {
   check('OS em duas etapas: não fecha sem horas nem no futuro', /OS_HORAS/.test((await fecha(adm, { data_final: dia })).j.message) && /OS_FINAL/.test((await fecha(adm, { data_final: '2099-01-01', horas: 3 })).j.message));
   await fecha(ed, { data_final: dia, horas: 3 });
   check('OS em duas etapas: fecha com data e horas', (await ver()).aberta === false && +(await ver()).horas === 3 && (await ver()).data_final === dia, await ver());
+  // relatório com chave: sem login se confere, e só quem emitiu sela
+  const emite = (t, ids = [os9]) => call(t, 'relatorio_emitir', { p_ids: ids, p_filtros: 'Período: todas as datas', p_custos: true }), sela = (t, c, h = 'a'.repeat(64)) => call(t, 'relatorio_selar', { p_codigo: c, p_arquivo: h }), confere = async (c) => (await rpc('verificar_selo', null, { p_codigo: c })).j;
+  const rel = (await emite(adm)).j?.codigo;
+  check('relatório: só ADM e Editor emitem, e só da própria empresa', !!rel && (await emite(tec)).s >= 400 && (await emite(admB)).s >= 400 && (await emite(adm, [os9, crypto.randomUUID()])).s >= 400);
+  check('relatório: a chave só vale com o arquivo, gravado uma vez por quem emitiu', !(await confere(rel)) && (await sela(ed, rel)).j === false && (await sela(adm, rel)).j === true && (await sela(adm, rel, 'b'.repeat(64))).j === false);
+  const doc = await confere(rel);
+  check('relatório: qualquer pessoa confere pela chave', doc?.tipo === 'relatorio' && doc.qtd === 1 && doc.integro === true && doc.arquivo === 'a'.repeat(64) && !(await confere('AAAA-BBBB-CCCC-DDDD')), doc);
   await call(adm, 'ordem_excluir', { p_id: os9 });
   check('avisos: ninguém lê os celulares, e só o servidor envia', (await req('/rest/v1/aparelhos_aviso?select=*', { t: adm })).s >= 400 && (await call(adm, 'servico_avisar', { p_id: os9 })).s >= 400);
   const col = crypto.randomUUID(), entra = (t, x = {}) => call(t, 'colheita_lancar', { p_id: col, p: { campo: 'zz-solo', safra: 'zz-s1', cultura: 'soja', quantidade: 120, unidade: 'sc', area: 2, data: dia, ...x } }), silo = async (t) => (await req('/rest/v1/colheitas?select=id,quantidade', { t })).j?.length;

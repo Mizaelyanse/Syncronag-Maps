@@ -67,3 +67,4 @@ section:has(.os-sheet) + h2 { margin-top: 30px; }
 .os-sheet thead th, .os-sheet th button { text-align: left; }
 .solo-title > .primary { display: inline-flex; align-items: center; gap: 8px; } .solo-title > .primary svg { width: 20px; height: 20px; } section:has(.os-sheet) + .os-past-head { margin-top: 30px; }
 .report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; } .report-form .chips { margin-top: 10px; } .report-sum { margin: 16px 0 0; padding: 11px 13px; border-radius: 9px; background: var(--raise); } .report-form select, .report-form input { width: 100%; max-width: none; } @media (max-width: 480px) { .report-grid { grid-template-columns: 1fr; } .solo-title:has(> .primary > svg) > .primary { width: 100%; justify-content: center; min-height: 46px; } }
+.report-key { margin: 12px 0 0; padding: 11px 13px; border: 1px solid #3fa634; border-radius: 9px; background: #3fa63426; } .report-key b { display: block; }
