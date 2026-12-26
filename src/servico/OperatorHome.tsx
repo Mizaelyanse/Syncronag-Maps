@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as Drag, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Modal } from '../Access';
 import type { Crop, Field } from '../types';
 import { labelPoint } from '../geo';
@@ -8,6 +8,7 @@ import { firsts, today } from '../os/store';
 import { Icon } from '../Icon';
 import { KindArt } from './Kinds';
 import { covers, titleOf, pct, colorOf, type Service, type Working } from './store';
+import { useDrag, useSheetTop } from '../phone/sheet';
 import './operator.css';
 
 /** "28/12", só quando ainda não chegou. */
@@ -28,28 +29,8 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
   const running = working?.service.id;
   useEffect(() => { setOpen(false); setSize('mid'); }, [running]);
   useEffect(() => { if (task || selected) setSize('mid'); }, [task, selected]);
-  // os botões do mapa ficam sempre logo acima da folha, que muda de altura
-  useEffect(() => {
-    const bar = document.querySelector('.folha'), root = document.documentElement.style;
-    if (!bar) return;
-    const watch = new ResizeObserver(() => root.setProperty('--opbar', `${Math.round(innerHeight - bar.getBoundingClientRect().top)}px`));
-    watch.observe(bar);
-    return () => { watch.disconnect(); root.removeProperty('--opbar'); };
-  });
-
-  /** Puxar a folha para cima ou para baixo. O dedo termina fora dela, então quem escuta o fim é a tela toda. */
-  const moved = useRef(false);
-  const drag = (up: () => void, down: () => void) => ({
-    onPointerDown: (e: Drag) => {
-      const from = e.clientY, off = () => { removeEventListener('pointerup', end); removeEventListener('pointercancel', off); };
-      const end = (x: PointerEvent) => { off(); const d = x.clientY - from; if (Math.abs(d) < 24) return; moved.current = true; setTimeout(() => { moved.current = false; }, 50); (d < 0 ? up : down)(); };
-      moved.current = false;
-      addEventListener('pointerup', end);
-      addEventListener('pointercancel', off);
-    },
-    // depois de puxar, o que estava embaixo do dedo não conta como toque
-    onClickCapture: (e: { stopPropagation(): void; preventDefault(): void }) => { if (moved.current) { moved.current = false; e.stopPropagation(); e.preventDefault(); } },
-  });
+  useSheetTop();
+  const drag = useDrag();
   const higher = () => setSize(size === 'min' ? 'mid' : 'high'), lower = () => setSize(size === 'high' ? 'mid' : 'min');
 
   const number = (s: Service) => fields.find((f) => f.id === s.campo)?.number ?? '?', where = (s: Service) => s.local ?? `Talhão ${number(s)}`, mates = (s: Service) => firsts((s.equipe ?? []).filter((e) => e.id !== me).map((e) => e.nome));

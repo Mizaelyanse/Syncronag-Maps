@@ -7,6 +7,7 @@
 - Antes de mudar algo, rodar `testes/tudo.sh`; mudou uma regra, mudar o teste junto. `publicar.sh` para se algum falhar.
 - A chave de assinatura não está no repositório, que é público. Sem ela, pedir o arquivo ao dono. Nunca criar outra: quem já instalou não conseguiria atualizar.
 - Banco: só acrescentar, em arquivo novo e numerado em `supabase/`. Há empresas reais usando. Testar com empresa temporária de prefixo `zz-` e apagar no fim.
-- No celular o Editor tem as mesmas ferramentas do computador, em Editar mapa. Todos os outros só consultam e navegam. Ferramenta nova precisa funcionar com toque.
+- No celular, Editor, administrador e visitante usam `src/phone/PhoneHome.tsx`; o operador, `src/servico/OperatorHome.tsx`. O Mais usa a mesma lista do menu do computador: item novo entra em `menuItems` e aparece nos dois. Item com `desk` avisa que é melhor no computador e abre assim mesmo. `testes/celular.cjs` confere que nada sumiu.
+- No celular o Editor tem as mesmas ferramentas do computador, na bolinha laranja do meio. Todos os outros só consultam e navegam. Ferramenta nova precisa funcionar com toque.
 - Laudos de solo de clientes nunca entram no repositório: os testes usam laudos inventados. Formato novo de laboratório: acrescentar um caso em `testes/unidade.ts`.
 - Novo recurso opcional entra como plugin: `src/pluginCatalog.ts` e `supabase/functions/acessos`.

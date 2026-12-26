@@ -1,0 +1,66 @@
+/* Celular do Editor, do administrador e do visitante. O que é comum com o operador está em servico/operator.css. */
+
+/* menu de baixo */
+.app.phone-ui:not(.worker) > .op-home > .op-nav { z-index: 8; }
+.op-nav .ico { position: relative; display: grid; } .dot-n { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: #d2321f; color: #fff; font-size: 12px; font-style: normal; font-weight: 700; line-height: 1; } .op-nav .dot-n { position: absolute; left: 15px; top: -7px; }
+.op-nav .op-go.edit .kind.line { background: #f08a1a; color: #2a1706; } .op-nav .op-go.edit:active .kind.line { background: #d97a10; }
+.solo-page > .op-nav { position: static; flex: none; } .solo-page:has(> .op-nav) .solo-width { padding-bottom: 40px; }
+
+/* folhas */
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 18px 28px; } .sheet-body h3 { margin: 12px 0 2px; color: var(--soft); font-size: 14.500px; font-weight: 600; }
+.sheet-lines li + li { border-top: 1px solid var(--line); } .sheet-lines button { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 62px; padding: 8px 0; border: 0; border-radius: 0; background: none; text-align: left; } .sheet-lines button:disabled { opacity: 1; } .sheet-over .sheet-lines button:disabled { opacity: .45; } .sheet-lines button:active { background: var(--raise); }
+.sheet-lines .art { flex: none; display: grid; place-items: center; width: 46px; color: var(--soft); } .sheet-lines .art > svg { width: 27px; height: 27px; stroke-width: 1.800; } .sheet-lines .art .kind { color: var(--ink); } .sheet-lines .what { flex: 1; } .sheet-lines .what > * { display: block; overflow-wrap: anywhere; } .sheet-lines .what b { font-size: 17.500px; line-height: 1.25; } .sheet-lines .what span { color: var(--soft); font-size: 15px; } .sheet-lines strong { font-size: 21px; font-variant-numeric: tabular-nums; } .sheet-lines button > svg { flex: none; width: 20px; color: var(--soft); } .sheet-lines [aria-current] > svg { width: 25px; color: var(--go); }
+.sheet-shade { position: absolute; z-index: 6; inset: 0; background: #0007; } .opbar.folha.sheet-over { z-index: 7; max-height: calc(100dvh - 74px - 84px - env(safe-area-inset-bottom)); } .app.phone-ui:has(.sheet-shade) > header { z-index: 3; }
+.sheet-tip { margin-top: 10px; color: var(--soft); font-size: 14.500px; } .op-links.undo { justify-content: flex-start; gap: 28px; } .op-links.undo button { display: flex; align-items: center; gap: 7px; } .op-links button:disabled { opacity: .4; }
+.season-pick { display: flex; flex-wrap: wrap; gap: 9px; margin: 8px 0 4px; } .season-pick button { flex: 1 1 100px; min-height: 48px; border: 0; border-radius: 11px; background: var(--raise); color: var(--soft); font-weight: 600; } .season-pick [aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.recent { padding: 12px 0 4px; } .recent h2, .folha .sheet-body h2 { margin: 0 0 4px; color: var(--soft); font-size: 14.500px; font-weight: 600; letter-spacing: 0; } .recent li { display: flex; gap: 11px; padding: 6px 0; font-size: 15.500px; } .recent time { flex: none; color: var(--soft); font-variant-numeric: tabular-nums; } .recent > button { padding: 8px 0; border: 0; background: none; color: var(--link); font-weight: 600; }
+.op-title .beat { display: inline-block; margin-right: 9px; vertical-align: 2px; }
+
+/* o painel do administrador e o do curral, dentro da folha */
+.folha .sheet-body section { padding: 8px 0 6px; border: 0; } .folha .sheet-body section + section { border-top: 1px solid var(--line); } .folha .watch section[aria-label='Fazendo agora'] > h2, .folha .watch section:has(> h2 + .empty) > h2, .folha .watch section:has(> button:only-child:not(.asked)) { display: none; } .folha .sheet-body .sv-line { margin: 0; padding: 10px 0; border: 0; border-radius: 0; background: none; } .folha .sheet-body .sv-line + .sv-line { border-top: 1px solid var(--line); } .folha .sheet-body .sv-line .kind.line { width: 40px; height: 40px; }
+.folha .doing button { background: none; }
+
+/* Mais */
+.more-page { position: absolute; z-index: 7; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(18px + env(safe-area-inset-top)) 20px calc(114px + env(safe-area-inset-bottom)); background: var(--bg); } .app.phone-ui:has(.more-page) > header { display: none; }
+.more-me { display: flex; align-items: center; gap: 13px; padding-bottom: 15px; border-bottom: 1px solid var(--line); } .more-me > div { flex: 1; } .more-me :is(b, span:not(.op-face)) { display: block; } .more-me b { font-size: 20px; line-height: 1.2; } .more-me div span { color: var(--soft); font-size: 14.500px; } .more-me .op-face, .more-me img { width: 52px; height: 52px; font-size: 18px; } .more-me img { border-radius: 12px; object-fit: contain; } .more-me button { padding: 8px 0 8px 10px; border: 0; background: none; color: var(--link); font-size: 16px; font-weight: 600; }
+.more-page h2 { margin: 17px 0 2px; color: var(--soft); font-size: 14.500px; font-weight: 600; } .more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; } .more-grid button { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 5px 0; border: 0; border-radius: 0; background: none; text-align: left; font-size: 16px; line-height: 1.2; } .more-grid svg { flex: none; width: 24px; height: 24px; color: var(--soft); stroke-width: 1.800; } .more-grid button > span { flex: 1; } .more-grid button:active { background: var(--raise); }
+.more-foot { margin-top: 22px; color: var(--soft); font-size: 14px; } .more-foot :is(svg, img) { margin-right: 8px; vertical-align: -6px; }
+.desk-site { padding: 11px 13px; border-radius: 9px; background: var(--raise); font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+
+/* visitante */
+.opbar.visit { display: flex; align-items: center; justify-content: space-between; gap: 12px; left: 14px; right: 14px; bottom: calc(16px + env(safe-area-inset-bottom)); padding: 8px 8px 8px 18px; border-radius: 16px; box-shadow: var(--float); color: var(--soft); font-size: 15px; opacity: .999; } .opbar.visit button { border: 0; background: none; color: var(--link); font-size: 16px; font-weight: 700; }
+
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  /* topo: onde está, busca e avisos */
+  .app.phone-ui:not(.worker) > header { justify-content: flex-start; gap: 8px; } .app.phone-ui:not(.worker) .op-who { max-width: calc(100vw - 144px); padding-right: 14px; } .app.phone-ui:not(.worker) .op-name { display: block; } .op-name b > span { overflow: hidden; text-overflow: ellipsis; } .app.phone-ui:not(.worker) .op-name b { display: flex; align-items: center; gap: 4px; font-size: 16px; } .op-name b svg { flex: none; width: 15px; height: 15px; stroke-width: 2.600; } .op-face img { width: 100%; height: 100%; border-radius: 50%; object-fit: contain; background: #fff; }
+  .app.phone-ui:not(.worker) .find { margin-right: 0; }
+  .app.phone-ui:not(.worker) > header .bell { position: relative; display: grid; place-items: center; flex: none; width: 48px; height: 48px; min-height: 48px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: var(--bg); color: var(--ink); box-shadow: var(--float); } .app.phone-ui:not(.worker) > header .bell i { position: absolute; right: -2px; top: -3px; min-width: 19px; height: 19px; padding: 0 5px; border: 0; border-radius: 10px; background: #d2321f; color: #fff; font: 700 12px/19px Arial, sans-serif; text-align: center; }
+  .app.phone-ui.worker > header .bell { display: none; }
+  .app.phone-ui > aside { border-radius: 20px 20px 0 0; height: 58%; } .app.phone-ui .sheet-bar { background: var(--bg); padding: 10px 14px 8px 18px; }
+  .app.phone-ui:not(.worker):has(> aside.open) .op-home { display: none; }
+
+  /* ao vivo do administrador */
+  .app.phone-ui .live-bar { top: calc(69px + env(safe-area-inset-top)); left: 14px; right: 72px; padding: 0; background: none; box-shadow: none; } .app.phone-ui .live-bar > div { overflow-x: auto; scrollbar-width: none; } .app.phone-ui .live-bar > div button { flex: none; min-height: 42px; padding: 8px 15px; border: 0; border-radius: 24px; background: var(--bg); box-shadow: var(--float); font-weight: 600; } .app.phone-ui .live-bar > div [aria-pressed=true] { background: var(--ink); color: var(--bg); } .app.phone-ui .live-bar > .primary { display: none; }
+  .app.phone-ui .live-call { top: calc(69px + env(safe-area-inset-top)); left: 14px; right: 14px; border-radius: 16px; box-shadow: var(--float); }
+
+  /* desenhando: some o que não ajuda. A dica em cima, os botões embaixo */
+  .app.phone-ui.drawing > header :is(.op-who, .bell) { display: none; } .app.phone-ui.drawing .info { display: none; }
+  .app.phone-ui.drawing .help:not(.nav, .versus) { display: contents; } .app.phone-ui.drawing .help:not(.nav, .versus) > p { position: absolute; z-index: 5; left: 14px; right: 72px; top: calc(11px + env(safe-area-inset-top)); padding: 12px 16px; border-radius: 16px; background: var(--bg); box-shadow: var(--float); font-size: 15.500px; line-height: 1.35; }
+  .app.phone-ui.drawing .help:not(.nav, .versus) > .row { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin: 0; padding: 16px 18px calc(18px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: var(--bg); box-shadow: 0 -4px 20px #0003; } .app.phone-ui.drawing .help .row button { flex: 1 1 130px; min-height: 48px; border-radius: 11px; } .app.phone-ui.drawing .help .row .primary { order: 9; flex: 1 1 100%; min-height: 56px; font-size: 18px; font-weight: 700; }
+  .app.phone-ui.drawing .maplibregl-ctrl-bottom-right { bottom: 150px; } .app.phone-ui.drawing .maplibregl-ctrl-bottom-left { bottom: 148px; }
+  .app.phone-ui .help.versus { bottom: calc(18px + env(safe-area-inset-bottom)); } .app.phone-ui .recall { bottom: calc(18px + env(safe-area-inset-bottom)); }
+}
+
+/* no celular do administrador, os números vêm antes dos tonéis */
+.folha .watch { display: flex; flex-direction: column; } .folha .watch [aria-label='Silos e tonéis'] { order: 1; border-top: 1px solid var(--line); } .folha .doing li:last-child, .folha .doing li:last-child button { border-bottom: 0; }
+/* o que passa por trás da bolinha some aos poucos */
+.op-home .folha .sheet-body { mask-image: linear-gradient(#000 calc(100% - 34px), #0000); }
+[data-campo][data-sun] .over { color: #c22d1b; }
+@media (max-height: 500px) and (pointer: coarse) {
+  .app.phone-ui.drawing .help:not(.nav, .versus) > .row { right: auto; width: min(380px, 52vw); padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); border-radius: 0 20px 0 0; } .app.phone-ui.drawing .help .row .primary { min-height: 48px; }
+  .app.phone-ui.drawing .maplibregl-ctrl-bottom-right { bottom: 4px; } .app.phone-ui.drawing .maplibregl-ctrl-bottom-left { bottom: 2px; left: min(380px, 52vw); }
+}
+/* administrador: ordens e custo primeiro, que é o que o dono procura */
+.folha .watch [aria-label='A fazenda'] h2 { display: none; } .folha .watch .facts > div:has(> button) { order: -1; }
+.app.phone-ui:has(.help.versus) .info { display: none; }
+.op-home:not(:has(> .op-nav)) .opbar.folha.sheet-over { bottom: 0; padding-bottom: env(safe-area-inset-bottom); }

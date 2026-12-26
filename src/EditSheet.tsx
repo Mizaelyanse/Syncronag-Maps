@@ -1,7 +1,7 @@
 import { Modal } from './Access';
 import { Icon, type IconName } from './Icon';
 
-export type EditTool = { icon: IconName; label: string; text: string; run: () => void; disabled?: boolean };
+export type EditTool = { icon: IconName; label: string; text: string; run: () => void; disabled?: boolean; /** No celular, avisa que é melhor no computador. */ desk?: boolean };
 
 /** Ferramentas do Editor no celular: botões grandes, cada um dizendo o que faz. */
 export function EditSheet({ tools, undo, redo, onClose }: { tools: EditTool[]; undo?: () => void; redo?: () => void; onClose: () => void }) {

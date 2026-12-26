@@ -8,7 +8,7 @@ import { cloud } from './cloud';
 import { DevicesDialog } from './Devices';
 import { LogoField } from './logo';
 
-export type MenuItem = { icon: IconName; label: string; run: () => void; count?: number } | 'line' | { title: string };
+export type MenuItem = { icon: IconName; label: string; run: () => void; count?: number; /** No celular, avisa que é melhor no computador. */ desk?: boolean } | 'line' | { title: string };
 
 /** Menu lateral, igual para todos: muda só a lista de itens. */
 export function SideMenu({ user, logo, items, onClose }: { user: User; /** Logo do cliente. */ logo?: string | null; items: MenuItem[]; onClose: () => void }) {
