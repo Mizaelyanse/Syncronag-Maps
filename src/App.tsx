@@ -1011,7 +1011,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
               <ul className="list spots">
                 {places.map((p) => (
                   <li key={p.id}><button onClick={() => { setShowPlaces(true); setSelectedId(p.id); map.current?.fit([], [], [p]); }}>
-                    <PlaceIcon type={p.type} size={30} /><span>{placeTitle(p)}</span><span>{p.geometry.type === 'Polygon' ? formatHa(hectares(p.geometry)) : ''}</span>
+                    <PlaceIcon type={p.type} size={26} /><span>{placeTitle(p)}</span><span>{p.geometry.type === 'Polygon' ? formatHa(hectares(p.geometry)) : ''}</span>
                   </button></li>
                 ))}
               </ul>

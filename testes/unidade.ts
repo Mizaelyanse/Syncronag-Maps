@@ -1,3 +1,5 @@
+import { PLACE_TYPES } from '../src/placeTypes';
+import { PLACE_LINES } from '../src/placeLines';
 import { packId, perPage, SIZES, tagLink, tagModules, unpackId } from '../src/pecuaria/tag';
 import { spotIn, walkers } from '../src/pecuaria/walk';
 import { ageOf, countHeads, freeOn, groupsAt, held, looseAt } from '../src/pecuaria/heads';
@@ -529,4 +531,8 @@ test('giro: metade em cada área, e os pontinhos saem de uma e chegam na outra',
   assert.equal(walkers(box(0), box(10), 5000).at(0).length, 60);
   const thin: any = { type: 'Polygon', coordinates: [[[0, 0], [1, 1], [1, 1.000001], [0, 0]]] };
   assert.ok(spotIn(thin).every(Number.isFinite));
+});
+
+test('locais: todo tipo tem o desenho em linha', () => {
+  assert.deepEqual(PLACE_TYPES.filter((t) => !PLACE_LINES[t.id]).map((t) => t.id), []);
 });

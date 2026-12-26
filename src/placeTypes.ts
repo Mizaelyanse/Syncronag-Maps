@@ -75,10 +75,6 @@ export const pinSvg = (t: PlaceType) => `<svg xmlns="http://www.w3.org/2000/svg"
   <path d="M26 61.500C23.600 54.300 16.500 49.800 11.600 45.100A22.500 22.500 0 1 1 40.400 45.100C35.500 49.800 28.400 54.300 26 61.500z" fill="#fffdf8"/>
   ${face(t, 26, 27.500, 18.700)}</svg>`;
 
-/** Medalhão, para as listas e a ficha. No mapa a área não leva símbolo: ele cobriria o desenho. */
-export const badgeSvg = (t: PlaceType) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 50" width="48" height="50">
-  <circle cx="24" cy="26.500" r="21.500" fill="#000" opacity=".28"/><circle cx="24" cy="24" r="21.500" fill="#fffdf8"/>${face(t, 24, 24, 18)}</svg>`;
-
 const TEXTURES: Record<Texture, string> = {
   lines: '<path d="M-6 6 6-6 M0 24 24 0 M18 30 30 18" stroke="#fff" stroke-width="1.500" opacity=".5"/>',
   waves: '<path d="M0 8c4-4 8-4 12 0s8 4 12 0 M-12 20c4-4 8-4 12 0s8 4 12 0 8-4 12 0 8 4 12 0" fill="none" stroke="#fff" stroke-width="1.500" stroke-linecap="round" opacity=".55"/>',
