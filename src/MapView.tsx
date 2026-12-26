@@ -76,9 +76,9 @@ const icon = (id: string, size: any, layout: object): any => ({
 });
 
 /** Desenha as figuras dos locais em alta definição e entrega ao mapa. */
-async function loadImages(m: maplibregl.Map) {
+async function loadImages(m: maplibregl.Map, solid: boolean) {
   const ratio = 3;
-  await Promise.all([...placeImages(), ...KINDS.map((k) => ({ id: `machine-${k.id}`, svg: machineSvg(k.id, k.color), w: 56, h: 56 }))].map(async ({ id, svg, w, h }) => {
+  await Promise.all([...placeImages(), ...KINDS.map((k) => ({ id: `machine-${k.id}`, svg: machineSvg(k.id, k.color, solid), w: 56, h: 56 }))].map(async ({ id, svg, w, h }) => {
     const img = new Image(w * ratio, h * ratio);
     img.src = `data:image/svg+xml,${encodeURIComponent(svg.replace(`width="${w}" height="${h}"`, `width="${w * ratio}" height="${h * ratio}"`))}`;
     await img.decode();
@@ -160,6 +160,8 @@ type Props = {
   work?: Feature[];
   /** Quem está trabalhando agora. */
   crew?: Feature[];
+  /** Máquinas com o desenho cheio, como no celular do operador. */
+  solid?: boolean;
   /** Giro: animais indo devagar de uma área para outra. */
   walk?: Walk | null;
   /** Percurso sendo gravado agora. */
@@ -296,7 +298,7 @@ export function MapView(props: Props) {
       });
       try {
         await m.once('style.load');
-        await loadImages(m);
+        await loadImages(m, !!props.solid);
         // a folha mostra a fazenda inteira, sem seleção nem destaque
         m.setFilter('selected', ['==', ['get', 'id'], '']);
         m.setPaintProperty('fill', 'fill-opacity', Math.max(live.current.opacity, 0.35));
@@ -476,7 +478,7 @@ export function MapView(props: Props) {
     const noKey = setTimeout(() => { if (!satelliteKey() && m.getLayer('bg')) { bare.current = true; paintGround(); } }, 3000);
 
     m.once('style.load', () => {
-      loadImages(m).catch(() => {}); // o mapa coloca cada figura quando ela chega
+      loadImages(m, !!live.current.solid).catch(() => {}); // o mapa coloca cada figura quando ela chega
       syncFields();
       syncWork();
       syncTool();
@@ -569,7 +571,7 @@ export function MapView(props: Props) {
     const second = new maplibregl.Map({ container: host, style: m.getStyle(), interactive: false, attributionControl: false, maxZoom: 20, maxPitch: 70, ...view() });
     other.current = { map: second, host };
     host.style.clipPath = `inset(0 0 0 ${cut}%)`;
-    second.once('style.load', () => { loadImages(second).catch(() => {}); second.setFilter('selected', ['==', ['get', 'id'], '']); syncFields(); });
+    second.once('style.load', () => { loadImages(second, !!live.current.solid).catch(() => {}); second.setFilter('selected', ['==', ['get', 'id'], '']); syncFields(); });
     const follow = () => second.jumpTo(view());
     m.on('move', follow);
     return () => { m.off('move', follow); other.current = null; second.remove(); host.remove(); };
