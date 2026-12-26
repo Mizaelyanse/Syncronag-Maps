@@ -64,3 +64,11 @@
 .folha .watch [aria-label='A fazenda'] h2 { display: none; } .folha .watch .facts > div:has(> button) { order: -1; }
 .app.phone-ui:has(.help.versus) .info { display: none; }
 .op-home:not(:has(> .op-nav)) .opbar.folha.sheet-over { bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
+/* fundo do mapa: satélite ou branco, num toque */
+.layers { display: none; }
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .app.phone-ui .layers { position: absolute; z-index: 4; right: 14px; top: calc(127px + env(safe-area-inset-top)); display: grid; place-items: center; width: 48px; height: 48px; min-height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--bg); color: var(--ink); box-shadow: var(--float); }
+  .phone-ui:has(.folha.high) .layers, .phone-ui:has(.sheet-shade) .layers { display: none; }
+}
+/* tela baixa: ao lado do "i", para não encostar no botão Pecuária */
+@media (max-width: 760px) and (max-height: 700px) { .app.phone-ui .layers { right: 72px; top: calc(69px + env(safe-area-inset-top)); } }

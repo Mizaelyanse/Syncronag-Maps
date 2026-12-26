@@ -78,6 +78,11 @@ const ROLES = {
         await p.waitForTimeout(150);
         check(`voltar fecha ${what} (${q})`, !(await p.locator(what).count()));
       }
+      const ground = () => p.evaluate(() => JSON.parse(localStorage['syncronag-maps:fundo'] ?? '"satelite"'));
+      await p.click('.layers');
+      const white = await ground();
+      await p.click('.layers');
+      check('camadas: um toque muda o fundo, outro volta', white === 'branco' && (await ground()) === 'satelite', white);
       await p.click('.op-go');
       const tools = await text(p, '.sheet-over');
       for (const x of ['Desenhar talhão', 'Desenhar trajeto', 'Apagar trajeto', 'Local ou área especial', 'Fazendas, safras', 'Importar arquivo', 'Desfazer', 'Refazer']) check(`ferramenta ${x}`, tools.includes(x));
@@ -97,6 +102,7 @@ const ROLES = {
     adm: async () => {
       const p = await same('adm', PLUGINS, 'Administrador');
       await tab(p, 'Mapa');
+      check('administrador fica no fundo branco, sem camadas', !(await p.locator('.layers').count()));
       check('administrador não desenha', !(await p.locator('.op-go.edit').count()));
       check('ordens em aberto na folha', /Ordens em aberto/.test(await text(p, '.folha')));
       await p.click('.op-go');
