@@ -1,3 +1,4 @@
+import { Brand } from './Brand';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Feature, Position } from 'geojson';
 import { MapView, type Ground, type MapField, type MapHandle } from './MapView';
@@ -751,7 +752,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         {visitor && <button className="burger" aria-label="Sair" title="Sair" disabled={busy} onClick={signOut}><Icon name="exit" /></button>}
         {operator && <button className="burger" aria-label="Minha conta" title="Minha conta" disabled={busy} onClick={() => setPanel('operador')}><Icon name="user" />{narrow && <i className={store.sync} />}</button>}
         {user && !visitor && !operator && <button className="burger" aria-label="Abrir menu" disabled={busy} onClick={() => setPanel('menu')}><Icon name="menu" />{narrow && <i className={store.sync === 'ok' && store.dirty ? 'busy' : store.sync} />}</button>}
-        <img src="./icon.svg" alt="" width="30" height="30" />
+        <Brand size={30} />
         <h1>Syncronag Maps</h1>
         {operator && <p className="op-name"><b>{user!.nome.split(' ')[0]}</b><span>{data.farms.find((f) => f.id === data.farmId)?.name}</span></p>}
         <label className="pick"><span>Fazenda</span>

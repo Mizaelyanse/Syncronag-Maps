@@ -132,3 +132,5 @@ Os silos e tonéis são do Editor (`toneis`); o ADM só vê, e sem nenhum a part
 Ordem com `missao` e sem `enviada_em` está guardada no cronograma; `ordens_enviar` manda várias de uma vez. Braçal (`bracal`) aceita equipe e lugar fora dos talhões (`campo = 'local'`), sem GPS. Ordem fechada só é apagada pelo ADM, a pedido do Editor (`exclusao`).
 
 Custo do diesel: a entrada tem preço (`tonel_custos.preco`), `tonel_custeia` mantém o preço médio (`tonel_precos`), e cada saída vale litros vezes esse preço, na frota escolhida. O operador não recebe preço.
+
+O logo sai de `logo/pecas.json`: `node logo/gerar.cjs` refaz os ícones do site, do Android e os arquivos da pasta `logo/`. No sistema ele é `src/Brand.tsx`.

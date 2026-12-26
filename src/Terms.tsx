@@ -1,3 +1,4 @@
+import { Brand } from './Brand';
 import { useState } from 'react';
 import { Modal } from './Access';
 import { cloud } from './cloud';
@@ -86,7 +87,7 @@ export function TermsScreen({ onDone, onExit }: { onDone: () => Promise<void>; o
   return (
     <div className="login">
       <form className="wide" onSubmit={(e) => { e.preventDefault(); accept(); }}>
-        <div className="terms-head"><img src="./icon.svg" alt="" width="44" height="44" /><h1>Antes de começar</h1></div>
+        <div className="terms-head"><Brand size={44} /><h1>Antes de começar</h1></div>
         <Text />
         <label className="check"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />Li e aceito os termos de uso e a política de privacidade, em nome da empresa</label>
         {error && <p className="warn" role="alert">{error}</p>}

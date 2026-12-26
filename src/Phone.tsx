@@ -1,3 +1,4 @@
+import { Brand } from './Brand';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Confirm, Modal, values } from './Access';
 import { cloud } from './cloud';
@@ -65,7 +66,7 @@ export function CodeScreen({ onDone, onExit }: { onDone: () => Promise<void>; on
   return (
     <div className="login">
       <form onSubmit={submit} key={String(backup)}>
-        <img src="./icon.svg" alt="" width="56" height="56" />
+        <Brand size={56} />
         <h1>Código do celular</h1>
         <p>{backup ? 'Digite um dos códigos reserva que você guardou. Ele vale uma vez e desliga o código no celular, para você ativar de novo.' : 'Abra o aplicativo autenticador e digite o código do Syncronag Maps.'}</p>
         {error && <p className="warn" role="alert">{error}</p>}

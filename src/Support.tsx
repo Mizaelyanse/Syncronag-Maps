@@ -1,3 +1,4 @@
+import { Brand } from './Brand';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { cloud, every } from './cloud';
 import { access, code, type User } from './session';
@@ -96,7 +97,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
     <div className="support">
       <header>
         <button className="burger" aria-label="Abrir menu" onClick={() => setPanel('menu')}><Icon name="menu" /></button>
-        <img src="./icon.svg" alt="" width="30" height="30" />
+        <Brand size={30} />
         <h1><span>Syncronag Maps, </span>suporte</h1>
         <span className="who">{me.nome}</span>
         <button className="top-key" aria-label="Trocar senha" onClick={onPassword}><Icon name="key" /><span>Trocar senha</span></button>

@@ -1,3 +1,4 @@
+import { Brand } from './Brand';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Modal, Reason, values } from './Access';
 import { Icon, type IconName } from './Icon';
@@ -17,7 +18,7 @@ export function SideMenu({ user, logo, items, onClose }: { user: User; /** Logo 
     <dialog ref={ref} className="side" aria-label="Menu" onCancel={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
       <div>
         <div className="side-head">
-          {logo ? <img className="brand" src={logo} alt="" /> : <img src="./icon.svg" alt="" width="44" height="44" />}
+          {logo ? <img className="brand" src={logo} alt="" /> : <Brand size={44} />}
           <div><b>{user.nome}</b><span>{user.empresaNome}</span><span>{roleOf(user)}</span></div>
           <button aria-label="Fechar menu" onClick={onClose}><Icon name="close" /></button>
         </div>

@@ -1,3 +1,4 @@
+import { Brand } from './Brand';
 import { useEffect, useState } from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { isApp } from './native';
@@ -20,5 +21,5 @@ export function useIntro() {
 }
 
 export function Intro({ stage }: { stage: 'brand' | 'out' }) {
-  return <div className={`intro ${stage}`}><div className="brand"><img src="./icon.svg" alt="" width="132" height="132" /><b>Syncronag Maps</b></div></div>;
+  return <div className={`intro ${stage}`}><div className="brand"><Brand size={132} /><b>Syncronag Maps</b></div></div>;
 }

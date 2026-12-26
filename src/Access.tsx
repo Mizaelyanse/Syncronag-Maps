@@ -1,3 +1,4 @@
+import { Brand } from './Brand';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { cloud } from './cloud';
 import { APK, isMobile, SITE, VERSION } from './native';
@@ -40,7 +41,7 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
   return (
     <div className="login">
       <form onSubmit={submit}>
-        <img src="./icon.svg" alt="" width="56" height="56" />
+        <Brand size={56} />
         <h1>Syncronag Maps</h1>
         {(error || notice) && <p className="warn" role="alert">{error || notice}</p>}
         <label>Empresa<input name="empresa" autoComplete="organization" defaultValue={company} onChange={(e) => setCompany(e.target.value)} required autoFocus /></label>

@@ -28,7 +28,7 @@ textarea { resize: vertical; }
 .fold:hover:not(:disabled) { background: var(--raise); }
 .folded .fold { right: 0; }
 @media (prefers-reduced-motion: reduce) { .app, .fold { transition: none; } }
-header img { flex: none; }
+header img, .mark { flex: none; }
 header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: var(--bar); position: relative; z-index: 5; }
 h1 { font-size: 18px; white-space: nowrap; margin-right: 10px; }
 .pick { display: flex; align-items: center; gap: 8px; color: var(--soft); }
@@ -245,10 +245,10 @@ dialog:has(.picker) { width: 800px; }
 .intro { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--bar); }
 .intro > div { display: flex; align-items: center; animation: intro .7s ease-out; }
 .intro .brand { flex-direction: column; gap: 8px; }
-.intro .brand b { font-size: 34px; }
+.intro .brand b { font-size: 34px; } .intro .mark { overflow: visible; } .intro .mark path { animation: piece .55s both cubic-bezier(.2, .8, .3, 1); } .intro .mark path:nth-child(2) { animation-delay: .12s; } .intro .mark path:nth-child(3) { animation-delay: .24s; } .intro .mark path:nth-child(4) { animation-delay: .36s; } @keyframes piece { from { opacity: 0; transform: translateY(120px); } }
 .intro.out { opacity: 0; transition: opacity .4s; }
 @keyframes intro { from { opacity: 0; transform: scale(.94); } }
-@media (prefers-reduced-motion: reduce) { .intro > div { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .intro > div, .intro .mark path { animation: none; } }
 /* resumo: números, barras e fases */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; margin: 10px 0 18px; padding: 0; }
 .tiles > div, .tiles button { display: flex; flex-direction: column-reverse; justify-content: flex-end; width: 100%; padding: 11px 14px; text-align: left; background: var(--raise); border: 1px solid transparent; border-radius: 8px; }
@@ -342,6 +342,7 @@ dialog:has(.bars) { width: min(600px, calc(100vw - 24px)); max-width: none; }
   .pm-map .north::before { content: ''; display: block; width: 0; margin: 0 auto 1mm; border: 2.2mm solid transparent; border-top: 0; border-bottom: 5mm solid #000; }
   .pm-map .scale { position: absolute; left: 4mm; bottom: 4mm; padding: 1mm 0; text-align: center; font-weight: 700; background: #ffffffe6; border: 1.5px solid #000; border-top: 0; }
   .pm-side { padding-right: 2mm; display: flex; flex-direction: column; gap: 3mm; }
+  .pm-mark { width: 6mm; height: 6mm; margin-right: 2mm; vertical-align: middle; }
   .pm-side .pm-logo { width: 100%; height: 24mm; object-fit: contain; object-position: left; }
   .pm-side h1 { white-space: normal; margin: 0; line-height: 1.15; }
   .pm-side li { display: grid; grid-template-columns: 4.5mm 1fr auto; gap: 2mm; align-items: center; padding: .9mm 0; }
@@ -472,7 +473,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; backgrou
   .app .desk, .app .menu.export { display: none !important; }
   .app { position: relative; grid: auto minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; }
   .app header { gap: 8px; padding: 7px 8px; z-index: 7; }
-  .app header h1, .app header img, .app:not(.adm) header .bell, .app header .status, .pick span { display: none; }
+  .app header h1, .app header img, .app header .mark, .app:not(.adm) header .bell, .app header .status, .pick span { display: none; }
   .pick { flex: 1; }
   .pick select { width: 100%; max-width: none; padding-inline: 8px; }
   .find { display: grid; place-items: center; flex: none; padding: 7px 9px; }

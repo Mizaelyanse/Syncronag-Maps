@@ -1,3 +1,4 @@
+import { Brand } from './Brand';
 import { useState, type FormEvent } from 'react';
 import { visitIn } from './session';
 
@@ -23,7 +24,7 @@ export function VisitForm({ company, notice, onBack }: { company: string; /** Po
   return (
     <div className="login">
       <form onSubmit={submit}>
-        <img src="./icon.svg" alt="" width="56" height="56" />
+        <Brand size={56} />
         <h1>Entrar como visitante</h1>
         {(error || notice) && <p className="warn" role="alert">{error || notice}</p>}
         <label>Empresa<input value={empresa} required autoFocus={!company} autoComplete="organization" onChange={(e) => setEmpresa(e.target.value)} /></label>

@@ -11,6 +11,7 @@ import { isHere, seasonOf } from '../presence';
 import { FleetCosts } from '../painel/FleetCosts';
 import { hasPlugin } from '../pluginCatalog';
 import { Costs } from './Costs';
+import { ReportDialog } from './ReportDialog';
 import { OrderForm, type Kept } from './OrderForm';
 import { OrderTable, PastTable, type PastActs } from './OrderTable';
 import { Schedule } from './Schedule';
@@ -79,7 +80,9 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
   const nameOf = placeIn(data), full = (o: Order) => (o.local ? o.local : `talhão ${nameOf(o)}`), asked = adm ? closed.filter((o) => o.exclusao && !o.exclusao.recusou) : [], seasonName = (o: Order) => { const n = data.seasons.find((s) => s.id === seasonOf(data, o))!.name; return /^safr/i.test(n) ? n.toLowerCase() : `safra ${n}`; };
   const answer = (o: Order, yes: boolean) => act(async () => { check((await cloud!.rpc('ordem_decidir_exclusao', { p_id: o.id, p_sim: yes })).error); onNote(yes ? `A OS ${o.numero} foi apagada.` : `Exclusão da OS ${o.numero} recusada. Ela continua no histórico.`); });
   const acts: PastActs = { busy, see: (s) => act(() => onSee(s)), ...(adm ? { decide: (o, yes) => (yes ? setOk(o) : answer(o, false)) } : canCare(user) ? { ask: setAsking, drop: (o) => act(async () => check((await cloud!.rpc('ordem_pedir_exclusao', { p_id: o.id, p_motivo: '' })).error)) } : {}) };
+  const [reporting, setReporting] = useState(false), report = closed.length > 0 && <button className="primary" onClick={() => setReporting(true)}><Icon name="down" />Exportar relatório</button>;
   const windows = <>
+    {reporting && <ReportDialog data={data} user={user} orders={closed} start={{ place: field && field !== GONE ? field : undefined, from, to, kind }} onClose={() => setReporting(false)} />}
     {asking && <AskRemoval order={asking} place={full(asking)} onDone={async () => { await reload(); onNote('Pedido enviado ao administrador.'); }} onClose={() => setAsking(null)} />}
     {ok && <Confirm title={`Apagar a OS ${ok.numero}?`} text={`${ok.tipo}, ${full(ok)}, ${br(ok.data)}. ${ok.exclusao?.nome} pediu: ${ok.exclusao?.motivo}. Ela sai do histórico, o que descontou volta para o estoque, e não dá para desfazer. O registro fica na auditoria.`} ok="Autorizar e apagar" onYes={() => answer(ok, true)} onClose={() => setOk(null)} />}
   </>;
@@ -88,8 +91,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
     const own = closed.filter((o) => (field === GONE ? !known.has(o.campo) && !o.local : folderOf(o) === field)), kinds = [...new Set(own.map((o) => o.tipo))].sort((a, b) => a.localeCompare(b, 'pt-BR')), list = inPeriod(own, from, to).filter((o) => !kind || o.tipo === kind), total = list.reduce((s, o) => s + hours(o), 0), spent = adm ? sumCosts(list).total : 0, waiting = open.filter((o) => folderOf(o) === field).length;
     return (
       <Page icon="file" title="Histórico de OS" back={first ? 'Voltar' : 'Pastas'} onBack={() => (first ? onBack() : pick())}>
-        <h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : places.find((x) => x.id === field)?.name ?? (field === GONE ? 'Talhões excluídos' : 'Pasta vazia')}</h2>
-        <p className="solo-soft">{[f && formatHa(hectares(f.geometry)), times(list.length), total > 0 && `${span(total)} de serviço`, spent > 0 && money(spent)].filter(Boolean).join(', ')}</p>
+        <div className="solo-title"><div><h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : places.find((x) => x.id === field)?.name ?? (field === GONE ? 'Talhões excluídos' : 'Pasta vazia')}</h2><p className="solo-soft">{[f && formatHa(hectares(f.geometry)), times(list.length), total > 0 && `${span(total)} de serviço`, spent > 0 && money(spent)].filter(Boolean).join(', ')}</p></div>{report}</div>
         {waiting > 0 && <p className="solo-soft">{waiting === 1 ? 'Mais 1 em aberto. Ela entra' : `Mais ${waiting} em aberto. Elas entram`} aqui depois de fechar.</p>}
         {error && <p className="warn" role="alert">{error}</p>}
         {own.length > 0 && <div className="os-when"><label>De<input id="os-from" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label><label>Até<input id="os-to" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>{kinds.length > 1 && <label>Serviço<select value={kind} onChange={(e) => setKind(e.target.value)}><option value="">Todos</option>{kinds.map((k) => <option key={k}>{k}</option>)}</select></label>}{(from || to || kind) && <button onClick={() => pick(field)}>Limpar</button>}</div>}
@@ -107,7 +109,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
         {error && <p className="warn" role="alert">{error}</p>}
         {asked.length > 0 && <section className="os-asked"><h2>{asked.length === 1 ? '1 exclusão para autorizar' : `${asked.length} exclusões para autorizar`}</h2><ul>{asked.map((o) => <li key={o.id}><p><b>OS {o.numero}, {o.tipo}, {full(o)}</b>{br(o.data)}, {teamOf(o).join(', ')}, {span(hours(o))}</p><p>{o.exclusao!.nome} pediu: {o.exclusao!.motivo}</p><div className="row"><button className="danger" disabled={busy} onClick={() => setOk(o)}>Autorizar</button><button disabled={busy} onClick={() => answer(o, false)}>Recusar</button></div></li>)}</ul></section>}
         {adm && open.length > 0 && <section><h2>{open.length === 1 ? '1 ordem em aberto' : `${open.length} ordens em aberto`}</h2><OrderTable list={open} workOf={workOf} nameOf={nameOf} /></section>}
-        <h2>{adm ? 'Histórico por talhão e lugar' : 'Uma pasta por talhão ou lugar'}</h2><p className="solo-soft">Só as ordens já fechadas. Abra a pasta para ver tudo e procurar por data.</p>
+        <div className="solo-title os-past-head"><div><h2>{adm ? 'Histórico por talhão e lugar' : 'Uma pasta por talhão ou lugar'}</h2><p className="solo-soft">Só as ordens já fechadas. Abra a pasta para ver tudo e procurar por data.</p></div>{report}</div>
         {farms.map(({ farm, list }) => <section key={farm.id}>{farms.length > 1 && <h3>{farm.name}</h3>}<div className="blue-folders">{list.map((x) => folder(x.id, x.number, count(x.id)))}</div></section>)}
         {places.length > 0 && <section><h3>Outros lugares</h3><div className="blue-folders">{places.map((x) => <button key={x.id} onClick={() => pick(x.id)}><BlueFolder /><b>{x.name}</b><small>{[x.n > 0 && times(x.n), x.open > 0 && `${x.open} em aberto`].filter(Boolean).join(', ')}</small></button>)}</div></section>}
         {lost > 0 && <section><div className="blue-folders">{folder(GONE, 'Talhões excluídos', lost)}</div></section>}

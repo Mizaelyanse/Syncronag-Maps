@@ -4,12 +4,12 @@ import { auditRows, linkOf, modules, type SealRow } from './Seal';
 import { ROLE } from './session';
 
 /** As letras do PDF não têm seta nem emoji. */
-const clean = (s: string) => s.replace(/→/g, 'para').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/[^\n\x20-\x7e\xa0-\xff]/g, '');
+export const clean = (s: string) => s.replace(/→/g, 'para').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/[^\n\x20-\x7e\xa0-\xff]/g, '');
 const day = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 export const sealFile = (s: SealRow) => `auditoria-${s.empresa}-${s.codigo}.pdf`;
 
 /** Desenha uma imagem qualquer em PNG, com o fundo branco do papel. */
-async function png(src: string, h: number): Promise<{ data: string; ratio: number } | null> {
+export async function png(src: string, h: number): Promise<{ data: string; ratio: number } | null> {
   try {
     const img = new Image();
     img.src = src;
@@ -27,7 +27,7 @@ async function png(src: string, h: number): Promise<{ data: string; ratio: numbe
 
 /** O documento da auditoria com selo, pronto para baixar, enviar ou mostrar no aplicativo. */
 export async function sealPdf(s: SealRow): Promise<Uint8Array> {
-  const [{ jsPDF }, { autoTable }, rows, brand, mark] = await Promise.all([import('jspdf'), import('jspdf-autotable'), auditRows(s.empresa, s.de, s.ate), fetchLogo(s.empresa).catch(() => null), png('./icon.svg', 160)]);
+  const [{ jsPDF }, { autoTable }, rows, brand, mark] = await Promise.all([import('jspdf'), import('jspdf-autotable'), auditRows(s.empresa, s.de, s.ate), fetchLogo(s.empresa).catch(() => null), png('./marca-clara.svg', 240)]);
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }), W = 297, M = 14;
   const say = (t: string, x: number, y: number, size: number, bold = false, color = 40) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(color); doc.text(clean(t), x, y); };
   doc.setProperties({ title: `Auditoria com selo ${s.codigo}`, author: 'Syncronag Maps' });

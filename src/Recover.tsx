@@ -1,3 +1,4 @@
+import { Brand } from './Brand';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Confirm, Modal, newPassword, TicketDialog, useAction, values, type Profile, type Ticket } from './Access';
 import { when } from './auditLog';
@@ -22,7 +23,7 @@ export function RecoverForm({ company, known, onBack }: { company: string; /** J
   if (sent) return (
     <div className="login">
       <form onSubmit={(e) => { e.preventDefault(); onBack(); }}>
-        <img src="./icon.svg" alt="" width="56" height="56" />
+        <Brand size={56} />
         <h1>Pedido enviado</h1>
         <p>O suporte vai conferir os seus dados e mandar o novo acesso para o WhatsApp ou o e-mail que você informou.</p>
         <button className="primary">{known ? 'Voltar' : 'Voltar para a entrada'}</button>

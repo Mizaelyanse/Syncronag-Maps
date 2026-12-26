@@ -1,3 +1,4 @@
+import { Brand } from '../Brand';
 import type { Feature } from 'geojson';
 import { isHere, seasonOf } from '../presence';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -117,7 +118,7 @@ export function TvScreen() {
   const link = key && `${SITE}?ligartv=${key.codigo}`;
   return (
     <div className="tv tv-code">
-      <img src="./icon.svg" alt="" />
+      <Brand />
       <h1>TV da fazenda</h1>
       {state === 'parada' ? <p>Esta TV está pausada. Fale com o administrador da empresa.</p> : key ? <>
         <p>No Syncronag Maps, entre como Editor, abra o menu, <b>TV da fazenda</b>, e digite:</p>
@@ -191,7 +192,7 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
 
   return (
     <div className={`tv tv-show${set.fundo === 'branco' ? ' tv-white' : ''}`}>
-      <header><img src="./icon.svg" alt="" /><h1>{farm.name}</h1><span>{season.name}</span><Clock /></header>
+      <header><Brand /><h1>{farm.name}</h1><span>{season.name}</span><Clock /></header>
       <main>
         {webgl ? <MapView ref={map} items={items} work={scene.id === 'solo' ? NONE_PAINTED : work.painted} route={scene.id === 'solo' ? [] : route} track={NONE} guide={null} selectedId={scene.id === 'talhao' || scene.id === 'servico' ? scene.field.id : null} tool="pan" opacity={0.8} names={false} places={places} ground={set.fundo} sun={false} compare={null} placing={null}
           onSelect={nothing} onPoints={nothing} onPicked={nothing} onErase={nothing} onPosition={nothing} onNotice={nothing} /> : <p className="tv-nomap">Esta TV não consegue mostrar o mapa. Use um computador ou uma TV Box.</p>}
