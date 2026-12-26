@@ -3,7 +3,7 @@ import { Confirm, useAction } from '../Access';
 import { cloud } from '../cloud';
 import { parseNum } from '../num';
 import { Page } from '../os/Page';
-import { amountOf, DENSITY, takesIn, fillOf, fullness, tankOf, unitOf, waiting, type Move, type Tank } from './tanks';
+import { amountOf, DENSITY, takesIn, fillOf, fullness, tankLabel, tankOf, unitOf, waiting, type Move, type Tank } from './tanks';
 import { Target, targetArgs, targetProblem, useTargets } from './Exit';
 import { tankFail } from './useTanks';
 import { Vessel } from './Vessel';
@@ -15,7 +15,7 @@ export function OperatorTanks({ me, milking = false, list, places, load, onBack 
   const [open, setOpen] = useState<string | null>(list.length === 1 ? list[0].id : null), one = list.find((t) => t.id === open);
   return (
     <Page icon="box" title={canEnter(list, me) ? 'Entrada e saída' : 'Dar saída'} back={one && list.length > 1 ? 'Todos' : 'Mapa'} onBack={() => (one && list.length > 1 ? setOpen(null) : onBack())}>
-      {one ? <Out key={one.id} me={me} milking={milking} tank={one} places={places} load={load} /> : list.length ? <div className="silos big">{list.map((t) => { const f = fillOf(t, []); return <button key={t.id} className="silo" onClick={() => setOpen(t.id)}><Vessel kind={t.tipo} color={tankOf(t.tipo).color} level={f.level} label={t.nome} /><span className="silo-text"><b>{t.nome}</b><strong>{amountOf(f.amount, t.tipo)}</strong></span></button>; })}</div>
+      {one ? <Out key={one.id} me={me} milking={milking} tank={one} places={places} load={load} /> : list.length ? <div className="silos big">{list.map((t) => { const f = fillOf(t, []); return <button key={t.id} className="silo" onClick={() => setOpen(t.id)}><Vessel kind={t.tipo} color={tankOf(t.tipo).color} level={f.level} label={t.nome} /><span className="silo-text"><b>{t.nome}</b>{t.cultura && <span className="crop">{t.cultura}</span>}<strong>{amountOf(f.amount, t.tipo)}</strong></span></button>; })}</div>
         : <p className="empty">Nenhum tonel liberado para você. Fale com o Editor.</p>}
     </Page>
   );
@@ -48,7 +48,7 @@ function Out({ me, milking, tank: t, places, load }: { me: string; milking: bool
   }
   return <>
     {done && <div className="os-sent" role="status"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" /><path d="M14 27l8 8 16-17" /></svg><div><b>{done.startsWith('entrada') ? 'Entrada registrada' : 'Saída registrada'}</b><p>{done.split('|')[1]} {done.startsWith('entrada') ? 'em' : 'de'} {t.nome}</p></div></div>}
-    <div className="tank-top"><Vessel kind={t.tipo} color={tankOf(t.tipo).color} level={f.level} label={`${t.nome}, ${Math.floor(f.level * 100)}% cheio`} /><div><h2>{t.nome}</h2><p className="op-has-kg">Tem {amountOf(f.amount, t.tipo)}, {fullness(f.level)}{d && <span>cerca de {l(f.amount)}</span>}</p></div></div>
+    <div className="tank-top"><Vessel kind={t.tipo} color={tankOf(t.tipo).color} level={f.level} label={`${t.nome}, ${Math.floor(f.level * 100)}% cheio`} /><div><h2>{t.nome}</h2>{t.cultura && <p className="solo-soft">{tankLabel(t)}</p>}<p className="op-has-kg">Tem {amountOf(f.amount, t.tipo)}, {fullness(f.level)}{d && <span>cerca de {l(f.amount)}</span>}</p></div></div>
     <form className="tank-form op-out" onSubmit={send} noValidate>
       {canIn && canOut && <div className="tank-way in-out" role="group" aria-label="Entrada ou saída"><button type="button" aria-pressed={enters} onClick={() => { setPick('entrada'); setTried(false); }}>Entrada</button><button type="button" aria-pressed={!enters} onClick={() => { setPick('saida'); setTried(false); }}>Saída</button></div>}
       {enters && milking && t.tipo === 'leite' && <p>Se você registrou esta ordenha na Pecuária, o leite já entrou no tanque. Não lance de novo aqui.</p>}

@@ -1,6 +1,6 @@
 export type TankKind = 'leite' | 'combustivel' | 'colheita' | 'beneficiamento';
 /** Silo ou tonel que o Editor criou. Diesel em litros, o resto em quilos. */
-export type Tank = { id: string; nome: string; tipo: TankKind; capacidade: number; /** `estoque`: acompanha o saldo de um produto, sem entrada nem saída aqui. */ origem: 'manual' | 'estoque'; ref: string | null; entrou: number; saiu: number; /** Só no diesel: chegou aqui, o administrador é avisado para comprar. */ minimo: number | null; /** Operadores que podem dar saída. */ liberados: string[] | null; /** Operadores que podem dar entrada, só em leite e ração. */ entram?: string[] | null; criado_em: string; /** Fazenda ou curral dono do custo. */ centro?: string | null };
+export type Tank = { id: string; nome: string; tipo: TankKind; capacidade: number; /** `estoque`: acompanha o saldo de um produto, sem entrada nem saída aqui. */ origem: 'manual' | 'estoque'; ref: string | null; entrou: number; saiu: number; /** Só no diesel: chegou aqui, o administrador é avisado para comprar. */ minimo: number | null; /** Operadores que podem dar saída. */ liberados: string[] | null; /** Operadores que podem dar entrada, só em leite e ração. */ entram?: string[] | null; /** O que está guardado, no silo de colheita. */ cultura?: string | null; criado_em: string; /** Fazenda ou curral dono do custo. */ centro?: string | null };
 /** Fazenda ou curral que pode ser dono de um tonel. */
 export type Center = { id: string; name: string; pen: boolean };
 export type Stocked = { id: string; nome: string; categoria: string; unidade: string; saldo: number };
@@ -11,11 +11,13 @@ export const reais = (n: number) => n.toLocaleString('pt-BR', { style: 'currency
 export const waiting = (m: Move) => !!m.exclusao && !m.exclusao.recusou;
 /** Cada tipo com a sua cor por fora e o que costuma ter dentro. */
 export const TANKS: { id: TankKind; name: string; hint: string; color: string }[] = [
-  { id: 'leite', name: 'Leite', hint: 'Tanque de resfriamento', color: '#dfe5eb' },
-  { id: 'combustivel', name: 'Diesel', hint: 'Tambor', color: '#d9533a' },
-  { id: 'colheita', name: 'Colheita', hint: 'Silo de fundo plano', color: '#e2aa2b' },
-  { id: 'beneficiamento', name: 'Ração', hint: 'Silo com funil', color: '#7fa844' },
+  { id: 'leite', name: 'Leite', hint: 'Tanque de resfriamento', color: '#ffffff' },
+  { id: 'combustivel', name: 'Diesel', hint: 'Tambor', color: '#e0352b' },
+  { id: 'colheita', name: 'Colheita', hint: 'Silo de fundo plano', color: '#dc8219' },
+  { id: 'beneficiamento', name: 'Ração', hint: 'Silo com funil', color: '#63a838' },
 ];
+/** "Colheita de soja", ou só o tipo. */
+export const tankLabel = (t: Pick<Tank, 'tipo' | 'cultura'>) => (t.tipo === 'colheita' && t.cultura ? `Colheita de ${t.cultura.toLowerCase()}` : tankOf(t.tipo).name);
 export const tankOf = (k: TankKind) => TANKS.find((t) => t.id === k) ?? TANKS[2];
 
 /** Quantos quilos vale uma unidade. Nulo quando não dá para saber, como "un". A saca é a de 60 kg. */

@@ -7,7 +7,7 @@ export const SPECIES: { id: Species; name: string; female: string; male: string 
 ];
 export type Health = 'saudavel' | 'observacao' | 'tratamento';
 export const HEALTH: Record<Health, string> = { saudavel: 'Saudável', observacao: 'Em observação', tratamento: 'Em tratamento' };
-export type Lot = { id: string; curral: string; area: string | null; nome: string; especie: Species; /** Cabeças sem cadastro uma a uma. */ cabecas: number; carencia_ate: string | null; carne_ate: string | null; ativo: boolean };
+export type Lot = { id: string; curral: string; area: string | null; nome: string; especie: Species; /** Cabeças sem cadastro uma a uma. */ cabecas: number; /** Cabeças em outra área, depois de um giro: área e quantas. */ fora: Record<string, number>; carencia_ate: string | null; carne_ate: string | null; ativo: boolean };
 export type Animal = { id: string; curral: string; area: string | null; lote: string | null; numero: string; nome: string; especie: Species; raca: string; sexo: 'F' | 'M'; nascimento: string | null; mae: string | null; peso: number | null; saude: Health; prenhe: boolean; parto_previsto: string | null; /** Em lactação. */ leite: boolean; carencia_ate: string | null; carne_ate: string | null; observacao: string; situacao: 'ativo' | 'vendido' | 'morto' | 'transferido' | 'outro'; baixa_em: string | null };
 export type EventKind = 'peso' | 'saude' | 'vacina' | 'medicacao' | 'receita' | 'prenhez' | 'parto' | 'baixa' | 'nota';
 export const EVENTS: Record<EventKind, string> = { medicacao: 'Medicação', vacina: 'Vacina', receita: 'Receita', peso: 'Pesagem', saude: 'Saúde', prenhez: 'Prenhez', parto: 'Parto', baixa: 'Baixa', nota: 'Anotação' };
@@ -35,12 +35,25 @@ export function ageOf(born: string, now = new Date()): string {
   const say = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   return months >= 24 ? say(Math.floor(months / 12), 'ano', 'anos') : months >= 2 ? say(months, 'mês', 'meses') : say(days, 'dia', 'dias');
 }
-/** Quantas cabeças há em cada lugar: por lote, por área do mapa e no curral todo. Quem está em lote fica onde o lote está. */
+/** Onde o animal está: o lugar próprio, se girou, ou o do lote. */
+export const areaOf = (a: Pick<Animal, 'area' | 'lote'>, lots: Pick<Lot, 'id' | 'area'>[]) => a.area ?? lots.find((l) => l.id === a.lote)?.area ?? null;
+/** Cabeças sem cadastro, por lugar. */
+export function looseAt(l: Pick<Lot, 'area' | 'cabecas' | 'fora'>): [string | null, number][] {
+  const out = Object.entries(l.fora ?? {}), home = l.cabecas - out.reduce((n, [, q]) => n + q, 0);
+  return [...(home > 0 ? [[l.area, home] as [string | null, number]] : []), ...out];
+}
+/** Quantas cabeças há em cada lugar: por lote, por área do mapa e no curral todo. */
 export function countHeads(curral: string, animals: Animal[], lots: Lot[]) {
-  const here = animals.filter((a) => a.curral === curral && a.situacao === 'ativo'), mine = lots.filter((l) => l.curral === curral && l.ativo), lot = new Map(mine.map((l) => [l.id, l.cabecas])), area = new Map<string, number>(), add = (k: string | null, n: number) => { if (k && n) area.set(k, (area.get(k) ?? 0) + n); }, where = new Map(mine.map((l) => [l.id, l.area]));
-  for (const a of here) { if (a.lote) lot.set(a.lote, (lot.get(a.lote) ?? 0) + 1); add(a.lote ? where.get(a.lote) ?? null : a.area, 1); }
-  for (const l of mine) add(l.area, l.cabecas);
+  const here = animals.filter((a) => a.curral === curral && a.situacao === 'ativo'), mine = lots.filter((l) => l.curral === curral && l.ativo), lot = new Map(mine.map((l) => [l.id, l.cabecas])), area = new Map<string, number>(), add = (k: string | null, n: number) => { if (k && n) area.set(k, (area.get(k) ?? 0) + n); };
+  for (const a of here) { if (a.lote) lot.set(a.lote, (lot.get(a.lote) ?? 0) + 1); add(areaOf(a, mine), 1); }
+  for (const l of mine) for (const [k, n] of looseAt(l)) add(k, n);
   return { total: here.length + mine.reduce((n, l) => n + l.cabecas, 0), lot, area };
+}
+export type Group = { lot: Lot | null; animals: Animal[]; loose: number };
+/** Quem está em uma área, junto por lote. `null` é quem não tem lugar definido. */
+export function groupsAt(curral: string, area: string | null, animals: Animal[], lots: Lot[]): Group[] {
+  const mine = lots.filter((l) => l.curral === curral && l.ativo), here = animals.filter((a) => a.curral === curral && a.situacao === 'ativo' && areaOf(a, mine) === area);
+  return [...mine.map((lot) => ({ lot, animals: here.filter((a) => a.lote === lot.id), loose: looseAt(lot).find(([k]) => k === area)?.[1] ?? 0 })), { lot: null, animals: here.filter((a) => !a.lote || !mine.some((l) => l.id === a.lote)), loose: 0 }].filter((g) => g.animals.length + g.loose > 0);
 }
 export const heads = (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'animal' : 'animais'}`;
 

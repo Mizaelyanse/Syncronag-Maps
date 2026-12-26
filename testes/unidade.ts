@@ -1,5 +1,6 @@
 import { packId, perPage, SIZES, tagLink, tagModules, unpackId } from '../src/pecuaria/tag';
-import { ageOf, countHeads, freeOn, held } from '../src/pecuaria/heads';
+import { spotIn, walkers } from '../src/pecuaria/walk';
+import { ageOf, countHeads, freeOn, groupsAt, held, looseAt } from '../src/pecuaria/heads';
 import { withHeads } from '../src/pecuaria/counts';
 // Regras que não podem quebrar: sincronização, geometria, trajeto e documentos.
 import assert from 'node:assert/strict';
@@ -513,4 +514,19 @@ test('QR do animal: vai e volta, e código errado não passa', () => {
   assert.deepEqual([unpackId(null), unpackId(''), unpackId('abc'), unpackId("'; drop table--aaaaaaa"), unpackId('a'.repeat(23))], [null, null, null, null, null]);
   assert.ok(tagModules(tagLink('https://mizaelyanse.github.io/Syncronag-Maps/', 'ffffffff-ffff-ffff-ffff-ffffffffffff')).length <= 45);
   assert.deepEqual(SIZES.map((s) => perPage(s).n), [9, 4, 1]);
+});
+
+test('giro: metade em cada área, e os pontinhos saem de uma e chegam na outra', () => {
+  const l = (x = {}) => ({ id: 'L', curral: 'c', nome: 'Vacas', area: 'A', cabecas: 30, fora: {}, ativo: true, ...x }) as any, a = (id: string, area: string | null) => ({ id, curral: 'c', lote: 'L', area, situacao: 'ativo' }) as any;
+  const lots = [l({ fora: { B: 15 } })], animals = [a('1', null), a('2', 'B')], n = countHeads('c', animals, lots);
+  assert.deepEqual([n.total, n.area.get('A'), n.area.get('B'), n.lot.get('L')], [32, 16, 16, 32]);
+  assert.deepEqual([looseAt(l()), looseAt(l({ fora: { B: 30 } }))], [[['A', 30]], [['B', 30]]]);
+  assert.deepEqual(groupsAt('c', 'B', animals, lots).map((g) => [g.lot?.id, g.loose, g.animals.map((x) => x.id)]), [['L', 15, ['2']]]);
+  assert.deepEqual(groupsAt('c', null, [{ ...a('3', null), lote: null }], lots).map((g) => g.animals.length), [1]);
+  const box = (x: number): any => ({ type: 'Polygon', coordinates: [[[x, 0], [x + 1, 0], [x + 1, 1], [x, 1], [x, 0]]] }), w = walkers(box(0), box(10), 15), start = w.at(0), end = w.at(w.time - 1000);
+  assert.equal(start.length, 15);
+  assert.ok(start.every(([x, y]) => x >= 0 && x <= 1 && y >= 0 && y <= 1) && end.every(([x, y]) => x >= 10 && x <= 11 && y >= 0 && y <= 1));
+  assert.equal(walkers(box(0), box(10), 5000).at(0).length, 60);
+  const thin: any = { type: 'Polygon', coordinates: [[[0, 0], [1, 1], [1, 1.000001], [0, 0]]] };
+  assert.ok(spotIn(thin).every(Number.isFinite));
 });

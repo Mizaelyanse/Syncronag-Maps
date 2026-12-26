@@ -441,6 +441,10 @@ async function main() {
   const anota = (t, p) => call(t, 'pecuaria_evento', { p_id: crypto.randomUUID(), p: { animal: bicho, data: new Date().toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }), ...p } });
   check('pecuária: liberado lança, mas não dá baixa', (await olha(tec, 'animais')) === 1 && (await anota(tec, { tipo: 'medicacao', texto: 'Zz', carencia: 3 })).s < 300 && (await anota(tec, { tipo: 'baixa', motivo: 'morto' })).s >= 400 && (await anota(adm, { tipo: 'nota', texto: 'x' })).s >= 400);
   check('pecuária: custo é só do ADM e do Editor', (await call(tec, 'pecuaria_resumo', { p_curral: curral, p_de: '2026-01-01', p_ate: '2030-01-01' })).s >= 400 && (await call(adm, 'pecuaria_resumo', { p_curral: curral, p_de: '2026-01-01', p_ate: '2030-01-01' })).s < 300);
+  // giro: o liberado move, e só entre áreas do curral
+  for (const id of ['zzga', 'zzgb']) await req('/rest/v1/maps_plugin_items', { t: ed, method: 'POST', body: { empresa: A, kind: 'places', id, data: { id, farmId: curral, type: 'estabulo', name: id, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] } } } });
+  const gira = (t, para, x = {}) => call(t, 'pecuaria_girar', { p_id: crypto.randomUUID(), p_curral: curral, p_de: null, p_para: para, p_animais: [bicho], ...x });
+  check('giro: move uma vez, e só para área que existe', (await gira(adm, 'zzga')).s >= 400 && (await gira(tec, 'nao-existe')).s >= 400 && (await gira(tec, 'zzga')).s < 300 && (await gira(tec, 'zzgb')).s >= 400 && (await gira(ed, 'zzgb', { p_de: 'zzga' })).s < 300);
   const baixo = async (t) => (await req('/rest/v1/avisos?select=titulo&titulo=like.Diesel*', { t })).j.length;
   check('diesel baixo: avisa só o ADM, uma vez', (await mover(tec, 'saida', 10)).s < 300 && (await baixo(adm)) === 1 && (await baixo(tec)) === 0 && (await baixo(admB)) === 0);
   // cronograma: guarda sem mandar, e manda tudo de uma vez

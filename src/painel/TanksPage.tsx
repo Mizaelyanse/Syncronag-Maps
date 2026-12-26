@@ -6,7 +6,7 @@ import { Page } from '../os/Page';
 import { today } from '../os/store';
 import { br } from '../solo/store';
 import { TankCard } from './Silo';
-import { amountOf, fillOf, takesIn, fullness, kiloOf, reais, tankOf, TANKS, unitOf, type Center, type Move, type Stocked, type Tank, type TankKind } from './tanks';
+import { amountOf, fillOf, takesIn, fullness, kiloOf, reais, tankLabel, tankOf, TANKS, unitOf, type Center, type Move, type Stocked, type Tank, type TankKind } from './tanks';
 import { useOperators } from '../servico/store';
 import { DepotForm, Depots } from './Depots';
 import { goesTo, LOSS, Target, targetArgs, targetProblem, useTargets } from './Exit';
@@ -15,7 +15,7 @@ import { Vessel } from './Vessel';
 
 type Tanks = { list: Tank[]; stock: Stocked[]; asked: Move[]; load: () => Promise<void> };
 /** O Editor cria os tonéis e registra o que entra e o que sai. O administrador vê no painel dele. */
-export function TanksPage({ tanks, centers, here, cattle, places, onNote, onBack }: { tanks: Tanks; /** Fazendas e currais. */ centers: Center[]; /** A que está aberta no mapa. */ here: string; /** Com a Pecuária, a ração tem preço e aviso. */ cattle: boolean; /** Locais do mapa, para sugerir. */ places: string[]; onNote: (t: string) => void; onBack: () => void }) {
+export function TanksPage({ tanks, crops, centers, here, cattle, places, onNote, onBack }: { tanks: Tanks; /** Nomes das culturas da fazenda. */ crops: string[]; /** Fazendas e currais. */ centers: Center[]; /** A que está aberta no mapa. */ here: string; /** Com a Pecuária, a ração tem preço e aviso. */ cattle: boolean; /** Locais do mapa, para sugerir. */ places: string[]; onNote: (t: string) => void; onBack: () => void }) {
   const [form, setForm] = useState<{ tank?: Tank } | null>(null), [open, setOpen] = useState<string | null>(null), one = tanks.list.find((t) => t.id === open), { busy, error, act } = useAction(tanks.load);
   const known = new Set(centers.map((c) => c.id)), groups = [...centers.map((c) => ({ id: c.id, name: c.pen ? `Curral: ${c.name}` : c.name, list: tanks.list.filter((t) => t.centro === c.id) })), { id: '', name: 'Sem fazenda definida', list: tanks.list.filter((t) => !t.centro || !known.has(t.centro)) }].filter((g) => g.list.length);
   const decide = (m: Move, yes: boolean) => act(async () => { tankFail((await cloud!.rpc('tonel_decidir_exclusao', { p_id: m.id, p_sim: yes })).error); onNote(yes ? `${m.tipo === 'entrada' ? 'Entrada' : 'Saída'} excluída. ${amountOf(Number(m.quantidade), tanks.list.find((x) => x.id === m.tonel)?.tipo ?? 'colheita')} ${m.tipo === 'entrada' ? 'saíram do' : 'voltaram para o'} tonel.` : 'Pedido recusado. O lançamento continua valendo.'); });
@@ -28,7 +28,7 @@ export function TanksPage({ tanks, centers, here, cattle, places, onNote, onBack
         {tanks.list.length ? groups.map((g) => <section key={g.id} className="tank-group">{groups.length > 1 || g.id ? <h3>{g.name}</h3> : null}<div className="silos big">{g.list.map((t) => <TankCard key={t.id} filled={fillOf(t, tanks.stock)} onOpen={() => setOpen(t.id)} />)}</div></section>) : <p className="empty">Nenhum ainda. Enquanto não houver, o painel do administrador fica sem esta parte.</p>}
         <Depots />
       </>}
-      {form && <TankForm key={form.tank?.id ?? 'novo'} centers={centers} here={here} cattle={cattle} tank={form.tank} stock={tanks.stock} reload={tanks.load} onClose={() => setForm(null)} />}
+      {form && <TankForm key={form.tank?.id ?? 'novo'} crops={crops} centers={centers} here={here} cattle={cattle} tank={form.tank} stock={tanks.stock} reload={tanks.load} onClose={() => setForm(null)} />}
     </Page>
   );
 }
@@ -55,7 +55,7 @@ function OneTank({ tank: t, cattle, owner, places, tanks, onNote, onEdit, onGone
   return <>
     <div className="tank-top">
       <Vessel kind={t.tipo} color={tankOf(t.tipo).color} level={f.level} label={`${t.nome}, ${Math.floor(f.level * 100)}% cheio`} />
-      <div><h2>{t.nome}</h2><p className="solo-soft">{tankOf(t.tipo).name}{owner && `, ${owner}`}. Cabem {amountOf(Number(t.capacidade), t.tipo)}</p>
+      <div><h2>{t.nome}</h2><p className="solo-soft">{tankLabel(t)}{owner && `, ${owner}`}. Cabem {amountOf(Number(t.capacidade), t.tipo)}</p>
         <dl className="tank-sum"><div><dt>Tem agora, {fullness(f.level)}</dt><dd>{f.lost ? 'Sem produto' : amountOf(f.amount, t.tipo)}</dd></div>{manual && <><div className="in"><dt>Entrada total</dt><dd>{amountOf(Number(t.entrou), t.tipo)}</dd></div><div className="out"><dt>Saída total</dt><dd>{amountOf(Number(t.saiu), t.tipo)}</dd></div></>}{mean !== null && <div><dt>Preço médio</dt><dd>{reais(mean)} o {per}</dd></div>}</dl>
         <div className="row"><button disabled={busy} onClick={onEdit}>Mudar</button><button className="danger" disabled={busy} onClick={() => setAsking('tank')}>Excluir</button></div></div>
     </div>
@@ -103,17 +103,17 @@ function PriceForm({ move: m, label, per, onSaved, onClose }: { move: Move; labe
 }
 
 const show = (n?: number) => (n ? Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1, useGrouping: false }) : '');
-function TankForm({ centers, here, cattle, tank, stock, reload, onClose }: { centers: Center[]; here: string; cattle: boolean; tank?: Tank; stock: Stocked[]; reload: () => Promise<void>; onClose: () => void }) {
-  const [id] = useState(() => tank?.id ?? crypto.randomUUID()), [first] = useState(() => crypto.randomUUID()), [nome, setNome] = useState(tank?.nome ?? ''), [tipo, setTipo] = useState<TankKind>(tank?.tipo ?? 'leite'), [cap, setCap] = useState(show(tank?.capacidade)), [now, setNow] = useState(''), [from, setFrom] = useState(tank?.origem === 'estoque' ? tank.ref! : ''), [low, setLow] = useState(show(tank?.minimo ?? undefined)), [price, setPrice] = useState(''), [tried, setTried] = useState(false), [center, setCenter] = useState(tank ? centers.find((x) => x.id === tank.centro)?.id ?? '' : here);
+function TankForm({ crops, centers, here, cattle, tank, stock, reload, onClose }: { crops: string[]; centers: Center[]; here: string; cattle: boolean; tank?: Tank; stock: Stocked[]; reload: () => Promise<void>; onClose: () => void }) {
+  const [id] = useState(() => tank?.id ?? crypto.randomUUID()), [first] = useState(() => crypto.randomUUID()), [nome, setNome] = useState(tank?.nome ?? ''), [tipo, setTipo] = useState<TankKind>(tank?.tipo ?? 'leite'), [cap, setCap] = useState(show(tank?.capacidade)), [now, setNow] = useState(''), [from, setFrom] = useState(tank?.origem === 'estoque' ? tank.ref! : ''), [low, setLow] = useState(show(tank?.minimo ?? undefined)), [price, setPrice] = useState(''), [tried, setTried] = useState(false), [center, setCenter] = useState(tank ? centers.find((x) => x.id === tank.centro)?.id ?? '' : here), [crop, setCrop] = useState(tank?.cultura ?? '');
   const { busy, error, act } = useAction(reload), c = parseNum(cap), q = now.trim() ? parseNum(now) : 0, fuels = useMemo(() => stock.filter((s) => (s.categoria === 'Combustível' && kiloOf(s.unidade)) || s.id === from), [stock, from]), has = tank && tank.origem === 'manual' ? Number(tank.entrou) - Number(tank.saiu) : 0, link = tipo === 'combustivel' && fuels.length > 0 && (!tank || tank.origem === 'estoque' || !Number(tank.entrou));
   const auto = link && !!from, fuel = tipo === 'combustivel', feed = cattle && tipo === 'beneficiamento', priced = fuel || feed, watched = fuel || feed, m = low.trim() ? parseNum(low) : null, p = parseNum(price);
-  const wrong = !nome.trim() ? 'Dê um nome.' : !((c ?? 0) > 0) ? `Informe quantos ${tipo === 'combustivel' ? 'litros' : 'quilos'} cabem.` : c! < has ? `Ele já tem ${amountOf(has, tipo)}. A capacidade não pode ser menor.` : !tank && !auto && !((q ?? -1) >= 0) ? 'Confira a quantidade que já tem.' : !tank && !auto && q! > c! ? `Cabem ${amountOf(c!, tipo)}, e você informou ${amountOf(q!, tipo)}.` : !tank && !auto && priced && q! > 0 && !((p ?? 0) > 0) ? (fuel ? 'Informe quanto pagou no litro do diesel que já tem.' : 'Informe quanto custou o quilo da ração que já tem.') : watched && low.trim() && !((m ?? 0) > 0 && m! < c!) ? 'O limite do aviso precisa ser maior que zero e menor do que cabe.' : '';
+  const wrong = !nome.trim() ? 'Dê um nome.' : tipo === 'colheita' && !crop ? 'Escolha qual cultura fica neste silo.' : !((c ?? 0) > 0) ? `Informe quantos ${tipo === 'combustivel' ? 'litros' : 'quilos'} cabem.` : c! < has ? `Ele já tem ${amountOf(has, tipo)}. A capacidade não pode ser menor.` : !tank && !auto && !((q ?? -1) >= 0) ? 'Confira a quantidade que já tem.' : !tank && !auto && q! > c! ? `Cabem ${amountOf(c!, tipo)}, e você informou ${amountOf(q!, tipo)}.` : !tank && !auto && priced && q! > 0 && !((p ?? 0) > 0) ? (fuel ? 'Informe quanto pagou no litro do diesel que já tem.' : 'Informe quanto custou o quilo da ração que já tem.') : watched && low.trim() && !((m ?? 0) > 0 && m! < c!) ? 'O limite do aviso precisa ser maior que zero e menor do que cabe.' : '';
   function save(e: FormEvent) {
     e.preventDefault();
     setTried(true);
     if (wrong) return;
     act(async () => {
-      const row = { nome: nome.trim(), tipo, capacidade: c, origem: auto ? 'estoque' : 'manual', ref: auto ? from : null, minimo: watched ? m : tank?.minimo ?? null, centro: center || null };
+      const row = { nome: nome.trim(), tipo, capacidade: c, origem: auto ? 'estoque' : 'manual', ref: auto ? from : null, minimo: watched ? m : tank?.minimo ?? null, centro: center || null, cultura: tipo === 'colheita' ? crop : null };
       if (tank) tankFail((await cloud!.from('toneis').update(row).eq('id', id)).error);
       else {
         tankFail((await cloud!.from('toneis').upsert({ id, ...row }, { ignoreDuplicates: true })).error);
@@ -127,6 +127,7 @@ function TankForm({ centers, here, cattle, tank, stock, reload, onClose }: { cen
       <form className="tank-form" onSubmit={save} noValidate>
         <div className="tank-kinds" role="group" aria-label="Tipo">{TANKS.map((k) => <button type="button" key={k.id} aria-pressed={tipo === k.id} onClick={() => setTipo(k.id)}><Vessel kind={k.id} color={k.color} level={0.6} label={k.name} /><b>{k.name}</b><small>{k.hint}</small></button>)}</div>
         <label>Nome<input id="tank-name" value={nome} maxLength={40} autoComplete="off" placeholder={`${tankOf(tipo).name} 1`} onChange={(e) => setNome(e.target.value)} /></label>
+        {tipo === 'colheita' && <label>Qual cultura<select id="tank-crop" value={crop} onChange={(e) => setCrop(e.target.value)}><option value="" disabled>Escolha a cultura</option>{[...new Set([...crops, ...(crop ? [crop] : [])])].map((x) => <option key={x}>{x}</option>)}</select></label>}
         {(centers.length > 1 || cattle) && <label>De qual fazenda ou curral<select id="tank-center" value={center} onChange={(e) => setCenter(e.target.value)}><option value="">Todas, sem separar</option>{centers.map((x) => <option key={x.id} value={x.id}>{x.pen ? `Curral: ${x.name}` : x.name}</option>)}</select><small>O custo deste tonel fica com ela.</small></label>}
         <label>Quanto cabe ({unitOf(tipo)})<input id="tank-cap" inputMode="decimal" maxLength={14} value={cap} onChange={(e) => setCap(e.target.value)} /></label>
         {watched && <label>Avisar o administrador quando baixar para ({unitOf(tipo)})<input id="tank-low" inputMode="decimal" maxLength={14} value={low} placeholder="Sem aviso" onChange={(e) => setLow(e.target.value)} /><small>Ele recebe o aviso de que é hora de {fuel ? 'comprar diesel' : 'repor a ração'}.</small></label>}

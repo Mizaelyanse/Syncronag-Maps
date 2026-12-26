@@ -33,11 +33,12 @@ export const PLACE_TYPES: PlaceType[] = [
   { id: 'pista', name: 'Pista de pouso', color: '#3f63ad', texture: 'lines', art: `<path ${W} d="M22 15.700v-2.300l-8.300-5.200V3.700a1.700 1.700 0 0 0-3.400 0v4.500L2 13.400v2.300l8.300-2.600v4.700L8 19.500v1.900l4-1.100 4 1.100v-1.900l-2.300-1.700v-4.700z"/>` },
   { id: 'perigo', name: 'Área de risco', color: '#c9471d', texture: 'lines', art: `<path ${W} d="M10.600 3.300a1.600 1.600 0 0 1 2.800 0l8.700 15.200a1.600 1.600 0 0 1-1.400 2.400H3.300a1.600 1.600 0 0 1-1.400-2.400z"/><path ${C} d="M10.800 8.800h2.400l-.4 6h-1.600z"/><circle ${C} cx="12" cy="17.300" r="1.350"/>` },
   // plugin Pecuária
+  { id: 'estabulo', name: 'Estábulo', color: '#8a5530', texture: 'lines', pen: true, art: `<path ${W} d="M7.500 6.300C5.600 6.300 4.200 5.300 3.800 3.400 2.200 5.200 2.900 7.700 5 8.600c-1.200.5-2.600.5-3.800 0 .2 2.200 2.100 3.500 4.300 3.400l.9 4.900C7 19.800 9.200 21.500 12 21.500s5-1.700 5.600-4.600l.9-4.900c2.200.1 4.100-1.200 4.300-3.400-1.200.5-2.600.5-3.800 0 2.100-.9 2.800-3.400 1.200-5.200-.4 1.900-1.800 2.900-3.700 2.900z"/><circle ${C} cx="8.900" cy="11.300" r="1.150"/><circle ${C} cx="15.100" cy="11.300" r="1.150"/><ellipse ${C} cx="12" cy="17.500" rx="3.500" ry="2.200"/><circle ${W} cx="10.700" cy="17.500" r=".7"/><circle ${W} cx="13.300" cy="17.500" r=".7"/>` },
   { id: 'piquete', name: 'Piquete, pasto', color: '#5f9a32', texture: 'grass', pen: true, art: `<path ${W} d="M3 5h2.300v15H3z M10.850 5h2.300v15h-2.300z M18.700 5H21v15h-2.300z M2 8h20v2.200H2z M2 13.500h20v2.200H2z"/>` },
   { id: 'bezerreiro', name: 'Bezerreiro', color: '#c7862b', texture: 'straw', pen: true, art: `<path ${W} d="M2.500 20.500V12a9.500 9.500 0 0 1 19 0v8.500H16V14a4 4 0 0 0-8 0v6.500z"/>` },
   { id: 'ordenha', name: 'Sala de ordenha', color: '#3d86b8', texture: 'tile', pen: true, art: `<path ${W} d="M9 2h6v2.600l2 3c.7 1 1 2.100 1 3.300V20a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-9.100c0-1.200.3-2.300 1-3.300l2-3z"/><path ${C} d="M6 11.800h12v2.200H6z"/>` },
   { id: 'enfermaria', name: 'Enfermaria', color: '#c03a5b', texture: 'care', pen: true, art: `<g transform="rotate(45 12 12)"><path ${W} d="M9 8h6v9.500H9z M8 1.500h8v2H8z M11 3h2v4h-2z M7.500 6h9v2.200h-9z M11.300 17.500h1.400V23h-1.400z"/><path ${C} d="M10.500 10.500h3v1.200h-3z M10.500 13h3v1.200h-3z"/></g>` },
-  { id: 'espera', name: 'Curral de espera', color: '#8b6f47', texture: 'soil', pen: true, art: `<circle fill="none" stroke="#fff" stroke-width="2.400" cx="12" cy="12" r="8.800"/>${stroke(2.4, 'M12 7v5.300l3.500 2.200')}` },
+  { id: 'espera', name: 'Espera da ordenha', color: '#8b6f47', texture: 'soil', pen: true, art: `<circle fill="none" stroke="#fff" stroke-width="2.400" cx="12" cy="12" r="8.800"/>${stroke(2.4, 'M12 7v5.300l3.500 2.200')}` },
   { id: 'cocho', name: 'Cocho', color: '#a9702c', texture: 'lines', pen: true, art: `<path ${W} d="M2 11h20l-2.700 6.500H4.700z M5.500 18.300h2.400V21H5.500z M16.100 18.300h2.400V21h-2.400z M5.500 9.800C6.500 6.300 9 4.500 12 4.500s5.500 1.800 6.500 5.300z"/>` },
   { id: 'bebedouro', name: 'Bebedouro', color: '#2384cf', texture: 'waves', pen: true, art: `<path ${W} d="M2 13h20l-2.500 7.500h-15z M12 2c2 2.700 3.300 4.400 3.300 6.200a3.300 3.300 0 0 1-6.600 0C8.700 6.400 10 4.700 12 2z"/><path ${C} d="M5.200 15h13.600l-.4 1.400H5.600z"/>` },
   { id: 'saleiro', name: 'Saleiro', color: '#7b7f8c', texture: 'lines', pen: true, art: `<path ${W} d="M12 3l10 5.500v2H2v-2z M4.500 11.300h2V21h-2z M17.500 11.300h2V21h-2z M7.500 14.500h9V18h-9z"/>` },
@@ -47,7 +48,7 @@ export const PLACE_TYPES: PlaceType[] = [
 
 /** O que pode ser desenhado como área. O resto se marca com um ponto; áreas antigas de outros tipos continuam no mapa. */
 const AREAS = ['mata', 'represa', 'curral', 'perigo', 'energia'];
-const PEN_AREAS = ['curral', 'piquete', 'bezerreiro', 'ordenha', 'enfermaria', 'espera', 'represa', 'mata'];
+const PEN_AREAS = ['estabulo', 'piquete', 'bezerreiro', 'ordenha', 'enfermaria', 'espera', 'represa', 'mata'];
 const PEN_POINTS = ['cocho', 'bebedouro', 'agua', 'saleiro', 'brete', 'balanca', 'portaria', 'silo', 'outro'];
 const pick = (ids: string[]) => ids.map((id) => PLACE_TYPES.find((t) => t.id === id)!);
 export const typesFor = (area: boolean, pen = false) => (pen ? pick(area ? PEN_AREAS : PEN_POINTS) : area ? pick(AREAS) : PLACE_TYPES.filter((t) => !t.pen));

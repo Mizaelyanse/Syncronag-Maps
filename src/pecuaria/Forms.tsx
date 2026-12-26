@@ -67,7 +67,7 @@ export function AnimalForm({ animal, pens, here, areas, herd, onSaved, onMade, o
     setTried(true);
     if (wrong) return;
     act(async () => {
-      const row = { curral: pen, lote: lot || null, area: lot ? null : area || null, numero: v.numero.trim(), nome: v.nome.trim(), especie: kind, raca: v.raca.trim(), sexo: sex, nascimento: v.nascimento || null, mae: mom || animal?.mae && !mother && animal.mae || null, leite: sex === 'F' && milk, observacao: v.observacao.trim() };
+      const row = { curral: pen, lote: lot || null, area: lot ? (lot === animal?.lote && pen === animal.curral ? animal.area : null) : area || null, numero: v.numero.trim(), nome: v.nome.trim(), especie: kind, raca: v.raca.trim(), sexo: sex, nascimento: v.nascimento || null, mae: mom || animal?.mae && !mother && animal.mae || null, leite: sex === 'F' && milk, observacao: v.observacao.trim() };
       herdFail((animal ? await cloud!.from('animais').update(row).eq('id', id) : await cloud!.from('animais').upsert({ id: more ? crypto.randomUUID() : id, ...row, peso: kg }, { ignoreDuplicates: true })).error);
       await onSaved(animal ? 'Animal atualizado.' : `${kindName({ especie: kind, sexo: sex })} ${row.numero} no cadastro.`);
       if (!more) { onClose(); if (!animal) onMade?.({ id, numero: row.numero, nome: row.nome, especie: kind, sexo: sex, nascimento: row.nascimento } as Animal); return; }

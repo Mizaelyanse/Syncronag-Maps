@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import type { Feature, FeatureCollection, Position } from 'geojson';
+import type { Feature, FeatureCollection, Polygon, Position } from 'geojson';
 import type { Field, Path, Place, Tool } from './types';
 import { machineSvg } from './servico/Kinds';
 import { KINDS } from './servico/store';
@@ -11,6 +11,7 @@ import { boundsOf } from './geo';
 import { Icon } from './Icon';
 import { COMPACT } from './native';
 import { blocked, nearest } from './route';
+import { walkers } from './pecuaria/walk';
 import { onSatellite, refreshSatellite, satelliteKey, satelliteSources } from './satellite';
 import { Sketch } from './sketch';
 
@@ -100,6 +101,7 @@ const BASE: maplibregl.StyleSpecification = {
     fields: { type: 'geojson', data: empty },
     work: { type: 'geojson', data: empty },
     crew: { type: 'geojson', data: empty },
+    herd: { type: 'geojson', data: empty },
     areas: { type: 'geojson', data: empty },
     icons: { type: 'geojson', data: empty },
     labels: { type: 'geojson', data: empty },
@@ -137,6 +139,8 @@ const BASE: maplibregl.StyleSpecification = {
     icon('icon-pin', ['interpolate', ['linear'], ['zoom'], 10, 0.42, 13, 0.64, 16, ['case', ['get', 'selected'], 1.12, 0.92]], { 'icon-anchor': 'bottom', 'icon-offset': [0, 5], 'text-offset': [0, 0.35] }),
     { id: 'crew', type: 'symbol', source: 'crew', layout: { 'icon-image': ['get', 'icon'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 15, 0.86], 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
     { id: 'crew-name', type: 'symbol', source: 'crew', minzoom: 11, layout: { 'text-field': ['get', 'name'], 'text-font': ['Arial Bold'], 'text-size': 13, 'text-offset': [0, 2], 'text-anchor': 'top', 'text-allow-overlap': true }, paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(25,18,12,.9)', 'text-halo-width': 1.8 } },
+    // animais mudando de área: branco com contorno escuro, para aparecer na foto e no fundo branco
+    { id: 'herd', type: 'circle', source: 'herd', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.4, 15, 4, 18, 6.5], 'circle-color': '#fff', 'circle-stroke-color': '#1f1206', 'circle-stroke-width': 1.6, 'circle-opacity': ['get', 'o'], 'circle-stroke-opacity': ['get', 'o'] } },
     { id: 'sk-fill', type: 'fill', source: 'sketch', filter: role('fill'), paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.3 } },
     { id: 'sk-edge', type: 'line', source: 'sketch', filter: role('line'), layout: round, paint: { 'line-color': '#fff', 'line-width': 5 } },
     { id: 'sk-line', type: 'line', source: 'sketch', filter: role('line'), layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': 3 } },
@@ -147,6 +151,7 @@ const BASE: maplibregl.StyleSpecification = {
   ],
 };
 
+export type Walk = { id: string; from: Polygon; to: Polygon; n: number };
 type Props = {
   ref: Ref<MapHandle>;
   items: MapField[];
@@ -155,6 +160,8 @@ type Props = {
   work?: Feature[];
   /** Quem está trabalhando agora. */
   crew?: Feature[];
+  /** Giro: animais indo devagar de uma área para outra. */
+  walk?: Walk | null;
   /** Percurso sendo gravado agora. */
   track: Path;
   guide: Path | null;
@@ -232,6 +239,8 @@ export function MapView(props: Props) {
       x.setPaintProperty('bg', 'background-color', c.bg);
       x.setPaintProperty('line', 'line-color', c.line);
       x.setPaintProperty('sk-next', 'line-color', c.next);
+      // no fundo branco, a borda e os mourões brancos sumiam e deixavam a cerca falhada
+      for (const o of ['', '-over']) { x.setPaintProperty(`area-posts${o}`, 'line-color', ground === 'branco' ? ['get', 'color'] : '#fffdf8'); x.setPaintProperty(`area-edge${o}`, 'line-color', ['case', ['get', 'selected'], '#ff7a00', ground === 'branco' ? ['get', 'color'] : '#fffdf8']); }
       for (const id of ['icon-pin', 'icon-area']) { x.setPaintProperty(id, 'text-color', c.text); x.setPaintProperty(id, 'text-halo-color', c.halo); }
     }
   }
@@ -246,6 +255,22 @@ export function MapView(props: Props) {
   // espera a tela atualizar para medir o painel já aberto ou fechado
   const soon = (fn: () => void) => { setTimeout(() => { if (map.current) fn(); }, 60); };
 
+  // os pontinhos do giro: um atrás do outro, em cerca de quinze segundos
+  useEffect(() => {
+    const w = props.walk;
+    if (!w || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const { at, time } = walkers(w.from, w.to, w.n);
+    let frame = 0, last = 0, start = 0;
+    const put = (f: Feature[]) => (map.current?.getSource('herd') as maplibregl.GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: f });
+    const step = (now: number) => {
+      start ||= now;
+      if (now - start > time) return put([]);
+      if (now - last > 40) { last = now; put(at(now - start).map(([x, y, o]) => ({ type: 'Feature', properties: { o }, geometry: { type: 'Point', coordinates: [x, y] } }))); }
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => { cancelAnimationFrame(frame); put([]); };
+  }, [props.walk?.id]);
   useImperativeHandle(props.ref, () => ({
     fit: (fields, route = [], places = [], duration = 900) => soon(() => {
       const b = boundsOf(fields, route, places), c = covered();

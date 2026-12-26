@@ -15,20 +15,20 @@ import { Icon } from '../Icon';
 import { TagDialog } from './TagDialog';
 import { countText } from './counts';
 import { AnimalForm, EventForm, goalName, LotForm, Photo, type Goal } from './Forms';
-import { ageOf, animalTitle, countHeads, EVENT_COLUMNS, EVENTS, farmDay, freeOn, heads, HEALTH, held, herdFail, kindName, SPECIES, TURNS, type Animal, type Costs, type EventKind, type Herd, type HerdEvent, type HerdTank, type Lot, type Milking, type Pen } from './store';
+import { ageOf, animalTitle, areaOf, countHeads, groupsAt, looseAt, EVENT_COLUMNS, EVENTS, farmDay, freeOn, heads, HEALTH, held, herdFail, kindName, SPECIES, TURNS, type Animal, type Costs, type EventKind, type Herd, type HerdEvent, type HerdTank, type Lot, type Milking, type Pen } from './store';
 
 export type HerdTab = 'animais' | 'lotes' | 'saude' | 'trato' | 'leite' | 'custos' | 'equipe';
 export const HERD_TABS: Record<HerdTab, string> = { animais: 'Animais', lotes: 'Lotes', saude: 'Saúde', trato: 'Alimentação', leite: 'Leite', custos: 'Custos', equipe: 'Quem lança' };
-type Ctx = { herd: Herd; pen: Pen; pens: Pen[]; areas: Place[]; tanksOn: boolean; company: string; note: (t: string) => void };
+type Ctx = { herd: Herd; pen: Pen; pens: Pen[]; areas: Place[]; tanksOn: boolean; company: string; /** Abre o giro, saindo desta área. */ turn: (from?: string | null) => void; note: (t: string) => void };
 
 /** Tudo da pecuária, um curral por vez. O mapa agrícola não entra aqui. */
-export function HerdPage({ herd, pens, first, tab: start, goal, places, tanksOn, company, onPen, onNote, onBack }: { herd: Herd; pens: Pen[]; first: string; tab: HerdTab; /** Abre direto na ficha. */ goal?: string; places: Place[]; tanksOn: boolean; /** Vai escrito na placa. */ company: string; onPen: (id: string) => void; onNote: (t: string) => void; onBack: () => void }) {
+export function HerdPage({ herd, pens, first, tab: start, goal, places, tanksOn, company, onTurn, onPen, onNote, onBack }: { herd: Herd; pens: Pen[]; first: string; tab: HerdTab; /** Abre direto na ficha. */ goal?: string; places: Place[]; tanksOn: boolean; /** Vai escrito na placa. */ company: string; onTurn: (from?: string | null) => void; onPen: (id: string) => void; onNote: (t: string) => void; onBack: () => void }) {
   const [tab, setTab] = useState<HerdTab>(start), [penId, setPenId] = useState(first), pen = pens.find((p) => p.id === penId) ?? pens[0], [open, setOpen] = useState<string | null>(goal ?? null), areas = useMemo(() => places.filter(holdsAnimals), [places]);
   const animal = herd.animals.find((a) => a.id === open), lot = herd.lots.find((l) => l.id === open), tabs = (Object.keys(HERD_TABS) as HerdTab[]).filter((t) => (t !== 'custos' || herd.money) && (t !== 'equipe' || herd.manage));
   // vendido, ou apagado por outra pessoa
   useEffect(() => { if (open && herd.ready && !animal && !lot) setOpen(null); }, [open, animal, lot, herd.ready]);
   if (!pen) return <Page icon="cow" title="Pecuária" back="Mapa" onBack={onBack}><p className="empty">{herd.manage ? 'Nenhum curral criado ainda. No mapa, abra a lista de fazendas e toque em Nova fazenda ou curral.' : 'Nenhum curral criado ainda. Quem cria é o Editor.'}</p></Page>;
-  const c: Ctx = { herd, pen, pens, areas, tanksOn, company, note: onNote };
+  const c: Ctx = { herd, pen, pens, areas, tanksOn, company, turn: onTurn, note: onNote };
   return (
     <Page icon="cow" title="Pecuária" back={open ? HERD_TABS[tab] : 'Mapa'} onBack={() => (open ? setOpen(null) : onBack())}>
       {animal ? <AnimalCard key={animal.id} c={c} animal={animal} onOpen={setOpen} /> : lot ? <LotCard key={lot.id} c={c} lot={lot} onOpen={setOpen} /> : <>
@@ -48,7 +48,7 @@ export function HerdPage({ herd, pens, first, tab: start, goal, places, tanksOn,
   );
 }
 
-const placeOf = (c: Ctx, a: Animal) => { const l = c.herd.lots.find((x) => x.id === a.lote), area = c.areas.find((p) => p.id === (l ? l.area : a.area)); return [l?.nome, area && placeTitle(area)].filter(Boolean).join(', '); };
+const placeOf = (c: Ctx, a: Animal) => { const l = c.herd.lots.find((x) => x.id === a.lote), area = c.areas.find((p) => p.id === areaOf(a, c.herd.lots)); return [l?.nome, area && placeTitle(area)].filter(Boolean).join(', '); };
 /** O que chama a atenção no animal. */
 const Marks = ({ a }: { a: Animal }) => <span className="herd-marks">{held(a) && <i className="stop">Carência até {br(a.carencia_ate!).slice(0, 5)}</i>}{a.saude !== 'saudavel' && <i className={a.saude}>{HEALTH[a.saude]}</i>}{a.prenhe && <i className="carry">Prenhe{a.parto_previsto && `, ${br(a.parto_previsto).slice(0, 5)}`}</i>}{a.leite && !held(a) && <i>Dando leite</i>}</span>;
 const AnimalRow = ({ c, a, onOpen }: { c: Ctx; a: Animal; onOpen: (id: string) => void }) => <li><button onClick={() => onOpen(a.id)}><b className="herd-tag">{a.numero}</b><span><strong>{a.nome || kindName(a)}</strong><small>{[a.nome && kindName(a), a.raca, a.nascimento && ageOf(a.nascimento), a.peso && `${num(a.peso)} kg`, placeOf(c, a)].filter(Boolean).join(', ')}</small></span><Marks a={a} /></button></li>;
@@ -99,7 +99,7 @@ function AnimalCard({ c, animal: a, onOpen }: { c: Ctx; animal: Animal; onOpen: 
   return <>
     <div className="herd-card"><Photo animal={a} manage={c.herd.manage} />
       <div><h2>{kindName(a)} {animalTitle(a)}</h2><Marks a={a} />
-        <dl className="facts"><Fact name="Raça">{a.raca}</Fact><Fact name="Idade">{a.nascimento && ageOf(a.nascimento)}</Fact><Fact name="Peso">{a.peso && <>{num(a.peso)} kg{gain !== null && <small>{gain >= 0 ? '+' : ''}{num(gain, 1)} kg</small>}</>}</Fact><Fact name="Lote">{lot && <button className="os-link" onClick={() => onOpen(lot.id)}>{lot.nome}</button>}</Fact><Fact name="Lugar">{(() => { const p = c.areas.find((x) => x.id === (lot ? lot.area : a.area)); return p && placeTitle(p); })()}</Fact><Fact name="Mãe">{mom && <button className="os-link" onClick={() => onOpen(mom.id)}>{animalTitle(mom)}</button>}</Fact></dl>
+        <dl className="facts"><Fact name="Raça">{a.raca}</Fact><Fact name="Idade">{a.nascimento && ageOf(a.nascimento)}</Fact><Fact name="Peso">{a.peso && <>{num(a.peso)} kg{gain !== null && <small>{gain >= 0 ? '+' : ''}{num(gain, 1)} kg</small>}</>}</Fact><Fact name="Lote">{lot && <button className="os-link" onClick={() => onOpen(lot.id)}>{lot.nome}</button>}</Fact><Fact name="Lugar">{(() => { const p = c.areas.find((x) => x.id === areaOf(a, c.herd.lots)); return p && placeTitle(p); })()}</Fact><Fact name="Mãe">{mom && <button className="os-link" onClick={() => onOpen(mom.id)}>{animalTitle(mom)}</button>}</Fact></dl>
         {a.observacao && <p>{a.observacao}</p>}
         {tag && <TagDialog list={[a]} company={c.company} onClose={() => setTag(false)} />}
         {c.herd.manage && <div className="row"><button onClick={() => setForm(true)}>Editar ou mudar de lugar</button><button className="with-icon" onClick={() => setTag(true)}><Icon name="qr" />QR Code</button>{h.list?.length === 0 && <button className="danger" onClick={() => setGone(true)}>Excluir</button>}</div>}</div></div>
@@ -118,16 +118,17 @@ function AnimalCard({ c, animal: a, onOpen }: { c: Ctx; animal: Animal; onOpen: 
 function Lots({ c, onOpen }: { c: Ctx; onOpen: (id: string) => void }) {
   const [form, setForm] = useState(false), mine = c.herd.lots.filter((l) => l.curral === c.pen.id), n = countHeads(c.pen.id, c.herd.animals, c.herd.lots), row = (l: Lot) => { const area = c.areas.find((p) => p.id === l.area); return <li key={l.id} className={l.ativo ? '' : 'os-off'}><button onClick={() => onOpen(l.id)}><b className="herd-tag">{n.lot.get(l.id) ?? 0}</b><span><strong>{l.nome}{!l.ativo && ' (encerrado)'}</strong><small>{[SPECIES.find((s) => s.id === l.especie)?.name, area && placeTitle(area), l.cabecas > 0 && `${l.cabecas} sem cadastro um a um`].filter(Boolean).join(', ')}</small></span>{held(l) && <span className="herd-marks"><i className="stop">Carência até {br(l.carencia_ate!).slice(0, 5)}</i></span>}</button></li>; };
   return <>
-    <div className="solo-title"><p className="solo-soft">O que você lança no lote, como ração e vacina, é dividido entre os animais dele.</p>{c.herd.manage && <button className="primary" onClick={() => setForm(true)}>Novo lote</button>}</div>
+    <div className="solo-title"><p className="solo-soft">O que você lança no lote, como ração e vacina, é dividido entre os animais dele.</p><div className="row">{c.herd.launch && mine.some((l) => l.ativo) && <button onClick={() => c.turn()}>Girar animais</button>}{c.herd.manage && <button className="primary" onClick={() => setForm(true)}>Novo lote</button>}</div></div>
     {mine.length ? <ul className="herd-list">{[...mine.filter((l) => l.ativo), ...mine.filter((l) => !l.ativo)].map(row)}</ul> : <p className="empty">Nenhum lote neste curral.</p>}
     {form && <LotForm pens={c.pens} here={c.pen.id} areas={c.areas} onSaved={async (t) => { await c.herd.load(); c.note(t); }} onClose={() => setForm(false)} />}
   </>;
 }
 function LotCard({ c, lot: l, onOpen }: { c: Ctx; lot: Lot; onOpen: (id: string | null) => void }) {
-  const goal = useMemo<Goal>(() => ({ lot: l }), [l]), h = useHistory(goal), [kind, setKind] = useState<EventKind | null>(null), [form, setForm] = useState(false), { busy, error, act } = useAction(c.herd.load), inside = c.herd.animals.filter((a) => a.lote === l.id), area = c.areas.find((p) => p.id === l.area), all = inside.length + l.cabecas;
+  const goal = useMemo<Goal>(() => ({ lot: l }), [l]), h = useHistory(goal), [kind, setKind] = useState<EventKind | null>(null), [form, setForm] = useState(false), { busy, error, act } = useAction(c.herd.load), inside = c.herd.animals.filter((a) => a.lote === l.id), all = inside.length + l.cabecas, spots = (() => { const m = new Map<string | null, number>(); for (const a of inside) { const k = areaOf(a, c.herd.lots); m.set(k, (m.get(k) ?? 0) + 1); } for (const [k, n] of looseAt(l)) m.set(k, (m.get(k) ?? 0) + n); return [...m].sort((a, b) => b[1] - a[1]); })(), spot = (k: string | null) => { const p = c.areas.find((x) => x.id === k); return p ? placeTitle(p) : 'sem lugar definido'; };
   const kinds: EventKind[] = !l.ativo ? [] : c.herd.manage ? ['medicacao', 'vacina', 'receita', 'saude', 'nota', ...(l.cabecas ? ['baixa'] as EventKind[] : [])] : c.herd.launch ? ['medicacao', 'vacina', 'saude', 'nota'] : [];
   return <>
-    <div className="solo-title"><div><h2>{goalName(goal)}</h2><p className="solo-soft">{[heads(all), l.cabecas > 0 && `${l.cabecas} sem cadastro um a um`, area && placeTitle(area)].filter(Boolean).join(', ')}</p></div>
+    <div className="solo-title"><div><h2>{goalName(goal)}</h2><p className="solo-soft">{[heads(all), l.cabecas > 0 && `${l.cabecas} sem cadastro um a um`, spots.length === 1 && spot(spots[0][0])].filter(Boolean).join(', ')}</p>{spots.length > 1 && <p className="lot-spots">{spots.map(([k, n]) => <span key={k ?? ''}><b>{n}</b> {spot(k)}</span>)}</p>}</div>
+      {l.ativo && c.herd.launch && all > 0 && <button className="primary" onClick={() => c.turn(spots[0]?.[0] ?? null)}>Girar</button>}
       {c.herd.manage && <div className="row"><button onClick={() => setForm(true)}>Editar</button><button disabled={busy} onClick={() => act(async () => { herdFail((await cloud!.from('lotes').update({ ativo: !l.ativo }).eq('id', l.id)).error); c.note(l.ativo ? 'Lote encerrado.' : 'Lote reaberto.'); })}>{l.ativo ? 'Encerrar lote' : 'Reabrir'}</button></div>}</div>
     {held(l) && <p className="herd-stop" role="alert"><b>Lote com leite em carência.</b> Liberado em {freeOn(l.carencia_ate!)}.</p>}
     {error && <p className="warn" role="alert">{error}</p>}
@@ -269,9 +270,20 @@ export function HerdCrew({ onNote }: { onNote: (t: string) => void }) {
 }
 
 /** Animais de uma área do mapa. */
-export function AreaHerd({ herd, place, onOpen }: { herd: Herd; place: Place; onOpen: (id: string) => void }) {
+export function AreaHerd({ herd, place, onTurn, onOpen }: { herd: Herd; place: Place; onTurn: () => void; onOpen: (id: string) => void }) {
   if (!holdsAnimals(place)) return null;
-  const n = countHeads(place.farmId, herd.animals, herd.lots), lots = herd.lots.filter((l) => l.ativo && l.area === place.id), loose = herd.animals.filter((a) => !a.lote && a.area === place.id), total = n.area.get(place.id) ?? 0;
+  const total = countHeads(place.farmId, herd.animals, herd.lots).area.get(place.id) ?? 0, groups = groupsAt(place.farmId, place.id, herd.animals, herd.lots), loose = groups.find((g) => !g.lot)?.animals ?? [];
   return <section className="area-herd"><h3>Animais aqui</h3><p className={place.cabe && total > place.cabe ? 'over' : ''}><b>{countText(total, place.cabe)}</b></p>
-    {(lots.length > 0 || loose.length > 0) && <ul className="list">{lots.map((l) => <li key={l.id}><button onClick={() => onOpen(l.id)}><b>{n.lot.get(l.id) ?? 0}</b><span>{l.nome}</span></button></li>)}{loose.slice(0, 40).map((a) => <li key={a.id}><button onClick={() => onOpen(a.id)}><b>{a.numero}</b><span>{a.nome || kindName(a)}</span></button></li>)}</ul>}</section>;
+    {herd.launch && total > 0 && <button className="primary" onClick={onTurn}>Girar para outra área</button>}
+    {groups.length > 0 && <ul className="list">{groups.filter((g) => g.lot).map((g) => <li key={g.lot!.id}><button onClick={() => onOpen(g.lot!.id)}><b>{g.animals.length + g.loose}</b><span>{g.lot!.nome}</span></button></li>)}{loose.slice(0, 40).map((a) => <li key={a.id}><button onClick={() => onOpen(a.id)}><b>{a.numero}</b><span>{a.nome || kindName(a)}</span></button></li>)}</ul>}
+    <Turns place={place} n={total} /></section>;
+}
+
+/** Os últimos giros da área: quem entrou, quem saiu e há quanto tempo. */
+function Turns({ place, n }: { place: Place; n: number }) {
+  const [list, setList] = useState<{ id: string; de: string | null; para: string; de_nome: string; para_nome: string; quantidade: number; por_nome: string; criado_em: string }[]>([]);
+  useEffect(() => { let on = true; cloud!.from('pecuaria_giros').select('id,de,para,de_nome,para_nome,quantidade,por_nome,criado_em').eq('curral', place.farmId).or(`de.eq.${place.id},para.eq.${place.id}`).order('criado_em', { ascending: false }).limit(6).then(({ data }) => { if (on && data) setList(data); }); return () => { on = false; }; }, [place.id, n]);
+  if (!list.length) return null;
+  const last = list[0], days = Math.floor((Date.now() - Date.parse(last.criado_em)) / 864e5), ago = days ? `há ${days} ${days === 1 ? 'dia' : 'dias'}` : 'desde hoje';
+  return <><h3>Giros</h3>{!n && last.de === place.id && <p className="turn-sum">Vazia {ago}</p>}<ul className="op-moves">{list.map((t) => { const inn = t.para === place.id; return <li key={t.id}><div><b className={inn ? 'move-in' : 'move-out'}>{inn ? 'Entraram' : 'Saíram'} {t.quantidade}</b><span>{[inn ? t.de_nome && `de ${t.de_nome}` : `para ${t.para_nome}`, new Date(t.criado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }), t.por_nome].filter(Boolean).join(', ')}</span></div></li>; })}</ul></>;
 }
