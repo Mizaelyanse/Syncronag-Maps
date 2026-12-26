@@ -28,7 +28,7 @@ self.addEventListener('message', (e) => e.waitUntil(caches.open(CACHE).then(asyn
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data.json(); } catch { /* sem texto: avisa assim mesmo */ }
-  e.waitUntil(self.registration.showNotification(d.titulo ?? 'Novo serviço', { body: d.texto ?? 'Abra o Syncronag Maps.', icon: 'icon.svg', tag: d.id, vibrate: [300, 150, 300], requireInteraction: true }));
+  e.waitUntil(self.registration.showNotification(d.titulo ?? 'Novo serviço', { body: d.texto ?? 'Abra o Syncronag Maps.', icon: 'icon-192.png', tag: d.id, vibrate: [300, 150, 300], requireInteraction: true }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
