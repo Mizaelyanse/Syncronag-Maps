@@ -11,10 +11,10 @@ export type Herd = ReturnType<typeof useHerd>;
 /** Animais e lotes da empresa, ao vivo. O operador recebe só se o Editor o liberou. */
 export function useHerd(user: User | null) {
   const able = !!user && !!cloud && hasPlugin(user, 'pecuaria'), boss = able && (user!.papel === 'ADM' || user!.papel === 'EDITOR'), worker = able && (user!.funcao === 'OPERADOR' || user!.funcao === 'TECNICO');
-  const [crew, setCrew] = useState(false), [animals, setAnimals] = useState<Animal[]>([]), [lots, setLots] = useState<Lot[]>([]), [ready, setReady] = useState(false), on = boss || (worker && crew), wait = useRef(0);
+  const [crew, setCrew] = useState(false), [animals, setAnimals] = useState<Animal[]>([]), [lots, setLots] = useState<Lot[]>([]), [ready, setReady] = useState(false), /** Entrou, mas não está liberado. */ [denied, setDenied] = useState(false), on = boss || (worker && crew), wait = useRef(0);
   const load = useCallback(async () => {
     if (!able) return;
-    if (worker) { const { data, error } = await cloud!.from('pecuaria_equipe').select('usuario').eq('usuario', user!.id); if (error) return; setCrew(data.length > 0); if (!data.length) return; }
+    if (worker) { const { data, error } = await cloud!.from('pecuaria_equipe').select('usuario').eq('usuario', user!.id); if (error) return; setCrew(data.length > 0); setDenied(!data.length); if (!data.length) return; }
     else if (!boss) return;
     const [a, l] = await Promise.all([every<Animal>((from, to) => cloud!.from('animais').select('id,curral,area,lote,numero,nome,especie,raca,sexo,nascimento,mae,peso,saude,prenhe,parto_previsto,leite,carencia_ate,carne_ate,observacao,situacao,baixa_em').eq('situacao', 'ativo').order('id').range(from, to)), cloud!.from('lotes').select('id,curral,area,nome,especie,cabecas,carencia_ate,carne_ate,ativo').order('nome')]);
     if (a) setAnimals(a.sort((x, y) => x.numero.localeCompare(y.numero, 'pt-BR', { numeric: true })));
@@ -22,7 +22,7 @@ export function useHerd(user: User | null) {
     if (a && l.data) setReady(true);
   }, [able, boss, worker, user?.id]);
   useEffect(() => {
-    if (!able || (!boss && !worker)) { setAnimals([]); setLots([]); return; }
+    if (!able || (!boss && !worker)) { setDenied(able); setAnimals([]); setLots([]); return; }
     load();
     // mudar um lote mexe em vários animais de uma vez: busca uma vez só
     const soon = () => { clearTimeout(wait.current); wait.current = window.setTimeout(load, 500); }, mine = { schema: 'public', filter: `empresa=eq.${user!.empresa}` };
@@ -32,7 +32,7 @@ export function useHerd(user: User | null) {
     document.addEventListener('visibilitychange', wake);
     return () => { cloud!.removeChannel(live); clearTimeout(wait.current); clearInterval(tick); document.removeEventListener('visibilitychange', wake); };
   }, [able, boss, worker, load]);
-  return useMemo(() => ({ /** Plugin ativo para quem edita ou assiste, ou operador liberado. */ on, able, ready, animals, lots, load, /** Cadastra e corrige. */ manage: boss && canEdit(user!), /** Lança o dia a dia. */ launch: (boss && canEdit(user!)) || (worker && crew), /** Vê dinheiro. */ money: boss }), [on, able, ready, animals, lots, load, boss, worker, crew, user]);
+  return useMemo(() => ({ /** Plugin ativo para quem edita ou assiste, ou operador liberado. */ on, able, ready, denied, animals, lots, load, /** Cadastra e corrige. */ manage: boss && canEdit(user!), /** Lança o dia a dia. */ launch: (boss && canEdit(user!)) || (worker && crew), /** Vê dinheiro. */ money: boss }), [on, able, ready, denied, animals, lots, load, boss, worker, crew, user]);
 }
 
 export const herdFail = (e: { message: string } | null) => {

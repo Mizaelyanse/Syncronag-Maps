@@ -40,6 +40,7 @@ import { AreaHerd, HERD_TABS, HerdPage, type HerdTab } from './pecuaria/HerdPage
 import { NewFarmDialog, PenPanel } from './pecuaria/Pens';
 import { withHeads } from './pecuaria/counts';
 import { countHeads, heads, useHerd } from './pecuaria/store';
+import { unpackId } from './pecuaria/tag';
 import './pecuaria/pecuaria.css';
 import { TankCard } from './painel/Silo';
 import { fillOf } from './painel/tanks';
@@ -114,6 +115,8 @@ const ADDRESS = new URLSearchParams(location.search);
 /** Endereço ?selo=CÓDIGO, do documento de auditoria: abre a conferência, com ou sem login. */
 const SEAL = ADDRESS.get('selo');
 /** ?tv é a tela da TV; ?ligartv=CÓDIGO vem do QR Code dela, para o administrador aprovar. */
+/** ?animal=CÓDIGO vem do QR Code da placa. Vale depois do login, uma vez. */
+let TAG = ADDRESS.get('animal');
 const TV = ADDRESS.has('tv'), LINK_TV = ADDRESS.get('ligartv');
 
 export function App() {
@@ -193,6 +196,19 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const farms = useMemo(() => (withHerd ? data.farms : data.farms.filter((f) => f.tipo !== 'curral')), [data.farms, withHerd]), fieldFarms = farms.filter((f) => f.tipo !== 'curral'), pens = farms.filter((f) => f.tipo === 'curral'), shownData = useMemo(() => (farms === data.farms ? data : { ...data, farms }), [data, farms]);
   useEffect(() => { if (farm.tipo === 'curral' && !withHerd && fieldFarms[0]) store.view({ farmId: fieldFarms[0].id }); }, [farm.tipo, withHerd, fieldFarms[0]?.id]);
   const herd = useHerd(user), [herdTab, setHerdTab] = useState<HerdTab>('animais'), [herdGoal, setHerdGoal] = useState<string>(), openHerd = (tab: HerdTab, goal?: string) => { setHerdTab(tab); setHerdGoal(goal); setPanel('pecuaria'); };
+  // placa escaneada: abre a ficha do animal, no curral em que ele está
+  useEffect(() => {
+    if (!TAG || !user) return;
+    const done = (text?: string) => { TAG = null; window.history.replaceState(null, '', location.pathname); if (text) setToast({ text }); }, id = unpackId(TAG);
+    if (!id) return done('Este código não é de um animal.');
+    if (!herd.able) return done('Este código é de um animal, e o plugin Pecuária não está ativo para você.');
+    if (!herd.ready) { if (herd.denied) done('Você não está liberado na Pecuária. Peça ao Editor.'); return; }
+    const a = herd.animals.find((x) => x.id === id);
+    if (!a) return done('Este animal já teve baixa, ou não é desta empresa.');
+    done();
+    if (data.farms.some((f) => f.id === a.curral)) store.view({ farmId: a.curral });
+    openHerd('animais', id);
+  }, [user?.id, herd.able, herd.ready, herd.denied, herd.animals]);
   /** Todos os talhões da fazenda, inclusive os desativados na safra aberta. */
   const everyField = useMemo(() => data.fields.filter((f) => f.farmId === data.farmId).sort(byNumber), [data.fields, data.farmId]);
   const fields = useMemo(() => everyField.filter((f) => isHere(data, f.id, data.seasonId)), [everyField, data.plantings, data.seasons, data.seasonId]);
@@ -1044,7 +1060,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         }} />
       )}
       {panel === 'novo-mapa' && <NewFarmDialog onCreate={(name, pen) => (pen ? createPen(name) : createFarm(name))} onClose={() => setPanel(null)} />}
-      {herd.on && panel === 'pecuaria' && <HerdPage key={herdTab + (herdGoal ?? '')} herd={herd} pens={pens} first={data.farmId} tab={herdTab} goal={herdGoal} places={data.places} tanksOn={hasPlugin(user, 'toneis')} onPen={(id) => openFarm(id)} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
+      {herd.on && panel === 'pecuaria' && <HerdPage key={herdTab + (herdGoal ?? '')} herd={herd} pens={pens} first={data.farmId} tab={herdTab} goal={herdGoal} places={data.places} company={user!.empresaNome} tanksOn={hasPlugin(user, 'toneis')} onPen={(id) => openFarm(id)} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
       {panel === 'registry' && <Registry herd={withHerd} data={shownData} recorded={recorded} change={change} onNewFarm={() => { setPanel(null); setTimeout(newFarm); }} onOpenFarm={(id) => { setPanel(null); openFarm(id); }} onDeleteFarm={(id) => { setPanel(null); deleteFarm(id); }} onClose={() => setPanel(null)} />}
       {store.unsent && <AskDialog title="Você tem mudanças que não foram enviadas" text="Agora só o Editor grava nos mapas. Baixe o arquivo com as suas mudanças e passe a quem é Editor, que pode importar em Arquivo." ok="Baixar" run={() => download('mudancas-nao-enviadas.json', 'application/json', JSON.stringify(store.unsent))} onClose={store.forgetUnsent} />}
       {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Talhões desenhados na demonstração deste navegador: ${store.guest.fields.length}. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}

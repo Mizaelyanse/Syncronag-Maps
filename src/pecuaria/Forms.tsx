@@ -59,7 +59,7 @@ const Where = ({ pens, pen, onPen, areas, area, onArea, off }: { pens: Pen[]; pe
   {!off && <label>Lugar no mapa<select id="herd-area" value={area} onChange={(e) => onArea(e.target.value)}><option value="">Sem lugar definido</option>{areas.filter((a) => a.farmId === pen).map((a) => <option key={a.id} value={a.id}>{placeTitle(a)}</option>)}</select></label>}
 </>;
 
-export function AnimalForm({ animal, pens, here, areas, herd, onSaved, onClose }: { animal?: Animal; pens: Pen[]; here: string; /** Áreas em que ficam animais. */ areas: Place[]; herd: Herd; onSaved: (text: string) => Promise<void>; onClose: () => void }) {
+export function AnimalForm({ animal, pens, here, areas, herd, onSaved, onMade, onClose }: { /** Terminou um cadastro novo: mostra o QR Code. */ onMade?: (a: Animal) => void; animal?: Animal; pens: Pen[]; here: string; /** Áreas em que ficam animais. */ areas: Place[]; herd: Herd; onSaved: (text: string) => Promise<void>; onClose: () => void }) {
   const mother = herd.animals.find((a) => a.id === animal?.mae);
   const [id] = useState(() => animal?.id ?? crypto.randomUUID()), [v, setV] = useState({ numero: animal?.numero ?? '', nome: animal?.nome ?? '', raca: animal?.raca ?? '', nascimento: animal?.nascimento ?? '', peso: '', observacao: animal?.observacao ?? '' }), [kind, setKind] = useState<Species>(animal?.especie ?? 'bovino'), [sex, setSex] = useState(animal?.sexo ?? 'F'), [milk, setMilk] = useState(animal?.leite ?? false), [pen, setPen] = useState(animal?.curral ?? here), [lot, setLot] = useState(animal?.lote ?? ''), [area, setArea] = useState(animal?.area ?? ''), [mom, setMom] = useState(mother?.id ?? ''), [tried, setTried] = useState(false), { busy, error, act } = useAction(async () => {});
   const put = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value }), kg = v.peso.trim() ? parseNum(v.peso) : null, lots = herd.lots.filter((l) => l.curral === pen && (l.ativo || l.id === lot)), wrong = !v.numero.trim() ? 'Informe o número do brinco.' : v.nascimento > farmDay() ? 'O nascimento não pode ser no futuro.' : v.peso.trim() && !((kg ?? 0) > 0) ? 'Confira o peso.' : '';
@@ -70,7 +70,7 @@ export function AnimalForm({ animal, pens, here, areas, herd, onSaved, onClose }
       const row = { curral: pen, lote: lot || null, area: lot ? null : area || null, numero: v.numero.trim(), nome: v.nome.trim(), especie: kind, raca: v.raca.trim(), sexo: sex, nascimento: v.nascimento || null, mae: mom || animal?.mae && !mother && animal.mae || null, leite: sex === 'F' && milk, observacao: v.observacao.trim() };
       herdFail((animal ? await cloud!.from('animais').update(row).eq('id', id) : await cloud!.from('animais').upsert({ id: more ? crypto.randomUUID() : id, ...row, peso: kg }, { ignoreDuplicates: true })).error);
       await onSaved(animal ? 'Animal atualizado.' : `${kindName({ especie: kind, sexo: sex })} ${row.numero} no cadastro.`);
-      if (!more) return onClose();
+      if (!more) { onClose(); if (!animal) onMade?.({ id, numero: row.numero, nome: row.nome, especie: kind, sexo: sex, nascimento: row.nascimento } as Animal); return; }
       setV({ ...v, numero: '', nome: '', peso: '', observacao: '' }); setTried(false); document.getElementById('herd-number')?.focus();
     });
   };

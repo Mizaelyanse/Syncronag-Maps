@@ -1,3 +1,4 @@
+import { packId, perPage, SIZES, tagLink, tagModules, unpackId } from '../src/pecuaria/tag';
 import { ageOf, countHeads, freeOn, held } from '../src/pecuaria/heads';
 import { withHeads } from '../src/pecuaria/counts';
 // Regras que não podem quebrar: sincronização, geometria, trajeto e documentos.
@@ -505,4 +506,11 @@ test('pecuária: idade, carência e quantas cabeças em cada lugar', () => {
   assert.deepEqual([n.total, n.lot.get('L'), n.lot.get('M'), n.area.get('P'), n.area.get('Q')], [23, 2, 20, 3, 20]);
   const p = (id: string, type: string, cabe?: number) => ({ id, type, name: id, cabe, geometry: { type: 'Polygon', coordinates: [] } }) as any;
   assert.deepEqual(withHeads({ on: true, animals, lots } as any, 'c', [p('P', 'piquete', 2), p('Q', 'curral'), p('R', 'represa')]).map((x) => x.name), ['P\n3 de 2 (cheio)', 'Q\n20 animais', 'R']);
+});
+
+test('QR do animal: vai e volta, e código errado não passa', () => {
+  for (const id of ['00000000-0000-0000-0000-000000000000', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '3f2a9c10-7be4-4d1a-9f03-c2d5e8a1b647']) assert.equal(unpackId(packId(id)), id);
+  assert.deepEqual([unpackId(null), unpackId(''), unpackId('abc'), unpackId("'; drop table--aaaaaaa"), unpackId('a'.repeat(23))], [null, null, null, null, null]);
+  assert.ok(tagModules(tagLink('https://mizaelyanse.github.io/Syncronag-Maps/', 'ffffffff-ffff-ffff-ffff-ffffffffffff')).length <= 45);
+  assert.deepEqual(SIZES.map((s) => perPage(s).n), [9, 4, 1]);
 });
