@@ -53,3 +53,4 @@
 /* No celular do operador, o cabeçalho só diz quem é e onde está: ele não escolhe fazenda nem safra. */
 .op-name { display: none; } @media (max-width: 760px) { .field-worker > header .pick { display: none; } .field-worker .op-name { display: block; flex: 1; min-width: 0; margin: 0; } .op-name b, .op-name span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .op-name b { font-size: 18px; line-height: 1.2; } .op-name span { font-size: 14px; color: var(--soft); } }
 .kind.line { container-type: inline-size; border: 2.500px solid; background: var(--bar); color: var(--ink); } .kind.line svg { width: 80%; height: 80%; stroke-width: 3; } @container (max-width: 40px) { .kind.line svg { stroke-width: 4; } } .now-working .kind.line svg { width: 72%; height: 72%; }
+.ask-alerts > p:first-child { flex: 1 1 100%; }
