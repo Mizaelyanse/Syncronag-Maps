@@ -13,7 +13,7 @@ import { daysLeft, satelliteSources } from '../src/satellite';
 import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, unpack } from '../src/servico/paint';
 import { newRun, step, tick } from '../src/servico/run';
 import { pct } from '../src/servico/paint';
-import { fillOf, isLow, kiloOf } from '../src/painel/tanks';
+import { amountOf, fillOf, isLow, kiloOf } from '../src/painel/tanks';
 import { coordinates, findPlaces } from '../src/find';
 import { forestCutter, labelOf } from '../src/forest';
 import { placeFeatures } from '../src/placeTypes';
@@ -445,12 +445,13 @@ test('busca: talhão pelo número, código ou nome, na safra, e fazenda', () => 
   assert.equal(coordinates('12'), null);
 });
 
-test('tonéis: entrada menos saída, em quilos', () => {
+test('tonéis: entrada menos saída, diesel em litros', () => {
   assert.deepEqual([kiloOf('sc'), kiloOf('t'), kiloOf('@'), kiloOf('L', true), kiloOf('un')], [60, 1000, 15, 0.84, null]);
   const tank = (x: any): any => ({ id: 'a', nome: 'A', tipo: 'leite', capacidade: 2000, origem: 'manual', ref: null, entrou: 1500, saiu: 500, criado_em: '', ...x }), stock: any = [{ id: 'd', nome: 'Diesel', categoria: 'Combustível', unidade: 'L', saldo: 1000 }];
   const of = (x: any) => { const f = fillOf(tank(x), stock); return [Math.round(f.amount), f.level, f.lost]; };
   assert.deepEqual(of({}), [1000, 0.5, false]);
-  assert.deepEqual(of({ origem: 'estoque', ref: 'd', capacidade: 840 }), [840, 1, false]);
+  assert.deepEqual(of({ origem: 'estoque', ref: 'd', tipo: 'combustivel', capacidade: 1000 }), [1000, 1, false]);
+  assert.deepEqual([amountOf(1200, 'combustivel'), amountOf(1200, 'leite')], ['1.200 litros', '1.200 kg']);
   assert.deepEqual(of({ origem: 'estoque', ref: 'x' }), [0, 0, true]);
   assert.deepEqual(of({ capacidade: 500 }), [1000, 1, false]);
 });

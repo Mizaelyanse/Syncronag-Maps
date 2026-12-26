@@ -1,5 +1,5 @@
 export type TankKind = 'leite' | 'combustivel' | 'colheita' | 'beneficiamento';
-/** Silo ou tonel que o Editor criou. Tudo em quilos. */
+/** Silo ou tonel que o Editor criou. Diesel em litros, o resto em quilos. */
 export type Tank = { id: string; nome: string; tipo: TankKind; capacidade: number; /** `estoque`: acompanha o saldo de um produto, sem entrada nem saída aqui. */ origem: 'manual' | 'estoque'; ref: string | null; entrou: number; saiu: number; /** Só no diesel: chegou aqui, o administrador é avisado para comprar. */ minimo: number | null; /** Operadores que podem dar saída. */ liberados: string[] | null; criado_em: string };
 export type Stocked = { id: string; nome: string; categoria: string; unidade: string; saldo: number };
 export type Move = { id: string; tonel: string; tipo: 'entrada' | 'saida'; quantidade: number; data: string; observacao: string; colheita: string | null; por_nome: string; criado_em: string; /** O operador lançou errado e pediu para excluir. */ exclusao?: { nome: string; em: string; recusou?: string } | null };
@@ -22,11 +22,13 @@ export function kiloOf(unit: string, fuel = false): number | null {
 export type Filled = { tank: Tank; amount: number; level: number; /** O produto do estoque ligado a ele não existe mais. */ lost: boolean };
 export function fillOf(tank: Tank, stock: Stocked[]): Filled {
   const item = tank.origem === 'estoque' ? stock.find((s) => s.id === tank.ref) : undefined, k = item ? kiloOf(item.unidade, item.categoria === 'Combustível') : null, lost = tank.origem === 'estoque' && !k;
-  const amount = Math.max(0, tank.origem === 'estoque' ? (k ? Number(item!.saldo) * k : 0) : Number(tank.entrou) - Number(tank.saiu));
+  const amount = Math.max(0, tank.origem === 'estoque' ? (k ? (Number(item!.saldo) * k) / (tank.tipo === 'combustivel' ? 0.84 : 1) : 0) : Number(tank.entrou) - Number(tank.saiu));
   return { tank, amount, level: Math.min(1, amount / (Number(tank.capacidade) || 1)), lost };
 }
 /** Diesel no limite ou abaixo dele. */
 export const isLow = (f: Filled) => f.tank.tipo === 'combustivel' && !!f.tank.minimo && !f.lost && f.amount <= Number(f.tank.minimo);
-/** Quilos por litro, para quem mede na bomba. */
-export const DENSITY: Partial<Record<TankKind, number>> = { combustivel: 0.84, leite: 1.03 };
-export const kilos = (n: number) => `${Math.round(n).toLocaleString('pt-BR')} kg`;
+/** Em que se mede cada tipo: diesel em litros, o resto em quilos. */
+export const unitOf = (k: TankKind) => (k === 'combustivel' ? 'litros' : 'kg');
+export const amountOf = (n: number, k: TankKind) => `${Math.round(n).toLocaleString('pt-BR')} ${unitOf(k)}`;
+/** Quilos por litro: o leite é guardado em quilos, e o operador pode digitar em litros. */
+export const DENSITY: Partial<Record<TankKind, number>> = { leite: 1.03 };

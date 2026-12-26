@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { cloud } from '../cloud';
 import { hasPlugin } from '../pluginCatalog';
 import type { User } from '../session';
-import { waiting, type Move, type Stocked, type Tank } from './tanks';
+import { unitOf, waiting, type Move, type Stocked, type Tank, type TankKind } from './tanks';
 
 /** Os silos e tonéis da empresa, ao vivo, e o saldo do estoque que alguns acompanham. */
 export function useTanks(user: User | null) {
@@ -28,8 +28,9 @@ export function useTanks(user: User | null) {
   }, [on, load]);
   return { on, list, stock, asked, load };
 }
-export const tankFail = (e: { message: string } | null) => {
+export const tankFail = (e: { message: string } | null, kind?: TankKind) => {
+  const u = kind ? ` ${unitOf(kind)}` : '';
   if (!e) return;
   const m = e.message, n = (k: string) => m.match(new RegExp(`${k}\\|([^"|]*)`))?.[1]?.trim();
-  throw new Error(m.includes('TONEL_FALTA') ? `Só tem ${n('TONEL_FALTA')} kg. Confira a quantidade.` : m.includes('TONEL_CHEIO') ? `Só cabem mais ${n('TONEL_CHEIO')} kg. Confira a quantidade, ou aumente quanto cabe.` : m.includes('TONEL_LIMITE') ? 'Cabem até 24 silos e tonéis. Exclua um antes.' : m.includes('TONEL_ACESSO') ? 'Você não tem mais permissão para mexer neste tonel. Fale com o Editor.' : m.includes('TONEL_SUMIU') ? 'Este tonel foi excluído por outra pessoa.' : m.includes('TONEL_DATA') ? 'A data não pode ser no futuro.' : 'Não consegui gravar. Verifique a internet e tente de novo.');
+  throw new Error(m.includes('TONEL_FALTA') ? `Só tem ${n('TONEL_FALTA')}${u}. Confira a quantidade.` : m.includes('TONEL_CHEIO') ? `Só cabem mais ${n('TONEL_CHEIO')}${u}. Confira a quantidade, ou aumente quanto cabe.` : m.includes('TONEL_LIMITE') ? 'Cabem até 24 silos e tonéis. Exclua um antes.' : m.includes('TONEL_ACESSO') ? 'Você não tem mais permissão para mexer neste tonel. Fale com o Editor.' : m.includes('TONEL_SUMIU') ? 'Este tonel foi excluído por outra pessoa.' : m.includes('TONEL_DATA') ? 'A data não pode ser no futuro.' : 'Não consegui gravar. Verifique a internet e tente de novo.');
 };
