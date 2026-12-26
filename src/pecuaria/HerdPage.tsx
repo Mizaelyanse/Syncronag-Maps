@@ -188,7 +188,7 @@ function Feeding({ c }: { c: Ctx }) {
   if (!tanks.list) return <p className="solo-soft">Carregando.</p>;
   if (!list.length) return <NoTank c={c} what="silo de ração" />;
   return <>
-    {done && <Sent><b>Ração registrada</b><p>{done}</p></Sent>}
+    {done && <Sent><b>Saída registrada</b><p>{done}</p></Sent>}
     <div className="herd-work">
       <div className="herd-tanks">{list.map((t) => <button key={t.id} type="button" aria-pressed={one.id === t.id} onClick={() => setTank(t.id)}><Vessel kind="beneficiamento" color={tankOf('beneficiamento').color} level={t.tem / t.capacidade} label={t.nome} /><b>{t.nome}</b><span>Tem {num(t.tem, 0)} kg</span></button>)}</div>
       {c.herd.launch && <form className="tank-form" onSubmit={send} noValidate>
@@ -196,7 +196,7 @@ function Feeding({ c }: { c: Ctx }) {
         {goals.length > 1 && <Choice label="Para quem" list={goals} value={to} onChange={setTo} />}
         <label>Observação (opcional)<input maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} /></label>
         {tried && wrong && <p className="warn" role="alert">{wrong}</p>}{error && <p className="warn" role="alert">{error}</p>}
-        <button className="primary big" disabled={busy}>{busy ? 'Registrando' : 'Dar ração'}</button>
+        <button className="primary big" disabled={busy}>{busy ? 'Registrando' : 'Saída'}</button>
       </form>}
     </div>
     {moves && moves.length > 0 && <section><h3>Tratos{today > 0 && `, hoje ${num(today, 1)} kg`}</h3><ul className="os-list">{moves.map((m) => <li key={m.id}><div><b>{num(Number(m.quantidade), 1)} kg, {m.destino}</b><span>{[br(m.data), m.observacao, m.por_nome && `por ${m.por_nome}`].filter(Boolean).join(', ')}</span>{c.herd.money && <span>{m.tonel_custos?.valor != null ? money(Number(m.tonel_custos.valor)) : 'Sem preço: informe em Silos e tonéis'}</span>}</div></li>)}</ul><p className="solo-soft">{c.herd.manage ? 'Lançou errado? Abra o silo em Silos e tonéis e exclua a saída.' : c.herd.launch ? 'Lançou errado? Fale com o Editor.' : ''}</p></section>}

@@ -28,7 +28,7 @@ export function FleetCosts() {
   const months = useMemo(() => [...new Set((rows ?? []).map((r) => r.data.slice(0, 7)))].sort().reverse(), [rows]), list = (rows ?? []).filter((r) => !when || r.data.startsWith(when));
   if (failed) return <p className="warn">Não consegui carregar. Verifique a internet.</p>;
   if (!rows) return <p className="solo-soft">Carregando.</p>;
-  if (!rows.length) return <p className="empty">Nenhum diesel lançado ainda. O Editor dá entrada em Silos e tonéis, com o preço pago.</p>;
+  if (!rows.length) return <p className="empty">Nenhum diesel lançado ainda. O Editor registra a entrada em Silos e tonéis, com o preço pago.</p>;
   const sum = (l: Row[]) => ({ n: l.length, q: l.reduce((s, r) => s + Number(r.quantidade), 0), v: l.reduce((s, r) => s + Number(r.tonel_custos?.valor ?? 0), 0), miss: l.some((r) => r.tonel_custos?.valor == null) });
   const ins = list.filter((r) => r.tipo === 'entrada'), outs = list.filter((r) => r.tipo === 'saida'), bought = sum(ins), used = sum(outs), key = (r: Row) => r.maquina_nome || 'Sem frota';
   const groups = [...new Set(outs.map(key))].map((name) => ({ name, of: outs.filter((r) => key(r) === name) })).map((g) => ({ ...g, s: sum(g.of) })).sort((a, b) => b.s.v - a.s.v || b.s.q - a.s.q), most = Math.max(1, ...groups.map((g) => g.s.q));

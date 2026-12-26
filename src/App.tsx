@@ -956,7 +956,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {operator && services.on && !working && !goal && !past && <AskAlerts />}
       {operator && panel === 'saida' && <OperatorTanks me={user!.id} milking={herd.on} places={data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)} list={tanks.list} load={tanks.load} onBack={() => setPanel(null)} />}
       {operator && !goal && !past && !panel && (tanks.list.length > 0 || (herd.on && pens.length > 0 && !working)) && <nav className="op-nav" aria-label="Lançamentos">
-        {tanks.list.length > 0 && <button className="op-tanks" onClick={() => setPanel('saida')}>{canEnter(tanks.list, user!.id) ? 'Silos e tonéis' : 'Dar saída'}</button>}
+        {tanks.list.length > 0 && <button className="op-tanks" onClick={() => setPanel('saida')}>{canEnter(tanks.list, user!.id) ? 'Entrada e saída' : 'Saída'}</button>}
         {herd.on && pens.length > 0 && !working && <button className="op-herd" onClick={() => openHerd('trato')}>Pecuária</button>}
       </nav>}
       {operator && (working || chores.length > 0) && !goal && !past && <OperatorBar me={user!.id} task={task} onMark={work.mark} list={chores} fields={data.fields} crops={data.crops} working={working} selected={selectedId} onPick={pickChore} onStart={(s) => { pickChore(s, true); work.start(s); }} onStop={work.stop} />}
