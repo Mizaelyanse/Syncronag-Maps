@@ -44,13 +44,13 @@ export function Sheet({ title, sub, link, onLink, children }: { title: ReactNode
 }
 
 /** Folha que abre por cima, como as ferramentas. Fora dela, ou puxando para baixo, fecha. */
-export function Over({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Over({ title, head, sub, link, onLink, onClose, children }: { title: string; /** No lugar do título, quando ele tem mais que texto. */ head?: ReactNode; sub?: string; link?: string; onLink?: () => void; onClose: () => void; children?: ReactNode }) {
   const drag = useDrag();
   useBack(onClose);
   return <>
     <div className="sheet-shade" onClick={onClose} />
     <section className="opbar folha sheet-over" aria-label={title}>
-      <header {...drag(() => {}, onClose)}><button type="button" className="puxa" aria-label="Fechar" onClick={onClose} /><div className="op-title"><h2>{title}</h2></div></header>
+      <header {...drag(() => {}, onClose)}><button type="button" className="puxa" aria-label="Fechar" onClick={onClose} /><div className="op-title"><h2>{head ?? title}</h2>{link && <button onClick={onLink}>{link}</button>}</div>{sub && <p>{sub}</p>}</header>
       <div className="sheet-body">{children}</div>
     </section>
   </>;
@@ -94,6 +94,9 @@ export function Where({ farms, farmId, sum, seasons, seasonId, onFarm, onSeason,
     </Over>
   );
 }
+
+/** Na coluna de ícones do mapa: o que está acontecendo e o que espera pela pessoa. */
+export const TodayButton = ({ n, onClick }: { n: number; onClick: () => void }) => <button className="tasks" aria-label={n ? `Hoje na fazenda: ${n}` : 'Hoje na fazenda'} onClick={onClick}><Icon name="tasks" /><Dot n={n} /></button>;
 
 export const face = (name: string) => name.split(' ').filter((x) => x.length > 2).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
 type Item = Exclude<MenuItem, 'line' | { title: string }>;

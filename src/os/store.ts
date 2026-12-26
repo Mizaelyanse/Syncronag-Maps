@@ -6,6 +6,7 @@ import type { User } from '../session';
 import { ordersKey, read, write } from '../storage';
 import { plain } from '../find';
 import { pct } from '../servico/paint';
+import { handsOn } from '../servico/hands';
 import type { Kind, Service } from '../servico/store';
 
 export type Level = 1 | 2 | 3;
@@ -184,7 +185,7 @@ export const monday = (day: string) => plus(day, -((new Date(`${day}T12:00`).get
 export function stateOf(o: Order, work: Service | undefined): { text: string; tone: 'draft' | 'wait' | 'now' | 'ended' | 'none' } {
   if (!work && isDraft(o)) return { text: 'Guardada, falta enviar', tone: 'draft' };
   if (!work) return { text: 'Sem missão no celular', tone: 'none' };
-  if (work.bracal) return work.feito >= 100 ? { text: `${work.pediu ? firsts([work.pediu]) : 'Operador'} pediu para finalizar`, tone: 'ended' } : { text: 'Enviada, esperando finalizar', tone: 'wait' };
+  if (work.bracal) return work.feito >= 100 ? { text: `${work.pediu ? firsts([work.pediu]) : 'Operador'} pediu para finalizar`, tone: 'ended' } : handsOn(work).length ? { text: `${firsts(handsOn(work).map((x) => x.nome))} ${handsOn(work).length > 1 ? 'estão' : 'está'} fazendo`, tone: 'now' } : { text: 'Enviada, esperando iniciar', tone: 'wait' };
   const done = work.tipo !== 'outro' ? ` ${work.feito ? pct(work.feito) : 'menos de 1%'}` : '';
   return work.status === 'programado' ? { text: 'Enviada, esperando iniciar', tone: 'wait' } : work.status === 'andando' ? { text: `Fazendo agora${done && `,${done}`}`, tone: 'now' } : { text: `Parou${done && ` em${done}`}, pode fechar`, tone: 'ended' };
 }

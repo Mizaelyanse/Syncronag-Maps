@@ -1,7 +1,7 @@
 import { formatHa, hectares } from '../geo';
 import { KindArt } from '../servico/Kinds';
-import { colorOf, covers, doneIn, titleOf, type Service, type Services } from '../servico/store';
-import { money, sumCosts, type Order } from '../os/store';
+import { colorOf, covers, doneIn, handsOn, titleOf, type Service, type Services } from '../servico/store';
+import { firsts, money, sumCosts, type Order } from '../os/store';
 import { upcoming } from '../tv/api';
 import type { Crop, Data, Field, Planting } from '../types';
 import { TankCard } from './Silo';
@@ -19,6 +19,7 @@ export function Panel({ live, on, onWhole, data, fields, tanks, working, service
   const waiting = services.list.filter((s) => here.has(s.campo) && s.safra === data.seasonId && (s.status === 'programado' || s.status === 'parado')).length, open = orders?.filter((o) => o.aberta && here.has(o.campo)).length ?? 0, spent = orders ? sumCosts(orders.filter((o) => here.has(o.campo))).total : 0, next = upcoming(fields, plantingOf).slice(0, 3);
   const doing = working.length > 0 && <section aria-label="Fazendo agora"><h2><i className="beat" />Fazendo agora</h2>
         <ul className="doing">{working.map((s) => <li key={s.id}><button aria-pressed={live ? on === s.id : undefined} onClick={() => onField(s.id)}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><span><b>Talhão {number(s)}</b><small>{[whoIn(s, services) || 'sem sinal do celular', titleOf(s).toLowerCase()].filter(Boolean).join(', ')}</small>{covers(s) && <i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i>}</span><strong>{doneIn(s, s.feito)}</strong></button></li>)}</ul></section>;
+  const hands = services.list.filter((s) => handsOn(s).length > 0 && (!!s.local || here.has(s.campo)));
   const asked = orders?.filter((o) => !o.aberta && o.exclusao && !o.exclusao.recusou).length ?? 0;
   if (live) return (
     <div className="watch">
@@ -30,6 +31,7 @@ export function Panel({ live, on, onWhole, data, fields, tanks, working, service
     <div className="watch">
       {asked > 0 && <section><button className="asked" onClick={onOrders}><b>{asked === 1 ? '1 exclusão de OS para autorizar' : `${asked} exclusões de OS para autorizar`}</b><span>Abrir</span></button></section>}
       {doing}
+      {hands.length > 0 && <section aria-label="Braçal agora"><h2>Braçal agora</h2><ul className="next">{hands.map((s) => <li key={s.id}><b>{titleOf(s)}</b>, {s.local ?? `talhão ${number(s)}`}. {firsts(handsOn(s).map((x) => x.nome))} {handsOn(s).length > 1 ? 'estão' : 'está'} fazendo</li>)}</ul></section>}
       {tanks.list.length > 0 && <section aria-label="Silos e tonéis"><h2>Silos e tonéis</h2><div className="silos">{tanks.list.map((t) => <TankCard key={t.id} filled={fillOf(t, tanks.stock)} />)}</div></section>}
       <section aria-label="A fazenda"><h2>A fazenda</h2>
         <dl className="facts">

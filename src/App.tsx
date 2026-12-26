@@ -19,7 +19,7 @@ import { LoginScreen, Modal, PasswordDialog, TeamDialog } from './Access';
 import { Audit } from './Audit';
 import { CodeScreen } from './Phone';
 import { EditSheet, type EditTool } from './EditSheet';
-import { DeskNotice, face, Lines, MorePage, PhoneHome, PhoneNav, Sheet, Tools, VisitBar, Where, type Line, type Tab } from './phone/PhoneHome';
+import { DeskNotice, face, Lines, Over, MorePage, PhoneHome, PhoneNav, Sheet, TodayButton, Tools, VisitBar, Where, type Line, type Tab } from './phone/PhoneHome';
 import { PageNav } from './os/Page';
 import { FieldInfo } from './FieldInfo';
 import { useLogo } from './logo';
@@ -55,11 +55,11 @@ import './painel/painel.css';
 import { OperatorHome } from './servico/OperatorHome';
 import { OpenWork, PastWork } from './servico/FieldWork';
 import { ServicesPage } from './servico/ServicesPage';
-import { covers, doneIn, titleOf, pct, colorOf, daysOf, isOpen, useServices, useWorking, workOf, type Service, type Services } from './servico/store';
+import { covers, doneIn, handsOn, titleOf, pct, colorOf, daysOf, isOpen, useServices, useWorking, workOf, type Service, type Services } from './servico/store';
 import './servico/servico.css';
 import './look.css';
 import { OperatorAccount } from './os/Operator';
-import { canCare, useOrders, type Order } from './os/store';
+import { canCare, firsts, useOrders, type Order } from './os/store';
 import { Registers } from './os/Registers';
 import { Stock } from './os/Stock';
 import { isHere, seasonOf, setPresent, splitHere, startHere } from './presence';
@@ -181,7 +181,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [menu, setMenu] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'toneis' | 'saida' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'where' | 'os-registro' | 'os-cadastros' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | 'pecuaria' | 'novo-mapa' | null>(() => (LINK_TV ? 'tv' : null));
+  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'toneis' | 'saida' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'where' | 'hoje' | 'os-registro' | 'os-cadastros' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | 'pecuaria' | 'novo-mapa' | null>(() => (LINK_TV ? 'tv' : null));
   const logo = useLogo(user);
   /** Quem trabalha no campo: a tela dele é clara, a menos que ele escureça. */
   const worker = user?.funcao === 'OPERADOR' || user?.funcao === 'TECNICO';
@@ -677,7 +677,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   };
   const wholeFarm = () => { setEye(null); setTold([...told, ...nowWorking.map((s) => s.id)]); setClose(false); setSelectedId(null); map.current?.fit(fields, route, places); };
   function showWork(campo: string) {
-    const f = data.fields.find((x) => x.id === campo), s = services.list.find((x) => x.campo === campo && x.status === 'andando');
+    const f = data.fields.find((x) => x.id === campo), s = services.list.find((x) => x.campo === campo && x.status === 'andando' && !x.bracal);
     if (!f) return;
     store.view({ farmId: f.farmId, ...(s && data.seasons.some((x) => x.id === s.safra) && { seasonId: s.safra }) });
     setPanel(null);
@@ -774,9 +774,11 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   ];
   const mapTab = () => { setPanel(null); setSheet(false); if (close) return wholeFarm(); setSelectedId(null); setTimeout(() => map.current?.fit(fields, route, places), 120); };
   const toFinish = orders.list.filter((o) => o.aberta), urgent = toFinish.filter((o) => o.prioridade === 1).length, toCheck = services.list.filter((s) => s.bracal && s.feito >= 100 && isOpen(s)), sick = herd.on ? herd.animals.filter((a) => a.saude !== 'saudavel').length : 0, low = tanks.on ? tanks.list.map((t) => fillOf(t, tanks.stock)).filter(isLow) : [];
+  const handsNow = services.boss ? services.list.filter((s) => handsOn(s).length > 0) : [];
   /** Editor no celular: o que está acontecendo e o que espera por ele, uma linha para cada. */
   const today_: Line[] = handy && edits ? [
     ...nowWorking.slice(0, 4).map((s) => ({ key: s.id, art: <KindArt kind={s.tipo} color={colorOf(s, data.crops)} />, title: `${titleOf(s)}, talhão ${data.fields.find((f) => f.id === s.campo)?.number ?? '?'}`, sub: whoIn(s, services) || 'Sem sinal do celular', end: doneIn(s, s.feito) || undefined, run: () => showWork(s.campo) })),
+    ...handsNow.slice(0, 6).map((s) => ({ key: s.id, art: <KindArt kind={s.tipo} hand color={colorOf(s, data.crops)} />, title: `${titleOf(s)}, ${s.local ?? `talhão ${data.fields.find((f) => f.id === s.campo)?.number ?? '?'}`}`, sub: `${firsts(handsOn(s).map((x) => x.nome))} ${handsOn(s).length > 1 ? 'estão' : 'está'} fazendo`, run: canCare(user) ? newOrder : undefined })),
     ...(toCheck.length ? [{ key: 'conferir', art: <Icon name="check" />, title: toCheck.length === 1 ? '1 serviço para conferir' : `${toCheck.length} serviços para conferir`, sub: titleOf(toCheck[0]), run: joined ? newOrder : () => { setPlanning(false); setPanel('servicos'); } }] : []),
     ...(canCare(user) && toFinish.length ? [{ key: 'ordens', art: <Icon name="tool" />, title: toFinish.length === 1 ? '1 ordem para fechar' : `${toFinish.length} ordens para fechar`, sub: urgent ? `${urgent} ${urgent === 1 ? 'urgente' : 'urgentes'}` : 'Registro de OS', run: newOrder }] : []),
     ...(tanks.on && tanks.asked.length ? [{ key: 'toneis', art: <Icon name="silo" />, title: tanks.asked.length === 1 ? '1 exclusão para autorizar' : `${tanks.asked.length} exclusões para autorizar`, sub: 'Silos e tonéis', run: () => setPanel('toneis') }] : []),
@@ -790,7 +792,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     watching ? (orders.on ? { id: 'custos', icon: 'money', label: 'Custos', run: () => { setOrderField(undefined); setPanel('os-custos'); } } : { id: 'audit', icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }) : tanks.on ? { id: 'toneis', icon: 'silo', label: 'Tonéis', count: tanks.asked.length, run: () => setPanel('toneis') } : soil.on ? { id: 'solo', icon: 'soil', label: 'Solo', run: () => { setSoilField(undefined); setPanel('solo'); } } : { id: 'summary', icon: 'chart', label: 'Resumo', run: () => setPanel('summary') },
     { id: 'menu', icon: 'menu', label: 'Mais', run: () => { setSheet(false); setPanel(panel === 'menu' ? null : 'menu'); } },
   ];
-  const phoneNav = handy && !operator && !visitor ? <PhoneNav tabs={tabs} on={panel === 'menu' ? 'menu' : panel === 'toneis' ? 'toneis' : panel === 'pecuaria' ? (isPen ? 'pecuaria' : '') : panel === 'os-custos' ? 'custos' : panel === 'solo' ? 'solo' : panel === 'servicos' ? 'servicos' : panel === 'os' || panel === 'os-registro' ? 'os' : panel && panel !== 'edit' && panel !== 'where' ? '' : close ? '' : 'mapa'}
+  const phoneNav = handy && !operator && !visitor ? <PhoneNav tabs={tabs} on={panel === 'menu' ? 'menu' : panel === 'toneis' ? 'toneis' : panel === 'pecuaria' ? (isPen ? 'pecuaria' : '') : panel === 'os-custos' ? 'custos' : panel === 'solo' ? 'solo' : panel === 'servicos' ? 'servicos' : panel === 'os' || panel === 'os-registro' ? 'os' : panel && panel !== 'edit' && panel !== 'where' && panel !== 'hoje' ? '' : close ? '' : 'mapa'}
     ball={edits ? { icon: 'draw', label: 'Ferramentas do mapa', edit: true, open: panel === 'edit', run: () => { setSheet(false); setSelectedId(null); setPanel(panel === 'edit' ? null : 'edit'); } } : services.on ? { icon: 'eye', label: 'Ver ao vivo', open: !!close && !panel, run: () => (close && !panel ? wholeFarm() : (setSheet(false), goLive(null, 'menu'))) } : { icon: 'chart', label: 'Resumo da fazenda', run: () => setPanel('summary') }} /> : null;
   const sideOpen = narrow || !folded || !!selected || !!place;
   function fold(v: boolean) {
@@ -981,6 +983,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {panel === 'edit' && !handy && <EditSheet tools={editTools} undo={store.canUndo ? store.undo : undefined} redo={store.canRedo ? store.redo : undefined} onClose={() => setPanel(null)} />}
       {narrow && !sheet && !drawing && <button className="info" aria-label={selected ? `Informações do talhão ${selected.number}` : place ? `Informações: ${placeTitle(place)}` : 'Informações da fazenda'} onClick={() => setSheet(true)}>{handy ? <Icon name="info" /> : 'i'}</button>}
       {handy && narrow && !plain && !sheet && !drawing && !other && <button className="layers" aria-label={ground === 'satelite' ? 'Mudar para o fundo branco' : 'Mudar para o satélite'} onClick={() => { const g = ground === 'satelite' ? 'branco' : 'satelite'; setGround(g); write(GROUND, g); }}><Icon name="layers" /></button>}
+      {handy && !operator && !visitor && !sheet && !drawing && !goal && !rec && !past && !other && !close && <TodayButton n={isPen ? sick : watching ? nowWorking.length + handsNow.length : today_.length} onClick={() => setPanel(panel === 'hoje' ? null : 'hoje')} />}
       {fresher.length > 0 && !close && !past && !goal && !panel && <LiveCall list={fresher} data={data} crops={data.crops} services={services} onYes={() => { goLive(null, 'aviso'); setSheet(false); }} onNo={() => setTold([...told, ...fresher.map((s) => s.id)])} />}
       {watching && close && !past && !panel && !(narrow && sheet) && (!handy || nowWorking.length > 1) && <LiveBar list={nowWorking} on={eyed?.id ?? null} data={data} services={services} onPick={(id) => goLive(id, 'menu')} onExit={wholeFarm} />}
       {operator && services.on && !working && !goal && !past && <AskAlerts />}
@@ -994,13 +997,17 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           : panel === 'where' ? <Where farms={[...fieldFarms, ...pens]} farmId={data.farmId} sum={(f) => { const of = data.fields.filter((x) => x.farmId === f.id && isHere(data, x.id, data.seasonId)); return f.tipo === 'curral' ? `Curral${herd.on ? `, ${heads(countHeads(f.id, herd.animals, herd.lots).total)}` : ''}` : of.length ? `${of.length} ${of.length === 1 ? 'talhão' : 'talhões'}, ${formatHa(of.reduce((n, x) => n + hectares(x.geometry), 0))}` : 'Nenhum talhão'; }} seasons={isPen ? [] : data.seasons} seasonId={data.seasonId} onFarm={openFarm} onSeason={(id) => store.view({ seasonId: id })} onNewFarm={reader ? undefined : newFarm} onNewSeason={reader || isPen ? undefined : newSeason} onClose={() => setPanel(null)} />
           : panel === 'menu' ? <MorePage user={user!} logo={logo} items={menuItems} onAccount={() => setPanel('account')} onDesk={(label, run) => setDesk({ label, run })} onClose={() => setPanel(null)} />
           : visitor ? !sheet && <VisitBar until={user!.venceEm ? until(user!.venceEm) : 'o fim do prazo'} onExit={signOut} />
-          : isPen ? <Sheet title={farm.name} sub="Curral"><PenPanel onTurn={() => setTurning({ pen: data.farmId })} herd={herd} id={data.farmId} places={places} canDraw={!reader} map={null} onOpen={(t) => openHerd(t)} onPlace={(p) => { setShowPlaces(true); setSelectedId(p.id); map.current?.fit([], [], [p]); }} tanks={penTanks.length > 0 && <section><h2>Silos e tonéis</h2><div className="silos">{penTanks.map((t) => <TankCard key={t.id} filled={fillOf(t, tanks.stock)} />)}</div></section>} /></Sheet>
-          : watching ? <Sheet key={close ? 'live' : 'day'} title={nowWorking.length ? <><i className="beat" />Fazendo agora</> : close ? 'Nenhuma máquina trabalhando' : 'A fazenda hoje'} link={close ? 'Sair do ao vivo' : nowWorking.length ? 'Ver ao vivo' : undefined} onLink={() => (close ? wholeFarm() : goLive(null, 'menu'))}>
-            <Panel live={!!close} onWhole={wholeFarm} data={data} fields={fields} tanks={{ ...tanks, list: farmTanks }} working={nowWorking} services={services} orders={orders.on ? seasonOrders : undefined} plantingOf={plantingOf} on={eyed?.id} onField={(id) => goLive(id, 'menu')} onCosts={() => { setOrderField(undefined); setPanel('os-custos'); }} onOrders={() => { setOrderField(undefined); setPanel('os'); }} />
-            {!close && <Recent list={feed} onOpen={() => setPanel('audit')} />}
+          : panel === 'hoje' && isPen ? <Over title={farm.name} sub="Curral" onClose={() => setPanel(null)}><PenPanel onTurn={() => { setPanel(null); setTurning({ pen: data.farmId }); }} herd={herd} id={data.farmId} places={places} canDraw={!reader} map={null} onOpen={(t) => openHerd(t)} onPlace={(p) => { setPanel(null); setShowPlaces(true); setSelectedId(p.id); map.current?.fit([], [], [p]); }} tanks={penTanks.length > 0 && <section><h2>Silos e tonéis</h2><div className="silos">{penTanks.map((t) => <TankCard key={t.id} filled={fillOf(t, tanks.stock)} />)}</div></section>} /></Over>
+          : panel === 'hoje' && watching ? <Over title="A fazenda hoje" head={nowWorking.length ? <><i className="beat" />Fazendo agora</> : undefined} link={nowWorking.length ? 'Ver ao vivo' : undefined} onLink={() => goLive(null, 'menu')} onClose={() => setPanel(null)}>
+            <Panel live={false} onWhole={wholeFarm} data={data} fields={fields} tanks={{ ...tanks, list: farmTanks }} working={nowWorking} services={services} orders={orders.on ? seasonOrders : undefined} plantingOf={plantingOf} on={eyed?.id} onField={(id) => goLive(id, 'menu')} onCosts={() => { setOrderField(undefined); setPanel('os-custos'); }} onOrders={() => { setOrderField(undefined); setPanel('os'); }} />
+            <Recent list={feed} onOpen={() => setPanel('audit')} />
+          </Over>
+          : watching && close ? <Sheet title={nowWorking.length ? <><i className="beat" />Fazendo agora</> : 'Nenhuma máquina trabalhando'} link="Sair do ao vivo" onLink={wholeFarm}>
+            <Panel live onWhole={wholeFarm} data={data} fields={fields} tanks={{ ...tanks, list: farmTanks }} working={nowWorking} services={services} orders={orders.on ? seasonOrders : undefined} plantingOf={plantingOf} on={eyed?.id} onField={(id) => goLive(id, 'menu')} onCosts={() => { setOrderField(undefined); setPanel('os-custos'); }} onOrders={() => { setOrderField(undefined); setPanel('os'); }} />
           </Sheet>
-          : openWork ? <Sheet title={`Talhão ${selected!.number}`} link="Ver a ficha" onLink={() => setSheet(true)}>{openWork}</Sheet>
-          : <Sheet title="Hoje na fazenda" sub={!fields.length ? 'Nenhum talhão ainda. Toque no botão laranja e em Desenhar talhão.' : today_.length ? undefined : 'Nada esperando por você agora.'}>{(today_.length > 0 || nextDays.length > 0) && <><Lines list={today_} />{nextDays.length > 0 && <section className="recent"><h2>Próximos dias</h2><ul>{nextDays.map((t) => <li key={t}><span>{t}</span></li>)}</ul></section>}</>}</Sheet>}
+          : openWork && panel !== 'hoje' ? <Sheet title={`Talhão ${selected!.number}`} link="Ver a ficha" onLink={() => setSheet(true)}>{openWork}</Sheet>
+          : panel === 'hoje' && !visitor ? <Over title="Hoje na fazenda" onClose={() => setPanel(null)} sub={!fields.length ? 'Nenhum talhão ainda. Toque no botão laranja e em Desenhar talhão.' : today_.length ? undefined : 'Nada esperando por você agora.'}>{(today_.length > 0 || nextDays.length > 0) && <><Lines list={today_} />{nextDays.length > 0 && <section className="recent"><h2>Próximos dias</h2><ul>{nextDays.map((t) => <li key={t}><span>{t}</span></li>)}</ul></section>}</>}</Over>
+          : edits && !isPen && !fields.length && !panel && !sheet ? <div className="opbar visit hint"><span>Nenhum talhão ainda. Toque no botão laranja e em Desenhar talhão.</span></div> : null}
       </PhoneHome>}
       {desk && <DeskNotice label={desk.label} onOpen={desk.run} onClose={() => setDesk(null)} />}
       {past && !drawing && <div className="recall" role="status"><KindArt kind={past.service.tipo} color={colorOf(past.service, data.crops)} /><span><b>Talhão {data.fields.find((f) => f.id === past.service.campo)?.number}{covers(past.service) && `, ${pct(past.service.feito)} feito`}</b><small>{titleOf(past.service)}, {daysOf(past.service)}{covers(past.service) && '. O que está claro ficou sem passar'}.</small></span><button onClick={() => setPast(null)}>Fechar</button></div>}

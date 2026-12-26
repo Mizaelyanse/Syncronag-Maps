@@ -101,10 +101,20 @@ function android({ ref, session, user }) {
     await p.locator('.ask-alerts button', { hasText: 'Permitir' }).click();
     check('abre a permissão do Android', (await p.evaluate(() => window.__log.battery)) === 1);
     // a tela do operador: menu, folha e o talhão no mapa
-    check('menu do operador', (await p.locator('.op-nav button').allInnerTexts()).map((x) => x.trim()).filter(Boolean).join() === 'Mapa,Serviços,Conta');
+    check('menu do operador', (await p.locator('.op-nav button').allInnerTexts()).map((x) => x.trim()).filter(Boolean).join() === 'Mapa,Serviços,Iniciar,Conta');
+    await p.locator('.op-nav button', { hasText: 'Mapa' }).click();
+    check('o mapa fica limpo, sem folha', !(await p.locator('.folha').count()));
+    check('ícone mostra quantas missões', (await p.locator('.tasks').innerText()).trim() === '1');
+    await p.locator('.tasks').click();
+    check('ícone abre a lista por dia', /Hoje|Ficou para trás/.test(await p.locator('.folha').innerText()));
+    await p.locator('.op-days li > button').first().click();
     await p.locator('.op-links .back').click();
     check('lista de serviços', /Seus serviços[\s\S]*Pulverização/.test(await p.locator('.folha').innerText()));
-    await p.locator('.op-go').click();
+    await p.locator('.op-nav button', { hasText: 'Mapa' }).click();
+    await p.evaluate(async () => { const b = document.querySelector('.op-go'); b.click(); await new Promise((ok) => setTimeout(ok, 150)); b.click(); });
+    await p.waitForSelector('.folha.one');
+    check('dois toques seguidos não iniciam', !(await p.locator('.op-going').count()));
+    await p.waitForTimeout(800);
     check('botão do meio abre o próximo serviço, sem iniciar', (await p.locator('.go.start').count()) === 1 && (await p.locator('.op-going').count()) === 0);
     await start();
     await walk(3000);

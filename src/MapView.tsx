@@ -247,7 +247,7 @@ export function MapView(props: Props) {
 
   /** Parte do mapa coberta pelo painel do celular: embaixo com a tela em pé, à direita com ela deitada. */
   function covered() {
-    const panel = document.querySelector('aside.open'), size = box.current!.getBoundingClientRect(), bar = document.querySelector('.opbar')?.getBoundingClientRect();
+    const panel = document.querySelector('aside.open'), size = box.current!.getBoundingClientRect(), bar = (document.querySelector('.opbar') ?? document.querySelector('.op-nav'))?.getBoundingClientRect();
     const small = matchMedia(COMPACT).matches, head = small && document.querySelector('.phone-ui > header')?.getBoundingClientRect(), top = head ? Math.max(0, head.bottom - size.top) : 0;
     // deitado, ou no computador, a folha do operador fica do lado esquerdo
     const side = !!bar && bar.width < size.width * 0.9, left = side ? bar.right - size.left : 0;

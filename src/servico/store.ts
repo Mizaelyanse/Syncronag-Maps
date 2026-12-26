@@ -18,7 +18,7 @@ import { stayAwake } from './phone';
 import { BLUR, newRun, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita' | 'outro';
-export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Editor escreveu para o operador. */ recado?: string | null; /** Braçal: sem GPS e sem acompanhamento. A pessoa pede para finalizar, e o Editor fecha. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; /** Braçal: quem pediu para finalizar. */ pediu?: string | null; /** Braçal: por que o Editor devolveu. */ devolvido?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
+export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Editor escreveu para o operador. */ recado?: string | null; /** Braçal: sem GPS e sem acompanhamento. A pessoa pede para finalizar, e o Editor fecha. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; /** Braçal: quem disse que começou. Só vale em andamento. */ fazendo?: { id: string; nome: string }[] | null; /** Braçal: quem pediu para finalizar. */ pediu?: string | null; /** Braçal: por que o Editor devolveu. */ devolvido?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
 export type Spot = { por: string; servico: string; nome: string; lng: number; lat: number; mudou_em: string };
 export const KINDS: { id: Kind; name: string; color: string; hint: string; width: number }[] = [
   { id: 'preparo', name: 'Preparo do solo', color: '#8a5a34', hint: 'Grade, arado, subsolador, calcário', width: 4 },
@@ -32,6 +32,7 @@ export const kindOf = (k: Kind) => KINDS.find((x) => x.id === k) ?? KINDS.at(-1)
 export const titleOf = (s: Pick<Service, 'tipo' | 'nome'>) => s.nome || kindOf(s.tipo).name;
 /** Cerca e estrada não cobrem o talhão: mostram o caminho, sem porcentagem. */
 export const covers = (s: Pick<Service, 'tipo'>) => s.tipo !== 'outro';
+export { handsOn } from './hands';
 /** Quanto foi feito, em texto. Vazio quando não se mede. */
 export const doneIn = (s: Pick<Service, 'tipo'>, n: number) => (covers(s) ? pct(n) : '');
 /** Terra sem nada plantado: colhida, ou esperando a plantadeira passar. */
@@ -40,7 +41,7 @@ export const HAND_COLOR = '#7b5ea7';
 export const colorOf = (s: Service, crops: Crop[]) => (s.bracal ? HAND_COLOR : s.tipo === 'plantio' ? crops.find((c) => c.id === s.cultura)?.color : s.tipo === 'colheita' ? BARE : undefined) ?? kindOf(s.tipo).color;
 
 // o contorno é pesado e não muda: vem uma vez só, e apenas dos que vão ser pintados
-const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,nome,recado,bracal,prioridade,equipe,local,pediu,devolvido,criado_em,inicio_em,fim_em,mudou_em';
+const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,nome,recado,bracal,prioridade,equipe,local,fazendo,pediu,devolvido,criado_em,inicio_em,fim_em,mudou_em';
 export const isOpen = (s: Service) => s.status !== 'feito';
 const short = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 /** Em que dias foi feito. */
@@ -179,7 +180,7 @@ export function useOperators(on: boolean) {
 
 /** O que o celular guarda enquanto a pessoa trabalha: sobrevive a fechar o app e a ficar sem internet. */
 type Saved = { service: Service; paint: string; run: Run };
-type Ending = { id: string; paint: string; feito: number; estado: 'parado' | 'feito' | 'andando'; /** Braçal: não tem pintura. */ hand?: boolean };
+type Ending = { id: string; paint: string; feito: number; estado: 'parado' | 'feito' | 'andando' | 'programado'; /** Braçal: não tem pintura. */ hand?: boolean; /** Braçal: quem fica fazendo depois do toque. */ by?: Service['fazendo'] };
 type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[]; /** O que esta pessoa já pintou nos serviços em aberto: continuar sem internet não pode começar do zero. */ mine: Record<string, string>; /** Serviços em que o servidor já tinha pintura desta pessoa e este celular não. Junta antes de enviar, para não apagar. */ lack?: string[] };
 export type Working = { service: Service; phase: Phase; percent: number; shape: Position[][][]; /** Sem posição boa nos últimos segundos. */ blind: boolean; /** Faz tempo que nada chega ao servidor. */ late: boolean };
 
@@ -215,7 +216,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
   const flushNow = async () => {
     try { for (const id of [...(saved.current.lack ?? [])]) await join(id); } catch { return; }
     for (const e of [...saved.current.endings]) {
-      try { await call('servico_enviar', { p_id: e.id, p_pintura: e.paint, p_feito: Math.floor(e.feito), p_estado: e.estado }); } catch (x) {
+      try { await call('servico_enviar', { p_id: e.id, p_pintura: e.paint, p_feito: Math.floor(e.feito), p_estado: e.estado === 'programado' ? 'andando' : e.estado }); } catch (x) {
         if ((x as Refused).offline) return;
         // recusado: não pode segurar os que vêm depois. Se passou para outro operador, não adianta insistir
         if ((x as Refused).code !== 'SERVICO_OUTRO') continue;
@@ -301,11 +302,15 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
   }
 
   /** O que a pessoa tocou no serviço braçal e o servidor ainda não sabe. */
-  const [marks, setMarks] = useState<Record<string, Pick<Service, 'status' | 'feito'>>>({});
-  const showMarks = () => setMarks(Object.fromEntries(saved.current.endings.filter((e) => e.hand).map((e) => [e.id, { status: e.estado, feito: e.feito }])));
-  /** Braçal: pede para finalizar, ou desiste do pedido. Sem internet fica guardado e vai depois. */
-  function mark(s: Service, done: boolean) {
-    saved.current.endings = [...saved.current.endings.filter((e) => e.id !== s.id), { id: s.id, paint: '', feito: done ? 100 : 0, estado: done ? 'parado' : 'andando', hand: true }];
+  const [marks, setMarks] = useState<Record<string, Pick<Service, 'status' | 'feito' | 'fazendo'>>>({});
+  const showMarks = () => setMarks(Object.fromEntries(saved.current.endings.filter((e) => e.hand).map((e) => [e.id, { status: e.estado, feito: e.feito, fazendo: e.by }])));
+  /** Braçal: começa, para, pede para finalizar ou desiste do pedido. Sem GPS. Sem internet fica guardado e vai depois. */
+  function mark(s: Service, what: 'inicio' | 'pausa' | 'fim' | 'desiste') {
+    const on = s.status === 'andando' || s.feito >= 100 ? s.fazendo ?? [] : [], others = on.filter((e) => e.id !== user!.id);
+    // desistir volta para como estava: em andamento, se alguém tinha começado
+    const word = what === 'desiste' ? (on.length ? 'inicio' : '') : what === 'fim' ? '' : what, by = word === 'inicio' ? [...others, { id: user!.id, nome: user!.nome }] : what === 'pausa' ? others : on;
+    const estado = what === 'fim' ? 'parado' : by.length ? 'andando' : 'programado';
+    saved.current.endings = [...saved.current.endings.filter((e) => e.id !== s.id), { id: s.id, paint: word, feito: what === 'fim' ? 100 : 0, estado, hand: true, by }];
     keep();
     showMarks();
     flush().then(services.load).then(showMarks);

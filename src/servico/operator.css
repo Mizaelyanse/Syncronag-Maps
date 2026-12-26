@@ -12,6 +12,8 @@
 .op-nav > .op-go + .op-me { grid-column: 4 / 6; }
 .op-nav .op-go { position: relative; padding: 0; } .op-go .kind.line { position: absolute; top: -21px; left: 50%; width: 66px; height: 66px; margin-left: -33px; border: 0; border-radius: 50%; background: var(--go); color: #fff; box-shadow: 0 5px 14px #0004; } .op-go .kind.line svg { width: 39px; height: 39px; stroke-width: 3; }
 .op-go:active .kind.line { background: #17824a; }
+/* botão redondo: iniciar, parar e finalizar */
+.op-nav .op-go.play { align-content: end; padding-bottom: 15px; color: var(--ink); white-space: nowrap; } .op-go.play .kind.line { top: -26px; } .op-go.play .kind.line svg { width: 34px; height: 34px; stroke-width: 2.600; stroke-linejoin: round; } .op-go.play .kind.line svg:has(path[d^='M8 5.2'], path[d^='M7 7h10']) { fill: currentColor; } .op-go.stop .kind.line { background: #cc2f1d; } .op-go.start .kind.line { box-shadow: 0 0 0 5px color-mix(in srgb, var(--go) 28%, transparent), 0 5px 14px #0004; }
 
 /* a folha: sobe e desce. Nunca toda opaca: de ponta a ponta, o navegador recortava o mapa por baixo e mostrava o pedaço errado */
 .opbar.folha { z-index: 4; left: 0; right: 0; bottom: calc(74px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; max-height: min(37dvh, calc(100dvh - 210px)); padding: 0; overflow: hidden; border-radius: 20px 20px 0 0; background: var(--bg); box-shadow: 0 -4px 20px #0003; opacity: .999; interpolate-size: allow-keywords; }
@@ -69,3 +71,4 @@
 /* deitado: a folha vai para o lado */
 @media (max-height: 500px) and (pointer: coarse) { .op-go .kind.line { top: 5px; width: 60px; height: 60px; margin-left: -30px; } .op-nav, .opbar.folha { right: auto; width: min(380px, 52vw); } .opbar.folha, .opbar.folha:is(.one, .run, .high) { max-height: calc(100dvh - 74px - 66px); } .op-herd { left: auto; right: 14px; bottom: 76px; } .app.phone-ui:has(.op-home) .maplibregl-ctrl-bottom-right { bottom: 4px; } .app.phone-ui:has(.op-home) .maplibregl-ctrl-bottom-left { left: min(380px, 52vw); bottom: 2px; } }
 [data-campo][data-sun] .silo-text .crop { color: var(--link) !important; }
+@media (max-height: 500px) and (pointer: coarse) { .op-go.play .kind.line { top: 3px; width: 46px; height: 46px; margin-left: -23px; } .op-go.play .kind.line svg { width: 26px; height: 26px; } .op-nav .op-go.play { padding-bottom: 7px; } }

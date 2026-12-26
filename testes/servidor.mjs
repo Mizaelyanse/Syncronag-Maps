@@ -457,7 +457,12 @@ async function main() {
   // braçal: o operador pede para finalizar, e só o Editor fecha ou devolve
   const missao = (await req(`/rest/v1/servicos?select=id&ordem=eq.${semana[0]}`, { t: ed })).j[0].id, estado = async () => (await req(`/rest/v1/servicos?select=status,feito,devolvido&id=eq.${missao}`, { t: ed })).j[0], fim = (t, n) => call(t, 'servico_enviar', { p_id: missao, p_pintura: '', p_feito: n, p_estado: n ? 'parado' : 'andando' });
   await fim(tec, 0);
-  check('braçal: não tem início nem acompanhamento', (await estado()).status === 'programado');
+  check('braçal: aplicativo antigo não inicia sem querer', (await estado()).status === 'programado');
+  const diz = (t, x) => call(t, 'servico_enviar', { p_id: missao, p_pintura: x, p_feito: 0, p_estado: 'andando' }), fazendo = async () => (await req(`/rest/v1/servicos?select=status,fazendo&id=eq.${missao}`, { t: ed })).j[0];
+  check('braçal: iniciar diz quem está fazendo, sem posição', (await diz(tec, 'inicio')).s < 300 && (await diz(tec, 'inicio')).s < 300 && (await fazendo()).status === 'andando' && (await fazendo()).fazendo.length === 1 && (await fazendo()).fazendo[0].id === oper && !(await req(`/rest/v1/servicos_posicao?select=por&servico=eq.${missao}`, { t: ed })).j.length);
+  check('braçal: visitante e outra empresa não iniciam', (await diz(vis, 'inicio')).s >= 400 && (await diz(edB, 'inicio')).j !== 'ok' && (await fazendo()).fazendo.length === 1);
+  check('braçal: parar volta para a lista', (await diz(tec, 'pausa')).s < 300 && (await fazendo()).status === 'programado' && (await fazendo()).fazendo === null);
+  await diz(tec, 'inicio');
   const chegou = async (t, x) => (await req(`/rest/v1/avisos?select=id&titulo=like.${x}*`, { t })).j.length;
   check('braçal: o pedido de finalizar avisa só o Editor', (await fim(tec, 100)).s < 300 && (await estado()).feito === 100 && (await chegou(ed, 'Servi')) === 1 && (await chegou(adm, 'Servi')) === 0 && (await chegou(tec, 'Servi')) === 0);
   check('braçal: só o Editor devolve', (await call(tec, 'servico_devolver', { p_id: missao, p_motivo: 'x' })).s >= 400 && (await call(edB, 'servico_devolver', { p_id: missao, p_motivo: 'x' }), (await estado()).feito === 100) && (await call(ed, 'servico_devolver', { p_id: missao, p_motivo: 'Falta varrer' })).s < 300 && (await estado()).devolvido === 'Falta varrer');

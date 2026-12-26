@@ -65,10 +65,13 @@
 .app.phone-ui:has(.help.versus) .info { display: none; }
 .op-home:not(:has(> .op-nav)) .opbar.folha.sheet-over { bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
 /* fundo do mapa: satélite ou branco, num toque */
-.layers { display: none; }
+:is(.layers, .tasks) { display: none; }
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
-  .app.phone-ui .layers { position: absolute; z-index: 4; right: 14px; top: calc(127px + env(safe-area-inset-top)); display: grid; place-items: center; width: 48px; height: 48px; min-height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--bg); color: var(--ink); box-shadow: var(--float); }
-  .phone-ui:has(.folha.high) .layers, .phone-ui:has(.sheet-shade) .layers { display: none; }
+  .app.phone-ui .tasks { top: calc(185px + env(safe-area-inset-top)); } .app.phone-ui:not(:has(.layers)) .tasks { top: calc(127px + env(safe-area-inset-top)); }
+  .app.phone-ui .layers { top: calc(127px + env(safe-area-inset-top)); }
+  .app.phone-ui :is(.layers, .tasks) { position: absolute; z-index: 4; right: 14px; display: grid; place-items: center; width: 48px; height: 48px; min-height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--bg); color: var(--ink); box-shadow: var(--float); }
+  .app.phone-ui:has(.folha) :is(.layers, .tasks), .app.phone-ui:not(.worker):has(.folha) .op-herd { display: none; }
 }
-/* tela baixa: ao lado do "i", para não encostar no botão Pecuária */
-@media (max-width: 760px) and (max-height: 700px) { .app.phone-ui .layers { right: 72px; top: calc(69px + env(safe-area-inset-top)); } }
+.tasks .dot-n { position: absolute; right: -3px; top: -4px; } .tasks svg, .layers svg { width: 24px; height: 24px; }
+.opbar.visit.hint { bottom: calc(108px + env(safe-area-inset-bottom)); padding: 13px 18px; color: var(--ink); }
+.folha .watch .next li:last-child { border-bottom: 0; }

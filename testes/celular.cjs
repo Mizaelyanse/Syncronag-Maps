@@ -71,7 +71,8 @@ const ROLES = {
       check('e deixa abrir assim mesmo', /Plugins/.test(await text(p, 'dialog[open]')));
       await p.keyboard.press('Escape');
       await tab(p, 'Mapa');
-      for (const [q, what] of [['.op-go', '.sheet-over'], ['.op-who', '.sheet-over'], ['.op-nav > button:last-child', '.more-page']]) {
+      check('Editor abre só com o mapa', !(await p.locator('.folha').count()));
+      for (const [q, what] of [['.tasks', '.sheet-over'], ['.op-go', '.sheet-over'], ['.op-who', '.sheet-over'], ['.op-nav > button:last-child', '.more-page']]) {
         await p.click(q);
         await p.locator(what).waitFor();
         await p.keyboard.press('Escape');
@@ -104,11 +105,14 @@ const ROLES = {
       await tab(p, 'Mapa');
       check('administrador fica no fundo branco, sem camadas', !(await p.locator('.layers').count()));
       check('administrador não desenha', !(await p.locator('.op-go.edit').count()));
-      check('ordens em aberto na folha', /Ordens em aberto/.test(await text(p, '.folha')));
+      check('administrador abre só com o mapa', !(await p.locator('.folha').count()));
+      await p.click('.tasks');
+      check('ícone abre os números da fazenda', /Ordens em aberto/.test(await text(p, '.folha')));
+      await p.keyboard.press('Escape');
       await p.click('.op-go');
       check('bolinha abre o ao vivo', /Nenhuma máquina trabalhando/.test(await text(p, '.folha')) && /Sair do ao vivo/.test(await text(p, '.folha')));
       await p.click('.op-go');
-      check('e sai dele', !/Sair do ao vivo/.test(await text(p, '.folha')));
+      check('e sai dele', !(await p.locator('.folha').count()));
       await tab(p, 'Custos');
       check('custos abre', /Ordens de serviço/.test(await text(p, 'dialog[open] h1')));
     },
@@ -116,7 +120,7 @@ const ROLES = {
     visitante: async () => {
       const p = await open('visitante');
       await p.locator('.opbar.visit').waitFor();
-      check('visitante: só o mapa', !(await p.locator('.op-nav, .op-go, .folha, .bell:visible').count()));
+      check('visitante: só o mapa', !(await p.locator('.op-nav, .op-go, .folha, .tasks, .bell:visible').count()));
       check('visitante: prazo e saída', /Visita liberada até/.test(await text(p, '.visit')) && (await p.locator('.visit button', { hasText: 'Sair' }).isVisible()));
       await p.click('.find');
       await p.keyboard.type('1');

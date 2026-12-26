@@ -7,7 +7,7 @@ import { Page } from '../os/Page';
 import { today } from '../os/store';
 import { Manage } from './FieldWork';
 import { KindArt } from './Kinds';
-import { covers, pct, call, colorOf, isOpen, KINDS, kindOf, stateOf, useOperators, type Kind, type Operator, type Service, type Services } from './store';
+import { covers, handsOn, pct, call, colorOf, isOpen, KINDS, kindOf, stateOf, useOperators, type Kind, type Operator, type Service, type Services } from './store';
 
 const br = (d: string) => d.split('-').reverse().join('/');
 
@@ -27,7 +27,7 @@ export function ServicesPage({ data, fields, services, planning, onOrder, onShow
         <div className="solo-title"><div><h2>Serviços em aberto</h2><p>Os encerrados ficam dentro de cada talhão, na pasta Serviços.</p></div><button className="primary" onClick={onOrder ?? (() => setAdding(true))}>Programar serviço</button></div>
         <div className="sv-tabs" role="group" aria-label="Tipo de serviço">{KINDS.map((k) => { const of = open.filter((s) => s.tipo === k.id); return <button key={k.id} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}><KindArt kind={k.id} color={k.color} /><b>{k.name}</b><small>{of.length ? `${of.length} em aberto` : 'Nenhum'}</small>{of.some((s) => s.status === 'andando') && <i aria-label="Alguém trabalhando agora" />}</button>; })}</div>
         {shown.length ? <ul className="sv-list">{shown.map((s) => {
-          const people = crew(s), quiet = s.status === 'andando' && !people.length;
+          const people = s.bracal ? handsOn(s).map((x) => x.nome.split(' ')[0]) : crew(s), quiet = s.status === 'andando' && !s.bracal && !people.length;
           return (
             <li key={s.id} className={s.status}>
               <KindArt kind={s.tipo} color={colorOf(s, data.crops)} />
