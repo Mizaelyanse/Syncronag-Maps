@@ -19,9 +19,9 @@ const dayName = (d: string) => { const now = today(), t = new Date(`${d}T12:00`)
 const over = (s: Service) => !!s.bracal && s.feito >= 100;
 
 /** Barra de quem trabalha no campo: desenho grande, número do talhão e um botão por vez. */
-export function OperatorBar({ list, fields, crops, working, selected, me, task, onPick, onStart, onStop, onMark, onOut }: {
+export function OperatorBar({ list, fields, crops, working, selected, me, task, onPick, onStart, onStop, onMark, outName, onOut }: {
   list: Service[]; fields: Field[]; crops: Crop[]; working: Working | null; selected: string | null; me: string; /** Serviço aberto. */ task: string | null;
-  /** Abre na lista, ou mostra no mapa. */ onPick: (s: Service | null, map?: boolean) => void; /** Braçal: pede para finalizar, ou desiste do pedido. */ onMark: (s: Service, done: boolean) => void; /** Dar saída nos tonéis liberados. */ onOut?: () => void; onStart: (s: Service) => void; onStop: () => void;
+  /** Abre na lista, ou mostra no mapa. */ onPick: (s: Service | null, map?: boolean) => void; /** Braçal: pede para finalizar, ou desiste do pedido. */ onMark: (s: Service, done: boolean) => void; /** Quando ele também dá entrada. */ outName?: string; /** Dar saída nos tonéis liberados. */ onOut?: () => void; onStart: (s: Service) => void; onStop: () => void;
 }) {
   const [folded, setFolded] = useState(false), [shut, setShut] = useState<Record<string, boolean>>({}), [asking, setAsking] = useState<Service | null>(null);
   const number = (s: Service) => s.local ?? fields.find((f) => f.id === s.campo)?.number ?? '?', mates = (s: Service) => firsts((s.equipe ?? []).filter((e) => e.id !== me).map((e) => e.nome));
@@ -79,7 +79,7 @@ export function OperatorBar({ list, fields, crops, working, selected, me, task, 
   return (
     <section className="opbar agenda" aria-label="Meu cronograma">
       <header><h2>{here.length ? `Talhão ${number(here[0])}` : 'Meu cronograma'}<small>{left === 1 ? '1 serviço para fazer' : `${left} serviços para fazer`}</small></h2><button onClick={() => (here.length ? onPick(null) : setFolded(true))}>{here.length ? <><Icon name="list" />Ver tudo</> : <><Icon name="down" />Minimizar</>}</button></header>
-      {onOut && !here.length && <button className="op-tanks inside" onClick={onOut}><Icon name="box" />Dar saída em tonel</button>}
+      {onOut && !here.length && <button className="op-tanks inside" onClick={onOut}><Icon name="box" />{outName ?? 'Dar saída em tonel'}</button>}
       <div className="op-days">{days.map((d) => { const of = shown.filter((s) => dayName(s.dia) === d).sort((a, b) => +over(a) - +over(b)), open = isOpen(d, of); return (
         <div key={d} className="day">
           <button className="day-head" aria-expanded={open} onClick={() => setShut({ ...shut, [d]: open })}><b>{d}</b>{!open && <span className="dots" aria-hidden="true">{of.slice(0, 6).map((s) => <i key={s.id} className={`p${s.prioridade ?? 0}`} />)}</span>}<span>{of.length}</span><Icon name={open ? 'down' : 'next'} /></button>

@@ -1,6 +1,6 @@
 export type TankKind = 'leite' | 'combustivel' | 'colheita' | 'beneficiamento';
 /** Silo ou tonel que o Editor criou. Diesel em litros, o resto em quilos. */
-export type Tank = { id: string; nome: string; tipo: TankKind; capacidade: number; /** `estoque`: acompanha o saldo de um produto, sem entrada nem saída aqui. */ origem: 'manual' | 'estoque'; ref: string | null; entrou: number; saiu: number; /** Só no diesel: chegou aqui, o administrador é avisado para comprar. */ minimo: number | null; /** Operadores que podem dar saída. */ liberados: string[] | null; criado_em: string; /** Fazenda ou curral dono do custo. */ centro?: string | null };
+export type Tank = { id: string; nome: string; tipo: TankKind; capacidade: number; /** `estoque`: acompanha o saldo de um produto, sem entrada nem saída aqui. */ origem: 'manual' | 'estoque'; ref: string | null; entrou: number; saiu: number; /** Só no diesel: chegou aqui, o administrador é avisado para comprar. */ minimo: number | null; /** Operadores que podem dar saída. */ liberados: string[] | null; /** Operadores que podem dar entrada, só em leite e ração. */ entram?: string[] | null; criado_em: string; /** Fazenda ou curral dono do custo. */ centro?: string | null };
 /** Fazenda ou curral que pode ser dono de um tonel. */
 export type Center = { id: string; name: string; pen: boolean };
 export type Stocked = { id: string; nome: string; categoria: string; unidade: string; saldo: number };
@@ -32,6 +32,8 @@ export function fillOf(tank: Tank, stock: Stocked[]): Filled {
 }
 /** Diesel ou ração no limite ou abaixo dele. */
 export const isLow = (f: Filled) => (f.tank.tipo === 'combustivel' || f.tank.tipo === 'beneficiamento') && !!f.tank.minimo && !f.lost && f.amount <= Number(f.tank.minimo);
+/** Leite da ordenha e ração de silagem própria: o operador autorizado também dá entrada. */
+export const takesIn = (k: TankKind) => k === 'leite' || k === 'beneficiamento';
 /** Em que se mede cada tipo: diesel em litros, o resto em quilos. */
 export const unitOf = (k: TankKind) => (k === 'combustivel' ? 'litros' : 'kg');
 export const amountOf = (n: number, k: TankKind) => `${Math.round(n).toLocaleString('pt-BR')} ${unitOf(k)}`;

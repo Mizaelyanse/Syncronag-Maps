@@ -43,7 +43,7 @@ import { countHeads, heads, useHerd } from './pecuaria/store';
 import './pecuaria/pecuaria.css';
 import { TankCard } from './painel/Silo';
 import { fillOf } from './painel/tanks';
-import { OperatorTanks } from './painel/OperatorTanks';
+import { canEnter, OperatorTanks } from './painel/OperatorTanks';
 import { useTanks } from './painel/useTanks';
 import './painel/painel.css';
 import { OperatorBar } from './servico/OperatorBar';
@@ -918,10 +918,10 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {fresher.length > 0 && !close && !past && !goal && !panel && <LiveCall list={fresher} data={data} crops={data.crops} services={services} onYes={() => { goLive(null, 'aviso'); setSheet(false); }} onNo={() => setTold([...told, ...fresher.map((s) => s.id)])} />}
       {watching && close && !past && !panel && !(narrow && sheet) && <LiveBar list={nowWorking} on={eyed?.id ?? null} data={data} services={services} onPick={(id) => goLive(id, 'menu')} onExit={wholeFarm} />}
       {operator && services.on && !working && !goal && !past && <AskAlerts />}
-      {operator && panel === 'saida' && <OperatorTanks places={data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)} list={tanks.list} load={tanks.load} onBack={() => setPanel(null)} />}
+      {operator && panel === 'saida' && <OperatorTanks me={user!.id} milking={herd.on} places={data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)} list={tanks.list} load={tanks.load} onBack={() => setPanel(null)} />}
       {operator && herd.on && pens.length > 0 && !goal && !past && !panel && !working && <button className="op-tanks op-herd" onClick={() => openHerd('trato')}><Icon name="cow" />Pecuária</button>}
-      {operator && tanks.list.length > 0 && !goal && !past && !panel && (working || !chores.length || selectedId) && <button className="op-tanks" onClick={() => setPanel('saida')}><Icon name="box" />Dar saída</button>}
-      {operator && (working || chores.length > 0) && !goal && !past && <OperatorBar me={user!.id} task={task} onMark={work.mark} list={chores} fields={data.fields} crops={data.crops} working={working} selected={selectedId} onPick={pickChore} onStart={(s) => { pickChore(s, true); work.start(s); }} onStop={work.stop} onOut={tanks.list.length ? () => setPanel('saida') : undefined} />}
+      {operator && tanks.list.length > 0 && !goal && !past && !panel && (working || !chores.length || selectedId) && <button className="op-tanks" onClick={() => setPanel('saida')}><Icon name="box" />{canEnter(tanks.list, user!.id) ? 'Silos e tonéis' : 'Dar saída'}</button>}
+      {operator && (working || chores.length > 0) && !goal && !past && <OperatorBar me={user!.id} task={task} onMark={work.mark} list={chores} fields={data.fields} crops={data.crops} working={working} selected={selectedId} onPick={pickChore} onStart={(s) => { pickChore(s, true); work.start(s); }} onStop={work.stop} outName={user && canEnter(tanks.list, user.id) ? 'Silos e tonéis' : undefined} onOut={tanks.list.length ? () => setPanel('saida') : undefined} />}
       {past && !drawing && <div className="recall" role="status"><KindArt kind={past.service.tipo} color={colorOf(past.service, data.crops)} /><span><b>Talhão {data.fields.find((f) => f.id === past.service.campo)?.number}{covers(past.service) && `, ${pct(past.service.feito)} feito`}</b><small>{titleOf(past.service)}, {daysOf(past.service)}{covers(past.service) && '. O que está claro ficou sem passar'}.</small></span><button onClick={() => setPast(null)}>Fechar</button></div>}
       {services.manage && narrow && !sheet && !drawing && !goal && !past && openWork && <section className="opbar boss"><h3>Talhão {selected!.number}</h3>{openWork}</section>}
       {nowWorking.length > 0 && (!watching || (narrow && !close && !fresher.length)) && !past && !drawing && !goal && !(narrow && sheet) && <div className="now-working">{nowWorking.slice(0, 4).map((s) => <button key={s.id} onClick={() => (watching ? goLive(s.id, 'menu') : showWork(s.campo))}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><b>{data.fields.find((f) => f.id === s.campo)?.number ?? '?'}</b><span>{doneIn(s, s.feito)}</span></button>)}</div>}

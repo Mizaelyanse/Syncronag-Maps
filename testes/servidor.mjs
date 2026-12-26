@@ -426,6 +426,9 @@ async function main() {
   check('armazém: só o Editor cadastra', (await poe(ed, arm, 'Zz Coop')).s < 300 && (await poe(adm, crypto.randomUUID(), 'Zz A')).s >= 400 && (await poe(tec, crypto.randomUUID(), 'Zz B')).s >= 400 && (await olha(tec, 'armazens')) === 1 && (await olha(admB, 'armazens')) === 0);
   check('leite: só sai para armazém cadastrado', (await move(tec, tl, 'saida')).s >= 400 && (await move(tec, tl, 'saida', { p_armazem: crypto.randomUUID() })).s >= 400 && (await move(tec, tl, 'saida', { p_armazem: arm })).s < 300);
   check('ração: precisa do destino', (await move(tec, tr, 'saida')).s >= 400 && (await move(tec, tr, 'saida', { p_destino: 'Zz curral' })).s < 300);
+  check('operador: sem autorização não dá entrada', (await move(tec, tl, 'entrada')).s >= 400);
+  for (const k of [tl, tr]) await req(`/rest/v1/toneis?id=eq.${k}`, { t: ed, method: 'PATCH', body: { entram: [oper] } });
+  check('operador autorizado dá entrada em leite e ração', (await move(tec, tl, 'entrada')).s < 300 && (await move(tec, tr, 'entrada')).s < 300);
   for (const k of [tl, tr]) await req(`/rest/v1/toneis?id=eq.${k}`, { t: ed, method: 'DELETE' });
   // pecuária: só com o plugin; o Editor cadastra, o operador liberado lança, e só ADM e Editor veem custo
   const curral = 'zzc' + Date.now().toString(36), bicho = crypto.randomUUID(), novoBicho = (t, id, numero) => req('/rest/v1/animais', { t, method: 'POST', body: { id, curral, numero } });
@@ -525,7 +528,7 @@ async function main() {
   await fn(sup, { acao: 'ativar_empresa', empresa: A, ativa: false });
   check('empresa bloqueada não vê mais', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 0);
   await fn(sup, { acao: 'ativar_empresa', empresa: A, ativa: true });
-  check('desbloqueada volta a ver', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 4);
+  check('desbloqueada volta a ver', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 5); // 4 e o curral da pecuária
 
   await clean();
   const after = await sql(`select (select count(*) from public.empresas) e, (select count(*) from public.perfis) p, (select md5(coalesce(string_agg(empresa||kind||id||data::text||deleted, '' order by empresa, kind, id), '')) from public.maps_items) m`);
