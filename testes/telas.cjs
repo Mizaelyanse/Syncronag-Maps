@@ -148,7 +148,9 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     check('fundo claro sem satélite', data[0] > 180, data.join());
     const s = await open({ viewport: { width: 1324, height: 700 } });
     await s.goto(url + '?selo=');
-    check('conferir selo sem login', await s.locator('text=Conferir selo').isVisible());
+    check('conferir documento sem login', await s.locator('h1', { hasText: 'Conferir documento' }).isVisible());
+    await s.goto(url);
+    check('conferir documento está na tela de entrada', await s.locator('.login a', { hasText: 'Conferir documento' }).waitFor({ timeout: 9000 }).then(() => true, () => false));
   };
 
   // o Editor no celular: a demonstração abre no tamanho do computador e a tela encolhe depois

@@ -395,7 +395,7 @@ async function main() {
   await fecha(ed, { data_final: dia, horas: 3 });
   check('OS em duas etapas: fecha com data e horas', (await ver()).aberta === false && +(await ver()).horas === 3 && (await ver()).data_final === dia, await ver());
   // relatório com chave: sem login se confere, e só quem emitiu sela
-  const emite = (t, ids = [os9]) => call(t, 'relatorio_emitir', { p_ids: ids, p_filtros: 'Período: todas as datas', p_custos: true }), sela = (t, c, h = 'a'.repeat(64)) => call(t, 'relatorio_selar', { p_codigo: c, p_arquivo: h }), confere = async (c) => (await rpc('verificar_selo', null, { p_codigo: c })).j;
+  const emite = (t, ids = [os9]) => call(t, 'relatorio_emitir', { p_ids: ids, p_filtros: 'Período: todas as datas', p_custos: true }), sela = (t, c, h = 'a'.repeat(64)) => call(t, 'relatorio_selar', { p_codigo: c, p_arquivo: h }), confere = async (c) => (await rpc('verificar_selo', undefined, { p_codigo: c })).j;
   const rel = (await emite(adm)).j?.codigo;
   check('relatório: só ADM e Editor emitem, e só da própria empresa', !!rel && (await emite(tec)).s >= 400 && (await emite(admB)).s >= 400 && (await emite(adm, [os9, crypto.randomUUID()])).s >= 400);
   check('relatório: a chave só vale com o arquivo, gravado uma vez por quem emitiu', !(await confere(rel)) && (await sela(ed, rel)).j === false && (await sela(adm, rel)).j === true && (await sela(adm, rel, 'b'.repeat(64))).j === false);
