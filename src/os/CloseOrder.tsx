@@ -18,9 +18,11 @@ export function CloseOrder({ user, ...p }: Props & { user: User }) {
 
 function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup: Setup }) {
   // o operador pode ter começado antes do dia programado
-  const began = work?.inicio_em ? new Date(Date.parse(work.inicio_em) - 3 * 36e5).toISOString().slice(0, 10) : '', start = began && began < o.data ? began : o.data;
-  const [end, setEnd] = useState(today() < start ? '' : today()), [meter, setMeter] = useState(''), [worked, setWorked] = useState(''), [tried, setTried] = useState(false);
+  const began = work?.inicio_em ? new Date(Date.parse(work.inicio_em) - 3 * 36e5).toISOString().slice(0, 10) : '';
+  const [end, setEnd] = useState(today()), [meter, setMeter] = useState(''), [worked, setWorked] = useState(''), [tried, setTried] = useState(false);
   const { busy, error, act } = useAction(async () => {});
+  // feito antes do dia sem tocar em iniciar: vale a data em que terminou
+  const start = began ? (began < o.data ? began : o.data) : end && end < o.data ? end : o.data;
   const machine = setup.machines.find((m) => m.id === o.maquina), byMeter = o.hor_inicial !== null, last = parseNum(meter);
   const run = byMeter ? (last === null ? null : last - o.hor_inicial!) : parseNum(worked), fuel = useFuel(setup.items, o)(machine, byMeter ? run : null);
   const wrong = !end ? 'Escolha a data final.' : end < start ? `A data final não pode ser antes do início, que foi em ${br(start)}.` : end > today() ? 'A data final não pode ser no futuro.'
@@ -36,9 +38,9 @@ function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup
   }
   return (
     <form className="os-close" onSubmit={send} noValidate>
-      <p>{field}, {o.tipo.toLowerCase()}, com {o.funcionario_nome}. Começou em {br(start)}.</p>
+      <p>{field}, {o.tipo.toLowerCase()}, com {o.funcionario_nome}. {began ? `Começou em ${br(start)}.` : `Programada para ${br(o.data)}.`}</p>
       {work && <p className="os-work"><KindArt kind={work.tipo} color={kindOf(work.tipo).color} /><span>{work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `${covers(work) ? `Pintura ${pct(work.feito)} feita.` : 'O operador executou.'} ${work.status === 'andando' ? 'O operador ainda está trabalhando: fechar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
-      <label>Data final<input type="date" min={start} max={today()} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+      <label>Data final<input type="date" min={began ? start : undefined} max={today()} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       {byMeter ? <label>Horímetro final<input inputMode="decimal" maxLength={10} value={meter} placeholder={`Começou em ${num(o.hor_inicial!, 1)}`} onChange={(e) => setMeter(e.target.value)} /></label>
         : <label>Horas trabalhadas<input inputMode="decimal" maxLength={8} value={worked} onChange={(e) => setWorked(e.target.value)} /></label>}
       {(run ?? 0) > 0 && end >= start && <p className="os-total"><b>{span(run!)}</b> de trabalho em {days(start, end)}{fuel.guess !== null && fuel.gasto !== null && `, com ${num(fuel.gasto, 1)} L de diesel`}.</p>}

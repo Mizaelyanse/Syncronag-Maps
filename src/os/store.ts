@@ -57,13 +57,6 @@ export const hours = (o: { inicio: string; fim: string; horas?: number | null; a
 export const days = (a: string, b: string) => { const n = Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1; return n === 1 ? '1 dia' : `${n} dias`; };
 export const span = (h: number) => { const m = Math.round(h * 60); return [m >= 60 && `${Math.floor(m / 60)}h`, (m % 60 || m < 60) && `${m % 60}min`].filter(Boolean).join(' '); };
 
-/** Serviços iguais juntos, com quantas vezes e quantas horas. O que mais aconteceu vem primeiro. */
-export function byService(list: Order[]) {
-  const map = new Map<string, Order[]>();
-  for (const o of list) map.set(o.tipo, [...(map.get(o.tipo) ?? []), o]);
-  return [...map].map(([tipo, orders]) => ({ tipo, orders, hours: orders.reduce((s, o) => s + hours(o), 0) })).sort((a, b) => b.orders.length - a.orders.length || a.tipo.localeCompare(b.tipo, 'pt-BR'));
-}
-
 export type Sum = { mao: number; diesel: number; produtos: number; total: number; /** Ordens em que faltou um valor. */ noWage: Order[]; noFuel: Order[] };
 /** Soma o que as ordens custaram. O que não deu para calcular fica de fora e é apontado. */
 export function sumCosts(list: Order[]): Sum {
@@ -156,3 +149,6 @@ export function flags(now: { gasto: number | null; litros: number | null }, expe
   if (before && (now.gasto ?? 0) < (before.diesel_gasto ?? 0)) out.push(`Diesel gasto: constava ${l(before.diesel_gasto!)}, e agora ${l(now.gasto ?? 0)}.`);
   return out;
 }
+
+/** Ordens que tocam o período. Uma ordem de vários dias aparece se qualquer um deles estiver dentro. */
+export const inPeriod = <T extends { data: string; data_final?: string | null }>(list: T[], from: string, to: string) => list.filter((o) => (!from || (o.data_final ?? o.data) >= from) && (!to || o.data <= to));

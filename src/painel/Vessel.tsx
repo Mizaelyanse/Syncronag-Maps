@@ -10,7 +10,7 @@ const INSIDE: Record<TankKind, { top: number; floor: number; path: string; liqui
   beneficiamento: { top: 34, floor: 132, path: 'M33 34h44v60L62 132H48L33 94z', liquid: false },
 };
 
-/** Os quatro desenhos, um de cada cor: leite branco, diesel vermelho, colheita amarelo e despolpa verde. */
+/** Os quatro desenhos, um de cada cor: leite branco, diesel vermelho, colheita amarelo e ração verde. */
 export function Vessel({ kind, color, level, label }: { kind: TankKind; color: string; /** 0 a 1. */ level: number; label: string }) {
   const id = useId().replace(/:/g, ''), [at, setAt] = useState(0), box = INSIDE[kind], deep = dark(color, kind === 'leite' ? 0.86 : 0.72);
   // começa vazio e enche até onde está

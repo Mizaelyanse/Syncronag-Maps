@@ -6,7 +6,7 @@ import { docProblem, formatDoc, formatPhone } from '../src/doc';
 import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { isPerennial, patched, plantingAt } from '../src/planting';
-import { flags, hours, parseNum, sumCosts, type Order } from '../src/os/store';
+import { flags, hours, parseNum, sumCosts, inPeriod, type Order } from '../src/os/store';
 import { leading } from '../src/num';
 import { every } from '../src/cloud';
 import { daysLeft, satelliteSources } from '../src/satellite';
@@ -14,7 +14,6 @@ import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, un
 import { newRun, step, tick } from '../src/servico/run';
 import { pct } from '../src/servico/paint';
 import { fillOf, kiloOf } from '../src/painel/tanks';
-import { reapedIn } from '../src/painel/silos';
 import { coordinates, findPlaces } from '../src/find';
 import { forestCutter, labelOf } from '../src/forest';
 import { placeFeatures } from '../src/placeTypes';
@@ -446,16 +445,6 @@ test('busca: talhão pelo número, código ou nome, na safra, e fazenda', () => 
   assert.equal(coordinates('12'), null);
 });
 
-test('colheita: quanto do talhão já foi, sem passar dele', () => {
-  const g: any = { type: 'Polygon', coordinates: [[[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01], [0, 0]]] }, f: any = { id: '1', farmId: 'a', number: '1', name: '', soil: '', geometry: g }, ha = hectares(g);
-  const d: any = normalize({ farms: [{ id: 'a', name: 'A' }], seasons: [{ id: 's', name: '26/27' }], crops: [{ id: 'soja', name: 'Soja', color: '#112233', unit: 'sc/ha' }], places: [], fields: [f], farmId: 'a', seasonId: 's', plantings: { '1|s': { cropId: 'soja' } } } as any);
-  const load = (area: number): any => ({ campo: '1', safra: 's', area }), cut = (feito: number): any => ({ campo: '1', safra: 's', tipo: 'colheita', feito });
-  assert.equal(reapedIn(d, f, [], []), 0);
-  assert.equal(reapedIn(d, f, [load(ha * 3)], []), ha);
-  assert.ok(Math.abs(reapedIn(d, f, [load(ha / 4)], [cut(50)]) - ha / 2) < 1e-9);
-  d.plantings['1|s'].status = 'Colhido';
-  assert.equal(reapedIn(d, f, [], []), ha);
-});
 test('tonéis: entrada menos saída, em quilos', () => {
   assert.deepEqual([kiloOf('sc'), kiloOf('t'), kiloOf('@'), kiloOf('L', true), kiloOf('un')], [60, 1000, 15, 0.84, null]);
   const tank = (x: any): any => ({ id: 'a', nome: 'A', tipo: 'leite', capacidade: 2000, origem: 'manual', ref: null, entrou: 1500, saiu: 500, criado_em: '', ...x }), stock: any = [{ id: 'd', nome: 'Diesel', categoria: 'Combustível', unidade: 'L', saldo: 1000 }];
@@ -464,4 +453,9 @@ test('tonéis: entrada menos saída, em quilos', () => {
   assert.deepEqual(of({ origem: 'estoque', ref: 'd', capacidade: 840 }), [840, 1, false]);
   assert.deepEqual(of({ origem: 'estoque', ref: 'x' }), [0, 0, true]);
   assert.deepEqual(of({ capacidade: 500 }), [1000, 1, false]);
+});
+
+test('histórico: a ordem de vários dias aparece se tocar o período', () => {
+  const l = [{ id: 1, data: '2026-10-01', data_final: '2026-10-05' }, { id: 2, data: '2026-10-10', data_final: null }, { id: 3, data: '2026-11-01' }], ids = (a: string, b: string) => inPeriod(l, a, b).map((o) => o.id);
+  assert.deepEqual([ids('', ''), ids('2026-10-05', '2026-10-09'), ids('2026-10-06', ''), ids('', '2026-10-01'), ids('2026-10-10', '2026-10-10')], [[1, 2, 3], [1], [2, 3], [1], [2]]);
 });

@@ -2,7 +2,8 @@ import type { Data, Farm, Field } from './types';
 import { isHere } from './presence';
 
 export type Hit = { kind: 'field'; field: Field; farm: Farm } | { kind: 'farm'; farm: Farm };
-const plain = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+/** Sem acento e sem maiúscula, para comparar o que foi digitado. */
+export const plain = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 /** "Talhão 05", "talhao 5" e "5" são o mesmo. */
 const bare = (v: string) => plain(v).replace(/^(talhao|talhoes|quadra|gleba|fazenda)\s+(?=\S)/, '');
 const digits = (v: string) => (/^\d+$/.test(v) ? v.replace(/^0+(?=\d)/, '') : v);

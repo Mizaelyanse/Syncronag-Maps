@@ -24,7 +24,7 @@ import { PrintMapDialog } from './PrintMap';
 import { Summary } from './Summary';
 import { SoilPage } from './solo/SoilPage';
 import { useSoil } from './solo/store';
-import { FieldFolders, OrdersPage, SoilFolder } from './os/Folders';
+import { FieldFolders, OrdersPage, RegisterPage, SoilFolder } from './os/Folders';
 import { today } from './os/store';
 import { KindArt } from './servico/Kinds';
 import { CloseOrder } from './os/CloseOrder';
@@ -33,8 +33,6 @@ import type { Hit } from './find';
 import { Search } from './Search';
 import { useNewer } from './newer';
 import { useFeed, Ticker } from './painel/Feed';
-import { useHarvest } from './painel/harvest';
-import { HarvestPage } from './painel/HarvestPage';
 import { LiveBar, LiveCall, Panel } from './painel/Panel';
 import { TanksPage } from './painel/TanksPage';
 import { useTanks } from './painel/useTanks';
@@ -45,7 +43,7 @@ import { ServicesPage } from './servico/ServicesPage';
 import { covers, doneIn, titleOf, pct, colorOf, daysOf, isOpen, useServices, useWorking, workOf, type Service, type Services } from './servico/store';
 import './servico/servico.css';
 import { OperatorAccount } from './os/Operator';
-import { canCare, kindOfService, useOrders, type Order } from './os/store';
+import { canCare, useOrders, type Order } from './os/store';
 import { Registers } from './os/Registers';
 import { Stock } from './os/Stock';
 import { isHere, seasonOf, setPresent, splitHere, startHere } from './presence';
@@ -164,7 +162,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [menu, setMenu] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'colheita' | 'toneis' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'os-registro' | 'os-cadastros' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | null>(() => (LINK_TV ? 'tv' : null));
+  const [panel, setPanel] = useState<'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'toneis' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'os-registro' | 'os-cadastros' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | null>(() => (LINK_TV ? 'tv' : null));
   const logo = useLogo(user);
   const [sun, setSun] = useSun();
   /** Safra que está à direita, ao comparar duas. */
@@ -217,7 +215,6 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   useEffect(() => setPast(null), [data.farmId, data.seasonId]);
   const painted = useMemo(() => (past ? [past.shape] : done.painted), [past, done]);
   const crewDots = useMemo(() => services.crew.filter((c) => Date.now() - Date.parse(c.mudou_em) < 3e5).map((c): Feature => ({ type: 'Feature', properties: { id: c.por, name: c.nome.split(' ')[0], icon: `machine-${services.list.find((s) => s.id === c.servico)?.tipo ?? 'preparo'}` }, geometry: { type: 'Point', coordinates: [c.lng, c.lat] } })), [services.crew, services.list]);
-  const harvest = useHarvest(user);
   const feed = useFeed(user, watching), tanks = useTanks(user);
   const nameOf = (seasonId: string) => data.seasons.find((x) => x.id === seasonId)?.name ?? '';
   const other = versus && versus !== data.seasonId && nameOf(versus) ? versus : null;
@@ -584,7 +581,6 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [soilField, setSoilField] = useState<string>();
   const orders = useOrders(user);
   /** Talhão da colheita que acabou de ser fechada. */
-  const [reaped, setReaped] = useState<{ campo: string; ordem: string } | null>(null);
   /** Ordem que está sendo fechada. */
   const [closing, setClosing] = useState<Order | null>(null);
   const linked = useMemo<Services>(() => ({ ...services, orderOf: (s) => (s.ordem ? orders.list.find((o) => o.id === s.ordem) : undefined), closeOrder: canCare(user) ? setClosing : undefined }), [services, orders.list, user]);
@@ -678,9 +674,9 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       ...(fields.length ? [{ icon: 'print', label: 'Imprimir o mapa', run: () => setPanel('print') } as const] : []),
       'line', { icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, 'line',
     ] as MenuItem[] : adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
-    ...(edits ? [{ icon: 'box', label: 'Entrada da colheita', run: () => { setReaped(null); setPanel('colheita'); } }, { icon: 'box', label: 'Silos e tonéis', run: () => setPanel('toneis') }] as const : []),
+    ...(edits && tanks.on ? [{ icon: 'box', label: 'Silos e tonéis', run: () => setPanel('toneis') } as const] : []),
     ...(edits && soil.on ? [{ icon: 'soil', label: 'Análise de solo', run: () => { setSoilField(undefined); setPanel('solo'); } } as const] : []),
-    ...(canCare(user) ? ['line', { title: 'Ordem de serviço' }, { icon: 'tool', label: 'Registro de OS', count: seasonOrders.filter((o) => o.aberta).length, run: newOrder }, { icon: 'file', label: 'Histórico de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, { icon: 'list', label: 'Cadastros', run: () => setPanel('os-cadastros') }, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }, ...(adm ? [{ icon: 'money', label: 'Custos por talhão', run: () => { setOrderField(undefined); setPanel('os-custos'); } } as const] : []), 'line'] as const : []),
+    ...(canCare(user) ? ['line', { title: 'Ordem de serviço' }, { icon: 'tool', label: 'Registro de OS', count: orders.list.filter((o) => o.aberta).length, run: newOrder }, { icon: 'file', label: 'Histórico de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, { icon: 'list', label: 'Cadastros', run: () => setPanel('os-cadastros') }, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }, ...(adm ? [{ icon: 'money', label: 'Custos por talhão', run: () => { setOrderField(undefined); setPanel('os-custos'); } } as const] : []), 'line'] as const : []),
     ...(edits && hasPlugin(user, 'tv') ? [{ icon: 'tv', label: 'TV da fazenda', run: () => setPanel('tv') } as const] : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
     { icon: 'chart', label: 'Resumo da fazenda', run: () => setPanel('summary') },
@@ -968,13 +964,13 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         onShow={(id) => { const f = data.fields.find((x) => x.id === id)!; setPanel(null); setGoal(null); if (f.farmId !== data.farmId) store.view({ farmId: f.farmId }); setSelectedId(id); setSheet(narrow); setTimeout(() => map.current?.fit([f])); }} />}
       {edits && hasPlugin(user, 'tv') && panel === 'tv' && <TvDialog user={user!} data={data} code={new URLSearchParams(location.search).get('ligartv') ?? undefined} onClose={() => { setPanel(null); if (LINK_TV) window.history.replaceState(null, '', location.pathname); }} />}
       {soil.on && !edits && panel === 'solo-ver' && soilField && <SoilFolder season={season.name} rows={soilRows} campo={soilField} title={`Talhão ${data.fields.find((f) => f.id === soilField)?.number ?? ''}`} onBack={() => setPanel(null)} />}
-      {closing && user && <CloseOrder user={user} order={closing} field={`Talhão ${data.fields.find((f) => f.id === closing.campo)?.number ?? 'excluído'}`} work={services.list.find((s) => s.ordem === closing.id)} onClose={() => setClosing(null)} onDone={async (text) => { const o = closing; setClosing(null); setToast({ text }); if (edits && kindOfService(o.tipo) === 'colheita') { setReaped({ campo: o.campo, ordem: o.id }); setPanel('colheita'); } await Promise.all([orders.reload(), services.load()]); }} />}
-      {user && orders.on && (panel === 'os' || panel === 'os-custos' || (panel === 'os-registro' && canCare(user))) && <OrdersPage key={panel} desk={panel === 'os-registro'} costs={panel === 'os-custos'} data={data} user={user} orders={seasonOrders} reload={orders.reload} season={season.name} field={orderField} services={linked} onSee={recallWork} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
+      {closing && user && <CloseOrder user={user} order={closing} field={`Talhão ${data.fields.find((f) => f.id === closing.campo)?.number ?? 'excluído'}`} work={services.list.find((s) => s.ordem === closing.id)} onClose={() => setClosing(null)} onDone={async (text) => { setClosing(null); setToast({ text }); await Promise.all([orders.reload(), services.load()]); }} />}
+      {user && orders.on && (panel === 'os' || panel === 'os-custos') && <OrdersPage key={panel} costs={panel === 'os-custos'} data={data} user={user} orders={seasonOrders} every={orders.list} reload={orders.reload} field={orderField} services={linked} onSee={recallWork} onBack={() => setPanel(null)} />}
+      {user && orders.on && canCare(user) && panel === 'os-registro' && <RegisterPage data={data} user={user} every={orders.list} reload={orders.reload} season={season.name} services={linked} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
       {user && canCare(user) && panel === 'os-cadastros' && <Registers user={user} back="Mapa" onBack={() => setPanel(null)} />}
       {user && canCare(user) && panel === 'estoque' && <Stock user={user} orders={new Map(orders.list.map((o) => [o.id, o.numero]))} back="Mapa" onBack={() => setPanel(null)} />}
       {selected && panel === 'servicos-talhao' && <PastWork list={fieldAll} services={linked} crops={data.crops} title={`Talhão ${selected.number}`} season={season.name} number={selected.number} onSee={recallWork} onBack={() => setPanel(null)} />}
-      {edits && panel === 'toneis' && <TanksPage tanks={tanks} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
-      {edits && panel === 'colheita' && <HarvestPage tanks={tanks} key={reaped?.ordem} data={data} fields={fields} loads={harvest.list} services={services.list} first={reaped?.campo} order={reaped?.ordem} reload={harvest.load} onDone={(text) => setToast({ text })} onPlanting={(campo, p) => patchPlanting(campo, p)} onBack={() => setPanel(null)} />}
+      {edits && tanks.on && panel === 'toneis' && <TanksPage tanks={tanks} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
       {services.manage && panel === 'servicos' && <ServicesPage onOrder={joined ? newOrder : undefined} data={data} fields={fields} services={linked} planning={planning} onShow={showWork} onBack={() => setPanel(null)} />}
       {user && panel === 'operador' && <OperatorAccount user={user} onProfile={() => setPanel('account')} onPassword={() => { setPanel(null); onPassword(); }} onForgot={() => { setPanel(null); setForgot(true); }} onExit={() => { setPanel(null); signOut(); }} onClose={() => setPanel(null)} />}
       {user && forgot && <div className="over-app"><RecoverForm company={user.empresaNome} known={user} onBack={() => setForgot(false)} /></div>}
@@ -985,6 +981,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
           tv: { label: 'Abrir', run: () => setPanel('tv') },
           servico: { label: 'Abrir', run: () => { setPlanning(false); setPanel('servicos'); } },
           ordens: { label: 'Abrir registro', run: canCare(user) ? newOrder : () => { setOrderField(undefined); setPanel('os'); } },
+          toneis: { label: 'Abrir', run: () => setPanel('toneis') },
           estoque: { label: 'Abrir estoque', run: () => setPanel('estoque') },
           solo: { label: 'Abrir', run: () => { setSoilField(undefined); setPanel('solo'); } },
           locais: { label: 'Marcar no mapa', run: () => setPanel('picker') },

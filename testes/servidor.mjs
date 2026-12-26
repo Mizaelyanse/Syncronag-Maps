@@ -399,6 +399,8 @@ async function main() {
   await entra(ed);
   check('colheita: Editor dá entrada e o ADM vê', (await silo(adm)) === 1 && (await silo(ed)) === 1 && !(await silo(tec)) && !(await silo(admB)));
   const tonel = (t, m = 'GET', body) => req('/rest/v1/toneis?select=id,entrou,saiu', { t, method: m, body }), novo = { nome: 'Diesel', tipo: 'combustivel', capacidade: 5000 };
+  check('tonéis: sem o plugin ninguém cria', (await tonel(ed, 'POST', novo)).s >= 400);
+  await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'toneis', ativo: true });
   check('tonéis: só o Editor cria', (await tonel(ed, 'POST', novo)).s === 201 && (await tonel(adm, 'POST', novo)).s >= 400);
   const tk = (await tonel(ed)).j[0].id, mover = (t, tipo, kg) => call(t, 'tonel_mover', { p_id: crypto.randomUUID(), p_tonel: tk, p_tipo: tipo, p_quilos: kg, p_data: new Date().toISOString().slice(0, 10) });
   check('tonéis: entrada e saída', (await mover(ed, 'entrada', 3000)).s < 300 && (await mover(ed, 'saida', 1000)).s < 300 && (await mover(ed, 'saida', 9000)).s >= 400 && (await mover(adm, 'entrada', 1)).s >= 400);

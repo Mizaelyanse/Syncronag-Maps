@@ -8,7 +8,7 @@ export const TANKS: { id: TankKind; name: string; hint: string; color: string }[
   { id: 'leite', name: 'Leite', hint: 'Tonel branco', color: '#fbf8ef' },
   { id: 'combustivel', name: 'Diesel', hint: 'Tonel vermelho', color: '#e0912a' },
   { id: 'colheita', name: 'Colheita', hint: 'Silo amarelo', color: '#c98f1c' },
-  { id: 'beneficiamento', name: 'Despolpa', hint: 'Tanque verde', color: '#8a5230' },
+  { id: 'beneficiamento', name: 'Ração', hint: 'Silo verde', color: '#d6a55c' },
 ];
 export const tankOf = (k: TankKind) => TANKS.find((t) => t.id === k) ?? TANKS[2];
 

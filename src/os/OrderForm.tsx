@@ -18,7 +18,7 @@ const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n);
 const label = (m: Machine) => `${m.nome}${m.identificacao ? ` (${m.identificacao})` : ''}`;
 
 /** Abre uma ordem, só com o começo. Ao corrigir uma já fechada, mostra também o fim. O servidor dá o número, baixa o estoque e calcula o custo. */
-export function OrderForm({ data, setup, field, edit, painting, linked, onRegister, onStock, onSaved, onCancel }: { data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string) => Promise<void>; onCancel: () => void }) {
+export function OrderForm({ data, setup, field, edit, painting, linked, onRegister, onStock, onSaved, onCancel }: { data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string, sent?: { numero: string; to: string }) => Promise<void>; onCancel: () => void }) {
   const [id] = useState(() => edit?.id ?? crypto.randomUUID());
   const [paintId] = useState(() => crypto.randomUUID());
   const haOf = (c: string) => { const f = data.fields.find((x) => x.id === c); return f ? typed(+hectares(f.geometry).toFixed(1)) : ''; };
@@ -110,7 +110,7 @@ export function OrderForm({ data, setup, field, edit, painting, linked, onRegist
       } });
       check(error);
       if (program) tellOperator(paintId);
-      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program ? `. O serviço foi enviado para ${goesTo}. Quando terminar, feche a OS aqui` : ''}.`);
+      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program ? ` e enviada para ${goesTo}` : ''}.`, program ? { numero, to: goesTo! } : undefined);
     });
   }
   const line = (i: number, patch: Partial<Line>) => setLines((l) => l.map((x, k) => (k === i ? { ...x, ...patch } : x)));
