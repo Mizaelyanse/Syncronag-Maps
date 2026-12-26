@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal } from '../Access';
 import type { Crop, Field } from '../types';
 import { isApp } from '../native';
@@ -24,6 +24,14 @@ export function OperatorBar({ list, fields, crops, working, selected, me, task, 
   /** Abre na lista, ou mostra no mapa. */ onPick: (s: Service | null, map?: boolean) => void; /** Braçal: pede para finalizar, ou desiste do pedido. */ onMark: (s: Service, done: boolean) => void; /** Quando ele também dá entrada. */ outName?: string; /** Dar saída nos tonéis liberados. */ onOut?: () => void; onStart: (s: Service) => void; onStop: () => void;
 }) {
   const [folded, setFolded] = useState(false), [shut, setShut] = useState<Record<string, boolean>>({}), [asking, setAsking] = useState<Service | null>(null);
+  // a altura muda com o recado: os botões do mapa ficam sempre logo acima da barra
+  useEffect(() => {
+    const bar = document.querySelector('.opbar'), root = document.documentElement.style;
+    if (!bar) return;
+    const watch = new ResizeObserver(() => root.setProperty('--opbar', `${Math.round(innerHeight - bar.getBoundingClientRect().top - 12)}px`));
+    watch.observe(bar);
+    return () => { watch.disconnect(); root.removeProperty('--opbar'); };
+  });
   const number = (s: Service) => s.local ?? fields.find((f) => f.id === s.campo)?.number ?? '?', mates = (s: Service) => firsts((s.equipe ?? []).filter((e) => e.id !== me).map((e) => e.nome));
   if (working) {
     const s = working.service, color = colorOf(s, crops);

@@ -141,9 +141,7 @@ function Main() {
   else if (demo) screen = <MapApp key="demo" user={null} onSignOut={session.signOut} onPassword={() => {}} onAccount={() => {}} onLogin={() => setDemo(false)} />;
   else screen = <LoginScreen notice={session.notice} onDemo={() => setDemo(true)} />;
 
-  // o operador continua com as telas que já conhece
-  const field = user?.funcao === 'OPERADOR' || user?.funcao === 'TECNICO';
-  useLayoutEffect(() => { document.documentElement.toggleAttribute('data-look', !field); }, [field]);
+  useLayoutEffect(() => document.documentElement.setAttribute('data-look', ''), []);
   const done = () => { setPassword(false); session.refresh(); };
   return <>
     <SolidArt value={user?.funcao === 'OPERADOR' || user?.funcao === 'TECNICO'}>{screen}</SolidArt>

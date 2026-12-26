@@ -1,5 +1,5 @@
 /* Visual enxuto: linha fina no lugar de caixa, laranja só na ação principal, um botão à vista por linha.
-   Vale com data-look na página. O celular do operador e a TV não têm, e continuam como eram. */
+   Vale com data-look na página. A TV não tem, porque é lida de longe. */
 .row-more-list { position: fixed; inset: auto; margin: 0; width: max-content; min-width: 190px; max-width: calc(100vw - 16px); padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 10px 34px #000a; } .row-more-list::backdrop { background: transparent; }
 .row-more-list button { display: block; width: 100%; min-height: 42px; padding: 8px 14px; border: 0; border-radius: 5px; background: none; text-align: left; font-size: 15.500px; } .row-more-list button:hover:not(:disabled), .row-more-list button:focus-visible { background: var(--raise); }
 .row-more { display: inline-grid; place-items: center; width: 40px; min-height: 38px; padding: 0 !important; border: 0; background: none; color: var(--soft); } .row-more svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 3.200; stroke-linecap: round; } .row-more:hover:not(:disabled) { color: var(--ink); background: var(--raise); }
@@ -64,3 +64,4 @@
 [data-look] .tiles { grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); } [data-look] .os-form legend { margin-bottom: 6px; } [data-look] li > .acts { display: flex; align-items: center; gap: 6px; } [data-look] .os-list .row-more { min-height: 34px; }
 [data-look] .os-rows .state::before { display: none; }
 @media (max-width: 760px) { [data-look] .os-sheet tbody tr { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding: 8px 0; background: none; } [data-look] .os-sheet td, [data-look] .os-sheet tbody tr:last-child td { padding: 6px 0; border: 0; } [data-look] .os-sheet .do { text-align: left; } [data-look] .os-sheet.past .month { padding: 0; border: 0; } [data-look] .solo-width .week > section, [data-look] .solo-width .week > section:first-child { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding-inline: 0; } [data-look] .week h3 { margin-inline: 0; padding-inline: 0; border: 0; } }
+[data-look] .herd-card .facts > div { padding: 9px 0; } [data-look] .herd-card .facts .os-link { padding: 0; min-height: 0; }
