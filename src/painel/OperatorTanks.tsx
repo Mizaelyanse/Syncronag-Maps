@@ -38,7 +38,7 @@ function Out({ tank: t, places, load }: { tank: Tank; places: string[]; load: ()
     setTried(true); setDone('');
     if (wrong) return;
     act(async () => {
-      tankFail((await cloud!.rpc('tonel_mover', { p_id: id, p_tonel: t.id, p_tipo: 'saida', p_quilos: kg, p_data: new Date().toLocaleDateString('sv'), p_observacao: note.trim(), ...targetArgs(t.tipo, to) })).error);
+      tankFail((await cloud!.rpc('tonel_mover', { p_id: id, p_tonel: t.id, p_tipo: 'saida', p_quilos: kg, p_data: new Date().toLocaleDateString('sv'), p_observacao: note.trim(), ...targetArgs(t.tipo, to, targets) })).error);
       setDone(litres && d ? `${amount} litros` : amountOf(kg!, t.tipo));
       setId(crypto.randomUUID()); setAmount(''); setNote(''); setTo(''); setTried(false);
     });

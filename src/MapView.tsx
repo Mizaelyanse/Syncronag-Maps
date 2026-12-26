@@ -58,6 +58,8 @@ const areaLayers = (over: boolean): any[] => {
     { ...base, id: id('area-texture'), type: 'fill', paint: { 'fill-pattern': ['image', ['get', 'texture']], 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0, 14, 0.8] } },
     { ...base, id: id('area-edge'), type: 'line', layout: round, paint: { 'line-color': ['case', ['get', 'selected'], '#ff7a00', '#fffdf8'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 15, ['case', ['get', 'selected'], 5, 3.6]] } },
     { ...base, id: id('area-line'), type: 'line', paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 1.8], 'line-dasharray': [3, 2] } },
+    // cerca: os mourões, vistos de perto
+    { ...base, id: id('area-posts'), type: 'line', minzoom: 14.5, filter: ['all', base.filter, ['==', ['get', 'fence'], true]], paint: { 'line-color': '#fffdf8', 'line-width': ['interpolate', ['linear'], ['zoom'], 14.5, 4, 18, 9], 'line-dasharray': [0.5, 3.5] } },
   ];
 };
 

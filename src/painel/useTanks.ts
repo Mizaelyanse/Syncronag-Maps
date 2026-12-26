@@ -9,7 +9,7 @@ export function useTanks(user: User | null) {
   const boss = !!user && (user.papel === 'ADM' || user.papel === 'EDITOR'), /** O operador recebe só os que o Editor liberou para ele. */ on = !!user && hasPlugin(user, 'toneis') && (boss || user.funcao === 'OPERADOR' || user.funcao === 'TECNICO'), [list, setList] = useState<Tank[]>([]), [stock, setStock] = useState<Stocked[]>([]), /** Saídas que os operadores pediram para excluir. */ [asked, setAsked] = useState<Move[]>([]);
   const load = useCallback(async () => {
     if (!on || !cloud) return;
-    const [t, s, a] = await Promise.all([cloud.from('toneis').select('id,nome,tipo,capacidade,origem,ref,entrou,saiu,minimo,liberados,criado_em').order('criado_em'), !boss ? { data: null } : cloud.from('estoque_itens').select('id,nome,categoria,unidade,saldo').eq('ativo', true).order('nome'), user!.papel !== 'EDITOR' ? { data: null } : cloud.from('tonel_movimentos').select('id,tonel,tipo,quantidade,data,observacao,por_nome,criado_em,exclusao').not('exclusao', 'is', null).order('criado_em')]);
+    const [t, s, a] = await Promise.all([cloud.from('toneis').select('id,nome,tipo,capacidade,origem,ref,entrou,saiu,minimo,liberados,criado_em,centro').order('criado_em'), !boss ? { data: null } : cloud.from('estoque_itens').select('id,nome,categoria,unidade,saldo').eq('ativo', true).order('nome'), user!.papel !== 'EDITOR' ? { data: null } : cloud.from('tonel_movimentos').select('id,tonel,tipo,quantidade,data,observacao,por_nome,criado_em,exclusao').not('exclusao', 'is', null).order('criado_em')]);
     if (t.data) setList(t.data as Tank[]);
     if (s.data) setStock(s.data as Stocked[]);
     if (a.data) setAsked((a.data as Move[]).filter(waiting));

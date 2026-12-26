@@ -70,7 +70,7 @@ export function useStore(user: User | null) {
   const timer = useRef(0);
   const alive = useRef(true);
   const places = useRef(false);
-  places.current = !!user?.plugins?.includes('locais');
+  places.current = !!user?.plugins?.some((p) => p === 'locais' || p === 'pecuaria');
 
   const persist = () => setSaved(user ? write(keyOf(user.id), box.current) : write(GUEST, box.current.data));
   const show = (d: Data) => {

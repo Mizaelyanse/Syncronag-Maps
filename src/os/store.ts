@@ -58,7 +58,9 @@ export const WITH_PRODUCT = [...SPRAY, 'Controle de formiga', 'Calagem', 'Gessag
 export const MACHINES = ['Trator', 'Pulverizador', 'Colhedora', 'Caminhão', 'Veículo', 'Drone', 'Outra máquina'];
 export const TOOLS = ['Grade', 'Arado', 'Subsolador', 'Plantadeira', 'Adubadeira', 'Pulverizador de arrasto', 'Roçadeira', 'Carreta', 'Outro implemento'];
 export const FUEL = 'Combustível';
-export const CATEGORIES = ['Herbicida', 'Inseticida', 'Fungicida', 'Adjuvante', 'Adubo', 'Adubo foliar', 'Calcário e gesso', 'Semente', FUEL, 'Outro'];
+export const CATEGORIES = ['Herbicida', 'Inseticida', 'Fungicida', 'Adjuvante', 'Adubo', 'Adubo foliar', 'Calcário e gesso', 'Semente', FUEL, 'Medicação', 'Outro'];
+/** Da Pecuária: não vai para o talhão. */
+export const MEDICINE = 'Medicação';
 export const UNITS = ['L', 'mL', 'kg', 'g', 't', 'un', 'saco'];
 
 export const money = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });

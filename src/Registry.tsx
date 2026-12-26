@@ -6,6 +6,8 @@ import { isPerennial } from './planting';
 import { uid, type Crop, type Data } from './types';
 
 type Props = {
+  /** Plugin Pecuária ativo: aqui também entram os currais. */
+  herd: boolean;
   /** Safras com análise de solo ou ordem de serviço. */
   recorded: Set<string>;
   data: Data;
@@ -18,7 +20,7 @@ type Props = {
 const TABS = { farms: 'Fazendas', seasons: 'Safras', crops: 'Culturas' };
 
 /** Propriedades: fazendas, safras e culturas. O nome da fazenda não muda depois de criado. */
-export function Registry({ data, recorded, change, onNewFarm, onOpenFarm, onDeleteFarm, onClose }: Props) {
+export function Registry({ herd, data, recorded, change, onNewFarm, onOpenFarm, onDeleteFarm, onClose }: Props) {
   const [tab, setTab] = useState<keyof typeof TABS>('farms');
   const [note, setNote] = useState('');
   const used = (test: (cropId: string | undefined, seasonId: string) => boolean) => Object.entries(data.plantings).some(([k, p]) => p.cropId && test(p.cropId, k.split('|')[1]));
@@ -41,10 +43,10 @@ export function Registry({ data, recorded, change, onNewFarm, onOpenFarm, onDele
         {note && <p className="warn" role="alert">{note}</p>}
         {tab === 'farms' && <>
           <ul>{data.farms.map((f) => {
-            const own = data.fields.filter((x) => x.farmId === f.id);
-            return <li key={f.id}><div><b>{f.name}</b><span>{own.length} {own.length === 1 ? 'talhão' : 'talhões'}, {formatHa(own.reduce((s, x) => s + hectares(x.geometry), 0))}</span></div><button onClick={() => onOpenFarm(f.id)}>Abrir no mapa</button><button disabled={data.farms.length < 2} onClick={() => onDeleteFarm(f.id)}>Excluir</button></li>;
+            const own = data.fields.filter((x) => x.farmId === f.id), pen = f.tipo === 'curral', spots = data.places.filter((p) => p.farmId === f.id).length;
+            return <li key={f.id}><div><b>{f.name}</b><span>{pen ? `Curral, ${spots} ${spots === 1 ? 'área ou ponto' : 'áreas e pontos'}` : `${own.length} ${own.length === 1 ? 'talhão' : 'talhões'}, ${formatHa(own.reduce((s, x) => s + hectares(x.geometry), 0))}`}</span></div><button onClick={() => onOpenFarm(f.id)}>Abrir no mapa</button><button disabled={!pen && data.farms.filter((x) => x.tipo !== 'curral').length < 2} onClick={() => onDeleteFarm(f.id)}>Excluir</button></li>;
           })}</ul>
-          <button onClick={onNewFarm}>Nova fazenda</button>
+          <button onClick={onNewFarm}>{herd ? 'Nova fazenda ou curral' : 'Nova fazenda'}</button>
         </>}
         {tab === 'seasons' && <>
           <p>Os talhões, áreas especiais, locais e trajetos continuam em todas as safras. As culturas perenes também. Só as outras são escolhidas de novo.</p>

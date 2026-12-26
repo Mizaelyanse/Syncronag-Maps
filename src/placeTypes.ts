@@ -4,9 +4,9 @@ import type { Field, Place } from './types';
 import { labelPoint } from './geo';
 import { inRing } from './route';
 
-export type Texture = 'lines' | 'waves' | 'trees' | 'leaves';
+export type Texture = 'lines' | 'waves' | 'trees' | 'leaves' | 'grass' | 'straw' | 'tile' | 'care' | 'soil';
 /** `art` usa branco, e a letra @ no lugar da cor do próprio símbolo, para os recortes. */
-export type PlaceType = { id: string; name: string; color: string; texture: Texture; art: string };
+export type PlaceType = { id: string; name: string; color: string; texture: Texture; art: string; /** Só no mapa de curral. */ pen?: boolean };
 
 const W = 'fill="#fff"', C = 'fill="@"';
 const stroke = (w: number, d: string) => `<path fill="none" stroke="#fff" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>`;
@@ -32,16 +32,31 @@ export const PLACE_TYPES: PlaceType[] = [
   { id: 'energia', name: 'Energia elétrica', color: '#d99a00', texture: 'lines', art: `<path ${W} d="M14 1.500 4 13.700h6.300L8.700 22.500 20 9.500h-7z"/>` },
   { id: 'pista', name: 'Pista de pouso', color: '#3f63ad', texture: 'lines', art: `<path ${W} d="M22 15.700v-2.300l-8.300-5.200V3.700a1.700 1.700 0 0 0-3.400 0v4.500L2 13.400v2.300l8.300-2.600v4.700L8 19.500v1.900l4-1.100 4 1.100v-1.900l-2.300-1.700v-4.700z"/>` },
   { id: 'perigo', name: 'Área de risco', color: '#c9471d', texture: 'lines', art: `<path ${W} d="M10.600 3.300a1.600 1.600 0 0 1 2.800 0l8.700 15.200a1.600 1.600 0 0 1-1.400 2.400H3.300a1.600 1.600 0 0 1-1.400-2.400z"/><path ${C} d="M10.800 8.800h2.400l-.4 6h-1.600z"/><circle ${C} cx="12" cy="17.300" r="1.350"/>` },
+  // plugin Pecuária
+  { id: 'piquete', name: 'Piquete, pasto', color: '#5f9a32', texture: 'grass', pen: true, art: `<path ${W} d="M3 5h2.300v15H3z M10.850 5h2.300v15h-2.300z M18.700 5H21v15h-2.300z M2 8h20v2.200H2z M2 13.500h20v2.200H2z"/>` },
+  { id: 'bezerreiro', name: 'Bezerreiro', color: '#c7862b', texture: 'straw', pen: true, art: `<path ${W} d="M2.500 20.500V12a9.500 9.500 0 0 1 19 0v8.500H16V14a4 4 0 0 0-8 0v6.500z"/>` },
+  { id: 'ordenha', name: 'Sala de ordenha', color: '#3d86b8', texture: 'tile', pen: true, art: `<path ${W} d="M9 2h6v2.600l2 3c.7 1 1 2.100 1 3.300V20a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-9.100c0-1.200.3-2.300 1-3.300l2-3z"/><path ${C} d="M6 11.800h12v2.200H6z"/>` },
+  { id: 'enfermaria', name: 'Enfermaria', color: '#c03a5b', texture: 'care', pen: true, art: `<g transform="rotate(45 12 12)"><path ${W} d="M9 8h6v9.500H9z M8 1.500h8v2H8z M11 3h2v4h-2z M7.500 6h9v2.200h-9z M11.300 17.500h1.400V23h-1.400z"/><path ${C} d="M10.500 10.500h3v1.200h-3z M10.500 13h3v1.200h-3z"/></g>` },
+  { id: 'espera', name: 'Curral de espera', color: '#8b6f47', texture: 'soil', pen: true, art: `<circle fill="none" stroke="#fff" stroke-width="2.400" cx="12" cy="12" r="8.800"/>${stroke(2.4, 'M12 7v5.300l3.500 2.200')}` },
+  { id: 'cocho', name: 'Cocho', color: '#a9702c', texture: 'lines', pen: true, art: `<path ${W} d="M2 11h20l-2.700 6.500H4.700z M5.500 18.300h2.400V21H5.500z M16.100 18.300h2.400V21h-2.400z M5.500 9.800C6.500 6.300 9 4.500 12 4.500s5.500 1.800 6.500 5.300z"/>` },
+  { id: 'bebedouro', name: 'Bebedouro', color: '#2384cf', texture: 'waves', pen: true, art: `<path ${W} d="M2 13h20l-2.500 7.500h-15z M12 2c2 2.700 3.300 4.400 3.300 6.200a3.300 3.300 0 0 1-6.600 0C8.700 6.400 10 4.700 12 2z"/><path ${C} d="M5.200 15h13.600l-.4 1.400H5.600z"/>` },
+  { id: 'saleiro', name: 'Saleiro', color: '#7b7f8c', texture: 'lines', pen: true, art: `<path ${W} d="M12 3l10 5.500v2H2v-2z M4.500 11.300h2V21h-2z M17.500 11.300h2V21h-2z M7.500 14.500h9V18h-9z"/>` },
+  { id: 'brete', name: 'Brete e tronco', color: '#5d5a66', texture: 'lines', pen: true, art: `${stroke(2.6, 'M3.500 3.500v17 M20.500 3.500v17 M3.500 7h17 M3.500 17h17')}${stroke(2.2, 'M8.500 9.500L11 12l-2.500 2.500 M15.500 9.500L13 12l2.500 2.500')}` },
   { id: 'outro', name: 'Outro local', color: '#75695f', texture: 'lines', art: `<path ${W} d="M5 2.500h2.300v19H5z"/><path ${W} d="M8.300 3.600H20l-3.100 4.200L20 12H8.300z"/>` },
 ];
 
 /** O que pode ser desenhado como área. O resto se marca com um ponto; áreas antigas de outros tipos continuam no mapa. */
 const AREAS = ['mata', 'represa', 'curral', 'perigo', 'energia'];
-export const typesFor = (area: boolean) => (area ? AREAS.map((id) => PLACE_TYPES.find((t) => t.id === id)!) : PLACE_TYPES);
+const PEN_AREAS = ['curral', 'piquete', 'bezerreiro', 'ordenha', 'enfermaria', 'espera', 'represa', 'mata'];
+const PEN_POINTS = ['cocho', 'bebedouro', 'agua', 'saleiro', 'brete', 'balanca', 'portaria', 'silo', 'outro'];
+const pick = (ids: string[]) => ids.map((id) => PLACE_TYPES.find((t) => t.id === id)!);
+export const typesFor = (area: boolean, pen = false) => (pen ? pick(area ? PEN_AREAS : PEN_POINTS) : area ? pick(AREAS) : PLACE_TYPES.filter((t) => !t.pen));
+/** Onde ficam animais: mostra quantos há e quantos cabem. */
+export const holdsAnimals = (p: Place) => isArea(p) && !['represa', 'mata'].includes(p.type);
 /** Quanto cobrem quando ficam por cima dos talhões. */
-const ABOVE: Record<Texture, number> = { waves: 0.85, trees: 0.78, leaves: 0.78, lines: 0.85 };
+const ABOVE: Record<Texture, number> = { waves: 0.85, trees: 0.78, leaves: 0.78, lines: 0.85, grass: 0.8, straw: 0.8, tile: 0.8, care: 0.8, soil: 0.8 };
 /** Água e mata cobrem mais, para o azul e o verde se destacarem; as outras deixam ver o terreno. */
-const STRENGTH: Record<Texture, number> = { waves: 0.62, trees: 0.55, leaves: 0.55, lines: 0.36 };
+const STRENGTH: Record<Texture, number> = { waves: 0.62, trees: 0.55, leaves: 0.55, lines: 0.36, grass: 0.5, straw: 0.5, tile: 0.55, care: 0.5, soil: 0.5 };
 
 export const placeType = (id: string) => PLACE_TYPES.find((t) => t.id === id) ?? PLACE_TYPES[PLACE_TYPES.length - 1];
 export const isArea = (p: Place) => p.geometry.type === 'Polygon';
@@ -67,6 +82,11 @@ const TEXTURES: Record<Texture, string> = {
   lines: '<path d="M-6 6 6-6 M0 24 24 0 M18 30 30 18" stroke="#fff" stroke-width="1.500" opacity=".5"/>',
   waves: '<path d="M0 8c4-4 8-4 12 0s8 4 12 0 M-12 20c4-4 8-4 12 0s8 4 12 0 8-4 12 0 8 4 12 0" fill="none" stroke="#fff" stroke-width="1.500" stroke-linecap="round" opacity=".55"/>',
   leaves: '<g fill="#fff" opacity=".5"><path d="M9.500 2.500C5 2.300 2.600 4.400 2.700 7.200c0 .6.200 1 .4 1.400l-.9 1 .6.600.9-1c.5.3 1 .4 1.600.4C8.300 9.300 9.800 6.600 9.500 2.500z"/><path d="M21.500 14.500c-4.500-.2-6.900 1.900-6.800 4.700 0 .6.200 1 .4 1.400l-.9 1 .6.600.9-1c.5.3 1 .4 1.600.4 3-.3 4.500-3 4.200-7.100z"/></g>',
+  grass: '<path d="M4 9c0-2-.8-3.500-2-4.500 M4 9V3 M4 9c0-2 .8-3.500 2-4.500 M16 21c0-2-.8-3.500-2-4.500 M16 21v-6 M16 21c0-2 .8-3.500 2-4.500" fill="none" stroke="#fff" stroke-width="1.200" stroke-linecap="round" opacity=".6"/>',
+  straw: '<path d="M2 6l6-3 M13 4l5 3 M5 13l6 2 M16 12l5-3 M3 21l5-3 M13 19l6 2" fill="none" stroke="#fff" stroke-width="1.300" stroke-linecap="round" opacity=".55"/>',
+  tile: '<path d="M0 0h24v24H0z M12 0v24 M0 12h24" fill="none" stroke="#fff" stroke-width="1" opacity=".5"/>',
+  care: '<path d="M5 2.500h2v2.500h2.500v2H7v2.500H5V7H2.500V5H5z M17 14.500h2V17h2.500v2H19v2.500h-2V19h-2.500v-2H17z" fill="#fff" opacity=".55"/>',
+  soil: '<g fill="#fff" opacity=".5"><circle cx="4" cy="5" r="1.300"/><circle cx="14" cy="3" r="1"/><circle cx="20" cy="10" r="1.300"/><circle cx="9" cy="13" r="1"/><circle cx="3" cy="20" r="1.100"/><circle cx="16" cy="19" r="1.300"/></g>',
   trees: '<g fill="#fff" opacity=".5"><path d="M6 2 2.500 8h7z M5.400 8h1.200v2.200H5.400z"/><path d="M18 13l-3.500 6h7z M17.400 19h1.200v2.200h-1.200z"/></g>',
 };
 const textureSvg = (t: Texture) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">${TEXTURES[t]}</svg>`;
@@ -81,13 +101,13 @@ export const placeImages = (): { id: string; svg: string; w: number; h: number }
 function roomFor(p: Place): number {
   if (p.geometry.type !== 'Polygon') return 0;
   const xs = p.geometry.coordinates[0].map((c) => c[0]), longest = Math.max(...placeTitle(p).split(/\s+/).map((w) => w.length), 5);
-  return Math.log2(((longest + 3) * 9 * 360) / (512 * Math.max(Math.max(...xs) - Math.min(...xs), 1e-6)));
+  return Math.log2(((longest + 3) * 9 * 360) / (512 * Math.max(Math.max(...xs) - Math.min(...xs), 1e-6))) - (placeType(p.type).pen || p.type === 'curral' ? 1 : 0);
 }
 
 export function placeFeatures(places: Place[], selectedId: string | null, fields: Field[], wood = forestCutter(places)): { areas: Feature[]; icons: Feature[] } {
   const props = (p: Place) => {
     const t = placeType(p.type), selected = p.id === selectedId;
-    return { id: p.id, name: placeTitle(p), color: t.color, texture: `texture-${t.texture}`, strength: STRENGTH[t.texture], above: ABOVE[t.texture], selected, order: selected ? -1 : PLACE_TYPES.indexOf(t), icon: `pin-${t.id}`, area: isArea(p), room: roomFor(p) };
+    return { id: p.id, name: placeTitle(p), color: t.color, texture: `texture-${t.texture}`, strength: STRENGTH[t.texture], above: ABOVE[t.texture], fence: !!t.pen || (t.id === 'curral'), selected, order: selected ? -1 : PLACE_TYPES.indexOf(t), icon: `pin-${t.id}`, area: isArea(p), room: roomFor(p) };
   };
   return {
     // a mata por último, por cima de tudo. O que ela cobre sai do desenho, menos o que está inteiro dentro dela

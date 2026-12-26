@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Confirm, Modal, useAction, values } from '../Access';
 import { cloud } from '../cloud';
+import { hasPlugin } from '../pluginCatalog';
 import type { User } from '../session';
 import { br, num } from '../solo/store';
 import { Page } from './Page';
 import { amount } from './Registers';
-import { CATEGORIES, check, FUEL, money, today, typed, UNITS, useSetup, type Item, type Move } from './store';
+import { CATEGORIES, check, FUEL, MEDICINE, money, today, typed, UNITS, useSetup, type Item, type Move } from './store';
 
 const low = (i: Item) => i.ativo && (i.saldo <= 0 || (i.minimo !== null && i.saldo < i.minimo));
 
@@ -27,7 +28,7 @@ export function Stock({ user, orders, back, onBack }: { user: User; orders: Map<
       {groups.map((g) => <section key={g.c}><h3>{g.c}</h3><ul className="solo-list">{g.list.map((i) => (
         <li key={i.id} className={i.ativo ? '' : 'os-off'}><div><b>{i.nome}{!i.ativo && ' (desativado)'}</b><span>{num(i.saldo)} {i.unidade} em estoque{i.custo > 0 && `, custo médio ${money(i.custo)} por ${i.unidade}`}{i.minimo !== null && `, mínimo ${num(i.minimo)}`}</span></div>
           <div className="acts"><button className={i.saldo ? '' : 'primary'} disabled={busy} onClick={() => setOpen({ what: 'entrada', item: i })}>Dar entrada</button><button disabled={busy} onClick={() => setOpen({ what: 'ajuste', item: i })}>Ajustar</button><button disabled={busy} onClick={() => setOpen({ what: 'historico', item: i })}>Histórico</button><button disabled={busy} onClick={() => setOpen({ what: 'item', item: i })}>Editar</button></div></li>))}</ul></section>)}
-      {open?.what === 'item' && <ItemForm item={open.item} reload={load} onClose={() => setOpen(null)} onOff={open.item && (() => { const i = open.item!; setOpen(null); act(async () => check((await cloud!.from('estoque_itens').update({ ativo: !i.ativo }).eq('id', i.id)).error)); })} onRemove={open.item && (() => { setRemoving(open.item!); setOpen(null); })} />}
+      {open?.what === 'item' && <ItemForm cattle={hasPlugin(user, 'pecuaria')} item={open.item} reload={load} onClose={() => setOpen(null)} onOff={open.item && (() => { const i = open.item!; setOpen(null); act(async () => check((await cloud!.from('estoque_itens').update({ ativo: !i.ativo }).eq('id', i.id)).error)); })} onRemove={open.item && (() => { setRemoving(open.item!); setOpen(null); })} />}
       {(open?.what === 'entrada' || open?.what === 'ajuste') && <MoveForm kind={open.what} item={open.item!} reload={load} onClose={() => setOpen(null)} />}
       {open?.what === 'historico' && <History item={open.item!} orders={orders} reload={load} onClose={() => setOpen(null)} />}
       {removing && <Confirm title={`Excluir ${removing.nome}?`} text="O saldo e as entradas dele também saem, e isso fica sinalizado na auditoria. O que já foi usado em uma ordem não pode ser excluído, só desativado." ok="Excluir produto" onYes={() => act(async () => check((await cloud!.from('estoque_itens').delete().eq('id', removing.id)).error))} onClose={() => setRemoving(null)} />}
@@ -37,7 +38,7 @@ export function Stock({ user, orders, back, onBack }: { user: User; orders: Map<
 
 const move = async (id: string, item: string, tipo: 'entrada' | 'ajuste', quantidade: number | null, valor: number | null, data: string, observacao = '') => check((await cloud!.rpc('estoque_mover', { p_id: id, p_item: item, p_tipo: tipo, p_quantidade: quantidade, p_valor: valor, p_data: data, p_observacao: observacao })).error);
 
-function ItemForm({ item, reload, onClose, onOff, onRemove }: { item?: Item; reload: () => Promise<void>; onClose: () => void; onOff?: () => void; onRemove?: () => void }) {
+function ItemForm({ cattle, item, reload, onClose, onOff, onRemove }: { cattle: boolean; item?: Item; reload: () => Promise<void>; onClose: () => void; onOff?: () => void; onRemove?: () => void }) {
   const { busy, error, act } = useAction(reload);
   const [[id, first]] = useState(() => [item?.id ?? crypto.randomUUID(), crypto.randomUUID()]);
   const [made, setMade] = useState(!!item);
@@ -55,7 +56,7 @@ function ItemForm({ item, reload, onClose, onOff, onRemove }: { item?: Item; rel
         onClose();
       }); }}>
         <label>Nome do produto<input name="nome" minLength={2} maxLength={80} defaultValue={item?.nome} autoComplete="off" required /></label>
-        <div className="two"><label>Categoria<select value={cat} disabled={item?.categoria === FUEL} onChange={(e) => setCat(e.target.value)}>{CATEGORIES.filter((c) => !item || c === item.categoria || c !== FUEL).map((c) => <option key={c}>{c}</option>)}</select></label>
+        <div className="two"><label>Categoria<select value={cat} disabled={item?.categoria === FUEL} onChange={(e) => setCat(e.target.value)}>{CATEGORIES.filter((c) => (cattle || c !== MEDICINE || c === item?.categoria) && (!item || c === item.categoria || c !== FUEL)).map((c) => <option key={c}>{c}</option>)}</select></label>
           <label>Medido em<select value={u} disabled={made || cat === FUEL} onChange={(e) => setUnit(e.target.value)}>{UNITS.map((x) => <option key={x}>{x}</option>)}</select></label></div>
         {!item && <div className="two"><label>Quantidade que tem ({u})<input name="quantidade" inputMode="decimal" maxLength={12} /></label><label>Valor de cada {u} (R$)<input name="valor" inputMode="decimal" maxLength={12} /></label></div>}
         <label>Avisar quando ficar abaixo de ({u})<input name="minimo" inputMode="decimal" maxLength={12} defaultValue={typed(item?.minimo)} /></label>

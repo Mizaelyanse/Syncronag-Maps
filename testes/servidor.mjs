@@ -427,6 +427,17 @@ async function main() {
   check('leite: só sai para armazém cadastrado', (await move(tec, tl, 'saida')).s >= 400 && (await move(tec, tl, 'saida', { p_armazem: crypto.randomUUID() })).s >= 400 && (await move(tec, tl, 'saida', { p_armazem: arm })).s < 300);
   check('ração: precisa do destino', (await move(tec, tr, 'saida')).s >= 400 && (await move(tec, tr, 'saida', { p_destino: 'Zz curral' })).s < 300);
   for (const k of [tl, tr]) await req(`/rest/v1/toneis?id=eq.${k}`, { t: ed, method: 'DELETE' });
+  // pecuária: só com o plugin; o Editor cadastra, o operador liberado lança, e só ADM e Editor veem custo
+  const curral = 'zzc' + Date.now().toString(36), bicho = crypto.randomUUID(), novoBicho = (t, id, numero) => req('/rest/v1/animais', { t, method: 'POST', body: { id, curral, numero } });
+  await req('/rest/v1/maps_items', { t: ed, method: 'POST', body: { empresa: A, kind: 'farms', id: curral, data: { id: curral, name: 'Zz curral', tipo: 'curral' } } });
+  check('pecuária: sem o plugin não cadastra', (await novoBicho(ed, bicho, '1')).s >= 400);
+  await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'pecuaria', ativo: true });
+  check('pecuária: só o Editor cadastra', (await novoBicho(ed, bicho, '1')).s < 300 && (await novoBicho(adm, crypto.randomUUID(), '2')).s >= 400 && (await novoBicho(tec, crypto.randomUUID(), '3')).s >= 400);
+  check('pecuária: operador só vê se for liberado', (await olha(tec, 'animais')) === 0 && (await olha(adm, 'animais')) === 1 && (await olha(admB, 'animais')) === 0);
+  await req('/rest/v1/pecuaria_equipe', { t: ed, method: 'POST', body: { usuario: oper } });
+  const anota = (t, p) => call(t, 'pecuaria_evento', { p_id: crypto.randomUUID(), p: { animal: bicho, data: new Date().toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }), ...p } });
+  check('pecuária: liberado lança, mas não dá baixa', (await olha(tec, 'animais')) === 1 && (await anota(tec, { tipo: 'medicacao', texto: 'Zz', carencia: 3 })).s < 300 && (await anota(tec, { tipo: 'baixa', motivo: 'morto' })).s >= 400 && (await anota(adm, { tipo: 'nota', texto: 'x' })).s >= 400);
+  check('pecuária: custo é só do ADM e do Editor', (await call(tec, 'pecuaria_resumo', { p_curral: curral, p_de: '2026-01-01', p_ate: '2030-01-01' })).s >= 400 && (await call(adm, 'pecuaria_resumo', { p_curral: curral, p_de: '2026-01-01', p_ate: '2030-01-01' })).s < 300);
   const baixo = async (t) => (await req('/rest/v1/avisos?select=titulo&titulo=like.Diesel*', { t })).j.length;
   check('diesel baixo: avisa só o ADM, uma vez', (await mover(tec, 'saida', 10)).s < 300 && (await baixo(adm)) === 1 && (await baixo(tec)) === 0 && (await baixo(admB)) === 0);
   // cronograma: guarda sem mandar, e manda tudo de uma vez

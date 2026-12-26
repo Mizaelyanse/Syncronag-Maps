@@ -1,0 +1,45 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cloud, every } from '../cloud';
+import { hasPlugin } from '../pluginCatalog';
+import { canEdit } from '../roles';
+import type { User } from '../session';
+
+export * from './heads';
+import type { Animal, Lot } from './heads';
+
+export type Herd = ReturnType<typeof useHerd>;
+/** Animais e lotes da empresa, ao vivo. O operador recebe só se o Editor o liberou. */
+export function useHerd(user: User | null) {
+  const able = !!user && !!cloud && hasPlugin(user, 'pecuaria'), boss = able && (user!.papel === 'ADM' || user!.papel === 'EDITOR'), worker = able && (user!.funcao === 'OPERADOR' || user!.funcao === 'TECNICO');
+  const [crew, setCrew] = useState(false), [animals, setAnimals] = useState<Animal[]>([]), [lots, setLots] = useState<Lot[]>([]), [ready, setReady] = useState(false), on = boss || (worker && crew), wait = useRef(0);
+  const load = useCallback(async () => {
+    if (!able) return;
+    if (worker) { const { data, error } = await cloud!.from('pecuaria_equipe').select('usuario').eq('usuario', user!.id); if (error) return; setCrew(data.length > 0); if (!data.length) return; }
+    else if (!boss) return;
+    const [a, l] = await Promise.all([every<Animal>((from, to) => cloud!.from('animais').select('id,curral,area,lote,numero,nome,especie,raca,sexo,nascimento,mae,peso,saude,prenhe,parto_previsto,leite,carencia_ate,carne_ate,observacao,situacao,baixa_em').eq('situacao', 'ativo').order('id').range(from, to)), cloud!.from('lotes').select('id,curral,area,nome,especie,cabecas,carencia_ate,carne_ate,ativo').order('nome')]);
+    if (a) setAnimals(a.sort((x, y) => x.numero.localeCompare(y.numero, 'pt-BR', { numeric: true })));
+    if (l.data) setLots(l.data as Lot[]);
+    if (a && l.data) setReady(true);
+  }, [able, boss, worker, user?.id]);
+  useEffect(() => {
+    if (!able || (!boss && !worker)) { setAnimals([]); setLots([]); return; }
+    load();
+    // mudar um lote mexe em vários animais de uma vez: busca uma vez só
+    const soon = () => { clearTimeout(wait.current); wait.current = window.setTimeout(load, 500); }, mine = { schema: 'public', filter: `empresa=eq.${user!.empresa}` };
+    const live = cloud!.channel(`pecuaria:${user!.id}`).on('postgres_changes', { event: '*', table: 'animais', ...mine }, soon).on('postgres_changes', { event: '*', table: 'lotes', ...mine }, soon)
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'animais' }, soon).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'lotes' }, soon).subscribe();
+    const wake = () => { if (document.visibilityState === 'visible') load(); }, tick = setInterval(wake, 120000);
+    document.addEventListener('visibilitychange', wake);
+    return () => { cloud!.removeChannel(live); clearTimeout(wait.current); clearInterval(tick); document.removeEventListener('visibilitychange', wake); };
+  }, [able, boss, worker, load]);
+  return useMemo(() => ({ /** Plugin ativo para quem edita ou assiste, ou operador liberado. */ on, able, ready, animals, lots, load, /** Cadastra e corrige. */ manage: boss && canEdit(user!), /** Lança o dia a dia. */ launch: (boss && canEdit(user!)) || (worker && crew), /** Vê dinheiro. */ money: boss }), [on, able, ready, animals, lots, load, boss, worker, crew, user]);
+}
+
+export const herdFail = (e: { message: string } | null) => {
+  if (!e) return;
+  const m = e.message, n = (k: string) => m.match(new RegExp(`${k}\\|([^"|]*)`))?.[1]?.trim(), short = m.match(/ESTOQUE_FALTA\|([^|]*)\|([^|]*)\|([^|"]*)/), say: Record<string, string> = {
+    animais_numero: 'Já existe um animal desta espécie com este número.', lotes_nome: 'Já existe um lote com este nome neste curral.', PEC_ACESSO: 'Você não tem permissão para isto. Fale com o Editor.', PEC_CURRAL: 'O curral ainda não chegou ao servidor. Espere alguns segundos e tente de novo.', PEC_LOTE: 'Este lote não está neste curral.', PEC_SUMIU: 'Este animal ou lote não está mais ativo.', PEC_DATA: 'Confira a data.', PEC_MAE: 'Confira o número da mãe.', PEC_LIMITE: 'O cadastro chegou ao limite. Fale com o suporte.',
+    PEC_HISTORICO: 'Já tem histórico, então não pode ser excluído. Use a baixa ou encerre o lote.', PEC_CHEIO: 'Ainda há animais neste lote. Mude ou dê baixa antes de encerrar.', PEC_TEXTO: 'Escreva o que foi.', PEC_RECEITA: 'Informe o veterinário e o que foi receitado.', PEC_ESTOQUE: 'Escolha uma medicação cadastrada no Estoque.', PEC_TANQUE: 'Escolha o tanque de leite.', PEC_VALOR: 'Confira os valores.', TONEL_DESTINO: 'Escolha o lote ou o curral.', TONEL_ACESSO: 'Você não tem permissão para isto. Fale com o Editor.', TONEL_SUMIU: 'Este tonel foi excluído.',
+  };
+  throw new Error(short ? `Não há ${short[1]} suficiente: o estoque tem ${short[2].replace('.', ',')} ${short[3].trim()}.` : n('PEC_CABECAS') ? `O lote tem ${n('PEC_CABECAS')} cabeças sem cadastro.` : n('PEC_CARENCIA') ? `Em carência, o leite não pode ir para o tanque: ${n('PEC_CARENCIA')}.` : n('TONEL_FALTA') ? `Só tem ${n('TONEL_FALTA')} kg.` : n('TONEL_CHEIO') ? `Não cabe no tanque. Só cabem mais ${n('TONEL_CHEIO')} kg.` : Object.entries(say).find(([k]) => m.includes(k))?.[1] ?? 'Não consegui gravar. Verifique a internet e tente de novo.');
+};

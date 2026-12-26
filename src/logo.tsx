@@ -30,9 +30,9 @@ export function useLogo(user: User | null): string | null {
 }
 
 /** Reduz a imagem escolhida. Passar pela tela de desenho também descarta tudo o que não é imagem. */
-async function shrink(file: File): Promise<string> {
+export async function shrink(file: File, /** Foto não precisa de fundo transparente: cabe maior. */ photo = false): Promise<string> {
   const bitmap = await createImageBitmap(file).catch(() => { throw new Error('Este arquivo não é uma imagem que dê para usar. Tente PNG ou JPG.'); });
-  for (const size of [360, 240, 160]) {
+  for (const size of photo ? [720, 540, 360] : [360, 240, 160]) {
     const k = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(bitmap.width * k));
@@ -40,7 +40,7 @@ async function shrink(file: File): Promise<string> {
     const g = c.getContext('2d')!;
     g.imageSmoothingQuality = 'high';
     g.drawImage(bitmap, 0, 0, c.width, c.height);
-    for (const url of [c.toDataURL('image/png'), c.toDataURL('image/webp', 0.88)]) if (url.length <= 110000) return url;
+    for (const url of photo ? [c.toDataURL('image/jpeg', 0.82)] : [c.toDataURL('image/png'), c.toDataURL('image/webp', 0.88)]) if (url.length <= 110000) return url;
   }
   throw new Error('A imagem é grande demais. Tente outra.');
 }

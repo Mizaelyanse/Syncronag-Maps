@@ -1,3 +1,5 @@
+import { ageOf, countHeads, freeOn, held } from '../src/pecuaria/heads';
+import { withHeads } from '../src/pecuaria/counts';
 // Regras que não podem quebrar: sincronização, geometria, trajeto e documentos.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -491,4 +493,16 @@ test('destino da saída: acha escrevendo, e cada tonel pede o seu', () => {
   assert.ok(targetProblem('leite', 'perda', ' '));
   assert.deepEqual(targetArgs('beneficiamento', ' Curral '), { p_maquina: null, p_armazem: null, p_destino: 'Curral' });
   assert.deepEqual(targetArgs('leite', 'a1'), { p_maquina: null, p_armazem: 'a1', p_destino: '' });
+});
+
+test('pecuária: idade, carência e quantas cabeças em cada lugar', () => {
+  const day = new Date(2026, 11, 26);
+  assert.deepEqual([ageOf('2026-12-14', day), ageOf('2026-07-26', day), ageOf('2023-12-27', day), ageOf('2023-12-26', day)], ['12 dias', '5 meses', '2 anos', '3 anos']);
+  assert.deepEqual([held({ carencia_ate: '2026-12-26' }, '2026-12-26'), held({ carencia_ate: '2026-12-25' }, '2026-12-26'), held({ carencia_ate: null })], [true, false, false]);
+  assert.equal(freeOn('2026-12-31'), '01/01/2027');
+  const a = (id: string, x = {}) => ({ id, curral: 'c', area: null, lote: null, situacao: 'ativo', ...x }) as any, l = (id: string, cabecas: number, area: string | null, ativo = true) => ({ id, curral: 'c', cabecas, area, ativo }) as any;
+  const animals = [a('1', { lote: 'L' }), a('2', { lote: 'L' }), a('3', { area: 'P' }), a('4', { situacao: 'vendido', area: 'P' }), a('5', { curral: 'x' })], lots = [l('L', 0, 'P'), l('M', 20, 'Q'), l('N', 9, 'Q', false)], n = countHeads('c', animals, lots);
+  assert.deepEqual([n.total, n.lot.get('L'), n.lot.get('M'), n.area.get('P'), n.area.get('Q')], [23, 2, 20, 3, 20]);
+  const p = (id: string, type: string, cabe?: number) => ({ id, type, name: id, cabe, geometry: { type: 'Polygon', coordinates: [] } }) as any;
+  assert.deepEqual(withHeads({ on: true, animals, lots } as any, 'c', [p('P', 'piquete', 2), p('Q', 'curral'), p('R', 'represa')]).map((x) => x.name), ['P\n3 de 2 (cheio)', 'Q\n20 animais', 'R']);
 });

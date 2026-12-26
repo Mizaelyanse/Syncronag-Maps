@@ -2,13 +2,13 @@ import type { Point, Polygon, Position } from 'geojson';
 
 export type Path = Position[];
 /** `route` é o trajeto da fazenda: uma única rede de linhas, que se ligam mas não se cruzam. */
-export type Farm = { id: string; name: string; route?: Path[] };
+export type Farm = { id: string; name: string; route?: Path[]; /** Mapa de animais, do plugin Pecuária. Sem valor, é fazenda agrícola. */ tipo?: 'curral' };
 export type Season = { id: string; name: string };
 export type Crop = { id: string; name: string; color: string; unit: string; /** Acompanha as safras. Sem valor, decide o nome: src/planting.ts. */ perene?: boolean };
 export type Field = { id: string; farmId: string; number: string; name: string; soil: string; geometry: Polygon };
 
 /** Local ou área especial da fazenda, do plugin Locais. `type` é um id de PLACE_TYPES. */
-export type Place = { id: string; farmId: string; type: string; name: string; phone: string; notes: string; geometry: Point | Polygon };
+export type Place = { id: string; farmId: string; type: string; name: string; phone: string; notes: string; /** Quantos animais cabem, nas áreas do curral. */ cabe?: number; geometry: Point | Polygon };
 
 /** O que foi plantado em um talhão em uma safra. A cor do mapa vem daqui. */
 export type Planting = {

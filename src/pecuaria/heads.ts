@@ -1,0 +1,46 @@
+const br = (iso: string) => iso.split('-').reverse().join('/');
+
+export type Species = 'bovino' | 'bufalo' | 'equino' | 'ovino' | 'caprino' | 'suino' | 'ave' | 'outro';
+export const SPECIES: { id: Species; name: string; female: string; male: string }[] = [
+  { id: 'bovino', name: 'Bovino', female: 'Vaca', male: 'Boi' }, { id: 'equino', name: 'Cavalo', female: 'Égua', male: 'Cavalo' }, { id: 'ovino', name: 'Carneiro', female: 'Ovelha', male: 'Carneiro' }, { id: 'caprino', name: 'Cabra', female: 'Cabra', male: 'Bode' },
+  { id: 'bufalo', name: 'Búfalo', female: 'Búfala', male: 'Búfalo' }, { id: 'suino', name: 'Porco', female: 'Porca', male: 'Porco' }, { id: 'ave', name: 'Ave', female: 'Galinha', male: 'Galo' }, { id: 'outro', name: 'Outro animal', female: 'Fêmea', male: 'Macho' },
+];
+export type Health = 'saudavel' | 'observacao' | 'tratamento';
+export const HEALTH: Record<Health, string> = { saudavel: 'Saudável', observacao: 'Em observação', tratamento: 'Em tratamento' };
+export type Lot = { id: string; curral: string; area: string | null; nome: string; especie: Species; /** Cabeças sem cadastro uma a uma. */ cabecas: number; carencia_ate: string | null; carne_ate: string | null; ativo: boolean };
+export type Animal = { id: string; curral: string; area: string | null; lote: string | null; numero: string; nome: string; especie: Species; raca: string; sexo: 'F' | 'M'; nascimento: string | null; mae: string | null; peso: number | null; saude: Health; prenhe: boolean; parto_previsto: string | null; /** Em lactação. */ leite: boolean; carencia_ate: string | null; carne_ate: string | null; observacao: string; situacao: 'ativo' | 'vendido' | 'morto' | 'transferido' | 'outro'; baixa_em: string | null };
+export type EventKind = 'peso' | 'saude' | 'vacina' | 'medicacao' | 'receita' | 'prenhez' | 'parto' | 'baixa' | 'nota';
+export const EVENTS: Record<EventKind, string> = { medicacao: 'Medicação', vacina: 'Vacina', receita: 'Receita', peso: 'Pesagem', saude: 'Saúde', prenhez: 'Prenhez', parto: 'Parto', baixa: 'Baixa', nota: 'Anotação' };
+export type HerdEvent = { id: string; animal: string | null; lote: string | null; tipo: EventKind; data: string; texto: string; quantidade: number | null; unidade: string; carencia_ate: string | null; proxima: string | null; veterinario: string; crmv: string; ate: string | null; por_nome: string; /** Só ADM e Editor recebem. */ pecuaria_custos?: { valor: number | null; venda: number | null } | null };
+export const EVENT_COLUMNS = 'id,animal,lote,tipo,data,texto,quantidade,unidade,carencia_ate,proxima,veterinario,crmv,ate,por_nome,pecuaria_custos(valor,venda)';
+export type Milking = { id: string; animal: string | null; lote: string | null; data: string; turno: 'manha' | 'tarde' | 'noite'; litros: number; destino: 'tanque' | 'medida' | 'descarte'; movimento: string | null; por_nome: string };
+export const TURNS: Record<Milking['turno'], string> = { manha: 'Manhã', tarde: 'Tarde', noite: 'Noite' };
+export type HerdTank = { id: string; nome: string; tipo: 'leite' | 'beneficiamento'; capacidade: number; tem: number; centro: string | null };
+export type Medicine = { id: string; nome: string; unidade: string; saldo: number };
+export type Pen = { id: string; name: string };
+type Share = { racao: number | null; remedio: number | null; kg: number };
+export type Costs = Record<'racao' | 'racao_kg' | 'sem_preco' | 'remedio' | 'diesel' | 'vendas' | 'tanque' | 'descarte', number> & { lotes: (Share & { lote: string | null })[]; animais: (Share & { animal: string; litros: number | null })[] };
+
+/** O dia na fazenda: o aparelho pode estar em outro fuso, mas o servidor confere por este. */
+export const farmDay = (add = 0) => new Date(Date.now() + add * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
+/** Bovino e búfalo com menos de um ano são bezerros. */
+export const kindName = (a: Pick<Animal, 'especie' | 'sexo'> & { nascimento?: string | null }) => { if ((a.especie === 'bovino' || a.especie === 'bufalo') && a.nascimento && a.nascimento > farmDay(-365)) return a.sexo === 'F' ? 'Bezerra' : 'Bezerro'; const s = SPECIES.find((x) => x.id === a.especie) ?? SPECIES[7]; return a.sexo === 'F' ? s.female : s.male; };
+export const animalTitle = (a: Pick<Animal, 'numero' | 'nome'>) => `${a.numero}${a.nome ? `, ${a.nome}` : ''}`;
+/** Leite que ainda não pode ir para o tanque. */
+export const held = (x: { carencia_ate: string | null }, day = farmDay()) => !!x.carencia_ate && x.carencia_ate >= day;
+export const freeOn = (until: string) => { const d = new Date(`${until}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return br(d.toISOString().slice(0, 10)); };
+/** "3 anos", "5 meses", "12 dias". */
+export function ageOf(born: string, now = new Date()): string {
+  const [y, m, d] = born.split('-').map(Number), months = (now.getFullYear() - y) * 12 + now.getMonth() + 1 - m - (now.getDate() < d ? 1 : 0), days = Math.max(0, Math.round((+new Date(now.getFullYear(), now.getMonth(), now.getDate()) - +new Date(y, m - 1, d)) / 864e5));
+  const say = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  return months >= 24 ? say(Math.floor(months / 12), 'ano', 'anos') : months >= 2 ? say(months, 'mês', 'meses') : say(days, 'dia', 'dias');
+}
+/** Quantas cabeças há em cada lugar: por lote, por área do mapa e no curral todo. Quem está em lote fica onde o lote está. */
+export function countHeads(curral: string, animals: Animal[], lots: Lot[]) {
+  const here = animals.filter((a) => a.curral === curral && a.situacao === 'ativo'), mine = lots.filter((l) => l.curral === curral && l.ativo), lot = new Map(mine.map((l) => [l.id, l.cabecas])), area = new Map<string, number>(), add = (k: string | null, n: number) => { if (k && n) area.set(k, (area.get(k) ?? 0) + n); }, where = new Map(mine.map((l) => [l.id, l.area]));
+  for (const a of here) { if (a.lote) lot.set(a.lote, (lot.get(a.lote) ?? 0) + 1); add(a.lote ? where.get(a.lote) ?? null : a.area, 1); }
+  for (const l of mine) add(l.area, l.cabecas);
+  return { total: here.length + mine.reduce((n, l) => n + l.cabecas, 0), lot, area };
+}
+export const heads = (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'animal' : 'animais'}`;
+

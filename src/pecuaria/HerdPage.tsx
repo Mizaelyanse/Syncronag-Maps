@@ -1,0 +1,272 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Confirm, useAction } from '../Access';
+import { cloud } from '../cloud';
+import { parseNum } from '../num';
+import { money } from '../os/store';
+import { Page } from '../os/Page';
+import { matches, Pick, type Option } from '../painel/Pick';
+import { Vessel } from '../painel/Vessel';
+import { tankOf } from '../painel/tanks';
+import { holdsAnimals, placeTitle } from '../placeTypes';
+import { useOperators } from '../servico/store';
+import { br, num } from '../solo/store';
+import type { Place } from '../types';
+import { countText } from './counts';
+import { AnimalForm, EventForm, goalName, LotForm, Photo, type Goal } from './Forms';
+import { ageOf, animalTitle, countHeads, EVENT_COLUMNS, EVENTS, farmDay, freeOn, heads, HEALTH, held, herdFail, kindName, SPECIES, TURNS, type Animal, type Costs, type EventKind, type Herd, type HerdEvent, type HerdTank, type Lot, type Milking, type Pen } from './store';
+
+export type HerdTab = 'animais' | 'lotes' | 'saude' | 'trato' | 'leite' | 'custos' | 'equipe';
+export const HERD_TABS: Record<HerdTab, string> = { animais: 'Animais', lotes: 'Lotes', saude: 'Saúde', trato: 'Alimentação', leite: 'Leite', custos: 'Custos', equipe: 'Quem lança' };
+type Ctx = { herd: Herd; pen: Pen; pens: Pen[]; areas: Place[]; tanksOn: boolean; note: (t: string) => void };
+
+/** Tudo da pecuária, um curral por vez. O mapa agrícola não entra aqui. */
+export function HerdPage({ herd, pens, first, tab: start, goal, places, tanksOn, onPen, onNote, onBack }: { herd: Herd; pens: Pen[]; first: string; tab: HerdTab; /** Abre direto na ficha. */ goal?: string; places: Place[]; tanksOn: boolean; onPen: (id: string) => void; onNote: (t: string) => void; onBack: () => void }) {
+  const [tab, setTab] = useState<HerdTab>(start), [penId, setPenId] = useState(first), pen = pens.find((p) => p.id === penId) ?? pens[0], [open, setOpen] = useState<string | null>(goal ?? null), areas = useMemo(() => places.filter(holdsAnimals), [places]);
+  const animal = herd.animals.find((a) => a.id === open), lot = herd.lots.find((l) => l.id === open), tabs = (Object.keys(HERD_TABS) as HerdTab[]).filter((t) => (t !== 'custos' || herd.money) && (t !== 'equipe' || herd.manage));
+  // vendido, ou apagado por outra pessoa
+  useEffect(() => { if (open && herd.ready && !animal && !lot) setOpen(null); }, [open, animal, lot, herd.ready]);
+  if (!pen) return <Page icon="cow" title="Pecuária" back="Mapa" onBack={onBack}><p className="empty">{herd.manage ? 'Nenhum curral criado ainda. No mapa, abra a lista de fazendas e toque em Nova fazenda ou curral.' : 'Nenhum curral criado ainda. Quem cria é o Editor.'}</p></Page>;
+  const c: Ctx = { herd, pen, pens, areas, tanksOn, note: onNote };
+  return (
+    <Page icon="cow" title="Pecuária" back={open ? HERD_TABS[tab] : 'Mapa'} onBack={() => (open ? setOpen(null) : onBack())}>
+      {animal ? <AnimalCard key={animal.id} c={c} animal={animal} onOpen={setOpen} /> : lot ? <LotCard key={lot.id} c={c} lot={lot} onOpen={setOpen} /> : <>
+        <div className="herd-head"><h2>{pens.length > 1 ? <select aria-label="Curral" value={pen.id} onChange={(e) => { setPenId(e.target.value); onPen(e.target.value); }}>{pens.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select> : pen.name}</h2>
+          <div className="tabs" role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{HERD_TABS[t]}</button>)}</div></div>
+        {!herd.ready ? <p className="solo-soft">Carregando.</p> : <div key={pen.id}>
+          {tab === 'animais' && <Animals c={c} onOpen={setOpen} />}
+          {tab === 'lotes' && <Lots c={c} onOpen={setOpen} />}
+          {tab === 'saude' && <Care c={c} onOpen={setOpen} />}
+          {tab === 'trato' && <Feeding c={c} />}
+          {tab === 'leite' && <Milk c={c} />}
+          {tab === 'custos' && <Money c={c} onOpen={setOpen} />}
+          {tab === 'equipe' && herd.manage && <HerdCrew onNote={onNote} />}
+        </div>}
+      </>}
+    </Page>
+  );
+}
+
+const placeOf = (c: Ctx, a: Animal) => { const l = c.herd.lots.find((x) => x.id === a.lote), area = c.areas.find((p) => p.id === (l ? l.area : a.area)); return [l?.nome, area && placeTitle(area)].filter(Boolean).join(', '); };
+/** O que chama a atenção no animal. */
+const Marks = ({ a }: { a: Animal }) => <span className="herd-marks">{held(a) && <i className="stop">Carência até {br(a.carencia_ate!).slice(0, 5)}</i>}{a.saude !== 'saudavel' && <i className={a.saude}>{HEALTH[a.saude]}</i>}{a.prenhe && <i className="carry">Prenhe{a.parto_previsto && `, ${br(a.parto_previsto).slice(0, 5)}`}</i>}{a.leite && !held(a) && <i>Dando leite</i>}</span>;
+const AnimalRow = ({ c, a, onOpen }: { c: Ctx; a: Animal; onOpen: (id: string) => void }) => <li><button onClick={() => onOpen(a.id)}><b className="herd-tag">{a.numero}</b><span><strong>{a.nome || kindName(a)}</strong><small>{[a.nome && kindName(a), a.raca, a.nascimento && ageOf(a.nascimento), a.peso && `${num(a.peso)} kg`, placeOf(c, a)].filter(Boolean).join(', ')}</small></span><Marks a={a} /></button></li>;
+
+const SHOWN = 100;
+function Animals({ c, onOpen }: { c: Ctx; onOpen: (id: string) => void }) {
+  const [text, setText] = useState(''), [only, setOnly] = useState(''), [form, setForm] = useState(false), [more, setMore] = useState(1), [gone, setGone] = useState<Animal[] | null>(null);
+  const here = c.herd.animals.filter((a) => a.curral === c.pen.id), n = countHeads(c.pen.id, c.herd.animals, c.herd.lots), kinds = SPECIES.filter((s) => here.some((a) => a.especie === s.id)), filters: [string, string, (a: Animal) => boolean][] = [['saude', 'Precisam de cuidado', (a) => a.saude !== 'saudavel' || held(a)], ['prenhe', 'Prenhes', (a) => a.prenhe], ['leite', 'Dando leite', (a) => a.leite], ...(kinds.length > 1 ? kinds.map((k): [string, string, (a: Animal) => boolean] => [k.id, k.name, (a) => a.especie === k.id]) : [])];
+  const test = filters.find(([id]) => id === only)?.[2], byText = text.trim() ? new Set(matches(here.map((a): Option => ({ id: a.id, name: a.numero, hint: `${a.nome} ${a.raca} ${kindName(a)}`, also: a.numero })), text).map((o) => o.id)) : null, found = here.filter((a) => (!test || test(a)) && (!byText || byText.has(a.id)));
+  const loose = n.total - here.length, past = async () => { const { data } = await cloud!.from('animais').select('*').eq('curral', c.pen.id).neq('situacao', 'ativo').order('baixa_em', { ascending: false }).limit(200); setGone((data as Animal[] | null) ?? []); };
+  return <>
+    <div className="solo-title"><p className="solo-soft">{heads(n.total)}{loose > 0 && `, ${loose.toLocaleString('pt-BR')} em lotes sem cadastro um a um`}</p>{c.herd.manage && <button className="primary" onClick={() => setForm(true)}>Cadastrar animal</button>}</div>
+    {here.length > 0 && <><input className="herd-find" type="search" aria-label="Procurar animal" placeholder="Procurar pelo número, nome ou raça" value={text} onChange={(e) => { setText(e.target.value); setMore(1); }} />
+      <div className="chips">{filters.filter(([, , f]) => here.some(f)).map(([id, name, f]) => <button key={id} aria-pressed={only === id} onClick={() => setOnly(only === id ? '' : id)}>{name} ({here.filter(f).length})</button>)}</div></>}
+    {found.length ? <ul className="herd-list">{found.slice(0, SHOWN * more).map((a) => <AnimalRow key={a.id} c={c} a={a} onOpen={onOpen} />)}</ul> : <p className="empty">{here.length ? 'Nenhum animal com este filtro.' : c.herd.manage ? 'Nenhum animal cadastrado neste curral. Cadastre um por um pelo número, ou crie um lote só com a quantidade.' : 'Nenhum animal cadastrado neste curral.'}</p>}
+    {found.length > SHOWN * more && <button onClick={() => setMore(more + 1)}>Mostrar mais {Math.min(SHOWN, found.length - SHOWN * more)}</button>}
+    <section>{gone ? <><h3>Vendidos, mortos e transferidos</h3>{gone.length ? <ul className="os-list">{gone.map((a) => <li key={a.id}><div><b>{kindName(a)} {animalTitle(a)}</b><span>{{ vendido: 'Vendido', morto: 'Morto', transferido: 'Transferido', outro: 'Baixa', ativo: '' }[a.situacao]}{a.baixa_em && ` em ${br(a.baixa_em)}`}</span></div></li>)}</ul> : <p className="solo-soft">Nenhum.</p>}</> : <button className="os-link" onClick={past}>Ver vendidos, mortos e transferidos</button>}</section>
+    {form && <AnimalForm pens={c.pens} here={c.pen.id} areas={c.areas} herd={c.herd} onSaved={async (t) => { await c.herd.load(); c.note(t); }} onClose={() => setForm(false)} />}
+  </>;
+}
+
+/** Histórico de um animal ou de um lote. No animal entram também os registros do lote dele. */
+function useHistory(goal: Goal) {
+  const id = 'animal' in goal ? goal.animal.id : goal.lot.id, lot = 'animal' in goal ? goal.animal.lote : null, [list, setList] = useState<HerdEvent[] | null>(null);
+  const load = useCallback(async () => { const q = cloud!.from('animais_eventos').select(EVENT_COLUMNS), { data } = await ('animal' in goal ? (lot ? q.or(`animal.eq.${id},lote.eq.${lot}`) : q.eq('animal', id)) : q.eq('lote', id)).order('data', { ascending: false }).order('criado_em', { ascending: false }).limit(300); if (data) setList(data as unknown as HerdEvent[]); }, [id, lot]);
+  useEffect(() => { load(); }, [load]);
+  return { list, load };
+}
+function History({ c, goal, list, reload }: { c: Ctx; goal: Goal; list: HerdEvent[] | null; reload: () => Promise<void> }) {
+  const [undo, setUndo] = useState<HerdEvent | null>(null), { busy, error, act } = useAction(async () => { await Promise.all([reload(), c.herd.load()]); });
+  if (!list) return <p className="solo-soft">Carregando.</p>;
+  return <section><h3>Histórico</h3>{error && <p className="warn" role="alert">{error}</p>}
+    {list.length ? <ul className="os-list">{list.map((e) => { const m = e.pecuaria_custos; return <li key={e.id} className={`ev-${e.tipo}`}><div><b>{EVENTS[e.tipo]}{e.tipo === 'peso' && `: ${num(e.quantidade ?? 0)} kg`}{e.lote && 'animal' in goal && ' do lote'}</b>{e.texto && <span className="ev-text">{e.texto}</span>}
+      <span>{[br(e.data), e.quantidade !== null && e.tipo !== 'peso' && (e.tipo !== 'baixa' || e.lote) && `${num(e.quantidade, 3)} ${e.unidade === 'cabeça' && e.quantidade !== 1 ? 'cabeças' : e.unidade}`, e.veterinario && `veterinário ${e.veterinario}${e.crmv && `, CRMV ${e.crmv}`}`, e.ate && `até ${br(e.ate)}`, e.carencia_ate && `leite liberado em ${freeOn(e.carencia_ate)}`, e.proxima && `próxima dose em ${br(e.proxima)}`, e.por_nome && `por ${e.por_nome}`].filter(Boolean).join(', ')}</span>
+      {m?.valor != null && <span>Custo {money(Number(m.valor))}</span>}{m?.venda != null && <span>Venda {money(Number(m.venda))}</span>}</div>{c.herd.manage && <div className="acts"><button className="danger" disabled={busy} onClick={() => setUndo(e)}>Excluir</button></div>}</li>; })}</ul> : <p className="solo-soft">Nada registrado ainda.</p>}
+    {undo && <Confirm title={`Excluir ${EVENTS[undo.tipo].toLowerCase()}?`} text={`Registro de ${br(undo.data)}${undo.lote && 'animal' in goal ? ', feito para o lote inteiro' : ''}. ${['medicacao', 'vacina'].includes(undo.tipo) ? 'O que foi usado volta para o Estoque, e a carência é refeita.' : undo.tipo === 'baixa' ? 'O animal volta para o rebanho.' : 'Isso fica na auditoria.'}`} ok="Excluir" onYes={() => act(async () => herdFail((await cloud!.rpc('pecuaria_desfazer', { p_id: undo.id })).error))} onClose={() => setUndo(null)} />}
+  </section>;
+}
+const Actions = ({ kinds, onPick }: { kinds: EventKind[]; onPick: (k: EventKind) => void }) => <div className="herd-actions">{kinds.map((k, i) => <button key={k} className={i === 0 ? 'primary' : ''} onClick={() => onPick(k)}>{k === 'peso' ? 'Pesar' : k === 'saude' ? 'Mudar saúde' : k === 'nota' ? 'Anotar' : k === 'baixa' ? 'Dar baixa' : EVENTS[k]}</button>)}</div>;
+const Fact = ({ name, children }: { name: string; children: ReactNode }) => (children ? <div><dt>{name}</dt><dd>{children}</dd></div> : null);
+
+function AnimalCard({ c, animal: a, onOpen }: { c: Ctx; animal: Animal; onOpen: (id: string | null) => void }) {
+  const goal = useMemo<Goal>(() => ({ animal: a }), [a]), h = useHistory(goal), [kind, setKind] = useState<EventKind | null>(null), [form, setForm] = useState(false), [gone, setGone] = useState(false), { error, act } = useAction(c.herd.load);
+  const lot = c.herd.lots.find((l) => l.id === a.lote), mom = c.herd.animals.find((x) => x.id === a.mae), kids = c.herd.animals.filter((x) => x.mae === a.id), weights = (h.list ?? []).filter((e) => e.tipo === 'peso' && e.animal === a.id), gain = weights.length > 1 ? Number(weights[0].quantidade) - Number(weights[1].quantidade) : null;
+  const kinds: EventKind[] = c.herd.manage ? ['medicacao', 'vacina', 'receita', 'saude', 'peso', ...(a.sexo === 'F' ? ['prenhez', ...(a.prenhe ? ['parto'] : [])] as EventKind[] : []), 'nota', 'baixa'] : c.herd.launch ? ['medicacao', 'vacina', 'saude', 'peso', 'nota'] : [];
+  return <>
+    <div className="herd-card"><Photo animal={a} manage={c.herd.manage} />
+      <div><h2>{kindName(a)} {animalTitle(a)}</h2><Marks a={a} />
+        <dl className="facts"><Fact name="Raça">{a.raca}</Fact><Fact name="Idade">{a.nascimento && ageOf(a.nascimento)}</Fact><Fact name="Peso">{a.peso && <>{num(a.peso)} kg{gain !== null && <small>{gain >= 0 ? '+' : ''}{num(gain, 1)} kg</small>}</>}</Fact><Fact name="Lote">{lot && <button className="os-link" onClick={() => onOpen(lot.id)}>{lot.nome}</button>}</Fact><Fact name="Lugar">{(() => { const p = c.areas.find((x) => x.id === (lot ? lot.area : a.area)); return p && placeTitle(p); })()}</Fact><Fact name="Mãe">{mom && <button className="os-link" onClick={() => onOpen(mom.id)}>{animalTitle(mom)}</button>}</Fact></dl>
+        {a.observacao && <p>{a.observacao}</p>}
+        {c.herd.manage && <div className="row"><button onClick={() => setForm(true)}>Editar ou mudar de lugar</button>{h.list?.length === 0 && <button className="danger" onClick={() => setGone(true)}>Excluir</button>}</div>}</div></div>
+    {held(a) && <p className="herd-stop" role="alert"><b>Leite em carência.</b> Não pode ir para o tanque até o fim de {br(a.carencia_ate!)}. Liberado em {freeOn(a.carencia_ate!)}.</p>}
+    {held({ carencia_ate: a.carne_ate }) && <p className="herd-stop"><b>Carne em carência</b> até {br(a.carne_ate!)}. Não vender para abate antes.</p>}
+    {kinds.length > 0 && <Actions kinds={kinds} onPick={setKind} />}
+    {error && <p className="warn" role="alert">{error}</p>}
+    {kids.length > 0 && <section><h3>Filhotes</h3><div className="chips">{kids.map((k) => <button key={k.id} onClick={() => onOpen(k.id)}>{kindName(k)} {animalTitle(k)}</button>)}</div></section>}
+    <History c={c} goal={goal} list={h.list} reload={h.load} />
+    {kind && <EventForm key={kind} kind={kind} goal={goal} manage={c.herd.manage} onSaved={async (t) => { await Promise.all([h.load(), c.herd.load()]); c.note(t); }} onClose={() => setKind(null)} />}
+    {form && <AnimalForm animal={a} pens={c.pens} here={c.pen.id} areas={c.areas} herd={c.herd} onSaved={async (t) => { await c.herd.load(); c.note(t); }} onClose={() => setForm(false)} />}
+    {gone && <Confirm title={`Excluir ${animalTitle(a)}?`} text="Use só se foi cadastrado por engano. Se foi vendido ou morreu, use Dar baixa." ok="Excluir" onClose={() => setGone(false)} onYes={() => act(async () => { herdFail((await cloud!.from('animais').delete().eq('id', a.id)).error); onOpen(null); })} />}
+  </>;
+}
+
+function Lots({ c, onOpen }: { c: Ctx; onOpen: (id: string) => void }) {
+  const [form, setForm] = useState(false), mine = c.herd.lots.filter((l) => l.curral === c.pen.id), n = countHeads(c.pen.id, c.herd.animals, c.herd.lots), row = (l: Lot) => { const area = c.areas.find((p) => p.id === l.area); return <li key={l.id} className={l.ativo ? '' : 'os-off'}><button onClick={() => onOpen(l.id)}><b className="herd-tag">{n.lot.get(l.id) ?? 0}</b><span><strong>{l.nome}{!l.ativo && ' (encerrado)'}</strong><small>{[SPECIES.find((s) => s.id === l.especie)?.name, area && placeTitle(area), l.cabecas > 0 && `${l.cabecas} sem cadastro um a um`].filter(Boolean).join(', ')}</small></span>{held(l) && <span className="herd-marks"><i className="stop">Carência até {br(l.carencia_ate!).slice(0, 5)}</i></span>}</button></li>; };
+  return <>
+    <div className="solo-title"><p className="solo-soft">O que você lança no lote, como ração e vacina, é dividido entre os animais dele.</p>{c.herd.manage && <button className="primary" onClick={() => setForm(true)}>Novo lote</button>}</div>
+    {mine.length ? <ul className="herd-list">{[...mine.filter((l) => l.ativo), ...mine.filter((l) => !l.ativo)].map(row)}</ul> : <p className="empty">Nenhum lote neste curral.</p>}
+    {form && <LotForm pens={c.pens} here={c.pen.id} areas={c.areas} onSaved={async (t) => { await c.herd.load(); c.note(t); }} onClose={() => setForm(false)} />}
+  </>;
+}
+function LotCard({ c, lot: l, onOpen }: { c: Ctx; lot: Lot; onOpen: (id: string | null) => void }) {
+  const goal = useMemo<Goal>(() => ({ lot: l }), [l]), h = useHistory(goal), [kind, setKind] = useState<EventKind | null>(null), [form, setForm] = useState(false), { busy, error, act } = useAction(c.herd.load), inside = c.herd.animals.filter((a) => a.lote === l.id), area = c.areas.find((p) => p.id === l.area), all = inside.length + l.cabecas;
+  const kinds: EventKind[] = !l.ativo ? [] : c.herd.manage ? ['medicacao', 'vacina', 'receita', 'saude', 'nota', ...(l.cabecas ? ['baixa'] as EventKind[] : [])] : c.herd.launch ? ['medicacao', 'vacina', 'saude', 'nota'] : [];
+  return <>
+    <div className="solo-title"><div><h2>{goalName(goal)}</h2><p className="solo-soft">{[heads(all), l.cabecas > 0 && `${l.cabecas} sem cadastro um a um`, area && placeTitle(area)].filter(Boolean).join(', ')}</p></div>
+      {c.herd.manage && <div className="row"><button onClick={() => setForm(true)}>Editar</button><button disabled={busy} onClick={() => act(async () => { herdFail((await cloud!.from('lotes').update({ ativo: !l.ativo }).eq('id', l.id)).error); c.note(l.ativo ? 'Lote encerrado.' : 'Lote reaberto.'); })}>{l.ativo ? 'Encerrar lote' : 'Reabrir'}</button></div>}</div>
+    {held(l) && <p className="herd-stop" role="alert"><b>Lote com leite em carência.</b> Liberado em {freeOn(l.carencia_ate!)}.</p>}
+    {error && <p className="warn" role="alert">{error}</p>}
+    {kinds.length > 0 && <Actions kinds={kinds} onPick={setKind} />}
+    {inside.length > 0 && <section><h3>Animais do lote</h3><ul className="herd-list">{inside.map((a) => <AnimalRow key={a.id} c={c} a={a} onOpen={onOpen} />)}</ul></section>}
+    <History c={c} goal={goal} list={h.list} reload={h.load} />
+    {kind && <EventForm key={kind} kind={kind} goal={goal} manage={c.herd.manage} onSaved={async (t) => { await Promise.all([h.load(), c.herd.load()]); c.note(t); }} onClose={() => setKind(null)} />}
+    {form && <LotForm lot={l} pens={c.pens} here={c.pen.id} areas={c.areas} onSaved={async (t) => { await c.herd.load(); c.note(t); }} onClose={() => setForm(false)} />}
+  </>;
+}
+
+function Care({ c, onOpen }: { c: Ctx; onOpen: (id: string) => void }) {
+  const here = c.herd.animals.filter((a) => a.curral === c.pen.id), [next, setNext] = useState<HerdEvent[] | null>(null), [recipes, setRecipes] = useState<HerdEvent[]>([]), day = farmDay(), name = (e: HerdEvent) => { const a = here.find((x) => x.id === e.animal), l = c.herd.lots.find((x) => x.id === e.lote); return a ? goalName({ animal: a }) : l ? goalName({ lot: l }) : null; };
+  useEffect(() => {
+    const base = () => cloud!.from('animais_eventos').select(EVENT_COLUMNS).eq('curral', c.pen.id);
+    base().gte('proxima', farmDay(-30)).order('proxima').limit(200).then(({ data }) => setNext((data as unknown as HerdEvent[] | null) ?? []));
+    base().eq('tipo', 'receita').order('data', { ascending: false }).limit(20).then(({ data }) => setRecipes((data as unknown as HerdEvent[] | null) ?? []));
+  }, [c.pen.id, c.herd.animals]);
+  // depois de aplicar outra dose do mesmo produto, a anterior sai da lista
+  const doses = (next ?? []).filter((e) => name(e) && !next!.some((o) => o.id !== e.id && o.animal === e.animal && o.lote === e.lote && o.texto === e.texto && o.data >= e.proxima!));
+  const box = (title: string, list: ReactNode[], none?: string) => (list.length || none ? <section><h3>{title}{list.length > 0 && ` (${list.length})`}</h3>{list.length ? <ul className="herd-list">{list}</ul> : <p className="solo-soft">{none}</p>}</section> : null), dose = (e: HerdEvent, when: ReactNode) => <li key={e.id}><button onClick={() => onOpen((e.animal ?? e.lote)!)}><span><strong>{name(e)}</strong><small>{e.texto}</small></span><span className="herd-marks">{when}</span></button></li>;
+  const calm = !here.some((a) => a.saude !== 'saudavel' || held(a) || a.prenhe) && next && !doses.length && !recipes.length;
+  return <>
+    {calm && <p className="empty">Tudo em dia neste curral: ninguém em tratamento, em carência ou com dose marcada. Para registrar, abra o animal ou o lote.</p>}
+    {box('Leite em carência, não pode ir para o tanque', [...here.filter((a) => held(a)).map((a) => <AnimalRow key={a.id} c={c} a={a} onOpen={onOpen} />)])}
+    {box('Em tratamento ou observação', here.filter((a) => a.saude !== 'saudavel').map((a) => <AnimalRow key={a.id} c={c} a={a} onOpen={onOpen} />))}
+    {box('Próximas doses', doses.map((e) => dose(e, <i className={e.proxima! < day ? 'stop' : ''}>{e.proxima! < day ? `Atrasada, era ${br(e.proxima!)}` : e.proxima === day ? 'Hoje' : br(e.proxima!)}</i>)))}
+    {box('Prenhes', here.filter((a) => a.prenhe).sort((a, b) => (a.parto_previsto ?? '9').localeCompare(b.parto_previsto ?? '9')).map((a) => <AnimalRow key={a.id} c={c} a={a} onOpen={onOpen} />))}
+    {box('Últimas receitas', recipes.filter((e) => name(e)).map((e) => dose(e, <i>{br(e.data)}, {e.veterinario}</i>)))}
+  </>;
+}
+
+/** Lotes do curral e o curral inteiro, para escolher escrevendo. */
+const targets = (c: Ctx): Option[] => { const n = countHeads(c.pen.id, c.herd.animals, c.herd.lots); return [...c.herd.lots.filter((l) => l.curral === c.pen.id && l.ativo).map((l) => ({ id: l.id, name: l.nome, hint: heads(n.lot.get(l.id) ?? 0) })), { id: 'todos', name: 'Curral inteiro', hint: heads(n.total) }]; };
+const Choice = ({ label, list, value, onChange }: { label: string; list: Option[]; value: string; onChange: (v: string) => void }) => (list.length <= 6 ? <div><span className="os-label">{label}</span><div className="herd-pick" role="group" aria-label={label}>{list.map((o) => <button type="button" key={o.id} aria-pressed={value === o.id} onClick={() => onChange(o.id)}>{o.name}<small>{o.hint}</small></button>)}</div></div> : <Pick id="herd-to" label={label} placeholder="Escreva o nome" none="Nenhum com este nome." list={list} value={value} onChange={onChange} />);
+function useHerdTanks(kind: HerdTank['tipo'], on: boolean) {
+  const [list, setList] = useState<HerdTank[] | null>(null), load = useCallback(async () => { if (!on) return setList([]); const { data } = await cloud!.rpc('pecuaria_toneis'); if (data) setList((data as HerdTank[]).filter((t) => t.tipo === kind).map((t) => ({ ...t, tem: Number(t.tem), capacidade: Number(t.capacidade) }))); }, [kind, on]);
+  useEffect(() => { load(); }, [load]);
+  return { list, load };
+}
+const NoTank = ({ c, what }: { c: Ctx; what: string }) => <p className="empty">{c.tanksOn ? `Nenhum ${what} criado. ${c.herd.manage ? 'Crie em Silos e tonéis, no menu.' : 'Quem cria é o Editor.'}` : `Para isto, a empresa precisa do plugin Silos e tonéis. ${c.herd.manage ? 'Peça em Plugins, no menu.' : ''}`}</p>;
+const Sent = ({ children }: { children: ReactNode }) => <div className="os-sent" role="status"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" /><path d="M14 27l8 8 16-17" /></svg><div>{children}</div></div>;
+/** O tanque deste curral vem primeiro. */
+const mineFirst = (list: HerdTank[], pen: string) => [...list].sort((a, b) => Number(b.centro === pen) - Number(a.centro === pen));
+
+type Feed = { id: string; tonel: string; quantidade: number; data: string; destino: string; observacao: string; por_nome: string; criado_em: string; tonel_custos?: { valor: number | null } | null };
+function Feeding({ c }: { c: Ctx }) {
+  const tanks = useHerdTanks('beneficiamento', c.tanksOn), list = useMemo(() => mineFirst(tanks.list ?? [], c.pen.id), [tanks.list, c.pen.id]), [tank, setTank] = useState(''), one = list.find((t) => t.id === tank) ?? list[0], goals = targets(c), [to, setTo] = useState(''), goal = goals.length === 1 ? 'todos' : to, [amount, setAmount] = useState(''), [note, setNote] = useState(''), [id, setId] = useState(() => crypto.randomUUID()), [tried, setTried] = useState(false), [done, setDone] = useState(''), [moves, setMoves] = useState<Feed[] | null>(null);
+  const loadMoves = useCallback(async () => { const { data } = await cloud!.from('tonel_movimentos').select('id,tonel,quantidade,data,destino,observacao,por_nome,criado_em,tonel_custos(valor)').eq('curral', c.pen.id).eq('tipo', 'saida').order('data', { ascending: false }).order('criado_em', { ascending: false }).limit(100); if (data) setMoves(data as unknown as Feed[]); }, [c.pen.id]);
+  useEffect(() => { if (c.tanksOn) loadMoves(); }, [loadMoves, c.tanksOn]);
+  const { busy, error, act } = useAction(async () => { await Promise.all([tanks.load(), loadMoves()]); }), kg = parseNum(amount), wrong = !((kg ?? 0) > 0) ? 'Digite quantos quilos.' : kg! > (one?.tem ?? 0) + 0.05 ? `Só tem ${num(one?.tem ?? 0, 0)} kg.` : !goal ? 'Escolha para qual lote foi.' : '';
+  const today = (moves ?? []).filter((m) => m.data === farmDay()).reduce((n, m) => n + Number(m.quantidade), 0);
+  function send(e: FormEvent) {
+    e.preventDefault(); setTried(true); setDone('');
+    if (wrong) return;
+    act(async () => { herdFail((await cloud!.rpc('tonel_mover', { p_id: id, p_tonel: one.id, p_tipo: 'saida', p_quilos: kg, p_data: farmDay(), p_observacao: note.trim(), p_curral: c.pen.id, p_lote: goal === 'todos' ? null : goal })).error); setDone(`${num(kg!, 1)} kg para ${goals.find((g) => g.id === goal)!.name}`); setId(crypto.randomUUID()); setAmount(''); setNote(''); setTo(''); setTried(false); });
+  }
+  if (!tanks.list) return <p className="solo-soft">Carregando.</p>;
+  if (!list.length) return <NoTank c={c} what="silo de ração" />;
+  return <>
+    {done && <Sent><b>Ração registrada</b><p>{done}</p></Sent>}
+    <div className="herd-work">
+      <div className="herd-tanks">{list.map((t) => <button key={t.id} type="button" aria-pressed={one.id === t.id} onClick={() => setTank(t.id)}><Vessel kind="beneficiamento" color={tankOf('beneficiamento').color} level={t.tem / t.capacidade} label={t.nome} /><b>{t.nome}</b><span>Tem {num(t.tem, 0)} kg</span></button>)}</div>
+      {c.herd.launch && <form className="tank-form" onSubmit={send} noValidate>
+        <label>Quanto foi dado (kg)<input id="feed-kg" inputMode="decimal" maxLength={8} autoComplete="off" value={amount} onChange={(e) => { setAmount(e.target.value); setDone(''); }} /></label>
+        {goals.length > 1 && <Choice label="Para quem" list={goals} value={to} onChange={setTo} />}
+        <label>Observação (opcional)<input maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        {tried && wrong && <p className="warn" role="alert">{wrong}</p>}{error && <p className="warn" role="alert">{error}</p>}
+        <button className="primary big" disabled={busy}>{busy ? 'Registrando' : 'Dar ração'}</button>
+      </form>}
+    </div>
+    {moves && moves.length > 0 && <section><h3>Tratos{today > 0 && `, hoje ${num(today, 1)} kg`}</h3><ul className="os-list">{moves.map((m) => <li key={m.id}><div><b>{num(Number(m.quantidade), 1)} kg, {m.destino}</b><span>{[br(m.data), m.observacao, m.por_nome && `por ${m.por_nome}`].filter(Boolean).join(', ')}</span>{c.herd.money && <span>{m.tonel_custos?.valor != null ? money(Number(m.tonel_custos.valor)) : 'Sem preço: informe em Silos e tonéis'}</span>}</div></li>)}</ul><p className="solo-soft">{c.herd.manage ? 'Lançou errado? Abra o silo em Silos e tonéis e exclua a saída.' : c.herd.launch ? 'Lançou errado? Fale com o Editor.' : ''}</p></section>}
+  </>;
+}
+
+const DEST: Record<Milking['destino'], string> = { tanque: 'Tanque', medida: 'Só medição', descarte: 'Descarte' };
+function Milk({ c }: { c: Ctx }) {
+  const tanks = useHerdTanks('leite', c.tanksOn), list = useMemo(() => mineFirst(tanks.list ?? [], c.pen.id), [tanks.list, c.pen.id]), [tank, setTank] = useState(''), one = list.find((t) => t.id === tank) ?? list[0], goals = targets(c), cows = c.herd.animals.filter((a) => a.curral === c.pen.id && a.sexo === 'F' && ['bovino', 'bufalo', 'caprino', 'ovino'].includes(a.especie));
+  const [each, setEach] = useState(false), [to, setTo] = useState(''), goal = goals.length === 1 ? 'todos' : to, [cow, setCow] = useState(''), [turn, setTurn] = useState<Milking['turno']>(() => (new Date().getHours() < 12 ? 'manha' : 'tarde')), [amount, setAmount] = useState(''), [dest, setDest] = useState<Milking['destino'] | ''>(''), [apart, setApart] = useState(false), [id, setId] = useState(() => crypto.randomUUID()), [tried, setTried] = useState(false), [done, setDone] = useState(''), [rows, setRows] = useState<Milking[] | null>(null), [undo, setUndo] = useState<Milking | null>(null);
+  const loadRows = useCallback(async () => { const { data } = await cloud!.from('ordenhas').select('id,animal,lote,data,turno,litros,destino,movimento,por_nome').eq('curral', c.pen.id).gte('data', farmDay(-30)).order('data', { ascending: false }).order('criado_em', { ascending: false }).limit(1000); if (data) setRows(data as Milking[]); }, [c.pen.id]);
+  useEffect(() => { loadRows(); }, [loadRows]);
+  const target = dest || (each || !list.length ? 'medida' : 'tanque'), chosen = cows.find((a) => a.id === cow), stuck = target !== 'tanque' ? [] : each ? (chosen && held(chosen) ? [chosen.numero] : []) : [...cows.filter((a) => held(a) && (goal === 'todos' || a.lote === goal)).map((a) => a.numero), ...c.herd.lots.filter((l) => l.curral === c.pen.id && l.ativo && l.cabecas > 0 && held(l) && (goal === 'todos' || l.id === goal)).map((l) => `lote ${l.nome}`)], q = parseNum(amount);
+  const { busy, error, act } = useAction(async () => { await Promise.all([tanks.load(), loadRows()]); }), wrong = each && !chosen ? 'Escolha a vaca.' : !each && !goal ? 'Escolha o lote.' : !((q ?? 0) > 0) ? 'Digite quantos litros.' : each && stuck.length ? 'Esta vaca está em carência. O leite dela não pode ir para o tanque.' : stuck.length && !apart ? 'Confirme que as vacas em carência foram separadas.' : '';
+  function send(e: FormEvent) {
+    e.preventDefault(); setTried(true); setDone('');
+    if (wrong) return;
+    act(async () => { herdFail((await cloud!.rpc('pecuaria_ordenha', { p_id: id, p_curral: c.pen.id, p_lote: !each && goal !== 'todos' ? goal : null, p_animal: each ? cow : null, p_data: farmDay(), p_turno: turn, p_litros: q, p_destino: target, p_tonel: target === 'tanque' ? one.id : null, p_separadas: apart })).error); setDone(`${num(q!, 1)} litros, ${each ? `vaca ${chosen!.numero}` : goals.find((g) => g.id === goal)!.name}`); setId(crypto.randomUUID()); setAmount(''); setCow(''); setApart(false); setTried(false); });
+  }
+  const days = useMemo(() => { const m = new Map<string, Milking[]>(); for (const r of rows ?? []) m.set(r.data, [...(m.get(r.data) ?? []), r]); return [...m]; }, [rows]), sum = (l: Milking[], d: Milking['destino']) => l.filter((r) => r.destino === d).reduce((n, r) => n + Number(r.litros), 0), who = (r: Milking) => { const a = c.herd.animals.find((x) => x.id === r.animal), l = c.herd.lots.find((x) => x.id === r.lote); return a ? `Vaca ${animalTitle(a)}` : r.animal ? 'Animal que já saiu' : l ? l.nome : 'Curral inteiro'; };
+  if (!tanks.list) return <p className="solo-soft">Carregando.</p>;
+  return <>
+    {done && <Sent><b>Ordenha registrada</b><p>{done}</p></Sent>}
+    {c.herd.launch && <div className="herd-work">
+      {list.length > 0 && <div className="herd-tanks">{list.map((t) => <button key={t.id} type="button" aria-pressed={target === 'tanque' && one.id === t.id} onClick={() => { setTank(t.id); setDest('tanque'); }}><Vessel kind="leite" color={tankOf('leite').color} level={t.tem / t.capacidade} label={t.nome} /><b>{t.nome}</b><span>Tem {num(t.tem / 1.03, 0)} litros</span></button>)}</div>}
+      <form className="tank-form" onSubmit={send} noValidate>
+        {!list.length && <p>Sem tanque de leite criado: a ordenha fica só como medição.</p>}
+        <div className="herd-pick" role="group" aria-label="O que está sendo lançado"><button type="button" aria-pressed={!each} onClick={() => { setEach(false); setDest(''); }}>Do lote<small>Total da ordenha</small></button><button type="button" aria-pressed={each} onClick={() => { setEach(true); setDest(''); }}>De uma vaca<small>Para saber quanto cada uma dá</small></button></div>
+        {each ? <Pick id="milk-cow" label="Qual vaca" placeholder="Número ou nome" none="Nenhuma fêmea com este número neste curral." list={cows.map((a) => ({ id: a.id, name: animalTitle(a), hint: held(a) ? 'Em carência' : kindName(a), also: a.numero }))} value={cow} onChange={setCow} /> : goals.length > 1 && <Choice label="De quem" list={goals} value={to} onChange={setTo} />}
+        <div className="herd-pick" role="group" aria-label="Turno">{(Object.keys(TURNS) as Milking['turno'][]).map((t) => <button type="button" key={t} aria-pressed={turn === t} onClick={() => setTurn(t)}>{TURNS[t]}</button>)}</div>
+        <label>Quantos litros<input id="milk-l" inputMode="decimal" maxLength={8} autoComplete="off" value={amount} onChange={(e) => { setAmount(e.target.value); setDone(''); }} /></label>
+        <div className="herd-pick" role="group" aria-label="Para onde vai o leite">{(Object.keys(DEST) as Milking['destino'][]).filter((d) => d !== 'tanque' || list.length > 0).map((d) => <button type="button" key={d} aria-pressed={target === d} onClick={() => setDest(d)}>{DEST[d]}</button>)}</div>
+        {each && target === 'medida' && list.length > 0 && <small>A medição não entra no tanque, para não contar o mesmo leite duas vezes com o total do lote.</small>}
+        {stuck.length > 0 && <div className="herd-stop" role="alert"><b>Em carência: {stuck.join(', ')}</b><p>{each ? 'Escolha Descarte ou Só medição.' : 'O leite delas não pode ir para o tanque.'}</p>{!each && <label className="check"><input type="checkbox" checked={apart} onChange={(e) => setApart(e.target.checked)} />Separei o leite delas</label>}</div>}
+        {tried && wrong && <p className="warn" role="alert">{wrong}</p>}{error && <p className="warn" role="alert">{error}</p>}
+        <button className="primary big" disabled={busy}>{busy ? 'Registrando' : 'Registrar ordenha'}</button>
+      </form>
+    </div>}
+    {days.length > 0 ? <section><h3>Últimos 30 dias</h3>{days.map(([d, l], i) => <details key={d} className="milk-day" open={i === 0}><summary><b>{d === farmDay() ? 'Hoje' : br(d)}</b><span>{[sum(l, 'tanque') > 0 && `${num(sum(l, 'tanque'), 1)} litros no tanque`, sum(l, 'medida') > 0 && `${num(sum(l, 'medida'), 1)} medidos`, sum(l, 'descarte') > 0 && `${num(sum(l, 'descarte'), 1)} descartados`].filter(Boolean).join(', ')}</span></summary><ul className="os-list">{l.map((r) => <li key={r.id}><div><b>{num(Number(r.litros), 1)} litros, {who(r)}</b><span>{[TURNS[r.turno], r.destino === 'tanque' && !r.movimento ? 'a entrada foi excluída do tanque' : DEST[r.destino].toLowerCase(), r.por_nome && `por ${r.por_nome}`].filter(Boolean).join(', ')}</span></div>{c.herd.manage && <div className="acts"><button className="danger" disabled={busy} onClick={() => setUndo(r)}>Excluir</button></div>}</li>)}</ul></details>)}</section> : rows && !c.herd.launch && <p className="empty">Nenhuma ordenha nos últimos 30 dias.</p>}
+    {undo && <Confirm title="Excluir esta ordenha?" text={`${num(Number(undo.litros), 1)} litros, ${who(undo)}.${undo.movimento ? ' O leite também sai do tanque.' : ''}`} ok="Excluir" onYes={() => act(async () => herdFail((await cloud!.rpc('pecuaria_ordenha_desfazer', { p_id: undo.id })).error))} onClose={() => setUndo(null)} />}
+  </>;
+}
+
+function Money({ c, onOpen }: { c: Ctx; onOpen: (id: string) => void }) {
+  const [from, setFrom] = useState(() => `${farmDay().slice(0, 7)}-01`), [to, setTo] = useState(() => farmDay()), [r, setR] = useState<Costs | null>(null), { error, act } = useAction(async () => {}), ok = !!from && !!to && from <= to;
+  useEffect(() => { let on = true; setR(null); if (ok) act(async () => { const { data, error } = await cloud!.rpc('pecuaria_resumo', { p_curral: c.pen.id, p_de: from, p_ate: to }); herdFail(error); if (on) setR(data as Costs); }); return () => { on = false; }; }, [c.pen.id, from, to]);
+  const total = r ? r.racao + r.remedio + r.diesel : 0, n = countHeads(c.pen.id, c.herd.animals, c.herd.lots).total, cash = (v: number | null) => (v ? money(v) : ''), rows = (r?.animais ?? []).map((x) => ({ ...x, a: c.herd.animals.find((a) => a.id === x.animal), sum: (x.racao ?? 0) + (x.remedio ?? 0) })).sort((a, b) => b.sum - a.sum);
+  return <>
+    <div className="herd-dates"><label>De<input type="date" max={to} value={from} onChange={(e) => setFrom(e.target.value)} /></label><label>Até<input type="date" min={from} max={farmDay()} value={to} onChange={(e) => setTo(e.target.value)} /></label></div>
+    {!ok && <p className="warn">Confira as datas.</p>}{error && <p className="warn" role="alert">{error}</p>}
+    {ok && !r && !error && <p className="solo-soft">Carregando.</p>}
+    {r && <>
+      <dl className="tank-sum herd-sum"><div className="all"><dt>Custo do curral</dt><dd>{money(total)}</dd><dt>{n > 0 && `${money(total / n)} por animal`}</dt></div><div><dt>Ração</dt><dd>{money(r.racao)}</dd><dt>{num(r.racao_kg, 0)} kg</dt></div><div><dt>Medicação</dt><dd>{money(r.remedio)}</dd></div>{r.diesel > 0 && <div><dt>Diesel</dt><dd>{money(r.diesel)}</dd></div>}{r.tanque > 0 && <div><dt>Leite no tanque</dt><dd>{num(r.tanque, 0)} litros</dd><dt>{money(total / r.tanque)} por litro</dt></div>}{r.descarte > 0 && <div><dt>Leite descartado</dt><dd>{num(r.descarte, 0)} litros</dd></div>}{r.vendas > 0 && <div><dt>Vendas de animais</dt><dd>{money(r.vendas)}</dd></div>}</dl>
+      {r.sem_preco > 0 && <p className="warn">{num(r.sem_preco, 0)} kg de ração sem preço. Informe em Silos e tonéis para o custo ficar completo.</p>}
+      {!r.lotes.length && !rows.length && <p className="empty">Nada lançado neste período.</p>}
+      {r.lotes.length > 0 && <section><h3>Por lote</h3><div className="os-sheet"><table><thead><tr><th>Lote</th><th>Ração (kg)</th><th>Ração</th><th>Medicação</th><th>Total</th></tr></thead><tbody>{r.lotes.map((l) => <tr key={l.lote ?? 'todos'}><td>{l.lote ? c.herd.lots.find((x) => x.id === l.lote)?.nome ?? 'Lote' : 'Curral inteiro'}</td><td>{num(l.kg, 0)}</td><td>{cash(l.racao)}</td><td>{cash(l.remedio)}</td><td><b>{money((l.racao ?? 0) + (l.remedio ?? 0))}</b></td></tr>)}</tbody></table></div></section>}
+      {rows.length > 0 && <section><h3>Por animal</h3><p className="solo-soft">O que foi para o lote é dividido entre quem estava nele naquele dia.</p><div className="os-sheet"><table><thead><tr><th>Animal</th><th>Ração (kg)</th><th>Ração</th><th>Medicação</th><th>Leite medido</th><th>Total</th></tr></thead><tbody>{rows.map((x) => <tr key={x.animal}><td>{x.a ? <button onClick={() => onOpen(x.animal)}>{animalTitle(x.a)}</button> : 'Animal que já saiu'}</td><td>{num(x.kg, 1)}</td><td>{cash(x.racao)}</td><td>{cash(x.remedio)}</td><td>{x.litros ? `${num(x.litros, 1)} litros` : ''}</td><td><b>{money(x.sum)}</b></td></tr>)}</tbody></table></div></section>}
+      <p className="solo-soft">Diesel é o que saiu dos tonéis ligados a este curral. Mão de obra não entra nesta conta.</p>
+    </>}
+  </>;
+}
+
+/** Quem pode lançar pelo celular. Só o Editor escolhe. */
+export function HerdCrew({ onNote }: { onNote: (t: string) => void }) {
+  const people = useOperators(true), [list, setList] = useState<string[] | null>(null), load = useCallback(async () => { const { data } = await cloud!.from('pecuaria_equipe').select('usuario'); if (data) setList(data.map((x) => x.usuario)); }, []), { busy, error, act } = useAction(load);
+  useEffect(() => { load(); }, [load]);
+  return <section className="tank-free"><h3>Quem lança pelo celular</h3><p className="solo-soft">O operador marcado vê os animais e registra ração, ordenha, medicação, peso e saúde. Ele não vê custos, não cadastra e não exclui.</p>
+    {error && <p className="warn" role="alert">{error}</p>}
+    {!people || !list ? <p className="solo-soft">Carregando.</p> : !people.length ? <p className="solo-soft">Nenhum operador cadastrado. O administrador cadastra em Usuários da empresa.</p> : <div className="os-team">{people.map((p) => <label key={p.id} className="check"><input type="checkbox" disabled={busy} checked={list.includes(p.id)} onChange={(e) => { const yes = e.target.checked; act(async () => { herdFail((yes ? await cloud!.from('pecuaria_equipe').insert({ usuario: p.id }) : await cloud!.from('pecuaria_equipe').delete().eq('usuario', p.id)).error); onNote(yes ? `${p.nome} já pode lançar na Pecuária.` : `${p.nome} não lança mais na Pecuária.`); }); }} />{p.nome}</label>)}</div>}</section>;
+}
+
+/** Animais de uma área do mapa. */
+export function AreaHerd({ herd, place, onOpen }: { herd: Herd; place: Place; onOpen: (id: string) => void }) {
+  if (!holdsAnimals(place)) return null;
+  const n = countHeads(place.farmId, herd.animals, herd.lots), lots = herd.lots.filter((l) => l.ativo && l.area === place.id), loose = herd.animals.filter((a) => !a.lote && a.area === place.id), total = n.area.get(place.id) ?? 0;
+  return <section className="area-herd"><h3>Animais aqui</h3><p className={place.cabe && total > place.cabe ? 'over' : ''}><b>{countText(total, place.cabe)}</b></p>
+    {(lots.length > 0 || loose.length > 0) && <ul className="list">{lots.map((l) => <li key={l.id}><button onClick={() => onOpen(l.id)}><b>{n.lot.get(l.id) ?? 0}</b><span>{l.nome}</span></button></li>)}{loose.slice(0, 40).map((a) => <li key={a.id}><button onClick={() => onOpen(a.id)}><b>{a.numero}</b><span>{a.nome || kindName(a)}</span></button></li>)}</ul>}</section>;
+}

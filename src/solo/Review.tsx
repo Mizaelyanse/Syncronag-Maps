@@ -48,7 +48,7 @@ export function FieldSelect({ data, value, onChange, label }: { data: Data; valu
   return (
     <select aria-label={label} value={data.fields.some((f) => f.id === value) ? value : ''} onChange={(e) => { if (e.target.value) onChange(e.target.value); }}>
       <option value="">Escolha o talhão</option>
-      {data.farms.length > 1 ? data.farms.map((f) => <optgroup key={f.id} label={f.name}>{own(f.id)}</optgroup>) : own(data.farms[0].id)}
+      {data.farms.length > 1 ? data.farms.filter((f) => f.tipo !== 'curral').map((f) => <optgroup key={f.id} label={f.name}>{own(f.id)}</optgroup>) : own(data.farms[0].id)}
     </select>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { plain } from '../find';
 import { Icon } from '../Icon';
 
-export type Option = { id: string; name: string; hint?: string; /** Também acha por aqui: número da frota, placa, cidade. */ also?: string };
+export type Option = { id: string; name: string; hint?: string; /** Também acha por aqui: número da frota, placa, cidade. */ also?: string; /** Lote ou curral da Pecuária. */ pen?: { curral: string; lote: string | null } };
 /** Procura por qualquer pedaço do nome, do número ou do tipo. Quem começa com o que foi escrito vem primeiro. */
 export function matches(list: Option[], text: string): Option[] {
   const words = plain(text).split(/\s+/).filter(Boolean), t = plain(text);

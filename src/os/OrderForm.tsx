@@ -14,7 +14,7 @@ import { plantingAt } from '../planting';
 import { Flags, useFuel } from './Fuel';
 import { LevelPick } from './Level';
 import { PlacePick } from './PlacePick';
-import { check, firsts, FUEL, HAND, isDraft, kindOfService, LOCAL, tidy, hours, parseNum, SERVICES, span, SPRAY, today, typed, WITH_PRODUCT, type Folder, type Level, type Machine, type Order, type Setup } from './store';
+import { check, firsts, FUEL, MEDICINE, HAND, isDraft, kindOfService, LOCAL, tidy, hours, parseNum, SERVICES, span, SPRAY, today, typed, WITH_PRODUCT, type Folder, type Level, type Machine, type Order, type Setup } from './store';
 
 type Line = { item: string; total: string };
 const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -47,7 +47,7 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
 
   const live = <T extends { id: string; ativo: boolean }>(list: T[], ...keep: (string | null | undefined)[]) => list.filter((x) => x.ativo || keep.includes(x.id));
   const workers = live(setup.workers, edit?.funcionario, ...(edit?.equipe ?? []).map((x) => x.id)), machines = live(setup.machines.filter((m) => m.classe === 'maquina'), edit?.maquina), tools = live(setup.machines.filter((m) => m.classe === 'implemento'), edit?.implemento);
-  const keep = new Set(edit?.ordens_produtos.map((p) => p.item)), products = setup.items.filter((i) => i.categoria !== FUEL && (i.ativo || keep.has(i.id)));
+  const keep = new Set(edit?.ordens_produtos.map((p) => p.item)), products = setup.items.filter((i) => i.categoria !== FUEL && i.categoria !== MEDICINE && (i.ativo || keep.has(i.id)));
   const machine = hand ? undefined : machines.find((m) => m.id === v.maquina), drone = machine?.tipo === 'Drone';
   const time = hours({ inicio: v.inicio, fim: v.fim }), h1 = parseNum(v.h1), h2 = parseNum(v.h2), run = h1 !== null && h2 !== null ? h2 - h1 : null, area = parseNum(v.area) ?? 0;
   const engine = !!machine && !drone, fuel = useFuel(setup.items, setup.barrels, edit)(stage === 'aberta' ? undefined : machine, run);

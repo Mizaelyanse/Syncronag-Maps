@@ -1,6 +1,8 @@
 export type TankKind = 'leite' | 'combustivel' | 'colheita' | 'beneficiamento';
 /** Silo ou tonel que o Editor criou. Diesel em litros, o resto em quilos. */
-export type Tank = { id: string; nome: string; tipo: TankKind; capacidade: number; /** `estoque`: acompanha o saldo de um produto, sem entrada nem saída aqui. */ origem: 'manual' | 'estoque'; ref: string | null; entrou: number; saiu: number; /** Só no diesel: chegou aqui, o administrador é avisado para comprar. */ minimo: number | null; /** Operadores que podem dar saída. */ liberados: string[] | null; criado_em: string };
+export type Tank = { id: string; nome: string; tipo: TankKind; capacidade: number; /** `estoque`: acompanha o saldo de um produto, sem entrada nem saída aqui. */ origem: 'manual' | 'estoque'; ref: string | null; entrou: number; saiu: number; /** Só no diesel: chegou aqui, o administrador é avisado para comprar. */ minimo: number | null; /** Operadores que podem dar saída. */ liberados: string[] | null; criado_em: string; /** Fazenda ou curral dono do custo. */ centro?: string | null };
+/** Fazenda ou curral que pode ser dono de um tonel. */
+export type Center = { id: string; name: string; pen: boolean };
 export type Stocked = { id: string; nome: string; categoria: string; unidade: string; saldo: number };
 export type Move = { id: string; tonel: string; tipo: 'entrada' | 'saida'; quantidade: number; data: string; observacao: string; colheita: string | null; por_nome: string; criado_em: string; /** O operador lançou errado e pediu para excluir. */ exclusao?: { nome: string; em: string; recusou?: string } | null; /** Para qual máquina saiu. */ maquina?: string | null; maquina_nome?: string; /** Armazém, ou lugar da fazenda. */ destino?: string; fornecedor?: string; nota?: string; /** Só ADM e Editor recebem. */ tonel_custos?: { preco: number | null; valor: number | null } | null };
 export type Fleet = { id: string; nome: string; identificacao: string; tipo: string };
@@ -28,8 +30,8 @@ export function fillOf(tank: Tank, stock: Stocked[]): Filled {
   const amount = Math.max(0, tank.origem === 'estoque' ? (k ? (Number(item!.saldo) * k) / (tank.tipo === 'combustivel' ? 0.84 : 1) : 0) : Number(tank.entrou) - Number(tank.saiu));
   return { tank, amount, level: Math.min(1, amount / (Number(tank.capacidade) || 1)), lost };
 }
-/** Diesel no limite ou abaixo dele. */
-export const isLow = (f: Filled) => f.tank.tipo === 'combustivel' && !!f.tank.minimo && !f.lost && f.amount <= Number(f.tank.minimo);
+/** Diesel ou ração no limite ou abaixo dele. */
+export const isLow = (f: Filled) => (f.tank.tipo === 'combustivel' || f.tank.tipo === 'beneficiamento') && !!f.tank.minimo && !f.lost && f.amount <= Number(f.tank.minimo);
 /** Em que se mede cada tipo: diesel em litros, o resto em quilos. */
 export const unitOf = (k: TankKind) => (k === 'combustivel' ? 'litros' : 'kg');
 export const amountOf = (n: number, k: TankKind) => `${Math.round(n).toLocaleString('pt-BR')} ${unitOf(k)}`;
