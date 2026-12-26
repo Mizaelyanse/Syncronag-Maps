@@ -19,7 +19,7 @@ export function CloseOrder({ user, ...p }: Props & { user: User }) {
 function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup: Setup }) {
   // o operador pode ter começado antes do dia programado
   const began = work?.inicio_em ? new Date(Date.parse(work.inicio_em) - 3 * 36e5).toISOString().slice(0, 10) : '';
-  const [end, setEnd] = useState(today()), [meter, setMeter] = useState(''), [worked, setWorked] = useState(''), [tried, setTried] = useState(false);
+  const [end, setEnd] = useState(work?.bracal && began ? began : today()), [meter, setMeter] = useState(''), [worked, setWorked] = useState(''), [tried, setTried] = useState(false);
   const { busy, error, act } = useAction(async () => {});
   // feito antes do dia sem tocar em iniciar: vale a data em que terminou
   const start = began ? (began < o.data ? began : o.data) : end && end < o.data ? end : o.data;
@@ -38,8 +38,8 @@ function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup
   }
   return (
     <form className="os-close" onSubmit={send} noValidate>
-      <p>{field}, {o.tipo.toLowerCase()}, com {teamOf(o).join(', ')}. {began ? `Começou em ${br(start)}.` : `Programada para ${br(o.data)}.`}</p>
-      {work && <p className="os-work"><KindArt kind={work.tipo} hand={work.bracal} color={work.bracal ? HAND_COLOR : kindOf(work.tipo).color} /><span>{work.bracal ? (work.feito >= 100 ? 'Eles marcaram que terminou.' : work.status === 'andando' ? 'Eles ainda não marcaram que terminou. Fechar encerra para eles.' : 'Ninguém iniciou. O serviço sai da lista deles.') : work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `${covers(work) ? `Pintura ${pct(work.feito)} feita.` : 'O operador executou.'} ${work.status === 'andando' ? 'O operador ainda está trabalhando: fechar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
+      <p>{field}, {o.tipo.toLowerCase()}, com {teamOf(o).join(', ')}. {began && !work?.bracal ? `Começou em ${br(start)}.` : `Programada para ${br(o.data)}.`}</p>
+      {work && <p className="os-work"><KindArt kind={work.tipo} hand={work.bracal} color={work.bracal ? HAND_COLOR : kindOf(work.tipo).color} /><span>{work.bracal ? (work.feito >= 100 ? `${work.pediu ?? 'O operador'} pediu para finalizar em ${br(began)}. Confira e feche.` : 'Ninguém pediu para finalizar ainda. Fechar tira o serviço do cronograma deles.') : work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `${covers(work) ? `Pintura ${pct(work.feito)} feita.` : 'O operador executou.'} ${work.status === 'andando' ? 'O operador ainda está trabalhando: fechar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
       <label>Data final<input type="date" min={began ? start : undefined} max={today()} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       {byMeter ? <label>Horímetro final<input inputMode="decimal" maxLength={10} value={meter} placeholder={`Começou em ${num(o.hor_inicial!, 1)}`} onChange={(e) => setMeter(e.target.value)} /></label>
         : <label>Horas trabalhadas{o.equipe?.length ? ' (de cada pessoa)' : ''}<input inputMode="decimal" maxLength={8} value={worked} onChange={(e) => setWorked(e.target.value)} /></label>}

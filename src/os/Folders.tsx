@@ -14,9 +14,10 @@ import { OrderTable, PastTable, type PastActs } from './OrderTable';
 import { Schedule } from './Schedule';
 import { tellOperators } from '../servico/alerts';
 import { Page } from './Page';
+import { BlueFolder } from './PlacePick';
 import { Registers } from './Registers';
 import { Stock } from './Stock';
-import { canCare, monday, firsts, inPeriod, isDraft, LOCAL, teamOf, today, check, hours, money, span, sumCosts, useSetup, type Order } from './store';
+import { canCare, monday, firsts, inPeriod, isDraft, folderOf, placeFolders, teamOf, type Folder, today, check, hours, money, span, sumCosts, useSetup, type Order } from './store';
 import { type Service, type Services } from '../servico/store';
 import './os.css';
 
@@ -48,8 +49,6 @@ export function SoilFolder({ rows, campo, title, season, onBack }: { /** Só as 
   );
 }
 
-/** Pastinha azul, como as do computador. */
-const BlueFolder = () => <svg className="blue-folder" viewBox="0 0 48 40" aria-hidden="true"><path d="M2 7a4 4 0 0 1 4-4h11l5 5h20a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z" fill="#1f6fc4" /><path d="M2 15a3 3 0 0 1 3-3h38a3 3 0 0 1 3 3v18a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z" fill="#55a9f5" /></svg>;
 
 /** Número do talhão, ou o lugar escrito na ordem. */
 const placeIn = (data: Data) => (o: Order) => o.local ?? data.fields.find((x) => x.id === o.campo)?.number ?? 'Excluído';
@@ -74,7 +73,7 @@ function AskRemoval({ order: o, place, onDone, onClose }: { order: Order; place:
 export function OrdersPage({ data, user, orders, every, reload, costs = false, field: first, services, onSee, onNote, onBack }: { data: Data; user: User; onNote: (text: string) => void; /** Só as da safra aberta, para os custos. */ orders: Order[]; /** De todas as safras. */ every: Order[]; reload: () => Promise<void>; /** Já abre nos custos. */ costs?: boolean; field?: string; services: Services; /** Mostra no mapa o que foi pintado. */ onSee: (s: Service) => Promise<void>; onBack: () => void }) {
   const [field, setField] = useState(first), [from, setFrom] = useState(''), [to, setTo] = useState(''), [kind, setKind] = useState('');
   const adm = user.papel === 'ADM', [tab, setTab] = useState<'list' | 'costs'>(costs ? 'costs' : 'list'), { busy, error, act } = useAction(reload), [asking, setAsking] = useState<Order | null>(null), [ok, setOk] = useState<Order | null>(null);
-  const closed = every.filter((o) => !o.aberta), open = every.filter((o) => o.aberta), workOf = (o: Order) => services.list.find((s) => s.ordem === o.id), f = data.fields.find((x) => x.id === field), known = new Set(data.fields.map((x) => x.id));
+  const closed = every.filter((o) => !o.aberta), open = every.filter((o) => o.aberta), workOf = (o: Order) => services.list.find((s) => s.ordem === o.id), f = data.fields.find((x) => x.id === field), known = new Set(data.fields.map((x) => x.id)), places = placeFolders(every);
   const nameOf = placeIn(data), full = (o: Order) => (o.local ? o.local : `talhão ${nameOf(o)}`), asked = adm ? closed.filter((o) => o.exclusao && !o.exclusao.recusou) : [], seasonName = (o: Order) => { const n = data.seasons.find((s) => s.id === seasonOf(data, o))!.name; return /^safr/i.test(n) ? n.toLowerCase() : `safra ${n}`; };
   const answer = (o: Order, yes: boolean) => act(async () => { check((await cloud!.rpc('ordem_decidir_exclusao', { p_id: o.id, p_sim: yes })).error); onNote(yes ? `A OS ${o.numero} foi apagada.` : `Exclusão da OS ${o.numero} recusada. Ela continua no histórico.`); });
   const acts: PastActs = { busy, see: (s) => act(() => onSee(s)), ...(adm ? { decide: (o, yes) => (yes ? setOk(o) : answer(o, false)) } : canCare(user) ? { ask: setAsking, drop: (o) => act(async () => check((await cloud!.rpc('ordem_pedir_exclusao', { p_id: o.id, p_motivo: '' })).error)) } : {}) };
@@ -84,10 +83,10 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
   </>;
   const pick = (id?: string) => { setField(id); setFrom(''); setTo(''); setKind(''); };
   if (field) {
-    const own = closed.filter((o) => (field === GONE ? !known.has(o.campo) && !o.local : field === LOCAL ? !!o.local : o.campo === field)), kinds = [...new Set(own.map((o) => o.tipo))].sort((a, b) => a.localeCompare(b, 'pt-BR')), list = inPeriod(own, from, to).filter((o) => !kind || o.tipo === kind), total = list.reduce((s, o) => s + hours(o), 0), spent = adm ? sumCosts(list).total : 0, waiting = open.filter((o) => o.campo === field).length;
+    const own = closed.filter((o) => (field === GONE ? !known.has(o.campo) && !o.local : folderOf(o) === field)), kinds = [...new Set(own.map((o) => o.tipo))].sort((a, b) => a.localeCompare(b, 'pt-BR')), list = inPeriod(own, from, to).filter((o) => !kind || o.tipo === kind), total = list.reduce((s, o) => s + hours(o), 0), spent = adm ? sumCosts(list).total : 0, waiting = open.filter((o) => folderOf(o) === field).length;
     return (
       <Page icon="file" title="Histórico de OS" back={first ? 'Voltar' : 'Pastas'} onBack={() => (first ? onBack() : pick())}>
-        <h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : field === LOCAL ? 'Outros lugares' : 'Talhões excluídos'}</h2>
+        <h2>{f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : places.find((x) => x.id === field)?.name ?? (field === GONE ? 'Talhões excluídos' : 'Pasta vazia')}</h2>
         <p className="solo-soft">{[f && formatHa(hectares(f.geometry)), times(list.length), total > 0 && `${span(total)} de serviço`, spent > 0 && money(spent)].filter(Boolean).join(', ')}</p>
         {waiting > 0 && <p className="solo-soft">{waiting === 1 ? 'Mais 1 em aberto. Ela entra' : `Mais ${waiting} em aberto. Elas entram`} aqui depois de fechar.</p>}
         {error && <p className="warn" role="alert">{error}</p>}
@@ -97,7 +96,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
       </Page>
     );
   }
-  const farms = data.farms.map((farm) => ({ farm, list: data.fields.filter((x) => x.farmId === farm.id).sort((a, b) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true })) })).filter((g) => g.list.length), lost = closed.filter((o) => !known.has(o.campo) && !o.local).length, away = closed.filter((o) => o.local).length, count = (id: string) => closed.filter((o) => o.campo === id).length;
+  const farms = data.farms.map((farm) => ({ farm, list: data.fields.filter((x) => x.farmId === farm.id).sort((a, b) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true })) })).filter((g) => g.list.length), lost = closed.filter((o) => !known.has(o.campo) && !o.local).length, count = (id: string) => closed.filter((o) => o.campo === id).length;
   const folder = (id: string, name: string, n: number) => <button key={id} disabled={!n} onClick={() => pick(id)}><BlueFolder /><b>{name}</b><small>{n ? times(n) : 'Vazia'}</small></button>;
   return (
     <Page icon="file" title={adm ? 'Ordens de serviço' : 'Histórico de OS'} back="Mapa" onBack={onBack}>
@@ -106,17 +105,32 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
         {error && <p className="warn" role="alert">{error}</p>}
         {asked.length > 0 && <section className="os-asked"><h2>{asked.length === 1 ? '1 exclusão para autorizar' : `${asked.length} exclusões para autorizar`}</h2><ul>{asked.map((o) => <li key={o.id}><p><b>OS {o.numero}, {o.tipo}, {full(o)}</b>{br(o.data)}, {teamOf(o).join(', ')}, {span(hours(o))}</p><p>{o.exclusao!.nome} pediu: {o.exclusao!.motivo}</p><div className="row"><button className="danger" disabled={busy} onClick={() => setOk(o)}>Autorizar</button><button disabled={busy} onClick={() => answer(o, false)}>Recusar</button></div></li>)}</ul></section>}
         {adm && open.length > 0 && <section><h2>{open.length === 1 ? '1 ordem em aberto' : `${open.length} ordens em aberto`}</h2><OrderTable list={open} workOf={workOf} nameOf={nameOf} /></section>}
-        <h2>{adm ? 'Histórico por talhão' : 'Uma pasta por talhão'}</h2><p className="solo-soft">Só as ordens já fechadas. Abra a pasta para ver tudo e procurar por data.</p>
+        <h2>{adm ? 'Histórico por talhão e lugar' : 'Uma pasta por talhão ou lugar'}</h2><p className="solo-soft">Só as ordens já fechadas. Abra a pasta para ver tudo e procurar por data.</p>
         {farms.map(({ farm, list }) => <section key={farm.id}>{farms.length > 1 && <h3>{farm.name}</h3>}<div className="blue-folders">{list.map((x) => folder(x.id, x.number, count(x.id)))}</div></section>)}
-        {away > 0 && <section><div className="blue-folders">{folder(LOCAL, 'Outros lugares', away)}</div></section>}
+        {places.length > 0 && <section><h3>Outros lugares</h3><div className="blue-folders">{places.map((x) => <button key={x.id} onClick={() => pick(x.id)}><BlueFolder /><b>{x.name}</b><small>{[x.n > 0 && times(x.n), x.open > 0 && `${x.open} em aberto`].filter(Boolean).join(', ')}</small></button>)}</div></section>}
         {lost > 0 && <section><div className="blue-folders">{folder(GONE, 'Talhões excluídos', lost)}</div></section>}
-        {!farms.length && !lost && !away && <p className="empty">Nenhum talhão desenhado ainda.</p>}
+        {!farms.length && !lost && !places.length && <p className="empty">Nenhum talhão desenhado ainda.</p>}
       </>}
       {windows}
     </Page>
   );
 }
 const GONE = 'excluidos';
+
+/** O Editor conferiu e ainda falta alguma coisa: volta para o cronograma de quem fez. */
+function GiveBack({ order: o, onSend, onClose }: { order: Order; onSend: (why: string) => Promise<void>; onClose: () => void }) {
+  const [why, setWhy] = useState(''), { busy, error, act } = useAction(async () => {});
+  return (
+    <Modal title={`Devolver para ${firsts(teamOf(o))}?`} onClose={busy ? undefined : onClose}>
+      <form className="tank-form" onSubmit={(e) => { e.preventDefault(); act(async () => { await onSend(why.trim()); onClose(); }); }}>
+        <p>{o.tipo}, {o.local ?? 'OS'} {o.local ? '' : o.numero}. O serviço volta para o cronograma, e a ordem continua aberta.</p>
+        <label>O que falta (opcional)<textarea id="back-why" rows={2} maxLength={200} value={why} placeholder="Falta pregar a última tábua" onChange={(e) => setWhy(e.target.value)} /></label>
+        {error && <p className="warn" role="alert">{error}</p>}
+        <div className="row"><button className="primary" disabled={busy}>{busy ? 'Devolvendo' : 'Devolver'}</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
+      </form>
+    </Modal>
+  );
+}
 
 /** Registro de OS, do Editor: abrir, enviar, acompanhar na tabela e fechar. Fechou, sai daqui e vai para o Histórico. */
 export function RegisterPage({ data, user, every, reload, season, services, spots, onNote, onBack }: { data: Data; user: User; every: Order[]; reload: () => Promise<void>; season: string; services: Services; /** Silos e tonéis, para sugerir onde é o serviço. */ spots: string[]; onNote: (text: string) => void; onBack: () => void }) {
@@ -125,8 +139,8 @@ export function RegisterPage({ data, user, every, reload, season, services, spot
   const nameOf = placeIn(data), old = every.find((o) => !o.aberta && o.numero === fixing?.trim());
   const saved = async (text: string, k?: Kept) => {
     await Promise.all([reload(), services.load()]);
-    setSent(k?.sent ? { title: `Ordem enviada para ${k.to} e registrada`, text: `A OS ${k.numero} fica na tabela até você fechar. Depois ela vai para o Histórico.`, numero: k.numero } : null);
-    if (!k?.sent) onNote(k ? `OS ${k.numero} guardada para ${br(k.dia)}. Falta enviar.` : text);
+    setSent(k?.sent ? { title: `Ordem enviada para ${k.to} e registrada`, text: `A OS ${k.numero} fica na tabela até você fechar. Depois ela vai para ${k.folder ? `a pasta ${k.folder.name}, no Histórico` : 'o Histórico'}.${k.folder?.fresh ? ' A pasta foi criada agora.' : ''}`, numero: k.numero } : null);
+    if (!k?.sent) onNote(k ? `OS ${k.numero} guardada para ${br(k.dia)}. Falta enviar.${k.folder?.fresh ? ` A pasta ${k.folder.name} foi criada no Histórico.` : ''}` : text);
     if (k && !k.sent) { setTab('week'); setFrom(monday(k.dia)); }
     setFixing(null); setForm(null);
   };
@@ -138,24 +152,28 @@ export function RegisterPage({ data, user, every, reload, season, services, spot
     const to = firsts([...new Set(list.flatMap(teamOf))]);
     setSent(list.length === 1 ? { title: `Ordem enviada para ${to} e registrada`, text: `A OS ${list[0].numero} fica na tabela até você fechar.`, numero: list[0].numero } : { title: `Cronograma enviado para ${to}`, text: `${list.length} ordens já estão no celular, separadas por dia e por prioridade.` });
   });
-  if (form) return <Editing data={data} user={user} edit={form.edit} day={form.day} spots={spots} season={season} orders={every} services={services} onCancel={() => setForm(null)} onSaved={saved} />;
+  /** Os braçais que os operadores disseram que acabaram. */
+  const ready = open.map((o) => ({ o, s: workOf(o) })).filter((x): x is { o: Order; s: Service } => !!x.s?.bracal && x.s.feito >= 100), [back, setBack] = useState<{ o: Order; s: Service } | null>(null);
+  if (form) return <Editing data={data} user={user} edit={form.edit} day={form.day} spots={spots} folders={placeFolders(every)} season={season} orders={every} services={services} onCancel={() => setForm(null)} onSaved={saved} />;
   return (
     <Page icon="tool" title="Registro de OS" back="Mapa" onBack={onBack}>
       {sent && <div className="os-sent" role="status"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" /><path d="M14 27l8 8 16-17" /></svg><div><b>{sent.title}</b><p>{sent.text}</p></div><button onClick={() => setSent(null)}>Entendi</button></div>}
       <div className="solo-title">{services.on ? <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'table'} onClick={() => setTab('table')}>Ordens para fechar{open.length > 0 && ` (${open.length})`}</button><button role="tab" aria-selected={tab === 'week'} onClick={() => setTab('week')}>Cronograma da semana</button></div> : <h2>{open.length === 1 ? '1 ordem para fechar' : `${open.length} ordens para fechar`}</h2>}<button className="primary" onClick={() => { setSent(null); setForm({}); }}>Nova OS</button></div>
       {error && <p className="warn" role="alert">{error}</p>}
+      {ready.length > 0 && <section className="os-asked ready"><h2>{ready.length === 1 ? '1 serviço para conferir' : `${ready.length} serviços para conferir`}</h2><ul>{ready.map(({ o, s }) => <li key={o.id}><p><b>{o.tipo}, {o.local ?? `talhão ${nameOf(o)}`}</b>OS {o.numero}, {teamOf(o).join(', ')}</p><p>{s.pediu ?? 'O operador'} pediu para finalizar{s.inicio_em && ` em ${new Date(s.inicio_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`}.</p><div className="row">{services.closeOrder && <button className="primary" disabled={busy} onClick={() => services.closeOrder!(o)}>Conferir e fechar</button>}<button disabled={busy} onClick={() => setBack({ o, s })}>Devolver</button></div></li>)}</ul></section>}
       {services.on && tab === 'week' ? <Schedule orders={every} workOf={workOf} nameOf={nameOf} crops={data.crops} busy={busy} onDay={{ from, set: setFrom }} onAdd={(day) => { setSent(null); setForm({ day }); }} onOpen={(o) => setForm({ edit: o })} onSend={send} /> : <>
         {drafts.length > 0 && <div className="week-send"><p><b>{drafts.length === 1 ? '1 ordem guardada' : `${drafts.length} ordens guardadas`}, falta enviar</b><span>{firsts([...new Set(drafts.flatMap(teamOf))])}</span></p><button className="primary" disabled={busy} onClick={() => send(drafts)}>{busy ? 'Enviando' : 'Enviar tudo'}</button></div>}
         {open.length > 0 ? <OrderTable list={open} workOf={workOf} nameOf={nameOf} fresh={sent?.numero} acts={{ busy, close: services.closeOrder, edit: (o) => setForm({ edit: o }), remove: setRemoving, send: services.on && services.ready ? (o) => (isDraft(o) ? send([o]) : setForm({ edit: o })) : undefined }} /> : <p className="empty">Nenhuma ordem em aberto. Toque em Nova OS{services.on ? ', ou monte a semana no Cronograma' : ''}. As fechadas estão no Histórico de OS.</p>}
         {every.some((o) => !o.aberta) && (fixing === null ? <button className="os-link os-fix" onClick={() => setFixing('')}>Fechou uma OS errada? Corrigir pelo número</button> : <div className="os-when os-fix"><label>Número da OS fechada<input id="os-fix" inputMode="numeric" maxLength={12} autoFocus value={fixing} onChange={(e) => setFixing(e.target.value)} /></label>{old ? <><p>{old.tipo}, {old.local ?? `talhão ${nameOf(old)}`}, {br(old.data)}, {old.funcionario_nome}</p><button disabled={busy} onClick={() => setForm({ edit: old })}>Corrigir</button></> : fixing.trim().length > 5 && <p>Não encontrei uma OS fechada com este número.</p>}<button onClick={() => setFixing(null)}>Cancelar</button></div>)}
       </>}
+      {back && <GiveBack order={back.o} onSend={async (why) => { check((await cloud!.rpc('servico_devolver', { p_id: back.s.id, p_motivo: why })).error); await services.load(); onNote('Serviço devolvido. Ele voltou para o cronograma do operador.'); }} onClose={() => setBack(null)} />}
       {removing && <Confirm title={`Excluir a OS ${removing.numero}?`} text="Ela sai da tabela e do celular do operador, e o que tinha descontado volta para o estoque. Não dá para desfazer. A exclusão fica sinalizada na auditoria, com o seu nome." ok="Excluir OS" onYes={() => act(async () => check((await cloud!.rpc('ordem_excluir', { p_id: removing.id })).error))} onClose={() => setRemoving(null)} />}
     </Page>
   );
 }
 
 /** Tela de lançar ou corrigir, com os cadastros carregados na hora. */
-function Editing({ data, user, season, edit, day, spots, orders, services, onSaved, onCancel }: { data: Data; user: User; season: string; edit?: Order; day?: string; spots: string[]; orders: Order[]; services: Services; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
+function Editing({ data, user, season, edit, day, spots, folders, orders, services, onSaved, onCancel }: { data: Data; user: User; season: string; edit?: Order; day?: string; spots: string[]; folders: Folder[]; orders: Order[]; services: Services; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
   const { setup, failed, load } = useSetup(user);
   /** Cadastro aberto por cima: o que já foi digitado na ordem continua lá. */
   const [aside, setAside] = useState<'cadastros' | 'estoque' | null>(null);
@@ -164,7 +182,7 @@ function Editing({ data, user, season, edit, day, spots, orders, services, onSav
   return (
     <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : 'Registro de OS'} back="Voltar" onBack={onCancel}>
       <p className="solo-soft">Fica na {/^safr/i.test(season) ? season : `safra ${season}`}.</p>
-      {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <OrderForm data={here} setup={setup} day={day} spots={spots} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={onCancel} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} />}
+      {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <OrderForm data={here} setup={setup} day={day} spots={spots} folders={folders} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={onCancel} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} />}
       {aside === 'cadastros' && <Registers user={user} back="Voltar à ordem" onBack={back} />}
       {aside === 'estoque' && <Stock user={user} orders={new Map(orders.map((o) => [o.id, o.numero]))} back="Voltar à ordem" onBack={back} />}
     </Page>

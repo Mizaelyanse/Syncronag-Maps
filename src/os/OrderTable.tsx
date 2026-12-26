@@ -16,7 +16,8 @@ export function OrderTable({ list, workOf, nameOf, fresh, acts }: { list: Order[
   const words = plain(find).split(/\s+/).filter(Boolean);
   const shown = rows.filter((r) => { const all = plain([...Object.values(r.cells), r.o.observacao].join(' ')); return words.every((w) => all.includes(w)); }).sort((a, b) => {
     const by = sort.key === 'data' ? a.o.data.localeCompare(b.o.data) : sort.key === 'horimetro' ? (a.o.hor_inicial ?? -1) - (b.o.hor_inicial ?? -1) : sort.key === 'prioridade' ? (a.o.prioridade ?? 9) - (b.o.prioridade ?? 9) : a.cells[sort.key].localeCompare(b.cells[sort.key], 'pt-BR', { numeric: true });
-    return (sort.down ? -by : by) || (a.o.prioridade ?? 9) - (b.o.prioridade ?? 9) || a.o.numero.localeCompare(b.o.numero);
+    const up = +(b.state.tone === 'ended' && !!b.o.bracal) - +(a.state.tone === 'ended' && !!a.o.bracal); // os que pediram para finalizar vêm primeiro
+    return up || (sort.down ? -by : by) || (a.o.prioridade ?? 9) - (b.o.prioridade ?? 9) || a.o.numero.localeCompare(b.o.numero);
   });
   return <>
     {list.length > 1 && <label className="os-find">Buscar<input id="os-find" type="search" value={find} maxLength={60} placeholder="Talhão, funcionário, serviço, número da OS" onChange={(e) => setFind(e.target.value)} /></label>}

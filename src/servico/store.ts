@@ -17,7 +17,7 @@ import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, w
 import { BLUR, newRun, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita' | 'outro';
-export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Editor escreveu para o operador. */ recado?: string | null; /** Braçal: a pessoa toca em iniciar e em terminei, sem GPS. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
+export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Editor escreveu para o operador. */ recado?: string | null; /** Braçal: sem GPS e sem acompanhamento. A pessoa pede para finalizar, e o Editor fecha. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; /** Braçal: quem pediu para finalizar. */ pediu?: string | null; /** Braçal: por que o Editor devolveu. */ devolvido?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
 export type Spot = { por: string; servico: string; nome: string; lng: number; lat: number; mudou_em: string };
 export const KINDS: { id: Kind; name: string; color: string; hint: string; width: number }[] = [
   { id: 'preparo', name: 'Preparo do solo', color: '#8a5a34', hint: 'Grade, arado, subsolador, calcário', width: 4 },
@@ -39,7 +39,7 @@ export const HAND_COLOR = '#7b5ea7';
 export const colorOf = (s: Service, crops: Crop[]) => (s.bracal ? HAND_COLOR : s.tipo === 'plantio' ? crops.find((c) => c.id === s.cultura)?.color : s.tipo === 'colheita' ? BARE : undefined) ?? kindOf(s.tipo).color;
 
 // o contorno é pesado e não muda: vem uma vez só, e apenas dos que vão ser pintados
-const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,nome,recado,bracal,prioridade,equipe,local,criado_em,inicio_em,fim_em,mudou_em';
+const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,nome,recado,bracal,prioridade,equipe,local,pediu,devolvido,criado_em,inicio_em,fim_em,mudou_em';
 export const isOpen = (s: Service) => s.status !== 'feito';
 const short = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 /** Em que dias foi feito. */
@@ -249,7 +249,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
   /** O que a pessoa tocou no serviço braçal e o servidor ainda não sabe. */
   const [marks, setMarks] = useState<Record<string, Pick<Service, 'status' | 'feito'>>>({});
   const showMarks = () => setMarks(Object.fromEntries(saved.current.endings.filter((e) => e.hand).map((e) => [e.id, { status: e.estado, feito: e.feito }])));
-  /** Braçal: começou ou terminou. Sem internet fica guardado e vai depois. */
+  /** Braçal: pede para finalizar, ou desiste do pedido. Sem internet fica guardado e vai depois. */
   function mark(s: Service, done: boolean) {
     saved.current.endings = [...saved.current.endings.filter((e) => e.id !== s.id), { id: s.id, paint: '', feito: done ? 100 : 0, estado: done ? 'parado' : 'andando', hand: true }];
     keep();

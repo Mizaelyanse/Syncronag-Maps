@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { Modal } from '../Access';
 import type { Crop, Field } from '../types';
 import { isApp } from '../native';
 import { LevelTag } from '../os/Level';
-import { firsts, LEVELS, today } from '../os/store';
+import { firsts, today } from '../os/store';
 import { Icon } from '../Icon';
 import { KindArt } from './Kinds';
 import { covers, titleOf, pct, colorOf, type Service, type Working } from './store';
@@ -18,11 +19,11 @@ const dayName = (d: string) => { const now = today(), t = new Date(`${d}T12:00`)
 const over = (s: Service) => !!s.bracal && s.feito >= 100;
 
 /** Barra de quem trabalha no campo: desenho grande, número do talhão e um botão por vez. */
-export function OperatorBar({ list, fields, crops, working, selected, me, task, onPick, onStart, onStop, onMark }: {
+export function OperatorBar({ list, fields, crops, working, selected, me, task, onPick, onStart, onStop, onMark, onOut }: {
   list: Service[]; fields: Field[]; crops: Crop[]; working: Working | null; selected: string | null; me: string; /** Serviço aberto. */ task: string | null;
-  onPick: (s: Service | null) => void; /** Braçal: começou, ou terminou. */ onMark: (s: Service, done: boolean) => void; onStart: (s: Service) => void; onStop: () => void;
+  /** Abre na lista, ou mostra no mapa. */ onPick: (s: Service | null, map?: boolean) => void; /** Braçal: pede para finalizar, ou desiste do pedido. */ onMark: (s: Service, done: boolean) => void; /** Dar saída nos tonéis liberados. */ onOut?: () => void; onStart: (s: Service) => void; onStop: () => void;
 }) {
-  const [folded, setFolded] = useState(false);
+  const [folded, setFolded] = useState(false), [shut, setShut] = useState<Record<string, boolean>>({}), [asking, setAsking] = useState<Service | null>(null);
   const number = (s: Service) => s.local ?? fields.find((f) => f.id === s.campo)?.number ?? '?', mates = (s: Service) => firsts((s.equipe ?? []).filter((e) => e.id !== me).map((e) => e.nome));
   if (working) {
     const s = working.service, color = colorOf(s, crops);
@@ -39,38 +40,60 @@ export function OperatorBar({ list, fields, crops, working, selected, me, task, 
       </section>
     );
   }
-  const here = selected ? list.filter((s) => s.campo === selected) : [], one = list.find((s) => s.id === task && (s.local ? !here.length : s.campo === selected)) ?? (here.length === 1 ? here[0] : undefined);
+  const here = selected ? list.filter((s) => s.campo === selected) : [], one = here.find((s) => s.id === task) ?? (here.length === 1 ? here[0] : undefined);
+  const dialog = asking && (
+    <Modal title="Pedir para finalizar?" onClose={() => setAsking(null)}>
+      <p>{titleOf(asking)}, {asking.local ?? `talhão ${number(asking)}`}. O Editor recebe o aviso, confere o serviço e fecha a ordem.</p>
+      <div className="row"><button className="primary" onClick={() => { onMark(asking, true); setAsking(null); }}>Sim, terminei</button><button onClick={() => setAsking(null)}>Ainda não</button></div>
+    </Modal>
+  );
+  /** O que dá para fazer com um serviço, igual na lista e no mapa. */
+  const actions = (s: Service, map: boolean) => (over(s)
+    ? <><p className="op-state">Pedido enviado. Falta o Editor conferir e fechar.</p><button onClick={() => onMark(s, false)}>Cancelar pedido</button></>
+    : <>{s.bracal ? <button className="primary go" onClick={() => setAsking(s)}><Done />Finalizar</button> : <button className="go start" onClick={() => onStart(s)}><Play />{s.feito ? 'Continuar' : 'Iniciar'}</button>}{map && !s.local && <button onClick={() => onPick(s, true)}><Icon name="pin" />Ver no mapa</button>}</>);
+  const about = (s: Service) => <>
+    {s.devolvido && !over(s) && <p className="op-note sent-back"><b>O Editor devolveu</b>{s.devolvido}</p>}
+    {s.recado && <p className="op-note"><b>Recado para você</b>{s.recado}</p>}
+  </>;
   if (one) {
-    const busy = one.bracal && one.status === 'andando', with_ = mates(one);
+    const with_ = mates(one);
     return (
-      <section className={`opbar ready${one.local ? ' place' : ''}`} aria-label={`${one.local ?? `Talhão ${number(one)}`}, ${titleOf(one)}`}>
+      <section className="opbar ready" aria-label={`Talhão ${number(one)}, ${titleOf(one)}`}>
         <KindArt kind={one.tipo} hand={one.bracal} color={colorOf(one, crops)} />
         <div className="op-text"><b>{number(one)}</b><span>{titleOf(one)}</span>{one.feito > 0 && covers(one) ? <small>{pct(one.feito)} feito</small> : later(one) && <small className="op-day">Dia {later(one)}</small>}</div>
-        <button className="back" aria-label="Voltar" onClick={() => onPick(null)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
-        {!one.bracal ? <button className="round play" aria-label={one.feito ? 'Continuar o serviço' : 'Iniciar o serviço'} onClick={() => onStart(one)}><Play /></button>
-          : busy ? <button className="round done" aria-label="Terminei o serviço" onClick={() => onMark(one, true)}><Done /></button> : !over(one) && <button className="round play" aria-label="Iniciar o serviço" onClick={() => onMark(one, false)}><Play /></button>}
+        <button className="back" onClick={() => { setFolded(false); onPick(null); }}><Icon name="list" />Lista</button>
         {(one.prioridade || with_) && <p className="op-extra">{one.prioridade && <LevelTag n={one.prioridade} name />}{with_ && <span>Com {with_}</span>}</p>}
-        {one.recado && <p className="op-note"><b>Recado para você</b>{one.recado}</p>}
-        {!one.bracal ? <p className="op-seen">Enquanto você trabalha, a administração vê onde você está. Ao parar, deixa de ver.</p>
-          : busy ? <p className="op-state live">Fazendo. Quando acabar, toque no verde.</p> : over(one) ? <div className="op-finished"><p className="op-state">Terminado. O escritório vai fechar a ordem.</p><button onClick={() => onMark(one, false)}>Ainda não acabou</button></div> : <p className="op-seen">Toque para começar. No fim, toque de novo para avisar que terminou.</p>}
+        {about(one)}
+        <div className="op-acts">{actions(one, false)}</div>
+        {!one.bracal && <p className="op-seen">Enquanto você trabalha, a administração vê onde você está. Ao parar, deixa de ver.</p>}
+        {dialog}
       </section>
     );
   }
   const shown = here.length ? here : list, left = shown.filter((s) => !over(s)).length;
   if (!shown.length) return null;
   if (folded && !here.length) return <section className="opbar folded"><button onClick={() => setFolded(false)}><Icon name="list" />Meu cronograma<b>{left}</b></button></section>;
-  const days = [...new Set(shown.map((s) => dayName(s.dia)))];
+  const days = [...new Set(shown.map((s) => dayName(s.dia)))], now = today(), first = shown.find((s) => s.dia >= now)?.dia;
+  /** Abertos: o que ficou para trás e o próximo dia de serviço. Os outros ficam minimizados. */
+  const isOpen = (d: string, list: Service[]) => !(shut[d] ?? (here.length === 0 && list[0].dia >= now && list[0].dia !== first && !list.some((s) => s.id === task)));
   return (
     <section className="opbar agenda" aria-label="Meu cronograma">
-      <header><h2>{here.length ? `Talhão ${number(here[0])}` : 'Meu cronograma'}</h2><button onClick={() => (here.length ? onPick(null) : setFolded(true))}>{here.length ? 'Ver tudo' : 'Ver o mapa'}</button></header>
-      <div className="op-days">{days.map((d) => (
-        <div key={d}><h3>{d}</h3><ul>{shown.filter((s) => dayName(s.dia) === d).sort((a, b) => +over(a) - +over(b)).map((s) => (
-          <li key={s.id}><button className={`p${s.prioridade ?? 0}${over(s) ? ' over' : ''}`} onClick={() => onPick(s)}>
-            {s.prioridade ? <LevelTag n={s.prioridade} /> : <i className="level" />}<KindArt kind={s.tipo} hand={s.bracal} color={colorOf(s, crops)} />
-            <span className="what"><b>{titleOf(s)}</b><span>{s.local ?? `Talhão ${number(s)}`}</span>{(mates(s) || s.recado) && <small>{[mates(s) && `Com ${mates(s)}`, s.recado && 'Tem recado'].filter(Boolean).join('. ')}</small>}</span>
-            {over(s) ? <span className="end"><Done /></span> : s.status === 'andando' ? <em>Fazendo</em> : s.feito > 0 && covers(s) ? <em>{pct(s.feito)}</em> : null}
-          </button></li>))}</ul></div>))}</div>
-      {shown.some((s) => s.prioridade) && <ul className="level-key">{LEVELS.map((l) => <li key={l.id}><LevelTag n={l.id} name /></li>)}</ul>}
+      <header><h2>{here.length ? `Talhão ${number(here[0])}` : 'Meu cronograma'}<small>{left === 1 ? '1 serviço para fazer' : `${left} serviços para fazer`}</small></h2><button onClick={() => (here.length ? onPick(null) : setFolded(true))}>{here.length ? <><Icon name="list" />Ver tudo</> : <><Icon name="down" />Minimizar</>}</button></header>
+      {onOut && !here.length && <button className="op-tanks inside" onClick={onOut}><Icon name="box" />Dar saída em tonel</button>}
+      <div className="op-days">{days.map((d) => { const of = shown.filter((s) => dayName(s.dia) === d).sort((a, b) => +over(a) - +over(b)), open = isOpen(d, of); return (
+        <div key={d} className="day">
+          <button className="day-head" aria-expanded={open} onClick={() => setShut({ ...shut, [d]: open })}><b>{d}</b>{!open && <span className="dots" aria-hidden="true">{of.slice(0, 6).map((s) => <i key={s.id} className={`p${s.prioridade ?? 0}`} />)}</span>}<span>{of.length}</span><Icon name={open ? 'down' : 'next'} /></button>
+          {open && <ul>{of.map((s) => { const wide = s.id === task; return (
+            <li key={s.id} className={`p${s.prioridade ?? 0}${over(s) ? ' over' : ''}${wide ? ' wide' : ''}`}>
+              <button aria-expanded={wide} onClick={() => onPick(wide ? null : s)}>
+                {s.prioridade && <LevelTag n={s.prioridade} />}<KindArt kind={s.tipo} hand={s.bracal} color={colorOf(s, crops)} />
+                <span className="what"><b>{titleOf(s)}</b><span>{s.local ?? `Talhão ${number(s)}`}</span>{!wide && (s.devolvido && !over(s) ? <small className="returned">Devolvido pelo Editor</small> : s.dia < now ? <small>Era para {s.dia.slice(8)}/{s.dia.slice(5, 7)}</small> : s.recado && <small>Tem recado</small>)}</span>
+                {over(s) ? <em>Pedido enviado</em> : s.feito > 0 && covers(s) ? <em>{pct(s.feito)}</em> : null}
+              </button>
+              {wide && <div className="more">{(s.prioridade || mates(s)) && <p className="op-extra">{s.prioridade && <LevelTag n={s.prioridade} name />}{mates(s) && <span>Com {mates(s)}</span>}</p>}{about(s)}<div className="op-acts">{actions(s, true)}</div></div>}
+            </li>); })}</ul>}
+        </div>); })}</div>
+      {dialog}
     </section>
   );
 }

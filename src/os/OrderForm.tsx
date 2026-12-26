@@ -13,15 +13,16 @@ import { HAND_COLOR, kindOf, useOperators, type Service } from '../servico/store
 import { plantingAt } from '../planting';
 import { Flags, useFuel } from './Fuel';
 import { LevelPick } from './Level';
-import { check, firsts, FUEL, HAND, isDraft, kindOfService, LOCAL, hours, parseNum, SERVICES, span, SPRAY, today, typed, WITH_PRODUCT, type Level, type Machine, type Order, type Setup } from './store';
+import { PlacePick } from './PlacePick';
+import { check, firsts, FUEL, HAND, isDraft, kindOfService, LOCAL, tidy, hours, parseNum, SERVICES, span, SPRAY, today, typed, WITH_PRODUCT, type Folder, type Level, type Machine, type Order, type Setup } from './store';
 
 type Line = { item: string; total: string };
 const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const label = (m: Machine) => `${m.nome}${m.identificacao ? ` (${m.identificacao})` : ''}`;
 
 /** Abre uma ordem, só com o começo. Ao corrigir uma já fechada, mostra também o fim. O servidor dá o número, baixa o estoque e calcula o custo. */
-export type Kept = { /** Foi para o celular, ou ficou no cronograma. */ sent: boolean; numero: string; to: string; dia: string };
-export function OrderForm({ data, setup, field, edit, day, spots, painting, linked, onRegister, onStock, onSaved, onCancel }: { /** Dia tocado no cronograma. */ day?: string; /** Nomes de silos e tonéis, para sugerir o lugar. */ spots: string[]; data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
+export type Kept = { /** Foi para o celular, ou ficou no cronograma. */ sent: boolean; numero: string; to: string; dia: string; /** Pasta do lugar, fora dos talhões. */ folder?: { name: string; fresh: boolean } };
+export function OrderForm({ data, setup, field, edit, day, spots, folders, painting, linked, onRegister, onStock, onSaved, onCancel }: { /** Dia tocado no cronograma. */ day?: string; /** Nomes de silos e tonéis, para sugerir o lugar. */ spots: string[]; /** Pastas de lugares que já existem. */ folders: Folder[]; data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
   const [id] = useState(() => edit?.id ?? crypto.randomUUID());
   const [paintId] = useState(() => crypto.randomUUID());
   const haOf = (c: string) => { const f = data.fields.find((x) => x.id === c); return f ? typed(+hectares(f.geometry).toFixed(1)) : ''; };
@@ -100,6 +101,8 @@ export function OrderForm({ data, setup, field, edit, day, spots, painting, link
     if (v.tipo === 'Outro serviço' && !v.observacao.trim()) return 'Na observação, diga qual foi o serviço.';
     return '';
   }
+  /** A pasta que já existe com este nome, ou uma nova. */
+  const known = outside ? folders.find((f) => plain(f.name) === plain(v.local)) : undefined, place = outside && v.local.trim() ? { name: known?.name ?? tidy(v.local), fresh: !known } : undefined;
   const wrong = problem();
   const flagged = stage === 'aberta' ? [] : fuel.flagged;
   const [asking, setAsking] = useState(false);
@@ -115,13 +118,13 @@ export function OrderForm({ data, setup, field, edit, day, spots, painting, link
       for (const c of crew) if (c.fresh) check((await cloud!.from('ordens_funcionarios').upsert({ id: newId(c.key), nome: c.fresh.nome, cargo: 'Operador', usuario: c.fresh.id }, { ignoreDuplicates: true })).error);
       const ids = crew.map((c) => (c.fresh ? newId(c.key) : c.key));
       const { data: numero, error } = await cloud!.rpc(program ? 'ordem_programar' : 'ordem_salvar', { p_id: id, p_editar: !!edit, ...(program && { p_servico: { id: paintId, tipo: kind, largura: parseNum(largura), operador: crew[0].operator!.id, equipe: hand ? crew.map((c) => c.operator!.id) : [], recado: paint.recado.trim() || null, cultura: kind === 'plantio' ? cultura : null }, p_enviar: sending }), p: {
-        campo: v.campo, safra: data.seasonId, tipo: v.tipo, data: v.data, ...(stage === 'antiga' ? { inicio: v.inicio, fim: v.fim } : { etapa: stage }), ...(stage === 'fechada' && { data_final: v.final, horas: parseNum(v.horas) }), area: hand ? null : area, funcionario: ids[0], equipe: ids.slice(1), bracal: hand || null, prioridade: level, local: outside ? v.local.trim() : null, maquina: (!hand && v.maquina) || null, implemento: (!hand && v.implemento) || null,
+        campo: v.campo, safra: data.seasonId, tipo: v.tipo, data: v.data, ...(stage === 'antiga' ? { inicio: v.inicio, fim: v.fim } : { etapa: stage }), ...(stage === 'fechada' && { data_final: v.final, horas: parseNum(v.horas) }), area: hand ? null : area, funcionario: ids[0], equipe: ids.slice(1), bracal: hand || null, prioridade: level, local: place?.name ?? null, maquina: (!hand && v.maquina) || null, implemento: (!hand && v.implemento) || null,
         hor_inicial: engine ? h1 : null, hor_final: engine && stage !== 'aberta' ? h2 : null, ...fuel.send,
         observacao: v.observacao.trim(), produtos: lines.map((l) => ({ item: l.item, quantidade: parseNum(l.total) })),
       } });
       check(error);
       if (program && sending) tellOperators([paintId]);
-      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program && sending ? ` e enviada para ${goesTo}` : ''}.`, program ? { sent: sending, numero, to: goesTo!, dia: v.data } : undefined);
+      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program && sending ? ` e enviada para ${goesTo}` : ''}.`, program ? { sent: sending, numero, to: goesTo!, dia: v.data, folder: place } : undefined);
     });
   }
   const line = (i: number, patch: Partial<Line>) => setLines((l) => l.map((x, k) => (k === i ? { ...x, ...patch } : x)));
@@ -133,9 +136,9 @@ export function OrderForm({ data, setup, field, edit, day, spots, painting, link
     <form className="os-form sheetless" onSubmit={(e: FormEvent) => { e.preventDefault(); send(!planning); }} noValidate>
       {stage === 'aberta' && <div className="os-style" role="group" aria-label="Tipo de serviço">{([[false, 'Mecanizado', 'Com máquina'], [true, 'Braçal', 'Sem máquina, uma ou mais pessoas']] as const).map(([h, name, hint]) => <button type="button" key={name} aria-pressed={hand === h} disabled={!!linked && linked.status !== 'programado'} onClick={() => { if (hand === h) return; setHand(h); set({ tipo: '', ...(v.campo === LOCAL && { campo: '' }) }); setTeam(v.funcionario ? [v.funcionario] : team); }}><KindArt kind="preparo" hand={h} color={h ? HAND_COLOR : kindOf('preparo').color} /><b>{name}</b><small>{hint}</small></button>)}</div>}
       <fieldset><legend>Serviço</legend>
-        {outside ? <label>Onde<input id="os-local" value={v.local} maxLength={60} list="os-spots" autoFocus placeholder="Silo 2, sede, curral" onChange={(e) => set({ local: e.target.value })} /><datalist id="os-spots">{[...new Set([...spots, ...data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)])].map((x) => <option key={x} value={x} />)}</datalist></label>
+        {outside ? <PlacePick value={v.local} folders={folders} ideas={[...spots, ...data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)]} onChange={(local) => set({ local })} />
           : <label>Talhão<FieldSelect data={data} value={v.campo} label="Talhão" onChange={(campo) => set({ campo, area: haOf(campo) })} /></label>}
-        {hand && stage === 'aberta' && <button type="button" className="os-link" onClick={() => set({ campo: outside ? '' : LOCAL })}>{outside ? 'É em um talhão' : 'Não é em talhão'}</button>}
+        {hand && stage === 'aberta' && <button type="button" className="os-link" onClick={() => set({ campo: outside ? '' : LOCAL })}>{outside ? 'É em um talhão' : 'Outro lugar, fora dos talhões'}</button>}
         {hand ? <div className="os-wide"><span className="os-label">Serviço</span><div className="os-hand">{[...HAND, ...(v.tipo && !HAND.includes(v.tipo) ? [v.tipo] : [])].map((x) => <button type="button" key={x} aria-pressed={v.tipo === x} onClick={() => set({ tipo: x })}>{x}</button>)}</div></div> : <div className="os-wide"><span className="os-label">Serviço</span><div className="sv-kinds os-kinds">{SERVICES.map((g) => <button type="button" key={g.kind} aria-pressed={group === g} onClick={() => { if (group !== g) set({ tipo: g.list[0] }); }}><KindArt kind={g.kind} color={g.kind === 'outro' ? '#6b7280' : kindOf(g.kind).color} /><b>{g.name}</b></button>)}</div></div>}
         {!hand && group && group.list.length > 1 && <label>Qual, exatamente<select {...text('tipo')}>{group.list.map((x) => <option key={x}>{x}</option>)}</select></label>}
         <label>{stage === 'antiga' ? 'Data' : 'Data de início'}<input type="date" max={stage === 'aberta' ? ahead(60) : today()} {...text('data')} /></label>
@@ -188,7 +191,7 @@ export function OrderForm({ data, setup, field, edit, day, spots, painting, link
         <label className="os-wide">Recado para {goesTo ?? 'o operador'} ler antes de iniciar (opcional)<textarea id="recado" rows={3} maxLength={300} value={paint.recado} placeholder="Passe a trincha no meio, como combinamos hoje cedo." onChange={(e) => setPaint({ ...paint, recado: e.target.value })} /></label>
         {!hand && kind !== 'outro' && <label>Largura de trabalho (m)<input inputMode="decimal" maxLength={5} value={largura} onChange={(e) => setPaint({ ...paint, largura: e.target.value })} /></label>}
         {kind === 'plantio' && <label>Cultura<select value={cultura} onChange={(e) => setPaint({ ...paint, cultura: e.target.value })}><option value="" disabled>Escolha a cultura</option>{data.crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
-        <p className="os-wide"><b>Enviar agora</b> manda na hora para {goesTo ?? 'quem você escolher'}. <b>Guardar no cronograma</b> deixa pronta para você enviar tudo de uma vez depois. {hand ? 'No celular, a pessoa toca em iniciar e, no fim, em terminei.' : kind === 'outro' ? 'Este tipo não tem porcentagem: o mapa mostra por onde ele passou.' : width === null ? 'Com a largura no cadastro do implemento ou da máquina, ela já vem preenchida.' : ''}</p>
+        <p className="os-wide"><b>Enviar agora</b> manda na hora para {goesTo ?? 'quem você escolher'}. <b>Guardar no cronograma</b> deixa pronta para você enviar tudo de uma vez depois. {hand ? 'No celular, a pessoa vê no cronograma e, no fim, pede para finalizar. Quem fecha é você.' : kind === 'outro' ? 'Este tipo não tem porcentagem: o mapa mostra por onde ele passou.' : width === null ? 'Com a largura no cadastro do implemento ou da máquina, ela já vem preenchida.' : ''}</p>
         {list && !list.length && <p className="warn os-wide">Nenhum operador cadastrado. O administrador cadastra em Usuários da empresa.</p>}
       </fieldset>}
       <Flags list={flagged} />

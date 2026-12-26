@@ -418,6 +418,17 @@ async function main() {
   check('cronograma: guardar não manda', (await recebeu()) === 0 && (await guarda(tec, crypto.randomUUID())).s >= 400 && (await call(tec, 'ordens_enviar', { p_ids: semana })).s >= 400);
   check('cronograma: enviar manda tudo, sem duplicar', (await call(ed, 'ordens_enviar', { p_ids: semana })).s < 300 && (await call(ed, 'ordens_enviar', { p_ids: semana })).s < 300 && (await recebeu()) === 2);
   check('cronograma: só o servidor lê os celulares', (await call(adm, 'servicos_avisar', { p_ids: semana })).s >= 400);
+  // braçal: o operador pede para finalizar, e só o Editor fecha ou devolve
+  const missao = (await req(`/rest/v1/servicos?select=id&ordem=eq.${semana[0]}`, { t: ed })).j[0].id, estado = async () => (await req(`/rest/v1/servicos?select=status,feito,devolvido&id=eq.${missao}`, { t: ed })).j[0], fim = (t, n) => call(t, 'servico_enviar', { p_id: missao, p_pintura: '', p_feito: n, p_estado: n ? 'parado' : 'andando' });
+  await fim(tec, 0);
+  check('braçal: não tem início nem acompanhamento', (await estado()).status === 'programado');
+  const chegou = async (t, x) => (await req(`/rest/v1/avisos?select=id&titulo=like.${x}*`, { t })).j.length;
+  check('braçal: o pedido de finalizar avisa só o Editor', (await fim(tec, 100)).s < 300 && (await estado()).feito === 100 && (await chegou(ed, 'Servi')) === 1 && (await chegou(adm, 'Servi')) === 0 && (await chegou(tec, 'Servi')) === 0);
+  check('braçal: só o Editor devolve', (await call(tec, 'servico_devolver', { p_id: missao, p_motivo: 'x' })).s >= 400 && (await call(edB, 'servico_devolver', { p_id: missao, p_motivo: 'x' }), (await estado()).feito === 100) && (await call(ed, 'servico_devolver', { p_id: missao, p_motivo: 'Falta varrer' })).s < 300 && (await estado()).devolvido === 'Falta varrer');
+  // saída errada: o operador pede, o Editor autoriza, e a quantidade volta
+  const saida = (await req('/rest/v1/tonel_movimentos?select=id&tipo=eq.saida&quantidade=eq.10', { t: tec })).j[0].id, some = (t) => call(t, 'tonel_pedir_exclusao', { p_id: saida }), aceita = (t) => call(t, 'tonel_decidir_exclusao', { p_id: saida, p_sim: true }), saiu = async () => (await tonel(ed)).j[0].saiu;
+  check('tonéis: só quem lançou pede para excluir', (await some(adm)).s >= 400 && (await some(edB)).s >= 400 && (await some(tec)).s < 300 && (await saiu()) === 2610);
+  check('tonéis: o Editor autoriza, e a quantidade volta', (await aceita(tec)).s >= 400 && (await aceita(adm)).s >= 400 && (await aceita(ed)).s < 300 && (await saiu()) === 2600);
   for (const id of semana) await call(ed, 'ordem_excluir', { p_id: id });
   check('cronograma: excluir tira do celular', (await recebeu()) === 0);
   await call(ed, 'colheita_excluir', { p_id: col });

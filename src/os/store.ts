@@ -4,6 +4,7 @@ import { hasPlugin } from '../pluginCatalog';
 import { canEdit } from '../roles';
 import type { User } from '../session';
 import { ordersKey, read, write } from '../storage';
+import { plain } from '../find';
 import { pct } from '../servico/paint';
 import type { Kind, Service } from '../servico/store';
 
@@ -179,7 +180,24 @@ export const monday = (day: string) => plus(day, -((new Date(`${day}T12:00`).get
 export function stateOf(o: Order, work: Service | undefined): { text: string; tone: 'draft' | 'wait' | 'now' | 'ended' | 'none' } {
   if (!work && isDraft(o)) return { text: 'Guardada, falta enviar', tone: 'draft' };
   if (!work) return { text: 'Sem missão no celular', tone: 'none' };
-  if (work.bracal && work.feito >= 100) return { text: 'Terminada, pode fechar', tone: 'ended' };
+  if (work.bracal) return work.feito >= 100 ? { text: `${work.pediu ? firsts([work.pediu]) : 'Operador'} pediu para finalizar`, tone: 'ended' } : { text: 'Enviada, esperando finalizar', tone: 'wait' };
   const done = work.tipo !== 'outro' ? ` ${work.feito ? pct(work.feito) : 'menos de 1%'}` : '';
   return work.status === 'programado' ? { text: 'Enviada, esperando iniciar', tone: 'wait' } : work.status === 'andando' ? { text: `Fazendo agora${done && `,${done}`}`, tone: 'now' } : { text: `Parou${done && ` em${done}`}, pode fechar`, tone: 'ended' };
 }
+
+/** Em que pasta do histórico a ordem fica: a do talhão, ou a do lugar. "Curral" e "curral" são a mesma. */
+export const folderOf = (o: Pick<Order, 'campo' | 'local'>) => (o.local ? `${LOCAL}:${plain(o.local)}` : o.campo);
+export type Folder = { id: string; name: string; /** Fechadas, dentro da pasta. */ n: number; open: number };
+/** As pastas dos lugares fora dos talhões, criadas quando a primeira ordem usa o nome. */
+export function placeFolders(orders: Order[]): Folder[] {
+  const map = new Map<string, Folder>();
+  for (const o of [...orders].reverse()) {
+    if (!o.local) continue;
+    const id = folderOf(o), f = map.get(id) ?? { id, name: tidy(o.local), n: 0, open: 0 };
+    if (o.aberta) f.open++; else f.n++;
+    map.set(id, f);
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
+}
+/** Sem espaço sobrando e com a primeira letra maiúscula. */
+export const tidy = (v: string) => { const t = v.trim().replace(/\s+/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };

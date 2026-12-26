@@ -11,14 +11,17 @@ import { useOperators } from '../servico/store';
 import { tankFail } from './useTanks';
 import { Vessel } from './Vessel';
 
-type Tanks = { list: Tank[]; stock: Stocked[]; load: () => Promise<void> };
+type Tanks = { list: Tank[]; stock: Stocked[]; asked: Move[]; load: () => Promise<void> };
 /** O Editor cria os tonéis e registra o que entra e o que sai. O administrador vê no painel dele. */
 export function TanksPage({ tanks, onNote, onBack }: { tanks: Tanks; onNote: (t: string) => void; onBack: () => void }) {
-  const [form, setForm] = useState<{ tank?: Tank } | null>(null), [open, setOpen] = useState<string | null>(null), one = tanks.list.find((t) => t.id === open);
+  const [form, setForm] = useState<{ tank?: Tank } | null>(null), [open, setOpen] = useState<string | null>(null), one = tanks.list.find((t) => t.id === open), { busy, error, act } = useAction(tanks.load);
+  const decide = (m: Move, yes: boolean) => act(async () => { tankFail((await cloud!.rpc('tonel_decidir_exclusao', { p_id: m.id, p_sim: yes })).error); onNote(yes ? `Saída excluída. ${kilos(Number(m.quantidade))} voltaram para o tonel.` : 'Pedido recusado. A saída continua valendo.'); });
   return (
     <Page icon="box" title="Silos e tonéis" back={one ? 'Todos' : 'Mapa'} onBack={() => (one ? setOpen(null) : onBack())}>
       {one ? <OneTank key={one.id} tank={one} tanks={tanks} onNote={onNote} onEdit={() => setForm({ tank: one })} onGone={() => setOpen(null)} /> : <>
         <div className="solo-title"><div><h2>Silos e tonéis</h2><p className="solo-soft">O que você criar aqui aparece no painel do administrador. Toque em um para dar entrada ou saída.</p></div><button className="primary" onClick={() => setForm({})}>Adicionar</button></div>
+        {error && <p className="warn" role="alert">{error}</p>}
+        {tanks.asked.length > 0 && <section className="os-asked"><h2>{tanks.asked.length === 1 ? '1 saída para excluir' : `${tanks.asked.length} saídas para excluir`}</h2><ul>{tanks.asked.map((m) => { const t = tanks.list.find((x) => x.id === m.tonel), d = t && DENSITY[t.tipo]; return <li key={m.id}><p><b>{kilos(Number(m.quantidade))}{d && `, cerca de ${Math.round(Number(m.quantidade) / d).toLocaleString('pt-BR')} litros`}, {t?.nome}</b>{br(m.data)}{m.observacao && `, ${m.observacao}`}</p><p>{m.exclusao!.nome} lançou errado e pediu para excluir. Se autorizar, a quantidade volta para o tonel.</p><div className="row"><button className="primary" disabled={busy} onClick={() => decide(m, true)}>Autorizar</button><button disabled={busy} onClick={() => decide(m, false)}>Recusar</button></div></li>; })}</ul></section>}
         {tanks.list.length ? <div className="silos big">{tanks.list.map((t) => <TankCard key={t.id} filled={fillOf(t, tanks.stock)} onOpen={() => setOpen(t.id)} />)}</div> : <p className="empty">Nenhum ainda. Enquanto não houver, o painel do administrador fica sem esta parte.</p>}
       </>}
       {form && <TankForm key={form.tank?.id ?? 'novo'} tank={form.tank} stock={tanks.stock} reload={tanks.load} onClose={() => setForm(null)} />}

@@ -6,7 +6,7 @@ import { docProblem, formatDoc, formatPhone } from '../src/doc';
 import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { isPerennial, patched, plantingAt } from '../src/planting';
-import { flags, hours, parseNum, sumCosts, firsts, monday, inPeriod, stateOf, type Order } from '../src/os/store';
+import { flags, hours, parseNum, sumCosts, firsts, monday, inPeriod, stateOf, placeFolders, folderOf, tidy, type Order } from '../src/os/store';
 import { leading } from '../src/num';
 import { every } from '../src/cloud';
 import { daysLeft, satelliteSources } from '../src/satellite';
@@ -464,9 +464,18 @@ test('cronograma: a semana começa na segunda, e a equipe aparece junta', () => 
   assert.deepEqual(['2026-12-28', '2026-12-26', '2027-01-03', '2026-03-01'].map(monday), ['2026-12-28', '2026-12-21', '2026-12-28', '2026-02-23']);
   assert.deepEqual([firsts([]), firsts(['Ana Reis']), firsts(['Ana Reis', 'Oto Lima', 'Leo'])], ['', 'Ana', 'Ana, Oto e Leo']);
   const o: any = { aberta: true, missao: {}, enviada_em: null }, s = (x: any): any => ({ tipo: 'outro', bracal: true, feito: 0, status: 'programado', ...x });
-  assert.deepEqual([stateOf(o, undefined).tone, stateOf({ ...o, enviada_em: 'x' }, undefined).tone, stateOf(o, s({})).tone, stateOf(o, s({ status: 'andando' })).tone, stateOf(o, s({ status: 'parado', feito: 100 })).tone], ['draft', 'none', 'wait', 'now', 'ended']);
+  assert.deepEqual([stateOf(o, undefined).tone, stateOf({ ...o, enviada_em: 'x' }, undefined).tone, stateOf(o, s({})).tone, stateOf(o, s({ status: 'andando', bracal: null, tipo: 'preparo' })).tone, stateOf(o, s({ status: 'parado', feito: 100, pediu: 'Oto Lima' })).tone], ['draft', 'none', 'wait', 'now', 'ended']);
 });
 test('diesel baixo: só no diesel, e só com limite', () => {
   const low = (x: any) => isLow(fillOf({ id: 'a', nome: 'A', tipo: 'combustivel', capacidade: 5000, origem: 'manual', ref: null, entrou: 1000, saiu: 100, minimo: 900, liberados: null, criado_em: '', ...x } as any, []));
   assert.deepEqual([low({}), low({ minimo: 899 }), low({ minimo: null }), low({ tipo: 'leite' })], [true, false, false, false]);
+});
+
+test('pastas de lugar: o mesmo nome é a mesma pasta, com ou sem maiúscula', () => {
+  const o = (local: string | null, aberta = false): any => ({ campo: local ? 'local' : 'f1', local, aberta });
+  const f = placeFolders([o('Silo 10'), o('curral ', true), o('Curral'), o(null), o('Silo 2')]);
+  assert.deepEqual(f.map((x) => [x.name, x.n, x.open]), [['Curral', 1, 1], ['Silo 2', 1, 0], ['Silo 10', 1, 0]]);
+  assert.equal(folderOf(o('CURRAL')), f[0].id);
+  assert.equal(folderOf(o(null)), 'f1');
+  assert.equal(tidy('  casa   de  máquinas '), 'Casa de máquinas');
 });

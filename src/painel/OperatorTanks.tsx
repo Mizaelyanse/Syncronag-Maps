@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useAction } from '../Access';
+import { Confirm, useAction } from '../Access';
 import { cloud } from '../cloud';
 import { parseNum } from '../num';
 import { Page } from '../os/Page';
-import { DENSITY, fillOf, kilos, tankOf, type Move, type Tank } from './tanks';
+import { DENSITY, fillOf, kilos, tankOf, waiting, type Move, type Tank } from './tanks';
 import { tankFail } from './useTanks';
 import { Vessel } from './Vessel';
 
@@ -20,8 +20,15 @@ export function OperatorTanks({ list, load, onBack }: { list: Tank[]; load: () =
 
 function Out({ tank: t, load }: { tank: Tank; load: () => Promise<void> }) {
   const d = DENSITY[t.tipo], [litres, setLitres] = useState(!!d), [amount, setAmount] = useState(''), [note, setNote] = useState(''), [id, setId] = useState(() => crypto.randomUUID()), [tried, setTried] = useState(false), [done, setDone] = useState(''), [mine, setMine] = useState<Move[]>([]), f = fillOf(t, []);
-  const fetchMine = useCallback(async () => { const { data } = await cloud!.from('tonel_movimentos').select('id,quantidade,observacao,criado_em').eq('tonel', t.id).order('criado_em', { ascending: false }).limit(5); if (data) setMine(data as Move[]); }, [t.id]);
-  useEffect(() => { fetchMine(); }, [fetchMine]);
+  const fetchMine = useCallback(async () => { const { data } = await cloud!.from('tonel_movimentos').select('id,quantidade,observacao,criado_em,exclusao').eq('tonel', t.id).order('criado_em', { ascending: false }).limit(10); if (data) setMine(data as Move[]); }, [t.id]);
+  // quando o Editor responde, a lista muda aqui
+  useEffect(() => {
+    fetchMine();
+    const live = cloud!.channel(`saidas:${t.id}`).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tonel_movimentos', filter: `tonel=eq.${t.id}` }, () => { fetchMine(); }).subscribe();
+    return () => { cloud!.removeChannel(live); };
+  }, [fetchMine, t.saiu]);
+  const [wrongOne, setWrongOne] = useState<Move | null>(null), size = (m: Move) => `${kilos(Number(m.quantidade))}${d ? `, cerca de ${l(Number(m.quantidade))}` : ''}`;
+  const ask = (m: Move, want: boolean) => act(async () => tankFail((await cloud!.rpc('tonel_pedir_exclusao', { p_id: m.id, p_quer: want })).error));
   const { busy, error, act } = useAction(async () => { await Promise.all([load(), fetchMine()]); }), typed = parseNum(amount), kg = typed === null ? null : +(typed * (litres && d ? d : 1)).toFixed(1), l = (n: number) => `${Math.round(n / d!).toLocaleString('pt-BR')} litros`;
   const wrong = !((kg ?? 0) > 0) ? 'Digite quanto saiu.' : kg! > f.amount + 0.05 ? `Só tem ${kilos(f.amount)}${d ? `, cerca de ${l(f.amount)}` : ''}.` : '';
   function send(e: FormEvent) {
@@ -45,6 +52,7 @@ function Out({ tank: t, load }: { tank: Tank; load: () => Promise<void> }) {
       {error && <p className="warn" role="alert">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? 'Registrando' : 'Dar saída'}</button>
     </form>
-    {mine.length > 0 && <section><h3>Suas últimas saídas</h3><ul className="os-list">{mine.map((m) => <li key={m.id}><div><b>{kilos(Number(m.quantidade))}{d && `, cerca de ${l(Number(m.quantidade))}`}</b><span>{new Date(m.criado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}{m.observacao && `, ${m.observacao}`}</span></div></li>)}</ul></section>}
+    {mine.length > 0 && <section><h3>Suas últimas saídas</h3><ul className="op-moves">{mine.map((m) => <li key={m.id}><div><b>{size(m)}</b><span>{new Date(m.criado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}{m.observacao && `, ${m.observacao}`}</span>{waiting(m) && <em>Esperando o Editor autorizar a exclusão</em>}{m.exclusao?.recusou && <em className="no">O Editor não autorizou a exclusão</em>}</div>{waiting(m) ? <button disabled={busy} onClick={() => ask(m, false)}>Cancelar</button> : <button className="danger" disabled={busy} onClick={() => setWrongOne(m)}>Excluir</button>}</li>)}</ul></section>}
+    {wrongOne && <Confirm title="Excluir esta saída?" text={`${size(wrongOne)}. O Editor recebe o pedido. Se ele autorizar, a saída é apagada e a quantidade volta para o tonel.`} ok="Pedir para excluir" onYes={() => ask(wrongOne, true)} onClose={() => setWrongOne(null)} />}
   </>;
 }

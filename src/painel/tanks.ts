@@ -2,7 +2,8 @@ export type TankKind = 'leite' | 'combustivel' | 'colheita' | 'beneficiamento';
 /** Silo ou tonel que o Editor criou. Tudo em quilos. */
 export type Tank = { id: string; nome: string; tipo: TankKind; capacidade: number; /** `estoque`: acompanha o saldo de um produto, sem entrada nem saída aqui. */ origem: 'manual' | 'estoque'; ref: string | null; entrou: number; saiu: number; /** Só no diesel: chegou aqui, o administrador é avisado para comprar. */ minimo: number | null; /** Operadores que podem dar saída. */ liberados: string[] | null; criado_em: string };
 export type Stocked = { id: string; nome: string; categoria: string; unidade: string; saldo: number };
-export type Move = { id: string; tonel: string; tipo: 'entrada' | 'saida'; quantidade: number; data: string; observacao: string; colheita: string | null; por_nome: string; criado_em: string };
+export type Move = { id: string; tonel: string; tipo: 'entrada' | 'saida'; quantidade: number; data: string; observacao: string; colheita: string | null; por_nome: string; criado_em: string; /** O operador lançou errado e pediu para excluir. */ exclusao?: { nome: string; em: string; recusou?: string } | null };
+export const waiting = (m: Move) => !!m.exclusao && !m.exclusao.recusou;
 /** Cada tipo com a sua cor por fora e o que costuma ter dentro. */
 export const TANKS: { id: TankKind; name: string; hint: string; color: string }[] = [
   { id: 'leite', name: 'Leite', hint: 'Tonel branco', color: '#fbf8ef' },
