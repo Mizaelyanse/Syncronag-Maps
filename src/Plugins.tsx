@@ -21,7 +21,7 @@ export function PluginsDialog({ user, canAsk, canUse, uses, phone, onChange, onC
   useEffect(() => { load(); }, []);
   const { busy, error, act } = useAction(load);
   return (
-    <Modal title="Plugins" onClose={onClose}>
+    <Modal title="Plugins" wide onClose={onClose}>
       <ul className="plugins">
         {PLUGINS.filter((p) => p.phone || !phone).map((p) => {
           const active = user.plugins?.includes(p.id), asked = rows?.find((r) => r.plugin === p.id)?.status === 'pedido', use = uses[p.id];
@@ -37,6 +37,8 @@ export function PluginsDialog({ user, canAsk, canUse, uses, phone, onChange, onC
           );
         })}
       </ul>
+      {/* no computador o aviso fica embaixo, para os cartões terem a mesma altura */}
+      <div className="pair-foot"><Pair id="ordens" /></div>
       {error && <p className="warn" role="alert">{error}</p>}
       <div className="row"><button onClick={onClose}>Fechar</button></div>
     </Modal>

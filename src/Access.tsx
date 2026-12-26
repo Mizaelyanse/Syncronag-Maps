@@ -61,10 +61,10 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
   );
 }
 
-export function Modal({ title, onClose, children }: { title: string; onClose?: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children, wide = false }: { title: string; onClose?: () => void; children: ReactNode; /** Janela larga no computador: fecha também no X e clicando fora. */ wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (!ref.current?.open) ref.current?.showModal(); }, []);
-  return <dialog ref={ref} onCancel={(e) => { if (!onClose) e.preventDefault(); }} onClose={() => onClose?.()}><h2>{title}</h2>{children}</dialog>;
+  return <dialog ref={ref} onCancel={(e) => { if (!onClose) e.preventDefault(); }} onClose={() => onClose?.()} className={wide ? 'wide' : undefined} onPointerDown={(e) => { if (!wide || !onClose || e.target !== e.currentTarget) return; const b = e.currentTarget.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) onClose(); }}>{wide && onClose ? <header><h2>{title}</h2><button type="button" aria-label="Fechar" onClick={onClose}><Icon name="close" /></button></header> : <h2>{title}</h2>}{children}</dialog>;
 }
 
 export function PasswordDialog({ forced, onDone, onClose }: { forced: boolean; onDone: () => void; onClose?: () => void }) {
