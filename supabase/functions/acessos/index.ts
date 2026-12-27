@@ -26,16 +26,16 @@ const nomeDe = (plugin: string) => (PAR[plugin] ? `${PLUGINS.ordens} e ${PLUGINS
 // função é o nome; papel é o poder. Mesma lista de src/session.ts
 const FUNCOES = lista<{ papel: string; nome: string }>({
   ADM: { papel: 'ADM', nome: 'administrador' }, TI: { papel: 'ADM', nome: 'TI' },
-  EDITOR: { papel: 'EDITOR', nome: 'editor' },
+  EDITOR: { papel: 'EDITOR', nome: 'escritório' },
   OPERADOR: { papel: 'TECNICO', nome: 'operador' }, TECNICO: { papel: 'TECNICO', nome: 'técnico' }, VISITANTE: { papel: 'TECNICO', nome: 'visitante' },
   SUPORTE: { papel: 'SUPORTE', nome: 'suporte' },
 });
 /** Regras do banco, em 018_visitante_operador.sql. */
-const CHEIO: Record<string, string> = { ADM: '2 administradores', EDITOR: '4 editores', VISITANTE: '4 visitantes com acesso valendo', OPERADOR: '80 operadores' };
+const CHEIO: Record<string, string> = { ADM: '2 administradores', EDITOR: '4 pessoas no Escritório', VISITANTE: '4 visitantes com acesso valendo', OPERADOR: '80 operadores' };
 /** Poderes que o ADM (ou TI) da empresa cria, bloqueia, muda e exclui. ADM e TI são com o suporte. */
 const DA_EMPRESA = ['EDITOR', 'TECNICO'];
 /** Quem já é TI continua; não se cria mais. */
-const SEM_TI = 'A função TI não existe mais. Use Administrador ou Editor.';
+const SEM_TI = 'A função TI não existe mais. Use Administrador ou Escritório.';
 const CATEGORIAS = ['geral', 'pagamento', 'manutencao', 'urgente'];
 const DIAS = 30;
 
@@ -110,7 +110,7 @@ function alertar(titulo: string, corpo: string) {
 /** Confere a senha, contando os erros. Devolve a sessão nova, ou recusa com o motivo. */
 async function conferirSenha(p: Perfil, senha: unknown, agente: string, errado = ERRADO) {
   const { data: t } = await db.from('tentativas').select('espera_ate').eq('usuario', p.id).maybeSingle();
-  const travado = 'Acesso travado por muitas senhas erradas. Peça para liberar: o administrador da empresa libera editores e operadores, e o suporte libera os administradores.';
+  const travado = 'Acesso travado por muitas senhas erradas. Peça para liberar: o administrador da empresa libera o Escritório e os operadores, e o suporte libera os administradores.';
   const espera = (ate: string) => { const min = Math.max(1, Math.ceil((Date.parse(ate) - Date.now()) / 60000)); return `Muitas tentativas. Espere ${min} ${min === 1 ? 'minuto' : 'minutos'}.`; };
   if (t?.espera_ate === 'infinity') throw new Recusa(travado);
   if (t?.espera_ate && Date.parse(t.espera_ate) > Date.now()) throw new Recusa(espera(t.espera_ate));
@@ -753,7 +753,7 @@ async function executar(eu: Perfil, b: any, token: string, agente: string) {
     r = await doCodigo(eu, b);
   }
   else if (EMPRESA.includes(acao)) {
-    // o plugin é pedido por quem usa: o Editor. A auditoria com selo continua com o administrador
+    // o plugin é pedido por quem usa: o Escritório. A auditoria com selo continua com o administrador
     exige(eu.papel === 'ADM' || (eu.papel === 'EDITOR' && acao === 'pedir_plugin'), 'Você não tem permissão para isso.');
     r = await daEmpresa(eu, b);
   } else if (acao === 'definir_logo') {

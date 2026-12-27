@@ -56,7 +56,7 @@ export function SoilFolder({ rows, campo, title, season, onBack }: { /** Só as 
 /** Número do talhão, ou o lugar escrito na ordem. */
 const placeIn = (data: Data) => (o: Order) => o.local ?? data.fields.find((x) => x.id === o.campo)?.number ?? 'Excluído';
 
-/** O Editor diz por quê, e o administrador decide. */
+/** O Escritório diz por quê, e o administrador decide. */
 function AskRemoval({ order: o, place, onDone, onClose }: { order: Order; place: string; onDone: () => Promise<void>; onClose: () => void }) {
   const [why, setWhy] = useState(''), [tried, setTried] = useState(false), { busy, error, act } = useAction(onDone);
   return (
@@ -121,7 +121,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
 }
 const GONE = 'excluidos';
 
-/** O Editor conferiu e ainda falta alguma coisa: volta para o cronograma de quem fez. */
+/** O Escritório conferiu e ainda falta alguma coisa: volta para o cronograma de quem fez. */
 function GiveBack({ order: o, onSend, onClose }: { order: Order; onSend: (why: string) => Promise<void>; onClose: () => void }) {
   const [why, setWhy] = useState(''), { busy, error, act } = useAction(async () => {});
   return (
@@ -136,7 +136,7 @@ function GiveBack({ order: o, onSend, onClose }: { order: Order; onSend: (why: s
   );
 }
 
-/** Registro de OS, do Editor: abrir, enviar, acompanhar na tabela e fechar. Fechou, sai daqui e vai para o Histórico. */
+/** Registro de OS, do Escritório: abrir, enviar, acompanhar na tabela e fechar. Fechou, sai daqui e vai para o Histórico. */
 export function RegisterPage({ data, user, every, reload, season, services, spots, onNote, onHistory, onBack }: { data: Data; user: User; every: Order[]; reload: () => Promise<void>; season: string; services: Services; /** Silos e tonéis, para sugerir onde é o serviço. */ spots: string[]; onNote: (text: string) => void; /** No celular, o histórico fica ao lado. */ onHistory?: () => void; onBack: () => void }) {
   const open = every.filter((o) => o.aberta), [form, setForm] = useState<{ edit?: Order; day?: string } | null>(null), [sent, setSent] = useState<{ title: string; text: string; numero?: string } | null>(null), [removing, setRemoving] = useState<Order | null>(null), [fixing, setFixing] = useState<string | null>(null), { busy, error, act } = useAction(reload);
   const [tab, setTab] = useState<'table' | 'week'>('table'), [from, setFrom] = useState(() => monday(today())), workOf = (o: Order) => services.list.find((s) => s.ordem === o.id), drafts = open.filter((o) => isDraft(o) && !workOf(o));

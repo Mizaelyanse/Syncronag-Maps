@@ -16,7 +16,7 @@ import { tankFail } from './useTanks';
 import { Vessel } from './Vessel';
 
 type Tanks = { list: Tank[]; stock: Stocked[]; asked: Move[]; load: () => Promise<void> };
-/** O Editor cria os tonéis e registra o que entra e o que sai. O administrador vê no painel dele. */
+/** O Escritório cria os tonéis e registra o que entra e o que sai. O administrador vê no painel dele. */
 export function TanksPage({ tanks, crops, centers, here, cattle, places, onNote, onBack }: { tanks: Tanks; /** Nomes das culturas da fazenda. */ crops: string[]; /** Fazendas e currais. */ centers: Center[]; /** A que está aberta no mapa. */ here: string; /** Com a Pecuária, a ração tem preço e aviso. */ cattle: boolean; /** Locais do mapa, para sugerir. */ places: string[]; onNote: (t: string) => void; onBack: () => void }) {
   const [form, setForm] = useState<{ tank?: Tank } | null>(null), [open, setOpen] = useState<string | null>(null), one = tanks.list.find((t) => t.id === open), { busy, error, act } = useAction(tanks.load);
   const known = new Set(centers.map((c) => c.id)), groups = [...centers.map((c) => ({ id: c.id, name: c.pen ? `Curral: ${c.name}` : c.name, list: tanks.list.filter((t) => t.centro === c.id) })), { id: '', name: 'Sem fazenda definida', list: tanks.list.filter((t) => !t.centro || !known.has(t.centro)) }].filter((g) => g.list.length);

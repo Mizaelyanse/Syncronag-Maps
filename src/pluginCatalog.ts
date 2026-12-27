@@ -3,7 +3,7 @@ import type { User } from './session';
 
 export type PluginId = 'trajeto' | 'locais' | 'solo' | 'tv' | 'ordens' | 'estoque' | 'servico' | 'toneis' | 'pecuaria';
 /** Catálogo. Os códigos e nomes se repetem em supabase/functions/acessos. */
-export const PLUGINS: { id: PluginId; name: string; icon: IconName; where: string; /** Aparece na lista do celular. */ phone: boolean; /** Quem usa é o administrador, e não o Editor. */ adm?: boolean; /** Usado pelo administrador e pelo Editor. */ both?: boolean; /** Só funciona junto com este: um ativa o outro. */ pair?: PluginId; text: string; /** O que muda quando há outro ativo. Nenhum depende dele para funcionar. */ mix: string }[] = [
+export const PLUGINS: { id: PluginId; name: string; icon: IconName; where: string; /** Aparece na lista do celular. */ phone: boolean; /** Quem usa é o administrador, e não o Escritório. */ adm?: boolean; /** Usado pelo administrador e pelo Escritório. */ both?: boolean; /** Só funciona junto com este: um ativa o outro. */ pair?: PluginId; text: string; /** O que muda quando há outro ativo. Nenhum depende dele para funcionar. */ mix: string }[] = [
   { id: 'trajeto', name: 'Rotas', icon: 'route', where: 'Computador e celular', phone: true, text: 'Desenhe, importe ou grave andando o trajeto da fazenda.', mix: 'Funciona sozinho.' },
   { id: 'locais', name: 'Locais e áreas especiais', icon: 'pin', where: 'Computador e celular', phone: true, text: 'Marque sede, porteira, mata, represa e área de risco no mapa.', mix: 'Funciona sozinho.' },
   { id: 'solo', name: 'Análise de solo', icon: 'soil', where: 'Computador e celular', phone: true, adm: true, text: 'Envie o laudo em PDF e receba a explicação com gráficos, talhão por talhão.', mix: 'Funciona sozinho.' },

@@ -9,7 +9,7 @@ import { firsts, isDraft, kindOfService, LEVELS, monday, plus, stateOf, teamOf, 
 const short = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
 const week = (d: string) => new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { weekday: 'long' }).replace('-feira', '');
 
-/** A semana em sete colunas. O Editor monta tudo e envia de uma vez. */
+/** A semana em sete colunas. O Escritório monta tudo e envia de uma vez. */
 export function Schedule({ orders, workOf, nameOf, crops, busy, onDay, onAdd, onOpen, onSend }: { orders: Order[]; workOf: (o: Order) => Service | undefined; nameOf: (o: Order) => string; crops: Crop[]; busy: boolean; /** Primeiro dia da semana mostrada. */ onDay: { from: string; set: (d: string) => void }; onAdd: (day: string) => void; onOpen: (o: Order) => void; onSend: (list: Order[]) => void }) {
   const [who, setWho] = useState(''), { from, set } = onDay, days = Array.from({ length: 7 }, (_, i) => plus(from, i)), now = today();
   const people = [...new Set(orders.filter((o) => o.aberta || (o.data >= from && o.data <= days[6])).flatMap(teamOf))].sort((a, b) => a.localeCompare(b, 'pt-BR'));

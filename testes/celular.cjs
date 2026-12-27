@@ -1,4 +1,4 @@
-// O celular do Editor, do administrador e do visitante: nada do menu do computador pode sumir, e cada um só vê o que é dele.
+// O celular do Escritório, do administrador e do visitante: nada do menu do computador pode sumir, e cada um só vê o que é dele.
 // O servidor é de mentira. node testes/celular.cjs [pasta do site]
 const { chromium, devices } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -64,14 +64,14 @@ const ROLES = {
 
   const tests = {
     editor: async () => {
-      const p = await same('editor', PLUGINS, 'Editor');
+      const p = await same('editor', PLUGINS, 'Escritório');
       await p.locator('.more-grid button', { hasText: 'Plugins' }).click();
       check('plugins avisa que é melhor no computador', /computador/.test(await text(p, 'dialog[open]')));
       await p.locator('dialog[open] button', { hasText: 'Abrir assim mesmo' }).click();
       check('e deixa abrir assim mesmo', /Plugins/.test(await text(p, 'dialog[open]')));
       await p.keyboard.press('Escape');
       await tab(p, 'Mapa');
-      check('Editor abre só com o mapa', !(await p.locator('.folha').count()));
+      check('Escritório abre só com o mapa', !(await p.locator('.folha').count()));
       for (const [q, what] of [['.tasks', '.sheet-over'], ['.op-go', '.sheet-over'], ['.op-who', '.sheet-over'], ['.op-nav > button:last-child', '.more-page']]) {
         await p.click(q);
         await p.locator(what).waitFor();
@@ -99,7 +99,7 @@ const ROLES = {
       await p.locator('.sheet-over button', { hasText: 'Sítio Novo' }).click();
       check('troca de fazenda pelo nome', /Sítio Novo/.test(await text(p, '.op-who')));
     },
-    bare: async () => { await same('editor', [], 'Editor sem plugins'); },
+    bare: async () => { await same('editor', [], 'Escritório sem plugins'); },
     adm: async () => {
       const p = await same('adm', PLUGINS, 'Administrador');
       await tab(p, 'Mapa');
@@ -116,7 +116,7 @@ const ROLES = {
       await tab(p, 'Custos');
       check('custos abre', /Ordens de serviço/.test(await text(p, 'dialog[open] h1')));
     },
-    dono: async () => { const p = await same('dono', PLUGINS, 'Administrador sem Editor'); check('sem Editor, o administrador desenha', (await p.locator('.op-go.edit').count()) === 1); },
+    dono: async () => { const p = await same('dono', PLUGINS, 'Administrador sem Escritório'); check('sem Escritório, o administrador desenha', (await p.locator('.op-go.edit').count()) === 1); },
     visitante: async () => {
       const p = await open('visitante');
       await p.locator('.opbar.visit').waitFor();

@@ -18,7 +18,7 @@ import { stayAwake } from './phone';
 import { BLUR, newRun, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita' | 'outro';
-export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Editor escreveu para o operador. */ recado?: string | null; /** Braçal: sem GPS e sem acompanhamento. A pessoa pede para finalizar, e o Editor fecha. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; /** Braçal: quem disse que começou. Só vale em andamento. */ fazendo?: { id: string; nome: string }[] | null; /** Braçal: quem pediu para finalizar. */ pediu?: string | null; /** Braçal: por que o Editor devolveu. */ devolvido?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
+export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Escritório escreveu para o operador. */ recado?: string | null; /** Braçal: sem GPS e sem acompanhamento. A pessoa pede para finalizar, e o Escritório fecha. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; /** Braçal: quem disse que começou. Só vale em andamento. */ fazendo?: { id: string; nome: string }[] | null; /** Braçal: quem pediu para finalizar. */ pediu?: string | null; /** Braçal: por que o Escritório devolveu. */ devolvido?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
 export type Spot = { por: string; servico: string; nome: string; lng: number; lat: number; mudou_em: string };
 export const KINDS: { id: Kind; name: string; color: string; hint: string; width: number }[] = [
   { id: 'preparo', name: 'Preparo do solo', color: '#8a5a34', hint: 'Grade, arado, subsolador, calcário', width: 4 },
@@ -48,7 +48,7 @@ const short = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: 
 export const daysOf = (s: Service) => { if (!s.inicio_em) return s.dia.split('-').reverse().join('/'); const a = short(s.inicio_em), b = short(s.fim_em ?? s.mudou_em); return a === b ? a : `${a} a ${b}`; };
 export const stateOf = (s: Service) => ({ programado: 'Programado', andando: 'Fazendo agora', parado: 'Em espera', feito: 'Encerrado' })[s.status];
 const FAIL: Record<string, string> = {
-  SERVICO_OUTRO: 'Este serviço é de outro operador.', SERVICO_OPERADOR: 'Este operador não tem mais acesso. Escolha outro.', SERVICO_ACESSO: 'Só o administrador e o Editor, com o plugin ativo, podem fazer isto.', SERVICO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SERVICO_LIMITE: 'Há serviços demais em aberto. Encerre ou exclua os antigos.',
+  SERVICO_OUTRO: 'Este serviço é de outro operador.', SERVICO_OPERADOR: 'Este operador não tem mais acesso. Escolha outro.', SERVICO_ACESSO: 'Só o administrador e o Escritório, com o plugin ativo, podem fazer isto.', SERVICO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SERVICO_LIMITE: 'Há serviços demais em aberto. Encerre ou exclua os antigos.',
 };
 type Refused = Error & { /** Foi a internet, e não o servidor. */ offline?: boolean; code?: string };
 export async function call(name: string, args: Record<string, unknown>) {
@@ -164,7 +164,7 @@ export function useServices(user: User | null) {
 }
 export type Services = ReturnType<typeof useServices> & { /** A ordem que mandou este serviço. */ orderOf?: (s: Service) => Order | undefined; /** Fecha a ordem, e a pintura junto. */ closeOrder?: (o: Order) => void; ready?: boolean };
 export type Operator = { id: string; nome: string };
-/** Quem pode receber serviço. Só ADM e Editor recebem a lista. */
+/** Quem pode receber serviço. Só ADM e Escritório recebem a lista. */
 export function useOperators(on: boolean) {
   /** Nulo enquanto não chegou: sem a lista, nada pode ser dado como enviado. */
   const [list, setList] = useState<Operator[] | null>(null);

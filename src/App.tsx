@@ -162,7 +162,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const store = useStore(user);
   const { data, change } = store;
   const { reader } = store;
-  /** O administrador só assiste: mapa em fundo branco e o painel da fazenda. Em empresa sem Editor, ele ainda faz tudo. */
+  /** O administrador só assiste: mapa em fundo branco e o painel da fazenda. Em empresa sem Escritório, ele ainda faz tudo. */
   const watching = user?.papel === 'ADM' && !canEdit(user);
   /** No celular: um ponto do desenho está escolhido, ou a ficha está aberta para mudar. */
   const [picked, setPicked] = useState(false);
@@ -223,7 +223,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     const done = (text?: string) => { TAG = null; window.history.replaceState(null, '', location.pathname); if (text) setToast({ text }); }, id = unpackId(TAG);
     if (!id) return done('Este código não é de um animal.');
     if (!herd.able) return done('Este código é de um animal, e o plugin Pecuária não está ativo para você.');
-    if (!herd.ready) { if (herd.denied) done('Você não está liberado na Pecuária. Peça ao Editor.'); return; }
+    if (!herd.ready) { if (herd.denied) done('Você não está liberado na Pecuária. Peça ao Escritório.'); return; }
     const a = herd.animals.find((x) => x.id === id);
     if (!a) return done('Este animal já teve baixa, ou não é desta empresa.');
     done();
@@ -710,8 +710,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     setToast({ text: `Novo serviço: ${s.local ?? `talhão ${data.fields.find((f) => f.id === s.campo)?.number}`}, ${titleOf(s).toLowerCase()}${s.dia > today() ? `, para ${s.dia.split('-').reverse().join('/')}` : ''}.` });
     if (!working && !panel) pickChore(s, true);
   });
-  // o Editor conferiu e devolveu
-  useArrival(!!operator, !!services.ready, chores.filter((s) => s.devolvido && s.feito < 100).map((s) => `${s.id}:${s.devolvido}`), (keys) => { const s = chores.find((x) => keys.includes(`${x.id}:${x.devolvido}`)); if (s) setToast({ text: `O Editor devolveu um serviço: ${titleOf(s).toLowerCase()}.` }); });
+  // o Escritório conferiu e devolveu
+  useArrival(!!operator, !!services.ready, chores.filter((s) => s.devolvido && s.feito < 100).map((s) => `${s.id}:${s.devolvido}`), (keys) => { const s = chores.find((x) => keys.includes(`${x.id}:${x.devolvido}`)); if (s) setToast({ text: `O Escritório devolveu um serviço: ${titleOf(s).toLowerCase()}.` }); });
   // um serviço só para fazer: já vem aberto na lista. Uma vez por serviço
   const waiting = operator && !working && chores.length === 1 ? chores[0] : null;
   useEffect(() => {
@@ -783,7 +783,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const mapTab = () => { setPanel(null); setSheet(false); if (close) return wholeFarm(); setSelectedId(null); setTimeout(() => map.current?.fit(fields, route, places), 120); };
   const toFinish = orders.list.filter((o) => o.aberta), urgent = toFinish.filter((o) => o.prioridade === 1).length, toCheck = services.list.filter((s) => s.bracal && s.feito >= 100 && isOpen(s)), sick = herd.on ? herd.animals.filter((a) => a.saude !== 'saudavel').length : 0, low = tanks.on ? tanks.list.map((t) => fillOf(t, tanks.stock)).filter(isLow) : [];
   const handsNow = services.boss ? services.list.filter((s) => handsOn(s).length > 0) : [];
-  /** Editor no celular: o que está acontecendo e o que espera por ele, uma linha para cada. */
+  /** Escritório no celular: o que está acontecendo e o que espera por ele, uma linha para cada. */
   const today_: Line[] = handy && edits ? [
     ...nowWorking.slice(0, 4).map((s) => ({ key: s.id, art: <KindArt kind={s.tipo} color={colorOf(s, data.crops)} />, title: `${titleOf(s)}, talhão ${data.fields.find((f) => f.id === s.campo)?.number ?? '?'}`, sub: whoIn(s, services) || 'Sem sinal do celular', end: doneIn(s, s.feito) || undefined, run: () => showWork(s.campo) })),
     ...handsNow.slice(0, 6).map((s) => ({ key: s.id, art: <KindArt kind={s.tipo} hand color={colorOf(s, data.crops)} />, title: `${titleOf(s)}, ${s.local ?? `talhão ${data.fields.find((f) => f.id === s.campo)?.number ?? '?'}`}`, sub: `${firsts(handsOn(s).map((x) => x.nome))} ${handsOn(s).length > 1 ? 'estão' : 'está'} fazendo`, run: canCare(user) ? newOrder : undefined })),
@@ -793,7 +793,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     ...low.map((f) => ({ key: `falta-${f.tank.id}`, art: <Icon name="silo" />, title: `${f.tank.nome} acabando`, sub: `Tem ${amountOf(f.amount, f.tank.tipo)}`, run: () => setPanel('toneis') })),
     ...(sick ? [{ key: 'saude', art: <Icon name="heart" />, title: sick === 1 ? '1 animal em cuidado' : `${sick} animais em cuidado`, sub: 'Pecuária, Saúde', run: () => openHerd('saude') }] : []),
   ] : [], nextDays = handy && edits && !isPen ? upcoming(fields, plantingOf).slice(0, 3) : [];
-  /** Menu de baixo do Editor e do administrador: dois de cada lado, conforme o que a empresa usa. */
+  /** Menu de baixo do Escritório e do administrador: dois de cada lado, conforme o que a empresa usa. */
   const tabs: Tab[] = [
     { id: 'mapa', icon: 'map', label: 'Mapa', run: mapTab },
     isPen && herd.on ? { id: 'pecuaria', icon: 'cow', label: 'Animais', run: () => openHerd('animais') } : watching ? (orders.on ? { id: 'os', icon: 'tool', label: 'Ordens', count: orders.list.filter((o) => o.exclusao && !o.exclusao.recusou).length, run: () => { setOrderField(undefined); setPanel('os'); } } : { id: 'team', icon: 'users', label: 'Usuários', run: () => setPanel('team') }) : canCare(user) ? { id: 'os', icon: 'tool', label: 'Ordens', count: toFinish.length, run: newOrder } : services.manage ? { id: 'servicos', icon: 'tool', label: 'Serviços', run: () => { setPlanning(false); setPanel('servicos'); } } : { id: 'registry', icon: 'home', label: 'Fazendas', run: () => setPanel('registry') },
@@ -809,7 +809,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     if (v) setSelectedId(null);
   }
   const season = data.seasons.find((s) => s.id === data.seasonId)!;
-  // em tela de celular a ficha abre para consulta, e o Editor toca em Editar para mudar
+  // em tela de celular a ficha abre para consulta, e o Escritório toca em Editar para mudar
   const viewOnly = reader || (narrow && !editing);
   // o que acabou de ser criado abre para preencher; o que já existia abre para consulta
   useEffect(() => { setEditing(!!selectedId && sheet && fresh.current === selectedId); fresh.current = null; }, [selectedId, sheet]);
@@ -1094,7 +1094,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
                   </button></li>
                 ))}
               </ul>
-            ) : <p className="empty">{adm && !isApp && store.reader ? 'Nenhum talhão ainda. Quem desenha é o Editor. Você libera um em Usuários da empresa.' : reader ? 'Os talhões ainda não foram desenhados.' : away.length ? 'Nenhum talhão ativo nesta safra.' : 'Nenhum talhão ainda. Use Desenhar ou importe um KML em Arquivo.'}</p>}
+            ) : <p className="empty">{adm && !isApp && store.reader ? 'Nenhum talhão ainda. Quem desenha é o Escritório. Você libera um em Usuários da empresa.' : reader ? 'Os talhões ainda não foram desenhados.' : away.length ? 'Nenhum talhão ativo nesta safra.' : 'Nenhum talhão ainda. Use Desenhar ou importe um KML em Arquivo.'}</p>}
             {!reader && away.length > 0 && <><h3 className="away">Fora desta safra</h3><ul className="list away-list">{away.map((f) => <li key={f.id}><b>{f.number}</b><span>{f.name || formatHa(hectares(f.geometry))}</span><button aria-label={`Ativar o talhão ${f.number}`} onClick={() => { change((d) => setPresent(d, f.id, d.seasonId, true)); setToast({ text: `Talhão ${f.number} ativado nesta safra.`, undo: true }); }}>Ativar</button></li>)}</ul></>}
           </Fold>
         </>}
@@ -1150,7 +1150,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         setTimeout(() => { map.current?.fit([], [], both, 700); herd.showTurn(t); setToast({ text }); }, 120);
       }} />}
       {panel === 'registry' && <Registry herd={withHerd} data={shownData} recorded={recorded} change={change} onNewFarm={() => { setPanel(null); setTimeout(newFarm); }} onOpenFarm={(id) => { setPanel(null); openFarm(id); }} onDeleteFarm={(id) => { setPanel(null); deleteFarm(id); }} onClose={() => setPanel(null)} />}
-      {store.unsent && <AskDialog title="Você tem mudanças que não foram enviadas" text="Agora só o Editor grava nos mapas. Baixe o arquivo com as suas mudanças e passe a quem é Editor, que pode importar em Arquivo." ok="Baixar" run={() => download('mudancas-nao-enviadas.json', 'application/json', JSON.stringify(store.unsent))} onClose={store.forgetUnsent} />}
+      {store.unsent && <AskDialog title="Você tem mudanças que não foram enviadas" text="Agora só o Escritório grava nos mapas. Baixe o arquivo com as suas mudanças e passe a quem é do Escritório, que pode importar em Arquivo." ok="Baixar" run={() => download('mudancas-nao-enviadas.json', 'application/json', JSON.stringify(store.unsent))} onClose={store.forgetUnsent} />}
       {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Talhões desenhados na demonstração deste navegador: ${store.guest.fields.length}. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}
       {dialog && <AskDialog key={dialog.title} {...dialog} onClose={() => setDialog(null)} />}
     </div>

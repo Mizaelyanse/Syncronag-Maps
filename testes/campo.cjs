@@ -109,7 +109,7 @@ function android({ ref, session, user }) {
     check('ícone abre a lista por dia', /Hoje|Ficou para trás/.test(await p.locator('.folha').innerText()));
     check('a tarefa mostra o dia', /Hoje|\d\d\/\d\d/.test(await p.locator('.op-days .when').first().innerText()));
     await p.locator('.op-days .os-folder').first().click();
-    check('a pasta abre o que o Editor preencheu', /Largura de trabalho/.test(await p.locator('dialog[open]').innerText()));
+    check('a pasta abre o que o Escritório preencheu', /Largura de trabalho/.test(await p.locator('dialog[open]').innerText()));
     await p.locator('dialog[open] .primary').click();
     await p.locator('.op-days .job').first().click();
     await p.locator('.op-links .back').click();

@@ -1,4 +1,4 @@
-/* Celular do Editor, do administrador e do visitante. O que é comum com o operador está em servico/operator.css. */
+/* Celular do Escritório, do administrador e do visitante. O que é comum com o operador está em servico/operator.css. */
 
 /* menu de baixo */
 .app.phone-ui:not(.worker) > .op-home > .op-nav { z-index: 8; }

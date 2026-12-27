@@ -11,13 +11,13 @@ import { Vessel } from './Vessel';
 
 /** Este operador pode dar entrada em algum? */
 export const canEnter = (list: Tank[], me: string) => list.some((t) => takesIn(t.tipo) && t.entram?.includes(me));
-/** O operador lança só o que o Editor liberou para ele em cada tonel, e mais nada. */
+/** O operador lança só o que o Escritório liberou para ele em cada tonel, e mais nada. */
 export function OperatorTanks({ me, list, places, load, onBack }: { me: string; list: Tank[]; /** Locais do mapa, para sugerir. */ places: string[]; load: () => Promise<void>; onBack: () => void }) {
   const [open, setOpen] = useState<string | null>(list.length === 1 ? list[0].id : null), one = list.find((t) => t.id === open);
   return (
     <Page icon="box" title={canEnter(list, me) ? 'Entrada e saída' : 'Saída'} back={one && list.length > 1 ? 'Todos' : 'Mapa'} onBack={() => (one && list.length > 1 ? setOpen(null) : onBack())}>
       {one ? <Out key={one.id} me={me} tank={one} places={places} load={load} /> : list.length ? <div className="silos big">{list.map((t) => { const f = fillOf(t, []); return <button key={t.id} className="silo" onClick={() => setOpen(t.id)}><Vessel kind={t.tipo} color={tankOf(t.tipo).color} level={f.level} label={t.nome} /><span className="silo-text"><b>{t.nome}</b>{t.cultura && <span className="crop">{t.cultura}</span>}<strong>{amountOf(f.amount, t.tipo)}</strong></span></button>; })}</div>
-        : <p className="empty">Nenhum tonel liberado para você. Fale com o Editor.</p>}
+        : <p className="empty">Nenhum tonel liberado para você. Fale com o Escritório.</p>}
     </Page>
   );
 }
@@ -27,7 +27,7 @@ function Out({ me, tank: t, places, load }: { me: string; tank: Tank; places: st
   const targets = useTargets(t.tipo, places), [to, setTo] = useState(''), origins = useOrigins(t.id, canIn), [from, setFrom] = useState(noFrom);
   const d = DENSITY[t.tipo], [litres, setLitres] = useState(!!d), [amount, setAmount] = useState(''), [note, setNote] = useState(''), [id, setId] = useState(() => crypto.randomUUID()), [tried, setTried] = useState(false), [done, setDone] = useState(''), [mine, setMine] = useState<Move[]>([]), f = fillOf(t, []);
   const fetchMine = useCallback(async () => { const { data } = await cloud!.from('tonel_movimentos').select('id,tipo,quantidade,observacao,criado_em,exclusao,maquina_nome,destino,origem').eq('tonel', t.id).order('criado_em', { ascending: false }).limit(10); if (data) setMine(data as Move[]); }, [t.id]);
-  // quando o Editor responde, a lista muda aqui
+  // quando o Escritório responde, a lista muda aqui
   useEffect(() => {
     fetchMine();
     const live = cloud!.channel(`saidas:${t.id}`).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tonel_movimentos', filter: `tonel=eq.${t.id}` }, () => { fetchMine(); }).subscribe();
@@ -63,7 +63,7 @@ function Out({ me, tank: t, places, load }: { me: string; tank: Tank; places: st
       {error && <p className="warn" role="alert">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? 'Registrando' : enters ? 'Entrada' : 'Saída'}</button>
     </form>
-    {mine.length > 0 && <section><h3>{canIn ? 'Seus últimos lançamentos' : 'Suas últimas saídas'}</h3><ul className="op-moves">{mine.map((m) => <li key={m.id}><div><b className={canIn ? (m.tipo === 'entrada' ? 'move-in' : 'move-out') : ''}>{canIn && (m.tipo === 'entrada' ? 'Entrou ' : 'Saiu ')}{size(m)}</b><span>{new Date(m.criado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}{m.origem ? `, ${m.origem}` : (m.maquina_nome || m.destino) && `, ${m.maquina_nome || m.destino}`}{m.observacao && `, ${m.observacao}`}</span>{waiting(m) && <em>Esperando o Editor autorizar a exclusão</em>}{m.exclusao?.recusou && <em className="no">O Editor não autorizou a exclusão</em>}</div>{waiting(m) ? <button disabled={busy} onClick={() => ask(m, false)}>Cancelar</button> : <button className="danger" disabled={busy} onClick={() => setWrongOne(m)}>Excluir</button>}</li>)}</ul></section>}
-    {wrongOne && <Confirm title={wrongOne.tipo === 'entrada' ? 'Excluir esta entrada?' : 'Excluir esta saída?'} text={`${size(wrongOne)}. O Editor recebe o pedido. Se ele autorizar, ${wrongOne.tipo === 'entrada' ? 'a entrada é apagada e a quantidade sai do tonel' : 'a saída é apagada e a quantidade volta para o tonel'}.`} ok="Pedir para excluir" onYes={() => ask(wrongOne, true)} onClose={() => setWrongOne(null)} />}
+    {mine.length > 0 && <section><h3>{canIn ? 'Seus últimos lançamentos' : 'Suas últimas saídas'}</h3><ul className="op-moves">{mine.map((m) => <li key={m.id}><div><b className={canIn ? (m.tipo === 'entrada' ? 'move-in' : 'move-out') : ''}>{canIn && (m.tipo === 'entrada' ? 'Entrou ' : 'Saiu ')}{size(m)}</b><span>{new Date(m.criado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}{m.origem ? `, ${m.origem}` : (m.maquina_nome || m.destino) && `, ${m.maquina_nome || m.destino}`}{m.observacao && `, ${m.observacao}`}</span>{waiting(m) && <em>Esperando o Escritório autorizar a exclusão</em>}{m.exclusao?.recusou && <em className="no">O Escritório não autorizou a exclusão</em>}</div>{waiting(m) ? <button disabled={busy} onClick={() => ask(m, false)}>Cancelar</button> : <button className="danger" disabled={busy} onClick={() => setWrongOne(m)}>Excluir</button>}</li>)}</ul></section>}
+    {wrongOne && <Confirm title={wrongOne.tipo === 'entrada' ? 'Excluir esta entrada?' : 'Excluir esta saída?'} text={`${size(wrongOne)}. O Escritório recebe o pedido. Se ele autorizar, ${wrongOne.tipo === 'entrada' ? 'a entrada é apagada e a quantidade sai do tonel' : 'a saída é apagada e a quantidade volta para o tonel'}.`} ok="Pedir para excluir" onYes={() => ask(wrongOne, true)} onClose={() => setWrongOne(null)} />}
   </>;
 }

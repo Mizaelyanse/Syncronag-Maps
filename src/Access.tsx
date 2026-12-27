@@ -168,7 +168,7 @@ const ORDER: Role[] = ['SUPORTE', 'ADM', 'TI', 'EDITOR', 'OPERADOR', 'TECNICO', 
 /** Funções oferecidas a quem cadastra. Técnico é o nome antigo do Operador: continua valendo para quem já tem. */
 export const ROLES_SUPPORT = ['ADM', 'EDITOR', 'OPERADOR', 'VISITANTE'];
 const ROLES_COMPANY = ['EDITOR', 'OPERADOR', 'VISITANTE'];
-const HEADING: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administradores', TI: 'TI', EDITOR: 'Editores', OPERADOR: 'Operadores', TECNICO: 'Técnicos', VISITANTE: 'Visitantes' };
+const HEADING: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administradores', TI: 'TI', EDITOR: 'Escritório', OPERADOR: 'Operadores', TECNICO: 'Técnicos', VISITANTE: 'Visitantes' };
 /** "Aplicativo 1.10.0, desatualizado. Último uso em 24/12/2026" */
 const useOf = (p: Profile) => {
   if (!p.visto_em) return 'Ainda não usou';
@@ -184,7 +184,7 @@ export function RoleSelect({ value, options, full = [], short, ...p }: { value?:
 }
 
 /** Usuários de uma empresa. O suporte cuida de todos; ADM e TI, dos técnicos e visitantes, e pedem as exclusões. */
-export function Users({ me, company, legacy, profiles, reload }: { me: User; company: { codigo: string; nome: string }; /** Só o suporte informa: empresa anterior ao Editor, em que o ADM ainda edita. */ legacy?: boolean; profiles: Profile[]; reload: () => Promise<void> }) {
+export function Users({ me, company, legacy, profiles, reload }: { me: User; company: { codigo: string; nome: string }; /** Só o suporte informa: empresa anterior ao Escritório, em que o ADM ainda edita. */ legacy?: boolean; profiles: Profile[]; reload: () => Promise<void> }) {
   const [adding, setAdding] = useState(false);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [asking, setAsking] = useState<Profile | null>(null);
@@ -232,7 +232,7 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
       {profiles.length > 8 && <input type="search" className="find-user" aria-label="Procurar pessoa" placeholder="Procurar pelo nome ou usuário" value={find} onChange={(e) => setFind(e.target.value)} />}
       {adding && <NewUser company={company} roles={offered.map((id) => ({ id, full: full.includes(id) }))} first={!hasEditor && !full.includes('EDITOR') ? 'EDITOR' : 'OPERADOR'} taken={profiles.map((p) => p.login)} onClose={() => setAdding(false)}
         onDone={async (t) => { setAdding(false); setTicket(t); await Promise.all([reload(), loadAsked()]); }} />}
-      {!own && !hasEditor && <p className="notice">{me.papel === 'ADM' && !canEdit(me) || (support && profiles.length && !legacy) ? 'Ninguém pode editar os mapas agora. Libere uma pessoa como Editor.' : 'Enquanto não houver um Editor, o administrador edita os mapas. Ao liberar o primeiro, só o Editor passa a editar.'}</p>}
+      {!own && !hasEditor && <p className="notice">{me.papel === 'ADM' && !canEdit(me) || (support && profiles.length && !legacy) ? 'Ninguém pode editar os mapas agora. Libere uma pessoa para o Escritório.' : 'Enquanto não houver ninguém no Escritório, o administrador edita os mapas. Ao liberar a primeira pessoa, só o Escritório passa a editar.'}</p>}
       {ORDER.map((f) => {
         const group = profiles.filter((p) => p.funcao === f && match(p));
         return group.length > 0 && (

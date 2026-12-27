@@ -6,11 +6,11 @@ import { NO_CROP_COLOR } from './types';
 import { formatHa, hectares, labelPoint } from './geo';
 import { Icon } from './Icon';
 
-type Props = { field: Field; planting: Effective; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose?: () => void; onNavigate?: () => void; /** Só para o Editor, no celular. */ edit?: { form: () => void; shape: () => void; split: () => void }; /** Partes que vêm de plugins. */ extra?: ReactNode };
+type Props = { field: Field; planting: Effective; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose?: () => void; onNavigate?: () => void; /** Só para o Escritório, no celular. */ edit?: { form: () => void; shape: () => void; split: () => void }; /** Partes que vêm de plugins. */ extra?: ReactNode };
 
 const date = (v?: string) => v?.split('-').reverse().join('/');
 
-/** Ficha do talhão para consulta: de quem não edita, e do Editor no celular, onde um toque sem querer não pode mudar nada. */
+/** Ficha do talhão para consulta: de quem não edita, e do Escritório no celular, onde um toque sem querer não pode mudar nada. */
 export function FieldInfo({ field, planting: p, crop, season, history, onClose, onNavigate, edit, extra }: Props) {
   const ha = hectares(field.geometry);
   const perHa = leading(p.yield);

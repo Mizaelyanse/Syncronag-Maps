@@ -11,7 +11,7 @@ export type Goal = { animal: Animal } | { lot: Lot };
 export const goalName = (g: Goal) => ('animal' in g ? `${kindName(g.animal)} ${animalTitle(g.animal)}` : /^lote\b/i.test(g.lot.nome) ? g.lot.nome : `Lote ${g.lot.nome}`);
 
 /** Um registro novo na ficha do animal ou do lote. */
-export function EventForm({ kind, goal, manage, onSaved, onClose }: { kind: EventKind; goal: Goal; /** O Editor escolhe a data. */ manage: boolean; onSaved: (text: string) => Promise<void>; onClose: () => void }) {
+export function EventForm({ kind, goal, manage, onSaved, onClose }: { kind: EventKind; goal: Goal; /** O Escritório escolhe a data. */ manage: boolean; onSaved: (text: string) => Promise<void>; onClose: () => void }) {
   const lot = 'lot' in goal ? goal.lot : null, meat = 'animal' in goal ? goal.animal.carne_ate : goal.lot.carne_ate, drug = kind === 'medicacao' || kind === 'vacina', [id] = useState(() => crypto.randomUUID()), [v, setV] = useState<Record<string, string>>({ data: farmDay(), saude: 'saudavel', motivo: 'vendido', prenhe: 'sim' }), [item, setItem] = useState(''), [list, setList] = useState<Medicine[] | null>(null), [tried, setTried] = useState(false), { busy, error, act } = useAction(async () => {});
   useEffect(() => { if (drug) cloud!.rpc('medicacoes').then(({ data }) => setList((data as Medicine[] | null) ?? [])); }, [drug]);
   const put = (k: string) => (e: { target: { value: string } }) => setV((o) => ({ ...o, [k]: e.target.value })), n = (k: string) => (v[k]?.trim() ? parseNum(v[k]) : null), chosen = list?.find((m) => m.id === item), q = n('quantidade');

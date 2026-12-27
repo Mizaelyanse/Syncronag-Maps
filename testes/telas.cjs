@@ -153,7 +153,7 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     check('conferir documento está na tela de entrada', await s.locator('.login a', { hasText: 'Conferir documento' }).waitFor({ timeout: 9000 }).then(() => true, () => false));
   };
 
-  // o Editor no celular: a demonstração abre no tamanho do computador e a tela encolhe depois
+  // o Escritório no celular: a demonstração abre no tamanho do computador e a tela encolhe depois
   const touch = async () => {
     const p = await open({ viewport: { width: 1324, height: 800 } });
     await p.click('text=Ver demonstração');
@@ -166,7 +166,7 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     const tap = async (x, y) => { await send('touchStart', x, y); await send('touchEnd'); await p.waitForTimeout(420); };
     await p.waitForTimeout(1200);
     await p.click('.edit-map');
-    check('ferramentas do Editor no celular', (await p.locator('.edit-tools button').count()) >= 6);
+    check('ferramentas do Escritório no celular', (await p.locator('.edit-tools button').count()) >= 6);
     await p.click('.edit-tools >> text=Desenhar talhão');
     for (const [x, y] of [[100, 200], [300, 200], [300, 400], [100, 400]]) await tap(x, y);
     await send('touchStart', 300, 400);

@@ -5,7 +5,7 @@ import { teamOf, type Order } from '../os/store';
 import { br, num } from '../solo/store';
 import { covers, titleOf, type Service } from './store';
 
-/** A ordem como o operador precisa ver: tudo que o Editor preencheu para o trabalho. Preço e custo não entram. */
+/** A ordem como o operador precisa ver: tudo que o Escritório preencheu para o trabalho. Preço e custo não entram. */
 export function TaskOrder({ s, order: o, where, crop, onClose }: { s: Service; /** Vazio quando o serviço foi programado sem ordem, ou ela ainda não chegou. */ order?: Order; where: string; crop?: string; onClose: () => void }) {
   const team = o ? teamOf(o) : (s.equipe ?? []).map((e) => e.nome), note = o?.observacao.trim(), used = o?.ordens_produtos ?? [], week = new Date(`${s.dia}T12:00`).toLocaleDateString('pt-BR', { weekday: 'long' });
   const rows: [string, ReactNode][] = [
@@ -14,7 +14,7 @@ export function TaskOrder({ s, order: o, where, crop, onClose }: { s: Service; /
     ['Área', o?.area != null && covers(s) && `${num(Number(o.area), 1)} ha`], ['Cultura', crop],
     ['Produtos', used.length > 0 && <ul>{used.map((p) => <li key={p.item}>{p.nome}: <b>{num(Number(p.quantidade), 3)} {p.unidade}</b></li>)}</ul>],
     // em "Outro serviço" a observação já é o nome da tarefa
-    ['Observação', note && note !== titleOf(s) && note], ['Recado do Editor', s.recado], ['Devolvido pelo Editor', s.feito < 100 && s.devolvido], ['Programada por', o?.por_nome],
+    ['Observação', note && note !== titleOf(s) && note], ['Recado do Escritório', s.recado], ['Devolvido pelo Escritório', s.feito < 100 && s.devolvido], ['Programada por', o?.por_nome],
   ];
   return (
     <Modal title={o ? `OS ${o.numero}` : 'Detalhes da tarefa'} onClose={onClose}>

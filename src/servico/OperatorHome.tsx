@@ -13,7 +13,7 @@ import './operator.css';
 
 /** O dia da tarefa, junto do nome: "Hoje" ou "28/12". */
 const When = ({ s }: { s: Service }) => <i className="when">{s.dia === today() ? 'Hoje' : s.dia.split('-').reverse().slice(0, 2).join('/')}</i>;
-/** A pasta com a ordem de serviço: trator, implemento, produtos e tudo que o Editor preencheu. */
+/** A pasta com a ordem de serviço: trator, implemento, produtos e tudo que o Escritório preencheu. */
 const Folder = ({ s, onClick }: { s: Service; onClick: () => void }) => <button type="button" className="os-folder" aria-label={`Abrir a OS: ${titleOf(s)}`} onClick={onClick}><Icon name="file" />OS</button>;
 const dayName = (d: string) => { const now = today(), t = new Date(`${d}T12:00`), week = t.toLocaleDateString('pt-BR', { weekday: 'long' }), date = `${d.slice(8)}/${d.slice(5, 7)}`; return d < now ? 'Ficou para trás' : d === now ? `Hoje, ${week}` : `${week[0].toUpperCase()}${week.slice(1)}, ${date}`; };
 /** Braçal, já pedido para finalizar. */
@@ -74,9 +74,9 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
       <div className="op-body">
         {with_ && <p className="op-with">Com {with_}</p>}
         {one.feito > 0 && covers(one) && <><i className="op-bar"><u style={{ width: `${one.feito}%` }} /></i><p className="op-with">{pct(one.feito)} feito</p></>}
-        {one.devolvido && !over(one) && <p className="op-note sent-back"><b>O Editor devolveu</b>{one.devolvido}</p>}
+        {one.devolvido && !over(one) && <p className="op-note sent-back"><b>O Escritório devolveu</b>{one.devolvido}</p>}
         {one.recado && <p className="op-note"><b>Recado para você</b>{one.recado}</p>}
-        {over(one) ? <div className="op-acts"><p className="op-state">Pedido enviado. Falta o Editor conferir e fechar.</p><button onClick={() => onMark(one, 'desiste')}>Cancelar pedido</button></div>
+        {over(one) ? <div className="op-acts"><p className="op-state">Pedido enviado. Falta o Escritório conferir e fechar.</p><button onClick={() => onMark(one, 'desiste')}>Cancelar pedido</button></div>
           : one.bracal && handsOn(one).length > 0 && <p className="op-say live" role="status">{mine(one) ? 'Você está fazendo este serviço. Quando terminar, toque em Finalizar.' : `${firsts(handsOn(one).map((x) => x.nome))} já começou.`}</p>}
         <div className="op-links">
           {at && (onRoute ? <button onClick={() => onRoute(one.campo)}>Como chegar</button> : <a href={`https://www.google.com/maps/dir/?api=1&destination=${at[1].toFixed(6)},${at[0].toFixed(6)}`} target="_blank" rel="noreferrer">Como chegar</a>)}
@@ -96,7 +96,7 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
       <header {...drag(higher, lower)}>
         {handle(high ? 'Baixar a lista' : 'Subir a lista', () => setSize(high ? 'mid' : 'high'))}
         <div className="op-title"><h2>{here.length ? `Talhão ${number(here[0])}` : 'Seus serviços'}</h2>{here.length ? <button onClick={back}>Ver tudo</button> : list.length > 0 && <button onClick={() => setSize(high ? 'mid' : 'high')}>{high ? 'Ver o mapa' : 'Ver todos'}</button>}</div>
-        <p>{!list.length ? 'Nenhum serviço para você agora.' : left === 0 ? 'Tudo entregue. Falta o Editor conferir.' : `${left} para fazer`}</p>
+        <p>{!list.length ? 'Nenhum serviço para você agora.' : left === 0 ? 'Tudo entregue. Falta o Escritório conferir.' : `${left} para fazer`}</p>
       </header>
       {shown.length > 0 && <div className="op-days">{days.map((d) => { const of = shown.filter((s) => dayName(s.dia) === d).sort((a, b) => +over(a) - +over(b)), show = isOpen(d, of); return (
         <div key={d} className="day">
@@ -105,7 +105,7 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
             <li key={s.id} className={over(s) ? 'over' : ''}>
               <Folder s={s} onClick={() => setReading(s)} />
               <button className="job" onClick={() => onPick(s)}>
-                <span className="what"><b>{titleOf(s)} <When s={s} /></b><span>{where(s)}{mates(s) && `, com ${mates(s)}`}</span>{s.devolvido && !over(s) ? <small className="returned">Devolvido pelo Editor</small> : s.recado && <small>Tem recado</small>}</span>
+                <span className="what"><b>{titleOf(s)} <When s={s} /></b><span>{where(s)}{mates(s) && `, com ${mates(s)}`}</span>{s.devolvido && !over(s) ? <small className="returned">Devolvido pelo Escritório</small> : s.recado && <small>Tem recado</small>}</span>
                 {over(s) ? <em>Pedido enviado</em> : mine(s) ? <em>Fazendo</em> : s.feito > 0 && covers(s) ? <em>{pct(s.feito)}</em> : null}
                 {s.prioridade && <LevelTag n={s.prioridade} />}
               </button>
@@ -139,7 +139,7 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
       {reading && <TaskOrder s={list.find((x) => x.id === reading.id) ?? reading} order={orderOf(reading)} where={where(reading)} crop={crops.find((c) => c.id === reading.cultura)?.name} onClose={() => setReading(null)} />}
       {asking && (
         <Modal title="Pedir para finalizar?" onClose={() => setAsking(null)}>
-          <p>{titleOf(asking)}, {asking.local ?? `talhão ${number(asking)}`}. O Editor recebe o aviso, confere o serviço e fecha a ordem.</p>
+          <p>{titleOf(asking)}, {asking.local ?? `talhão ${number(asking)}`}. O Escritório recebe o aviso, confere o serviço e fecha a ordem.</p>
           <div className="row"><button className="primary" onClick={() => { onMark(asking, 'fim'); setAsking(null); }}>Sim, terminei</button><button onClick={() => setAsking(null)}>Ainda não</button></div>
         </Modal>
       )}

@@ -140,7 +140,7 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
             <div><h2>Envie o laudo do laboratório</h2><p>O sistema lê o PDF aqui mesmo, explica cada número e guarda no talhão que você escolher, em {season}.</p></div>
             <button className="primary" disabled={reading || !data.fields.length} onClick={() => input.current?.click()}>{reading ? 'Lendo o PDF' : 'Enviar laudo em PDF'}</button>
           </div>
-          {!data.fields.length && <p className="warn">Antes, o Editor precisa desenhar os talhões: cada análise fica ligada a um deles.</p>}
+          {!data.fields.length && <p className="warn">Antes, o Escritório precisa desenhar os talhões: cada análise fica ligada a um deles.</p>}
           {note && <p className="warn" role="alert">{note}</p>}
           {error && <p className="warn" role="alert">{error}</p>}
           {lost.length > 0 && <section><h2>Sem talhão</h2><p className="solo-soft">O talhão destas amostras foi excluído ou dividido. Escolha outro para voltarem a aparecer no mapa.</p>

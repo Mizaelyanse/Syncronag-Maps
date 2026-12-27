@@ -33,7 +33,7 @@ export function PenPanel({ herd, id, places, tanks, map, canDraw, onTurn, onPlac
       <dl className="facts"><div><button onClick={() => onOpen('animais')}><dt>No curral</dt><dd>{heads(n.total)}</dd></button></div><div><button onClick={() => onOpen('saude')}><dt>Em cuidado</dt><dd className={sick ? 'over' : ''}>{sick}</dd></button></div><div><button onClick={() => onOpen('saude')}><dt>Leite em carência</dt><dd className={stop ? 'over' : ''}>{stop}</dd></button></div><div><button onClick={() => onOpen('saude')}><dt>Prenhes</dt><dd>{carry}</dd></button></div></dl>
       <div className="row"><button className="primary" onClick={() => onOpen('animais')}>Abrir Pecuária</button>{herd.launch && n.total > 0 && <button onClick={onTurn}>Girar animais</button>}</div></section>}
     {tanks}
-    <section><h2>Áreas</h2>{areas.length ? <ul className="list spots">{areas.map(row)}</ul> : <p className="empty">{canDraw ? 'Nenhuma área ainda. Use Área para desenhar os estábulos, os piquetes e o bezerreiro.' : 'As áreas ainda não foram desenhadas. Quem desenha é o Editor.'}</p>}</section>
+    <section><h2>Áreas</h2>{areas.length ? <ul className="list spots">{areas.map(row)}</ul> : <p className="empty">{canDraw ? 'Nenhuma área ainda. Use Área para desenhar os estábulos, os piquetes e o bezerreiro.' : 'As áreas ainda não foram desenhadas. Quem desenha é o Escritório.'}</p>}</section>
     {others.length > 0 && <section><h2>Pontos e outras áreas</h2><ul className="list spots">{others.map(row)}</ul></section>}
     {map}
   </>;

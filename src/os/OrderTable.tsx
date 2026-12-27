@@ -44,7 +44,7 @@ export function OrderTable({ list, workOf, nameOf, fresh, acts }: { list: Order[
 }
 
 /** O que o dono da tela pode fazer com uma ordem fechada. */
-export type PastActs = { busy: boolean; /** Editor: pedir para apagar, ou desistir. */ ask?: (o: Order) => void; drop?: (o: Order) => void; /** Administrador: responder ao pedido. */ decide?: (o: Order, yes: boolean) => void; see: (s: Service) => void };
+export type PastActs = { busy: boolean; /** Escritório: pedir para apagar, ou desistir. */ ask?: (o: Order) => void; drop?: (o: Order) => void; /** Administrador: responder ao pedido. */ decide?: (o: Order, yes: boolean) => void; see: (s: Service) => void };
 type Past = 'data' | 'tipo' | 'numero' | 'pessoa' | 'maquina' | 'horas' | 'diesel' | 'custo';
 const month = (d: string) => { const t = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
 /** As ordens fechadas de um talhão em linhas e colunas, separadas por mês quando estão em ordem de data. */

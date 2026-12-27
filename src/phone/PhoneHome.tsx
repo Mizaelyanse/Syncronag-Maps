@@ -10,7 +10,7 @@ import type { Farm, Season } from '../types';
 import { useBack, useDrag, useSheetTop } from './sheet';
 import './phone.css';
 
-/** Celular do Editor, do administrador e do visitante, no mesmo desenho do operador: o mapa no meio, uma folha embaixo e o menu fixo. */
+/** Celular do Escritório, do administrador e do visitante, no mesmo desenho do operador: o mapa no meio, uma folha embaixo e o menu fixo. */
 
 export type Tab = { id: string; icon: IconName; label: string; count?: number; run: () => void };
 export type Ball = { icon: IconName; label: string; /** Aberta: vira fechar. */ open?: boolean; /** Mexe no mapa: fica laranja, para não parecer o verde de iniciar. */ edit?: boolean; run: () => void };

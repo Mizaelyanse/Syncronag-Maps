@@ -24,7 +24,7 @@ export function PlacePicker({ pen = false, onPick, onClose }: { /** Mapa de curr
   );
 }
 
-type CardProps = { place: Place; onClose?: () => void; onNavigate?: () => void; /** Só para o Editor, no celular. */ onEdit?: () => void; /** Animais que estão na área. */ extra?: ReactNode };
+type CardProps = { place: Place; onClose?: () => void; onNavigate?: () => void; /** Só para o Escritório, no celular. */ onEdit?: () => void; /** Animais que estão na área. */ extra?: ReactNode };
 
 function Head({ place, onClose, onNavigate }: CardProps) {
   const t = placeType(place.type), [lng, lat] = placeCenter(place);

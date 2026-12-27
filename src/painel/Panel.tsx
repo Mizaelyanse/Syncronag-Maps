@@ -14,7 +14,7 @@ const busyAt = (s: Service, number = '?', many = false) => (covers(s) ? `${many 
 export const whoIn = (s: Service, services: Services) => services.crew.filter((c) => c.servico === s.id && Date.now() - Date.parse(c.mudou_em) < 3e5).map((c) => c.nome.split(' ')[0]).join(' e ');
 
 /** Painel de quem só assiste: o que está sendo feito, os silos e os números da safra. */
-export function Panel({ live, on, onWhole, data, fields, tanks, working, services, orders, plantingOf, onField, onCosts, onOrders }: { /** Só as máquinas ligadas, mais nada. */ live: boolean; /** Máquina escolhida no ao vivo. */ on?: string; onWhole: () => void; data: Data; fields: Field[]; /** O Editor cria. Aqui é só para olhar. */ tanks: { list: Tank[]; stock: Stocked[] }; working: Service[]; services: Services; /** Só as da safra. Vazio sem o plugin. */ orders?: Order[]; plantingOf: (f: Field) => Planting; /** Vê esta máquina ao vivo. */ onField: (service: string) => void; onCosts: () => void; onOrders: () => void }) {
+export function Panel({ live, on, onWhole, data, fields, tanks, working, services, orders, plantingOf, onField, onCosts, onOrders }: { /** Só as máquinas ligadas, mais nada. */ live: boolean; /** Máquina escolhida no ao vivo. */ on?: string; onWhole: () => void; data: Data; fields: Field[]; /** O Escritório cria. Aqui é só para olhar. */ tanks: { list: Tank[]; stock: Stocked[] }; working: Service[]; services: Services; /** Só as da safra. Vazio sem o plugin. */ orders?: Order[]; plantingOf: (f: Field) => Planting; /** Vê esta máquina ao vivo. */ onField: (service: string) => void; onCosts: () => void; onOrders: () => void }) {
   const number = (s: Service) => data.fields.find((f) => f.id === s.campo)?.number ?? '?', total = fields.reduce((n, f) => n + hectares(f.geometry), 0), here = new Set(fields.map((f) => f.id));
   const waiting = services.list.filter((s) => here.has(s.campo) && s.safra === data.seasonId && (s.status === 'programado' || s.status === 'parado')).length, open = orders?.filter((o) => o.aberta && here.has(o.campo)).length ?? 0, spent = orders ? sumCosts(orders.filter((o) => here.has(o.campo))).total : 0, next = upcoming(fields, plantingOf).slice(0, 3);
   const doing = working.length > 0 && <section aria-label="Fazendo agora"><h2><i className="beat" />Fazendo agora</h2>
@@ -42,7 +42,7 @@ export function Panel({ live, on, onWhole, data, fields, tanks, working, service
         </dl>
       </section>
       {next.length > 0 && <section aria-label="Próximos dias"><h2>Próximos dias</h2><ul className="next">{next.map((t) => <li key={t}>{t}</li>)}</ul></section>}
-      {!fields.length && <p className="empty">Os talhões ainda não foram desenhados. Quem desenha é o Editor.</p>}
+      {!fields.length && <p className="empty">Os talhões ainda não foram desenhados. Quem desenha é o Escritório.</p>}
     </div>
   );
 }

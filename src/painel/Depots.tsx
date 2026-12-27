@@ -19,7 +19,7 @@ export function DepotForm({ depot, onSaved, onClose }: { depot?: Depot; onSaved:
   );
 }
 
-/** Postos, fornecedores, armazéns, cooperativas e laticínios: de onde se compra e para onde se vende. Só o Editor cadastra. */
+/** Postos, fornecedores, armazéns, cooperativas e laticínios: de onde se compra e para onde se vende. Só o Escritório cadastra. */
 export function Depots() {
   const [list, setList] = useState<Depot[] | null>(null), [form, setForm] = useState<{ depot?: Depot } | null>(null), [removing, setRemoving] = useState<Depot | null>(null);
   const load = useCallback(async () => { const { data } = await cloud!.from('armazens').select('id,nome,cidade,ativo').order('nome'); if (data) setList(data as Depot[]); }, []);
