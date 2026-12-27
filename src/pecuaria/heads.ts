@@ -11,8 +11,8 @@ export type Lot = { id: string; curral: string; area: string | null; nome: strin
 export type Animal = { id: string; curral: string; area: string | null; lote: string | null; numero: string; nome: string; especie: Species; raca: string; sexo: 'F' | 'M'; nascimento: string | null; mae: string | null; peso: number | null; saude: Health; prenhe: boolean; parto_previsto: string | null; /** Em lactação. */ leite: boolean; carencia_ate: string | null; carne_ate: string | null; observacao: string; situacao: 'ativo' | 'vendido' | 'morto' | 'transferido' | 'outro'; baixa_em: string | null };
 export type EventKind = 'peso' | 'saude' | 'vacina' | 'medicacao' | 'receita' | 'prenhez' | 'parto' | 'baixa' | 'nota';
 export const EVENTS: Record<EventKind, string> = { medicacao: 'Medicação', vacina: 'Vacina', receita: 'Receita', peso: 'Pesagem', saude: 'Saúde', prenhez: 'Prenhez', parto: 'Parto', baixa: 'Baixa', nota: 'Anotação' };
-export type HerdEvent = { id: string; animal: string | null; lote: string | null; tipo: EventKind; data: string; texto: string; quantidade: number | null; unidade: string; carencia_ate: string | null; proxima: string | null; veterinario: string; crmv: string; ate: string | null; por_nome: string; /** Só ADM e Editor recebem. */ pecuaria_custos?: { valor: number | null; venda: number | null } | null };
-export const EVENT_COLUMNS = 'id,animal,lote,tipo,data,texto,quantidade,unidade,carencia_ate,proxima,veterinario,crmv,ate,por_nome,pecuaria_custos(valor,venda)';
+export type HerdEvent = { id: string; animal: string | null; lote: string | null; tipo: EventKind; data: string; texto: string; quantidade: number | null; unidade: string; carencia_ate: string | null; proxima: string | null; veterinario: string; crmv: string; ate: string | null; por_nome: string; item?: string | null; carne_ate?: string | null; /** Só ADM e Editor recebem. */ pecuaria_custos?: { valor: number | null; venda: number | null } | null };
+export const EVENT_COLUMNS = 'id,criado_em,animal,lote,tipo,data,texto,quantidade,unidade,carencia_ate,carne_ate,item,proxima,veterinario,crmv,ate,por_nome,pecuaria_custos(valor,venda)';
 export type Milking = { id: string; animal: string | null; lote: string | null; data: string; turno: 'manha' | 'tarde' | 'noite'; litros: number; destino: 'tanque' | 'medida' | 'descarte'; movimento: string | null; por_nome: string };
 export const TURNS: Record<Milking['turno'], string> = { manha: 'Manhã', tarde: 'Tarde', noite: 'Noite' };
 export type HerdTank = { id: string; nome: string; tipo: 'leite' | 'beneficiamento'; capacidade: number; tem: number; centro: string | null };
@@ -55,5 +55,11 @@ export function groupsAt(curral: string, area: string | null, animals: Animal[],
   const mine = lots.filter((l) => l.curral === curral && l.ativo), here = animals.filter((a) => a.curral === curral && a.situacao === 'ativo' && areaOf(a, mine) === area);
   return [...mine.map((lot) => ({ lot, animals: here.filter((a) => a.lote === lot.id), loose: looseAt(lot).find(([k]) => k === area)?.[1] ?? 0 })), { lot: null, animals: here.filter((a) => !a.lote || !mine.some((l) => l.id === a.lote)), loose: 0 }].filter((g) => g.animals.length + g.loose > 0);
 }
+/** Espécies que dão leite. */
+export const MILKS: Species[] = ['bovino', 'bufalo', 'caprino', 'ovino'];
+/** O animal pode entrar neste lote. "Outro animal" é o lote misturado. */
+export const fits = (l: Pick<Lot, 'especie'>, s: Species) => l.especie === s || l.especie === 'outro';
+/** Cabeças do lote com leite em carência hoje: as cadastradas, uma a uma, e as sem cadastro, pelo lote. */
+export const heldIn = (l: Lot, inside: Animal[]) => inside.filter((a) => held(a)).length + (held(l) ? l.cabecas : 0);
 export const heads = (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'animal' : 'animais'}`;
 
