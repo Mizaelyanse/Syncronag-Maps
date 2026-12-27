@@ -3,6 +3,8 @@
 # SEM_SERVIDOR=1 pula a que cria empresas "zz-" no servidor de verdade.
 set -uo pipefail; cd "$(dirname "$0")/.."
 export NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1
+# erro de escrita em um teste aparece já, e não no fim
+for F in testes/*.cjs testes/*.mjs; do node --check "$F" || { echo "testes: NÃO publicar"; exit 1; }; done
 testes/unidade.sh & U=$!
 node testes/telas.cjs dist & T=$!
 node testes/campo.cjs dist & C=$!
