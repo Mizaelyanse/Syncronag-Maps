@@ -249,7 +249,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     const w = live.current;
     if (!w) { if (saved.current.endings.length) flush().then(showMarks); return; }
     const next = tick(w.run, Date.now());
-    if (!next) { end('parado'); onNotice('O serviço foi parado: você saiu do talhão. Toque em iniciar quando voltar.'); return; }
+    if (!next) { const inside = w.run.phase === 'on'; end('parado'); onNotice(inside ? 'O serviço foi parado: o trator ficou 2 horas sem andar. Toque em continuar quando voltar.' : 'O serviço foi parado: você saiu do talhão. Toque em iniciar quando voltar.'); return; }
     w.run = next;
     keep();
     send();

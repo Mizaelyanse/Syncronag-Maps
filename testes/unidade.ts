@@ -376,6 +376,14 @@ test('serviço: entra, pinta, sai e para em um minuto, volta e continua, some e 
   d.go(190, 80, 600); assert.equal(d.run.phase, 'on');
   d.go(260, 80); d.run = tick(d.run, d.time + 61e3)!; assert.equal(d.run.phase, 'fora'); // GPS calado do lado de fora
   assert.equal(tick(d.run, d.time + 3 * 36e5), null);
+  // esqueceu ligado dentro do talhão: com o GPS tremendo parado, para depois de 2 horas. Antes disso, ou andando, continua
+  let f = newRun(0), at = 0; const box: Polygon = { type: 'Polygon', coordinates: [[[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01], [0, 0]]] }, fix = (x: number, y: number) => { at += 60e3; f = step(f, { p: [x, y], accuracy: 5, time: at }, box).run; };
+  for (let i = 0; i < 5; i++) fix(0.004 + i * 0.0005, 0.005);
+  const stop = at;
+  for (let i = 0; i < 110; i++) { fix(0.006 + (i % 2) * 0.00004, 0.005); assert.ok(tick(f, at), 'almoço longo não para'); }
+  for (let i = 0; i < 15; i++) fix(0.006 + (i % 2) * 0.00004, 0.005);
+  assert.equal(tick(f, stop + 2 * 36e5 + 1), null);
+  fix(0.007, 0.005); assert.ok(tick(f, at), 'voltou a andar');
 });
 test('serviço: de carro, a 50 km/h, entrando de fora, pinta a faixa inteira desde a borda', () => {
   const a = drive(lot(400, 1400), 20), b = drive(lot(400, 1400), 20);

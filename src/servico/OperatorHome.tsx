@@ -4,15 +4,17 @@ import type { Crop, Field } from '../types';
 import { labelPoint } from '../geo';
 import { COMPACT, isApp } from '../native';
 import { LevelTag } from '../os/Level';
-import { firsts, today } from '../os/store';
+import { firsts, today, type Order } from '../os/store';
 import { Icon } from '../Icon';
-import { KindArt } from './Kinds';
-import { covers, handsOn, titleOf, pct, colorOf, type Service, type Working } from './store';
+import { TaskOrder } from './TaskOrder';
+import { covers, handsOn, titleOf, pct, type Service, type Working } from './store';
 import { useDrag, useSheetTop } from '../phone/sheet';
 import './operator.css';
 
-/** "28/12", só quando ainda não chegou. */
-const later = (s: Service) => (s.dia > today() ? s.dia.split('-').reverse().slice(0, 2).join('/') : '');
+/** O dia da tarefa, junto do nome: "Hoje" ou "28/12". */
+const When = ({ s }: { s: Service }) => <i className="when">{s.dia === today() ? 'Hoje' : s.dia.split('-').reverse().slice(0, 2).join('/')}</i>;
+/** A pasta com a ordem de serviço: trator, implemento, produtos e tudo que o Editor preencheu. */
+const Folder = ({ s, onClick }: { s: Service; onClick: () => void }) => <button type="button" className="os-folder" aria-label={`Abrir a OS: ${titleOf(s)}`} onClick={onClick}><Icon name="file" />OS</button>;
 const dayName = (d: string) => { const now = today(), t = new Date(`${d}T12:00`), week = t.toLocaleDateString('pt-BR', { weekday: 'long' }), date = `${d.slice(8)}/${d.slice(5, 7)}`; return d < now ? 'Ficou para trás' : d === now ? `Hoje, ${week}` : `${week[0].toUpperCase()}${week.slice(1)}, ${date}`; };
 /** Braçal, já pedido para finalizar. */
 const over = (s: Service) => !!s.bracal && s.feito >= 100;
@@ -20,12 +22,12 @@ const over = (s: Service) => !!s.bracal && s.feito >= 100;
 /** No celular o mapa abre limpo, e a lista vem pelo ícone. No computador ela fica ao lado. */
 const rest = () => (matchMedia(COMPACT).matches ? 'off' : 'mid');
 /** A tela de quem trabalha no campo: o mapa no meio, os serviços em uma folha que sobe e desce, e o menu embaixo. */
-export function OperatorHome({ on, list, fields, crops, working, selected, me, task, out, onPick, onStart, onStop, onMark, onOut, onHerd, onAccount, onWhole, onRoute }: {
+export function OperatorHome({ on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onMark, onOut, onHerd, onAccount, onWhole, onRoute }: {
   /** Com o Acompanhamento ativo. */ on: boolean; list: Service[]; fields: Field[]; crops: Crop[]; working: Working | null; selected: string | null; me: string; /** Serviço aberto. */ task: string | null; /** Como se chama o lançamento de tonel. Vazio quando não há nenhum liberado. */ out: string;
-  /** Abre o serviço, e leva o mapa até o talhão. */ onPick: (s: Service | null) => void; /** Braçal: começa, para, pede para finalizar ou desiste do pedido. */ onMark: (s: Service, what: 'inicio' | 'pausa' | 'fim' | 'desiste') => void;
+  /** A ordem que mandou o serviço. */ orderOf: (s: Service) => Order | undefined; /** Abre o serviço, e leva o mapa até o talhão. */ onPick: (s: Service | null) => void; /** Braçal: começa, para, pede para finalizar ou desiste do pedido. */ onMark: (s: Service, what: 'inicio' | 'pausa' | 'fim' | 'desiste') => void;
   onStart: (s: Service) => void; onStop: () => void; onOut: () => void; onHerd?: () => void; onAccount: () => void; /** Enquadra a fazenda. */ onWhole: () => void; /** Leva pelo trajeto da fazenda. Sem trajeto, abre o Google Maps. */ onRoute?: (campo: string) => void;
 }) {
-  const [size, setSize] = useState<'off' | 'mid' | 'high'>(rest), [shut, setShut] = useState<Record<string, boolean>>({}), [asking, setAsking] = useState<Service | null>(null);
+  const [size, setSize] = useState<'off' | 'mid' | 'high'>(rest), [shut, setShut] = useState<Record<string, boolean>>({}), [asking, setAsking] = useState<Service | null>(null), /** Pasta aberta. */ [reading, setReading] = useState<Service | null>(null);
   /** Trabalhando: a parte em que ele para. */
   const [open, setOpen] = useState(false);
   const running = working?.service.id;
@@ -50,7 +52,7 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
     cls = 'run';
     sheet = open ? <div {...drag(() => {}, () => setOpen(false))}>
       {handle('Voltar para o mapa', () => setOpen(false))}
-      <div className="op-one"><KindArt kind={s.tipo} color={colorOf(s, crops)} /><div><h2>{titleOf(s)}</h2><p>{where(s)}</p></div>{covers(s) && <strong>{pct(working.percent)}</strong>}</div>
+      <div className="op-one"><Folder s={s} onClick={() => setReading(s)} /><div><h2>{titleOf(s)}</h2><p>{where(s)}, <When s={s} /></p></div>{covers(s) && <strong>{pct(working.percent)}</strong>}</div>
       {bar}{line}
       {s.recado && <p className="op-note"><b>Recado para você</b>{s.recado}</p>}
       <div className="op-acts"><button className="halt" onClick={() => { setOpen(false); onStop(); }}>Parar serviço</button></div>
@@ -67,7 +69,7 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
     sheet = <>
       <div {...drag(() => {}, close)}>
         {handle('Voltar para o mapa', close)}
-        <div className="op-one"><KindArt kind={one.tipo} hand={one.bracal} color={colorOf(one, crops)} /><div><h2>{titleOf(one)}</h2><p>{where(one)}{later(one) && `, dia ${later(one)}`}</p></div>{one.prioridade && <LevelTag n={one.prioridade} name />}</div>
+        <div className="op-one"><Folder s={one} onClick={() => setReading(one)} /><div><h2>{titleOf(one)}</h2><p>{where(one)}, <When s={one} /></p></div>{one.prioridade && <LevelTag n={one.prioridade} name />}</div>
       </div>
       <div className="op-body">
         {with_ && <p className="op-with">Com {with_}</p>}
@@ -101,9 +103,9 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
           <button className="day-head" aria-expanded={show} onClick={() => setShut({ ...shut, [d]: show })}><b>{d}</b><span>{of.length}</span><Icon name={show ? 'down' : 'next'} /></button>
           {show && <ul>{of.map((s) => (
             <li key={s.id} className={over(s) ? 'over' : ''}>
-              <button onClick={() => onPick(s)}>
-                <KindArt kind={s.tipo} hand={s.bracal} color={colorOf(s, crops)} />
-                <span className="what"><b>{titleOf(s)}</b><span>{where(s)}{mates(s) && `, com ${mates(s)}`}</span>{s.devolvido && !over(s) ? <small className="returned">Devolvido pelo Editor</small> : s.dia < now ? <small>Era para {s.dia.slice(8)}/{s.dia.slice(5, 7)}</small> : s.recado && <small>Tem recado</small>}</span>
+              <Folder s={s} onClick={() => setReading(s)} />
+              <button className="job" onClick={() => onPick(s)}>
+                <span className="what"><b>{titleOf(s)} <When s={s} /></b><span>{where(s)}{mates(s) && `, com ${mates(s)}`}</span>{s.devolvido && !over(s) ? <small className="returned">Devolvido pelo Editor</small> : s.recado && <small>Tem recado</small>}</span>
                 {over(s) ? <em>Pedido enviado</em> : mine(s) ? <em>Fazendo</em> : s.feito > 0 && covers(s) ? <em>{pct(s.feito)}</em> : null}
                 {s.prioridade && <LevelTag n={s.prioridade} />}
               </button>
@@ -124,7 +126,7 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
   const inList = !!(working ? open : one || size === 'high');
   return (
     <div className={`op-home${on ? '' : ' bare'}`}>
-      {onHerd && <button className="op-herd" onClick={onHerd}><Icon name="cow" />Pecuária</button>}
+      {onHerd && <button className="op-herd" aria-label="Pecuária" title="Pecuária" onClick={onHerd}><Icon name="cow" /></button>}
       {on && !working && <button className="tasks" aria-label={`Seus serviços: ${todo.length} para fazer`} onClick={services}><Icon name="tasks" />{todo.length > 0 && <em className="dot-n">{todo.length}</em>}</button>}
       {sheet && <section className={`opbar folha ${cls} ${size}`} aria-label={working ? 'Serviço em andamento' : one ? `${titleOf(one)}, ${where(one)}` : 'Seus serviços'}>{sheet}</section>}
       <nav className="op-nav" aria-label="Menu">
@@ -134,6 +136,7 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
         {out && <button className="op-tanks" onClick={onOut}><Icon name="silo" />{out}</button>}
         <button className="op-me" onClick={onAccount}><Icon name="user" />Conta</button>
       </nav>
+      {reading && <TaskOrder s={list.find((x) => x.id === reading.id) ?? reading} order={orderOf(reading)} where={where(reading)} crop={crops.find((c) => c.id === reading.cultura)?.name} onClose={() => setReading(null)} />}
       {asking && (
         <Modal title="Pedir para finalizar?" onClose={() => setAsking(null)}>
           <p>{titleOf(asking)}, {asking.local ?? `talhão ${number(asking)}`}. O Editor recebe o aviso, confere o serviço e fecha a ordem.</p>

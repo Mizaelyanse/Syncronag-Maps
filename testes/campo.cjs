@@ -107,7 +107,11 @@ function android({ ref, session, user }) {
     check('ícone mostra quantas missões', (await p.locator('.tasks').innerText()).trim() === '1');
     await p.locator('.tasks').click();
     check('ícone abre a lista por dia', /Hoje|Ficou para trás/.test(await p.locator('.folha').innerText()));
-    await p.locator('.op-days li > button').first().click();
+    check('a tarefa mostra o dia', /Hoje|\d\d\/\d\d/.test(await p.locator('.op-days .when').first().innerText()));
+    await p.locator('.op-days .os-folder').first().click();
+    check('a pasta abre o que o Editor preencheu', /Largura de trabalho/.test(await p.locator('dialog[open]').innerText()));
+    await p.locator('dialog[open] .primary').click();
+    await p.locator('.op-days .job').first().click();
     await p.locator('.op-links .back').click();
     check('lista de serviços', /Seus serviços[\s\S]*Pulverização/.test(await p.locator('.folha').innerText()));
     await p.locator('.op-nav button', { hasText: 'Mapa' }).click();

@@ -128,5 +128,5 @@ export const VisitBar = ({ until, onExit }: { until: string; onExit: () => void 
 /** Junta tudo sobre o mapa e mantém os botões dele acima da folha. */
 export function PhoneHome({ nav, onHerd, children }: { nav?: ReactNode; onHerd?: () => void; children: ReactNode }) {
   useSheetTop();
-  return <div className="op-home">{onHerd && <button className="op-herd" onClick={onHerd}><Icon name="cow" />Pecuária</button>}{children}{nav}</div>;
+  return <div className="op-home">{onHerd && <button className="op-herd" aria-label="Pecuária" title="Pecuária" onClick={onHerd}><Icon name="cow" /></button>}{children}{nav}</div>;
 }
