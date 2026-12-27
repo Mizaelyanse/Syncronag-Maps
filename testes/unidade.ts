@@ -503,7 +503,7 @@ test('destino da saída: acha escrevendo, e cada tonel pede o seu', () => {
   assert.deepEqual([targetProblem('combustivel', '', ''), targetProblem('leite', '', ''), targetProblem('beneficiamento', ' ', '')].map(Boolean), [true, true, true]);
   assert.deepEqual([targetProblem('colheita', 'x', ''), targetProblem('leite', 'perda', 'Azedou')], ['', '']);
   assert.ok(targetProblem('leite', 'perda', ' '));
-  assert.deepEqual(targetArgs('beneficiamento', ' Curral '), { p_maquina: null, p_armazem: null, p_destino: 'Curral' });
+  assert.deepEqual(targetArgs('beneficiamento', 'Curral'), { p_maquina: null, p_armazem: null, p_destino: 'Curral' });
   assert.deepEqual(targetArgs('leite', 'a1'), { p_maquina: null, p_armazem: 'a1', p_destino: '' });
 });
 

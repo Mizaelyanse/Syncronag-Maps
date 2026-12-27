@@ -11,7 +11,7 @@ import { Page } from './Page';
 import { check, MACHINES, money, parseNum, TOOLS, typed, useSetup, WIDE_MACHINES, type Machine, type Worker } from './store';
 
 type Tab = 'workers' | 'maquina' | 'implemento' | 'armazens';
-const TABS: Record<Tab, string> = { workers: 'Funcionários', maquina: 'Máquinas e veículos', implemento: 'Implementos', armazens: 'Armazéns' };
+const TABS: Record<Tab, string> = { workers: 'Funcionários', maquina: 'Máquinas e veículos', implemento: 'Implementos', armazens: 'Empresas' };
 const ADD: Record<Tab, string> = { workers: 'Cadastrar funcionário', maquina: 'Cadastrar máquina', implemento: 'Cadastrar implemento', armazens: '' };
 const NONE: Record<Tab, string> = { workers: 'Nenhum funcionário cadastrado.', maquina: 'Nenhuma máquina cadastrada.', implemento: 'Nenhum implemento cadastrado.', armazens: '' };
 

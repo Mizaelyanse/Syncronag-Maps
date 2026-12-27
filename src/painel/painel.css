@@ -36,3 +36,5 @@
 
 .tank-crew { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; } .tank-crew li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; padding: 8px 14px; border-radius: 9px; background: var(--raise); } .tank-crew b { flex: 1 1 160px; } .tank-crew .check { display: flex; align-items: center; min-height: 40px; margin: 0; } .in-out { margin-bottom: 12px; } .in-out button { min-height: 56px; font-size: 18px; }
 .silo-text .crop { color: #f0a24a !important; font-weight: 700; }
+.from-links { justify-content: flex-start; flex-wrap: wrap; gap: 4px 22px; margin-top: 4px; } .from-links button { padding: 6px 0; border: 0; background: none; color: var(--link); font-weight: 600; }
+.tank-form label.check { display: flex; align-items: center; gap: 10px; }

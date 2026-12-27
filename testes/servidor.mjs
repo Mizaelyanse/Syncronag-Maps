@@ -429,6 +429,11 @@ async function main() {
   check('operador: sem autorização não dá entrada', (await move(tec, tl, 'entrada')).s >= 400);
   for (const k of [tl, tr]) await req(`/rest/v1/toneis?id=eq.${k}`, { t: ed, method: 'PATCH', body: { entram: [oper] } });
   check('operador autorizado dá entrada em leite e ração', (await move(tec, tl, 'entrada')).s < 300 && (await move(tec, tr, 'entrada')).s < 300);
+  const origem = async (t, k) => (await call(t, 'tonel_origens', { p_tonel: k })), ultimo = async (k) => (await req(`/rest/v1/tonel_movimentos?select=origem,campo,armazem&tonel=eq.${k}&tipo=eq.entrada&order=criado_em.desc&limit=1`, { t: ed })).j[0];
+  check('entrada: a versão nova não grava sem dizer de onde veio', (await move(tec, tr, 'entrada', { p_origem: '' })).s >= 400 && (await move(tec, tr, 'entrada', { p_origem: 'x', p_campo: 'nao-existe' })).s >= 400 && (await move(tec, tr, 'entrada', { p_origem: 'x', p_armazem: crypto.randomUUID() })).s >= 400);
+  check('entrada: a empresa cadastrada fica ligada', (await move(tec, tr, 'entrada', { p_origem: 'Zz Coop', p_armazem: arm })).s < 300 && (await ultimo(tr)).armazem === arm && (await ultimo(tr)).origem === 'Zz Coop');
+  check('entrada: leite não vem de talhão', (await move(tec, tl, 'entrada', { p_origem: 'x', p_campo: 'zz-solo' })).s >= 400);
+  check('entrada: só quem dá entrada vê as origens', (await origem(tec, tr)).s < 300 && (await origem(ed, tr)).j.some((x) => x.id === arm) && (await origem(edB, tr)).s >= 400 && (await origem(vis, tr)).s >= 400 && (await origem(adm, tr)).s >= 400);
   for (const k of [tl, tr]) await req(`/rest/v1/toneis?id=eq.${k}`, { t: ed, method: 'DELETE' });
   // pecuária: só com o plugin; o Editor cadastra, o operador liberado lança, e só ADM e Editor veem custo
   const curral = 'zzc' + Date.now().toString(36), bicho = crypto.randomUUID(), novoBicho = (t, id, numero) => req('/rest/v1/animais', { t, method: 'POST', body: { id, curral, numero } });
