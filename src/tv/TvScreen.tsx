@@ -131,7 +131,7 @@ export function TvScreen() {
   );
 }
 
-type Scene = { id: 'mapa' | 'safra' | 'solo' } | { id: 'talhao'; field: Field } | { id: 'servico'; service: string; field: Field };
+type Scene = { id: 'vivo'; fields: Field[] } | { id: 'mapa' | 'safra' | 'solo' } | { id: 'talhao'; field: Field } | { id: 'servico'; service: string; field: Field };
 
 function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; offline: Date | null }) {
   const map = useRef<MapHandle>(null);
@@ -154,7 +154,7 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
 
   const live = useLive(tvKey, set.servicos !== false);
   const work = useMemo(() => workOf({ list: live as unknown as Service[], paint: Object.fromEntries(live.map((s) => [s.id, Object.fromEntries((s.pintura ?? []).map((t, i) => [i, t]))])) }, null, data.seasonId, data.crops), [live, data]);
-  const busy = useMemo(() => live.filter((s) => s.agora && s.contorno && s.safra === data.seasonId && fields.some((f) => f.id === s.campo)).slice(0, 4), [live, fields, data.seasonId]), busyKey = busy.map((s) => s.id).join();
+  const busy = useMemo(() => live.filter((s) => s.agora && s.contorno && s.safra === data.seasonId && fields.some((f) => f.id === s.campo)), [live, fields, data.seasonId]), busyKey = busy.map((s) => s.id).join();
 
   const [at, setAt] = useState({ i: 0, round: 0 });
   // serviço que começa aparece na hora
@@ -162,25 +162,28 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
   const scenes = useMemo<Scene[]>(() => {
     const on = (id: string) => set.cenas.includes(id as any), start = (at.round * TOUR) % Math.max(fields.length, 1);
     const tour = fields.length > TOUR ? [...fields, ...fields].slice(start, start + TOUR) : fields;
+    const rest: Scene[] = [...(on('mapa') ? [{ id: 'mapa' } as const] : []), ...(on('safra') && fields.length ? [{ id: 'safra' } as const] : []), ...(on('solo') && soil.size ? [{ id: 'solo' } as const] : [])];
+    // mais de um trabalhando: todos juntos na mesma tela, e ela volta depois de cada uma das outras
+    if (busy.length > 1) { const all: Scene = { id: 'vivo', fields: fields.filter((f) => busy.some((s) => s.campo === f.id)) }; return rest.length ? rest.flatMap((x) => [all, x]) : [all]; }
     const now = busy.map((s) => ({ id: 'servico', service: s.id, field: fields.find((f) => f.id === s.campo)! }) as const);
     // com gente trabalhando, o passeio pelos talhões espera: a pintura volta logo à tela
     const list: Scene[] = [...now, ...(on('mapa') ? [{ id: 'mapa' } as const] : []), ...(on('talhoes') && webgl && !now.length ? tour.map((field) => ({ id: 'talhao', field }) as const) : []), ...(on('safra') && fields.length ? [{ id: 'safra' } as const] : []), ...(on('solo') && soil.size ? [{ id: 'solo' } as const] : [])];
     return list.length ? list : [{ id: 'mapa' }];
   }, [fields, soil, at.round, screen, busyKey]);
-  const scene = scenes[Math.min(at.i, scenes.length - 1)], name = scene.id === 'talhao' ? scene.field.id : scene.id === 'servico' ? `sv-${scene.service}` : scene.id;
+  const scene = scenes[Math.min(at.i, scenes.length - 1)], name = scene.id === 'talhao' ? scene.field.id : scene.id === 'servico' ? `sv-${scene.service}` : scene.id === 'vivo' ? `vivo-${busyKey}` : scene.id;
   useEffect(() => {
     if (scenes.length < 2) return;
-    const t = setTimeout(() => setAt(({ i, round }) => (i + 1 < scenes.length ? { i: i + 1, round } : { i: 0, round: round + 1 })), (scene.id === 'talhao' ? Math.max(8, tempo * 0.5) : scene.id === 'servico' ? tempo * 2 : tempo) * 1000);
+    const t = setTimeout(() => setAt(({ i, round }) => (i + 1 < scenes.length ? { i: i + 1, round } : { i: 0, round: round + 1 })), (scene.id === 'talhao' ? Math.max(8, tempo * 0.5) : scene.id === 'servico' ? tempo * 2 : scene.id === 'vivo' ? tempo * 3 : tempo) * 1000);
     return () => clearTimeout(t);
   }, [at, scenes.length, tempo]);
 
   const items = useMemo<MapField[]>(() => fields.map((field) => {
     const s = soil.get(field.id);
-    return { field, title: '', dim: false, color: scene.id === 'solo' ? (s ? TONE[status(s.main).tone] : NO_CROP_COLOR) : work.base[field.id] ?? cropOf(field)?.color ?? NO_CROP_COLOR };
-  }), [fields, soil, scene.id === 'solo', work.base]);
+    return { field, title: '', dim: scene.id === 'vivo' && !scene.fields.includes(field), color: scene.id === 'solo' ? (s ? TONE[status(s.main).tone] : NO_CROP_COLOR) : work.base[field.id] ?? cropOf(field)?.color ?? NO_CROP_COLOR };
+  }), [fields, soil, scene.id === 'solo', work.base, scene.id === 'vivo' && busyKey]);
   useEffect(() => {
     if (scene.id === 'safra') return;
-    const t = setTimeout(() => (scene.id === 'talhao' || scene.id === 'servico' ? map.current?.fit([scene.field], [], [], 2600) : map.current?.fit(fields, route, places, 2000)), 100);
+    const t = setTimeout(() => (scene.id === 'talhao' || scene.id === 'servico' ? map.current?.fit([scene.field], [], [], 2600) : scene.id === 'vivo' ? map.current?.fit(scene.fields, [], [], 2600) : map.current?.fit(fields, route, places, 2000)), 100);
     return () => clearTimeout(t);
   }, [name, fields, places, route]);
 
@@ -204,6 +207,7 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
         </>}
         {scene.id === 'talhao' && <OneField f={scene.field} p={plantingOf(scene.field)} crop={cropOf(scene.field)} soil={set.cenas.includes('solo') ? soil.get(scene.field.id) ?? null : null} />}
         {scene.id === 'servico' && live.some((s) => s.id === scene.service) && <LiveScene s={live.find((s) => s.id === scene.service)!} f={scene.field} crops={data.crops} />}
+        {scene.id === 'vivo' && <AllLive list={busy} fields={fields} crops={data.crops} />}
         {scene.id === 'solo' && <SoilScene list={fields.map((f) => ({ f, l: soil.get(f.id) }))} />}
       </aside>
       {scene.id === 'safra' && <SeasonScene name={season.name} p={progress(fields, plantingOf, area)} crops={crops.map((c) => ({ ...c, p: progress(fields.filter((f) => cropOf(f)?.id === c.id), plantingOf, area) }))} />}
@@ -249,6 +253,19 @@ function LiveScene({ s, f, crops }: { s: LiveService; f: Field; crops: Data['cro
     <div className="tv-job"><KindArt kind={s.tipo} color={color} /><div><h2>Talhão {f.number}</h2><p>{titleOf(s)}{crop && `, ${crop}`}</p></div></div>
     {covers(s) && <><b className="tv-pct">{share(n)}</b><span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>
     <p>{formatHa((ha * n) / 100)} de {formatHa(ha)}</p></>}
+  </div>;
+}
+
+const ROWS = 6;
+/** Todos os que estão trabalhando agora, juntos. Também sem dizer quem é. */
+function AllLive({ list: live, fields, crops }: { list: LiveService[]; fields: Field[]; crops: Data['crops'] }) {
+  const place = (s: LiveService) => fields.findIndex((f) => f.id === s.campo), list = [...live].sort((a, b) => place(a) - place(b));
+  return <div className={`tv-live tv-all${list.length > 4 ? ' many' : ''}`}>
+    <p className="tv-now"><i />Fazendo agora</p>
+    <h2>{list.length} serviços</h2>
+    <ul>{list.slice(0, ROWS).map((s) => { const color = colorOf(s as unknown as Service, crops), n = s.pintura?.length ? percentOf(s, s.pintura) : s.feito; return <li key={s.id}>
+      <KindArt kind={s.tipo} color={color} /><div><b>Talhão {fields.find((f) => f.id === s.campo)?.number}</b><p>{titleOf(s)}</p>{covers(s) && <span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>}</div>{covers(s) && <strong>{share(n)}</strong>}</li>; })}</ul>
+    {list.length > ROWS && <p>E mais {list.length - ROWS} no mapa.</p>}
   </div>;
 }
 
