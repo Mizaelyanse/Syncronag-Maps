@@ -531,6 +531,22 @@ async function main() {
   check('TV: chave errada não vê a agenda, e sem mudança não vem de novo', (await agendaTv('x'.repeat(40))).estado === 'desligado' && (await agendaTv(ask.segredo, tudo.versao)).estado === 'igual');
   await tv('tv_desligar', { p_id: tela }, admB);
   check('TV: outra empresa não desliga', (await look(ask.segredo)).estado === 'ok');
+  // cada plugin funciona sem os outros, em qualquer ordem
+  {
+    const so = (...l) => sql(`update public.plugins set status = case when plugin in (${l.map((x) => `'${x}'`).join(',')}) then 'ativo' else 'inativo' end where empresa = '${A}'`), antes = (await req(`/rest/v1/plugins?empresa=eq.${A}&status=eq.ativo&select=plugin`, { t: sup })).j.map((x) => x.plugin);
+    const rpcDe = (t, n, b = {}) => req(`/rest/v1/rpc/${n}`, { t, method: 'POST', body: b }), id = crypto.randomUUID(), maquina = { id, classe: 'maquina', tipo: 'Trator', nome: 'Zz sozinho' }, cria = () => req('/rest/v1/ordens_equipamentos', { t: ed, method: 'POST', body: maquina });
+    await so('pecuaria');
+    check('só Pecuária: a lista de quem lança tem os operadores', (await rpcDe(ed, 'servico_operadores')).j.length > 0);
+    check('só Pecuária: máquina não se cadastra', (await cria()).s >= 400);
+    await so('toneis');
+    check('só Tonéis: cadastra a máquina e ela recebe diesel', (await cria()).s < 300 && (await rpcDe(ed, 'frotas')).j.some((x) => x.id === id));
+    check('só Tonéis: operador não cadastra máquina', (await req('/rest/v1/ordens_equipamentos', { t: tec, method: 'POST', body: { ...maquina, id: crypto.randomUUID() } })).s >= 400);
+    check('só Tonéis: funcionário e estoque continuam fechados', (await req('/rest/v1/ordens_funcionarios?select=id', { t: ed })).j.length === 0 && (await req('/rest/v1/estoque_itens?select=id', { t: ed })).j.length === 0);
+    await so('ordens', 'estoque');
+    check('Ordem de serviço depois: a máquina já está lá', (await req(`/rest/v1/ordens_equipamentos?id=eq.${id}&select=id`, { t: ed })).j.length === 1 && (await rpcDe(ed, 'frotas')).j.length === 0);
+    await req(`/rest/v1/ordens_equipamentos?id=eq.${id}`, { t: ed, method: 'DELETE' });
+    await so(...antes);
+  }
   await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'tv', ativo: false });
   check('TV: sem o plugin a tela para', (await look(ask.segredo)).estado === 'parada');
   await tv('tv_desligar', { p_id: tela }, adm);

@@ -82,7 +82,7 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
     if (program) {
       const w = parseNum(largura);
       if (!list) return 'Ainda estou carregando os operadores. Espere um instante e toque de novo.';
-      if (blocked) return `${blocked.nome || 'Esta pessoa'} não tem acesso de operador. O administrador cadastra em Usuários da empresa.`;
+      if (blocked) return `${blocked.nome || 'Esta pessoa'} não está ligado a um operador. Em Cadastros, Funcionários, toque em Editar e escolha o operador dele. Se ele ainda não tem acesso, o administrador cria em Usuários da empresa.`;
       if (w === null || !(w >= 0.5 && w <= 60)) return 'Confira a largura de trabalho: de 0,5 a 60 metros.';
       if (kind === 'plantio' && !cultura) return 'Escolha a cultura que vai ser plantada.';
     }

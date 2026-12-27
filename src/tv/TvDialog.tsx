@@ -28,7 +28,7 @@ export function TvDialog({ user, data, code, onClose }: { user: User; data: Data
 
   const save = () => act(async () => {
     const f = form!;
-    if (!f.set.cenas.some((c) => c !== 'novidades')) throw new Error('Escolha pelo menos uma tela para mostrar.');
+    if (!scenes.some(([c]) => c !== 'novidades' && f.set.cenas.includes(c))) throw new Error('Escolha pelo menos uma tela para mostrar.');
     if (f.id) await call('tv_ajustar', { p_id: f.id, p_nome: f.nome, p_ajustes: f.set });
     else { await call('tv_ligar', { p_codigo: f.codigo, p_nome: f.nome, p_ajustes: f.set }); setNote('TV ligada. Ela começa a mostrar a fazenda em alguns segundos.'); }
     setForm(null);

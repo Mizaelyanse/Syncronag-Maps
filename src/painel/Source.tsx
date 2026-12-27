@@ -6,7 +6,7 @@ import { DENSITY, type Tank, type TankKind } from './tanks';
 import { tankFail } from './useTanks';
 
 /** De onde veio o que entrou no tonel: talhão, empresa cadastrada ou, no leite, quem foi ordenhado. */
-export type Origin = { tipo: 'talhao' | 'empresa' | 'lote' | 'curral' | 'vaca'; id: string; nome: string; dica: string; curral?: string; /** Quem está em carência hoje. */ presas?: string };
+export type Origin = { tipo: 'talhao' | 'empresa' | 'fazenda' | 'lote' | 'curral' | 'vaca'; id: string; nome: string; dica: string; curral?: string; /** Quem está em carência hoje. */ presas?: string };
 export type From = { id: string; /** Nada da lista serve: diz o que foi. */ other: boolean; turno: Milking['turno']; /** Separou o leite de quem está em carência. */ apart: boolean };
 export const noFrom = (): From => ({ id: '', other: false, turno: new Date().getHours() < 12 ? 'manha' : 'tarde', apart: false });
 
@@ -34,7 +34,7 @@ export function fromProblem(from: From, list: Origin[] | null, note: string): st
 
 const ASK: Record<TankKind, [string, string]> = { leite: ['De quem é o leite', 'Lote, vaca ou empresa'], colheita: ['De qual talhão veio', 'Número do talhão ou empresa'], beneficiamento: ['De onde veio a ração', 'Talhão ou empresa'], combustivel: ['De qual empresa', 'Nome da empresa'] };
 export function Source({ kind, list, value, onChange, onNew }: { kind: TankKind; list: Origin[] | null; value: From; onChange: (v: From) => void; /** O Editor cadastra a empresa na hora. */ onNew?: () => void }) {
-  const o = list?.find((x) => x.id === value.id), [label, hint] = ASK[kind];
+  const o = list?.find((x) => x.id === value.id), [label, ask] = ASK[kind], hint = kind === 'leite' && list && !list.some(milked) ? 'Fazenda ou empresa' : ask;
   if (value.other) return <div className="pick-box"><span className="os-label">Outra origem: diga qual na observação</span><button type="button" onClick={() => onChange({ ...value, other: false })}>Escolher da lista</button></div>;
   return <>
     <Pick id="in-from" label={label} placeholder={hint} eager none={onNew ? 'Nada cadastrado com este nome.' : 'Nada cadastrado com este nome. Quem cadastra é o Editor.'} list={list && list.map((x): Option => ({ id: x.id, name: x.nome, hint: x.dica }))} value={value.id} onChange={(id) => onChange({ ...value, id, apart: false })} />

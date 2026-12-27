@@ -30,7 +30,7 @@ export function EventForm({ kind, goal, manage, onSaved, onClose }: { kind: Even
     <Modal title={`${EVENTS[kind]}: ${goalName(goal)}`} onClose={busy ? undefined : onClose}>
       <form className="tank-form herd-form" onSubmit={save} noValidate>
         {drug && list && list.length > 0 && <Pick id="ev-item" label={kind === 'vacina' ? 'Vacina do estoque' : 'Medicação do estoque'} placeholder="Escreva o nome" none="Não está no Estoque. Escreva embaixo o que foi aplicado." list={list.map((m) => ({ id: m.id, name: m.nome, hint: `tem ${m.saldo.toLocaleString('pt-BR')} ${m.unidade}` }))} value={item} onChange={setItem} />}
-        {drug && list && !list.length && <p>Nenhuma medicação cadastrada no Estoque. Dá para registrar assim mesmo, mas sem custo e sem baixa.</p>}
+        {drug && list && !list.length && <p>Não há medicação no Estoque. Dá para registrar assim mesmo, mas sem custo e sem baixa.</p>}
         {drug && chosen && field('quantidade', `Quanto foi usado ao todo (${chosen.unidade})`, { inputMode: 'decimal', maxLength: 10 })}
         {drug && <div className="two">{field('carencia', 'Carência do leite (dias)', { inputMode: 'numeric', maxLength: 3, placeholder: '0' })}{field('carne', 'Carência da carne (dias)', { inputMode: 'numeric', maxLength: 3, placeholder: '0' })}</div>}
         {drug && <small>A carência está na bula ou na receita. Até ela acabar, o sistema não deixa o leite ir para o tanque.</small>}

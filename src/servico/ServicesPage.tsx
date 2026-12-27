@@ -15,9 +15,9 @@ const br = (d: string) => d.split('-').reverse().join('/');
 export function ServicesPage({ data, fields, services, planning, onOrder, onShow, onBack }: { data: Data; /** Talhões da fazenda aberta. */ fields: Field[]; services: Services; planning?: boolean; /** Com a Ordem de serviço, é por ela que se manda um serviço. */ onOrder?: () => void; onShow: (campo: string) => void; onBack: () => void }) {
   const [adding, setAdding] = useState(!!planning);
   const operators = useOperators(true) ?? [];
-  const open = services.list.filter((s) => isOpen(s) && data.fields.some((f) => f.id === s.campo));
+  const open = services.list.filter((s) => isOpen(s) && (s.local || data.fields.some((f) => f.id === s.campo)));
   const [kind, setKind] = useState<Kind>(() => (open.find((s) => s.status === 'andando') ?? open[0])?.tipo ?? 'pulverizacao');
-  const number = (s: Service) => data.fields.find((f) => f.id === s.campo)!.number;
+  const number = (s: Service) => data.fields.find((f) => f.id === s.campo)?.number ?? '';
   const rank = { andando: 0, parado: 1, programado: 2, feito: 3 };
   const shown = open.filter((s) => s.tipo === kind).sort((a, b) => rank[a.status] - rank[b.status] || a.dia.localeCompare(b.dia) || number(a).localeCompare(number(b), 'pt-BR', { numeric: true }));
   const crew = (s: Service) => services.crew.filter((c) => c.servico === s.id && Date.now() - Date.parse(c.mudou_em) < 3e5).map((c) => c.nome);
@@ -32,10 +32,10 @@ export function ServicesPage({ data, fields, services, planning, onOrder, onShow
             <li key={s.id} className={s.status}>
               <KindArt kind={s.tipo} color={colorOf(s, data.crops)} />
               <div>
-                <b>Talhão {number(s)}{s.nome && `, ${s.nome.toLowerCase()}`}{s.tipo === 'plantio' && `, ${data.crops.find((c) => c.id === s.cultura)?.name.toLowerCase() ?? 'cultura excluída'}`}</b>
+                <b>{s.local ?? `Talhão ${number(s)}`}{s.nome && `, ${s.nome.toLowerCase()}`}{s.tipo === 'plantio' && `, ${data.crops.find((c) => c.id === s.cultura)?.name.toLowerCase() ?? 'cultura excluída'}`}</b>
                 <span>{quiet ? 'Sem sinal do celular há alguns minutos' : stateOf(s)}{people.length > 0 && `: ${people.join(', ')}`}{s.status === 'programado' && ` para ${br(s.dia)}`}{s.status !== 'andando' && s.operador && `, ${operators.find((o) => o.id === s.operador)?.nome ?? 'operador sem acesso'}`}{s.ordem && ', com ordem de serviço'}{s.status === 'parado' && `, desde ${when(s.mudou_em)}`}</span>
                 {s.status !== 'programado' && covers(s) && <div className="sv-bar"><i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i><b>{pct(s.feito)}</b></div>}
-                <div className="row"><button onClick={() => onShow(s.campo)}>Ver no mapa</button><Manage s={s} services={services} number={number(s)} /></div>
+                <div className="row">{!s.local && <button onClick={() => onShow(s.campo)}>Ver no mapa</button>}<Manage s={s} services={services} number={number(s)} /></div>
               </div>
             </li>
           );

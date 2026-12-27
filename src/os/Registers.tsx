@@ -22,11 +22,13 @@ export function amount(text: string, what: string): number | null {
   return n;
 }
 
-/** Cadastros da ordem de serviço: quem trabalha e com o que. Os talhões já vêm do mapa. */
+/** Quem trabalha, com o que, e de quem se compra. Os talhões já vêm do mapa. */
 export function Registers({ user, back, onBack }: { user: User; back: string; onBack: () => void }) {
   const { setup, failed, load } = useSetup(user);
   const withOps = hasPlugin(user, 'servico'), operators = useOperators(withOps);
-  const [tab, setTab] = useState<Tab>('workers');
+  /** Cada aba aparece com o plugin que a usa: a máquina serve à ordem e à saída do diesel. */
+  const orders = hasPlugin(user, 'ordens'), tanks = hasPlugin(user, 'toneis'), tabs = (Object.keys(TABS) as Tab[]).filter((t) => (t === 'armazens' ? tanks : t === 'maquina' ? orders || tanks : orders));
+  const [picked, setTab] = useState<Tab>(tabs[0]), tab = tabs.includes(picked) ? picked : tabs[0];
   const [form, setForm] = useState<{ worker?: Worker; machine?: Machine } | null>(null);
   const [removing, setRemoving] = useState<{ id: string; nome: string } | null>(null);
   const { busy, error, act } = useAction(load);
@@ -35,7 +37,7 @@ export function Registers({ user, back, onBack }: { user: User; back: string; on
     : setup.machines.filter((m) => m.classe === tab).map((m) => ({ ...m, text: [m.tipo, m.identificacao, m.horimetro !== null && `horímetro ${num(m.horimetro, 1)}`, m.consumo !== null && `${num(m.consumo)} L por hora`, m.largura !== null && `${num(m.largura, 1)} m de largura`], edit: () => setForm({ machine: m }) }));
   return (
     <Page icon="list" title="Cadastros" back={back} onBack={onBack}>
-      <div className="tabs" role="tablist">{(Object.keys(TABS) as Tab[]).filter((t) => t !== 'armazens' || hasPlugin(user, 'toneis')).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}</button>)}</div>
+      <div className="tabs" role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}</button>)}</div>
       {tab === 'armazens' ? <Depots /> : <>
       <div className="solo-title"><p className="solo-soft">{rows.length > 0 && `${rows.length} ${rows.length === 1 ? 'cadastro' : 'cadastros'}`}</p><button className="primary" disabled={!setup} onClick={() => setForm({})}>{ADD[tab]}</button></div>
       {failed && <p className="warn">Não consegui carregar. Verifique a internet.</p>}
