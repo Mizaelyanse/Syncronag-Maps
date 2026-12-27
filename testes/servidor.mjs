@@ -518,12 +518,12 @@ async function main() {
   check('TV: ADM não lê segredo nem código', (await req('/rest/v1/tvs?select=segredo', { t: adm })).s >= 400 && (await req('/rest/v1/tvs?select=id,nome', { t: adm })).j.length === 1);
   check('TV: operador, outra empresa e visitante da internet não veem a lista', (await Promise.all([tec, admB].map((t) => req('/rest/v1/tvs?select=id', { t })))).every((r) => r.j.length === 0) && (await req('/rest/v1/tvs?select=id')).s >= 400);
   // agenda e tonéis: só com a chave, só o que foi marcado, e nunca com nome ou custo
-  const semana = async (segredo = ask.segredo, versao = '') => tv('tv_semana', { p_segredo: segredo, p_versao: versao }), nada = await semana();
+  const agendaTv = async (segredo = ask.segredo, versao = '') => tv('tv_semana', { p_segredo: segredo, p_versao: versao }), nada = await agendaTv();
   await tv('tv_ajustar', { p_id: tela, p_nome: 'Sala', p_ajustes: { ...set, cenas: ['mapa', 'agenda', 'resumo', 'toneis'] } }, adm);
-  const tudo = await semana();
+  const tudo = await agendaTv();
   check('TV: agenda só sai se foi marcada', nada.estado === 'ok' && !nada.ordens.length && !nada.toneis.length && tudo.estado === 'ok' && tudo.ordens.length + tudo.toneis.length > 0);
   check('TV: agenda sem nome, sem custo e sem quem lançou', !/funcionario|por_nome|operador|equipe|custo|liberados|entram|preco/.test(JSON.stringify(tudo)));
-  check('TV: chave errada não vê a agenda, e sem mudança não vem de novo', (await semana('x'.repeat(40))).estado === 'desligado' && (await semana(ask.segredo, tudo.versao)).estado === 'igual');
+  check('TV: chave errada não vê a agenda, e sem mudança não vem de novo', (await agendaTv('x'.repeat(40))).estado === 'desligado' && (await agendaTv(ask.segredo, tudo.versao)).estado === 'igual');
   await tv('tv_desligar', { p_id: tela }, admB);
   check('TV: outra empresa não desliga', (await look(ask.segredo)).estado === 'ok');
   await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'tv', ativo: false });
