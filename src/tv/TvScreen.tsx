@@ -15,12 +15,15 @@ import { plantingAt } from '../planting';
 import { NO_CROP_COLOR, type Data, type Field, type Path, type Planting } from '../types';
 import { KindArt } from '../servico/Kinds';
 import { colorOf, covers, titleOf, pct as share, percentOf, workOf, type Service } from '../servico/store';
-import { call, defaults, pickNews, progress, TV_KEY, upcoming, type LiveReply, type LiveService, type Key, type News, type Reply, type Screen } from './api';
+import { call, defaults, pickNews, progress, TV_KEY, upcoming, type LiveReply, type LiveService, type Key, type News, type Reply, type Screen, type Week, type WeekReply } from './api';
+import { AgendaScene, alertsOf, TanksScene, weekList, WeekScene } from './Week';
 import './tv.css';
 
 const COPY = 'syncronag-maps:tv-dados';
 const TOUR = 8;
 const TONE = { bad: '#d9472b', low: '#e8962e', good: '#74b341' };
+/** Telas que cobrem o mapa inteiro. */
+const WIDE: string[] = ['safra', 'agenda', 'resumo', 'toneis'];
 const NONE_PAINTED: Feature[] = [];
 const NONE: Path = [], nothing = () => {};
 const webgl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
@@ -85,6 +88,26 @@ function useLive(key: Key | null, on: boolean) {
   return list;
 }
 
+/** Agenda, resumo e tonéis: uma pergunta por minuto, e só o que mudou vem de novo. */
+function useWeek(key: Key | null, on: boolean) {
+  const [week, setWeek] = useState<Week | null>(null);
+  useEffect(() => {
+    if (!key || !on) { setWeek(null); return; }
+    let live = true, timer = 0, version = '';
+    const turn = async () => {
+      try {
+        const r = await call<WeekReply>('tv_semana', { p_segredo: key.segredo, p_versao: version });
+        if (!live) return;
+        if (r.estado === 'ok') { version = r.versao; setWeek(r); } else if (r.estado === 'desligado') { version = ''; setWeek(null); }
+      } catch { /* sem internet: fica a última */ }
+      if (live) timer = window.setTimeout(turn, 60000);
+    };
+    turn();
+    return () => { live = false; clearTimeout(timer); };
+  }, [key?.segredo, on]);
+  return week;
+}
+
 /** A tela fica meses ligada: não deixa apagar, pega a versão nova sozinha e recomeça limpa de madrugada. */
 function useAlwaysOn() {
   useEffect(() => {
@@ -131,7 +154,7 @@ export function TvScreen() {
   );
 }
 
-type Scene = { id: 'vivo'; fields: Field[] } | { id: 'mapa' | 'safra' | 'solo' } | { id: 'talhao'; field: Field } | { id: 'servico'; service: string; field: Field };
+type Scene = { id: 'mapa' | 'safra' | 'solo' | 'agenda' | 'resumo' | 'toneis' } | { id: 'talhao'; field: Field } | { id: 'servico'; service: string; field: Field };
 
 function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; offline: Date | null }) {
   const map = useRef<MapHandle>(null);
@@ -156,34 +179,40 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
   const work = useMemo(() => workOf({ list: live as unknown as Service[], paint: Object.fromEntries(live.map((s) => [s.id, Object.fromEntries((s.pintura ?? []).map((t, i) => [i, t]))])) }, null, data.seasonId, data.crops), [live, data]);
   const busy = useMemo(() => live.filter((s) => s.agora && s.contorno && s.safra === data.seasonId && fields.some((f) => f.id === s.campo)), [live, fields, data.seasonId]), busyKey = busy.map((s) => s.id).join();
 
+  const chosen = set.cenas.join(), week = useWeek(tvKey, /agenda|resumo|toneis/.test(chosen)), tasks = useMemo(() => (week ? weekList(week, data) : []), [week, data]), hasWeek = tasks.length > 0, hasTanks = !!week?.toneis.length;
   const [at, setAt] = useState({ i: 0, round: 0 });
-  // serviço que começa aparece na hora
-  useEffect(() => { if (busyKey) setAt((a) => ({ ...a, i: 0 })); }, [busyKey]);
+  /** Agenda, fazenda inteira e cada talhão ao vivo. Depois, o resto. */
   const scenes = useMemo<Scene[]>(() => {
-    const on = (id: string) => set.cenas.includes(id as any), start = (at.round * TOUR) % Math.max(fields.length, 1);
+    const on = (id: string) => set.cenas.includes(id as any), start = (at.round * TOUR) % Math.max(fields.length, 1), one = (id: 'mapa' | 'safra' | 'solo' | 'agenda' | 'resumo' | 'toneis', yes = true): Scene[] => (on(id) && yes ? [{ id }] : []);
     const tour = fields.length > TOUR ? [...fields, ...fields].slice(start, start + TOUR) : fields;
-    const rest: Scene[] = [...(on('mapa') ? [{ id: 'mapa' } as const] : []), ...(on('safra') && fields.length ? [{ id: 'safra' } as const] : []), ...(on('solo') && soil.size ? [{ id: 'solo' } as const] : [])];
-    // mais de um trabalhando: todos juntos na mesma tela, e ela volta depois de cada uma das outras
-    if (busy.length > 1) { const all: Scene = { id: 'vivo', fields: fields.filter((f) => busy.some((s) => s.campo === f.id)) }; return rest.length ? rest.flatMap((x) => [all, x]) : [all]; }
     const now = busy.map((s) => ({ id: 'servico', service: s.id, field: fields.find((f) => f.id === s.campo)! }) as const);
-    // com gente trabalhando, o passeio pelos talhões espera: a pintura volta logo à tela
-    const list: Scene[] = [...now, ...(on('mapa') ? [{ id: 'mapa' } as const] : []), ...(on('talhoes') && webgl && !now.length ? tour.map((field) => ({ id: 'talhao', field }) as const) : []), ...(on('safra') && fields.length ? [{ id: 'safra' } as const] : []), ...(on('solo') && soil.size ? [{ id: 'solo' } as const] : [])];
+    const list: Scene[] = [...one('agenda', hasWeek), ...one('mapa'), ...now, ...(on('talhoes') && webgl && !now.length ? tour.map((field) => ({ id: 'talhao', field }) as const) : []), ...one('resumo', hasWeek), ...one('toneis', hasTanks), ...one('safra', fields.length > 0), ...one('solo', soil.size > 0)];
     return list.length ? list : [{ id: 'mapa' }];
-  }, [fields, soil, at.round, screen, busyKey]);
-  const scene = scenes[Math.min(at.i, scenes.length - 1)], name = scene.id === 'talhao' ? scene.field.id : scene.id === 'servico' ? `sv-${scene.service}` : scene.id === 'vivo' ? `vivo-${busyKey}` : scene.id;
+  }, [fields, soil, at.round, screen, busyKey, hasWeek, hasTanks]);
+  // serviço que começa aparece na hora, já com o zoom nele
+  const known = useRef<string[]>([]);
+  useEffect(() => {
+    const ids = busyKey ? busyKey.split(',') : [], fresh = ids.find((id) => !known.current.includes(id));
+    known.current = ids;
+    const to = fresh ? scenes.findIndex((x) => x.id === 'servico' && x.service === fresh) : -1;
+    if (to >= 0) setAt((a) => ({ ...a, i: to }));
+  }, [busyKey]);
+  const scene = scenes[Math.min(at.i, scenes.length - 1)], name = scene.id === 'talhao' ? scene.field.id : scene.id === 'servico' ? `sv-${scene.service}` : scene.id;
   useEffect(() => {
     if (scenes.length < 2) return;
-    const t = setTimeout(() => setAt(({ i, round }) => (i + 1 < scenes.length ? { i: i + 1, round } : { i: 0, round: round + 1 })), (scene.id === 'talhao' ? Math.max(8, tempo * 0.5) : scene.id === 'servico' ? tempo * 2 : scene.id === 'vivo' ? tempo * 3 : tempo) * 1000);
+    // em "tempo" de 20: um minuto na agenda e no mapa, 15 segundos em cada talhão ao vivo e 25 no resto
+    const wait = scene.id === 'agenda' || scene.id === 'mapa' ? tempo * 3 : scene.id === 'servico' ? tempo * 0.75 : scene.id === 'talhao' ? Math.max(8, tempo * 0.5) : tempo * 1.25;
+    const t = setTimeout(() => setAt(({ i }) => { const k = Math.min(i, scenes.length - 1); return k + 1 < scenes.length ? { i: k + 1, round: at.round } : { i: 0, round: at.round + 1 }; }), wait * 1000);
     return () => clearTimeout(t);
   }, [at, scenes.length, tempo]);
 
   const items = useMemo<MapField[]>(() => fields.map((field) => {
     const s = soil.get(field.id);
-    return { field, title: '', dim: scene.id === 'vivo' && !scene.fields.includes(field), color: scene.id === 'solo' ? (s ? TONE[status(s.main).tone] : NO_CROP_COLOR) : work.base[field.id] ?? cropOf(field)?.color ?? NO_CROP_COLOR };
-  }), [fields, soil, scene.id === 'solo', work.base, scene.id === 'vivo' && busyKey]);
+    return { field, title: '', dim: false, color: scene.id === 'solo' ? (s ? TONE[status(s.main).tone] : NO_CROP_COLOR) : work.base[field.id] ?? cropOf(field)?.color ?? NO_CROP_COLOR };
+  }), [fields, soil, scene.id === 'solo', work.base]);
   useEffect(() => {
-    if (scene.id === 'safra') return;
-    const t = setTimeout(() => (scene.id === 'talhao' || scene.id === 'servico' ? map.current?.fit([scene.field], [], [], 2600) : scene.id === 'vivo' ? map.current?.fit(scene.fields, [], [], 2600) : map.current?.fit(fields, route, places, 2000)), 100);
+    if (WIDE.includes(scene.id)) return;
+    const t = setTimeout(() => (scene.id === 'talhao' || scene.id === 'servico' ? map.current?.fit([scene.field], [], [], 2600) : map.current?.fit(fields, route, places, 2000)), 100);
     return () => clearTimeout(t);
   }, [name, fields, places, route]);
 
@@ -191,7 +220,7 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
   const crops = data.crops.map((c) => ({ ...c, ha: fields.filter((f) => cropOf(f)?.id === c.id).reduce((s, f) => s + area(f), 0) })).filter((c) => c.ha).sort((a, b) => b.ha - a.ha);
 
   const news = useNews(set.cenas.includes('novidades'));
-  const ticker = [...upcoming(fields, plantingOf), ...pickNews(news, crops.map((c) => c.name))];
+  const alerts = week ? alertsOf(week, tasks, upcoming(fields, plantingOf)) : [], ticker = [...alerts.filter((a) => a.tone !== 'good').map((a) => a.text), ...upcoming(fields, plantingOf), ...pickNews(news, crops.map((c) => c.name))];
 
   return (
     <div className={`tv tv-show${set.fundo === 'branco' ? ' tv-white' : ''}`}>
@@ -201,15 +230,18 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
           onSelect={nothing} onPoints={nothing} onPicked={nothing} onErase={nothing} onPosition={nothing} onNotice={nothing} /> : <p className="tv-nomap">Esta TV não consegue mostrar o mapa. Use um computador ou uma TV Box.</p>}
       </main>
       <aside key={name}>
-        {scene.id === 'mapa' && <>
+        {scene.id === 'mapa' && busy.length > 0 && <AllLive list={busy} fields={fields} crops={data.crops} />}
+        {scene.id === 'mapa' && !busy.length && <>
           <h2>{formatHa(total)}</h2><p>em {fields.length} {fields.length === 1 ? 'talhão' : 'talhões'}</p>
           <ul className="tv-bars">{crops.slice(0, 8).map((c) => <li key={c.id}><b>{c.name}</b><span>{formatHa(c.ha)}</span><i><u style={{ width: `${(c.ha / crops[0].ha) * 100}%`, background: c.color }} /></i></li>)}</ul>
         </>}
         {scene.id === 'talhao' && <OneField f={scene.field} p={plantingOf(scene.field)} crop={cropOf(scene.field)} soil={set.cenas.includes('solo') ? soil.get(scene.field.id) ?? null : null} />}
         {scene.id === 'servico' && live.some((s) => s.id === scene.service) && <LiveScene s={live.find((s) => s.id === scene.service)!} f={scene.field} crops={data.crops} />}
-        {scene.id === 'vivo' && <AllLive list={busy} fields={fields} crops={data.crops} />}
         {scene.id === 'solo' && <SoilScene list={fields.map((f) => ({ f, l: soil.get(f.id) }))} />}
       </aside>
+      {scene.id === 'agenda' && week && <AgendaScene monday={week.segunda} list={tasks} />}
+      {scene.id === 'resumo' && week && <WeekScene monday={week.segunda} list={tasks} alerts={alerts} />}
+      {scene.id === 'toneis' && week && <TanksScene week={week} farms={data.farms} />}
       {scene.id === 'safra' && <SeasonScene name={season.name} p={progress(fields, plantingOf, area)} crops={crops.map((c) => ({ ...c, p: progress(fields.filter((f) => cropOf(f)?.id === c.id), plantingOf, area) }))} />}
       <footer>
         {offline ? <p className="tv-off">Sem internet desde {offline.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Mostrando os últimos dados.</p>
@@ -262,7 +294,7 @@ function AllLive({ list: live, fields, crops }: { list: LiveService[]; fields: F
   const place = (s: LiveService) => fields.findIndex((f) => f.id === s.campo), list = [...live].sort((a, b) => place(a) - place(b));
   return <div className={`tv-live tv-all${list.length > 4 ? ' many' : ''}`}>
     <p className="tv-now"><i />Fazendo agora</p>
-    <h2>{list.length} serviços</h2>
+    <h2>{list.length} {list.length === 1 ? 'serviço' : 'serviços'}</h2>
     <ul>{list.slice(0, ROWS).map((s) => { const color = colorOf(s as unknown as Service, crops), n = s.pintura?.length ? percentOf(s, s.pintura) : s.feito; return <li key={s.id}>
       <KindArt kind={s.tipo} color={color} /><div><b>Talhão {fields.find((f) => f.id === s.campo)?.number}</b><p>{titleOf(s)}</p>{covers(s) && <span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>}</div>{covers(s) && <strong>{share(n)}</strong>}</li>; })}</ul>
     {list.length > ROWS && <p>E mais {list.length - ROWS} no mapa.</p>}

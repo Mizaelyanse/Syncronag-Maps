@@ -3,14 +3,14 @@ import { Modal, useAction } from '../Access';
 import { cloud } from '../cloud';
 import { holdsAnimals, placeTitle } from '../placeTypes';
 import type { Place } from '../types';
-import { animalTitle, countHeads, groupsAt, heads, herdFail, type Group, type Herd, type Turn } from './store';
+import { animalTitle, countHeads, groupsAt, heads, herdFail, type Animal, type Group, type Herd, type Turn } from './store';
 
 const NOWHERE = 'sem-lugar', keyOf = (g: Group) => g.lot?.id ?? 'soltos';
 type Choice = { ids: string[]; loose: number };
 /** Giro: escolhe de onde, para onde e quantos. Os de número entram na ordem, e dá para trocar quais. */
-export function TurnDialog({ herd, pen, places, from: first, onDone, onClose }: { herd: Herd; pen: string; places: Place[]; /** Área de onde saem. */ from?: string | null; onDone: (t: Turn, text: string) => void; onClose: () => void }) {
+export function TurnDialog({ herd, pen, places, from: first, who, onDone, onClose }: { herd: Herd; pen: string; places: Place[]; /** Área de onde saem. */ from?: string | null; /** Veio da ficha dele: já entra escolhido. */ who?: Animal; onDone: (t: Turn, text: string) => void; onClose: () => void }) {
   const areas = places.filter((p) => p.farmId === pen && holdsAnimals(p)), n = countHeads(pen, herd.animals, herd.lots), lost = n.total - [...n.area.entries()].filter(([k]) => areas.some((a) => a.id === k)).reduce((s, [, q]) => s + q, 0);
-  const starts = areas.filter((a) => n.area.get(a.id)), [from, setFrom] = useState(first && n.area.get(first) ? first : first === null && lost ? NOWHERE : starts[0]?.id ?? (lost ? NOWHERE : '')), [to, setTo] = useState(''), [picked, setPicked] = useState<Record<string, Choice>>({}), [id] = useState(() => crypto.randomUUID()), [tried, setTried] = useState(false), { busy, error, act } = useAction(herd.load);
+  const starts = areas.filter((a) => n.area.get(a.id)), [from, setFrom] = useState(first && n.area.get(first) ? first : first === null && lost ? NOWHERE : starts[0]?.id ?? (lost ? NOWHERE : '')), [to, setTo] = useState(''), [picked, setPicked] = useState<Record<string, Choice>>(() => (who ? { [who.lote ?? 'soltos']: { ids: [who.id], loose: 0 } } : {})), [id] = useState(() => crypto.randomUUID()), [tried, setTried] = useState(false), { busy, error, act } = useAction(herd.load);
   const groups = from ? groupsAt(pen, from === NOWHERE ? null : from, herd.animals, herd.lots) : [], of = (g: Group): Choice => { const c = picked[keyOf(g)]; return c ? { ids: c.ids.filter((x) => g.animals.some((a) => a.id === x)), loose: Math.min(c.loose, g.loose) } : { ids: [], loose: 0 }; }, size = (g: Group) => g.animals.length + g.loose, many = (g: Group) => { const c = of(g); return c.ids.length + c.loose; };
   const total = groups.reduce((s, g) => s + many(g), 0), target = areas.find((a) => a.id === to), name = (x: string) => { const p = areas.find((a) => a.id === x); return p ? placeTitle(p) : 'sem lugar definido'; }, after = (n.area.get(to) ?? 0) + total, put = (g: Group, c: Choice) => setPicked({ ...picked, [keyOf(g)]: c });
   const amount = (g: Group, q: number) => { const k = Math.max(0, Math.min(size(g), Math.floor(q) || 0)), ids = g.animals.slice(0, k).map((a) => a.id); put(g, { ids, loose: k - ids.length }); };

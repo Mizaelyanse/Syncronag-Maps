@@ -1,14 +1,19 @@
 import { cloud } from '../cloud';
 import type { SoilRow } from '../solo/store';
 import type { Service } from '../servico/store';
+import type { Stocked, Tank } from '../painel/tanks';
 import type { Effective } from '../planting';
 import { STATUS, type Data, type Field, type Planting } from '../types';
 
-export const SCENES = [['mapa', 'Mapa da fazenda'], ['talhoes', 'Passeio pelos talhões'], ['safra', 'Andamento da safra'], ['solo', 'Análise de solo'], ['novidades', 'Notícias do agro na faixa de baixo']] as const;
+export const SCENES = [['agenda', 'Agenda da semana'], ['mapa', 'Fazenda completa'], ['talhoes', 'Passeio pelos talhões, quando ninguém está trabalhando'], ['resumo', 'Resumo da semana e alertas'], ['toneis', 'Silos e tonéis'], ['safra', 'Andamento da safra'], ['solo', 'Análise de solo'], ['novidades', 'Notícias do agro na faixa de baixo']] as const;
 export type SceneId = (typeof SCENES)[number][0];
 export type Settings = { fazenda: string; safra: string; cenas: SceneId[]; fundo: 'satelite' | 'branco'; tempo: number; /** Pintura ao vivo. TV ligada antes de existir também mostra. */ servicos: boolean };
 export type LiveService = Pick<Service, 'id' | 'campo' | 'safra' | 'nome' | 'tipo' | 'cultura' | 'largura' | 'status' | 'feito' | 'contorno'> & { agora: boolean; pintura: string[] | null };
 export type LiveReply = { estado: 'igual' | 'desligado' } | { estado: 'ok'; versao: string; servicos: LiveService[] };
+/** Uma ordem ou serviço na agenda. Sem o nome de quem faz. */
+export type Task = { id: string; campo: string; local: string | null; dia: string; nome: string; prioridade: number | null; feita: boolean; bracal: boolean; area: number | null; andando: boolean | null; conferir: boolean | null };
+export type Week = { segunda: string; ordens: Task[]; toneis: Tank[]; estoque: Stocked[] };
+export type WeekReply = { estado: 'igual' | 'desligado' } | ({ estado: 'ok'; versao: string } & Week);
 export type News = { titulo: string; fonte: string; data: string };
 export type Screen = { versao: string; empresa: string; ajustes: Partial<Settings>; itens: { k: string; d: any }[]; solo: SoilRow[]; };
 export type Reply = { estado: 'espera' | 'fim' | 'parada' | 'igual' } | ({ estado: 'ok' } & Screen);
@@ -61,4 +66,4 @@ export function progress(fields: Field[], plantingOf: (f: Field) => Effective, a
   const sum = (list: Field[]) => list.reduce((s, f) => s + area(f), 0), total = sum(own);
   return { total, planted: sum(own.filter((f) => stage(f) >= 1)), ready: sum(own.filter((f) => stage(f) === 3)), harvested: sum(own.filter((f) => stage(f) === 4)), unknown: sum(own.filter((f) => stage(f) < 0)) };
 }
-export const defaults = (d: Data): Settings => ({ fazenda: d.farmId, safra: d.seasonId, cenas: SCENES.map(([id]) => id), fundo: 'satelite', tempo: 20, servicos: true });
+export const defaults = (d: Data): Settings => ({ fazenda: d.farmId, safra: d.seasonId, cenas: SCENES.map(([id]) => id).filter((id) => id !== 'talhoes' && id !== 'solo'), fundo: 'satelite', tempo: 20, servicos: true });

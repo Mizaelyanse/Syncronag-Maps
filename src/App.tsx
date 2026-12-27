@@ -44,7 +44,7 @@ import { AreaHerd, HERD_TABS, HerdPage, type HerdTab } from './pecuaria/HerdPage
 import { TurnDialog } from './pecuaria/TurnDialog';
 import { NewFarmDialog, PenPanel } from './pecuaria/Pens';
 import { withHeads } from './pecuaria/counts';
-import { countHeads, heads, useHerd } from './pecuaria/store';
+import { countHeads, heads, useHerd, type Animal } from './pecuaria/store';
 import { unpackId } from './pecuaria/tag';
 import './pecuaria/pecuaria.css';
 import { TankCard } from './painel/Silo';
@@ -207,7 +207,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   useEffect(() => { if (farm.tipo === 'curral' && !withHerd && fieldFarms[0]) store.view({ farmId: fieldFarms[0].id }); }, [farm.tipo, withHerd, fieldFarms[0]?.id]);
   const herd = useHerd(user), [herdTab, setHerdTab] = useState<HerdTab>('animais'), [herdGoal, setHerdGoal] = useState<string>(), openHerd = (tab: HerdTab, goal?: string) => { setHerdTab(tab); setHerdGoal(goal); setPanel('pecuaria'); };
   /** Giro: de onde os animais saem. */
-  const [turning, setTurning] = useState<{ pen: string; from?: string | null } | null>(null), [walk, setWalk] = useState<Walk | null>(null);
+  const [turning, setTurning] = useState<{ pen: string; from?: string | null; who?: Animal } | null>(null), [walk, setWalk] = useState<Walk | null>(null);
   useEffect(() => {
     const t = herd.turn, area = (id: string | null) => data.places.find((p) => p.id === id)?.geometry;
     if (!t || t.curral !== data.farmId) return;
@@ -1132,8 +1132,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         }} />
       )}
       {panel === 'novo-mapa' && <NewFarmDialog onCreate={(name, pen) => (pen ? createPen(name) : createFarm(name))} onClose={() => setPanel(null)} />}
-      {herd.on && panel === 'pecuaria' && <HerdPage key={herdTab + (herdGoal ?? '')} herd={herd} pens={pens} first={data.farmId} tab={herdTab} goal={herdGoal} places={data.places} company={user!.empresaNome} onTurn={(from) => setTurning({ pen: isPen ? data.farmId : pens[0].id, from })} tanksOn={hasPlugin(user, 'toneis')} onPen={(id) => openFarm(id)} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
-      {turning && <TurnDialog herd={herd} pen={turning.pen} places={data.places} from={turning.from} onClose={() => setTurning(null)} onDone={(t, text) => {
+      {herd.on && panel === 'pecuaria' && <HerdPage key={herdTab + (herdGoal ?? '')} herd={herd} pens={pens} first={data.farmId} tab={herdTab} goal={herdGoal} places={data.places} company={user!.empresaNome} onTurn={(from, who) => setTurning({ pen: isPen ? data.farmId : pens[0].id, from, who })} tanksOn={hasPlugin(user, 'toneis')} onPen={(id) => openFarm(id)} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
+      {turning && <TurnDialog herd={herd} pen={turning.pen} places={data.places} from={turning.from} who={turning.who} onClose={() => setTurning(null)} onDone={(t, text) => {
         // volta ao mapa, com as duas áreas à vista, para ver os animais andando
         const both = data.places.filter((p) => p.id === t.de || p.id === t.para);
         setPanel(null); setSheet(false); setSelectedId(null); setTool('pan'); setShowPlaces(true);

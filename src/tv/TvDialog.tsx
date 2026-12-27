@@ -9,7 +9,7 @@ import type { Data } from '../types';
 import { call, defaults, SCENES, TV_KEY, type Key, type Reply, type Settings } from './api';
 
 type Row = { id: string; nome: string; ajustes: Partial<Settings>; ligada_por: string; vista_em: string | null };
-const TIMES = [[12, 'Rápida'], [20, 'Normal'], [35, 'Devagar']] as const;
+const TIMES = [[12, 'Rápida: 36 segundos na agenda e no mapa'], [20, 'Normal: 1 minuto na agenda e no mapa'], [35, 'Devagar: quase 2 minutos na agenda e no mapa']] as const;
 
 /** Onde o administrador liga, ajusta e desliga as TVs. */
 export function TvDialog({ user, data, code, onClose }: { user: User; data: Data; /** Veio do QR Code da TV. */ code?: string; onClose: () => void }) {
@@ -24,7 +24,7 @@ export function TvDialog({ user, data, code, onClose }: { user: User; data: Data
   const { busy, error, act } = useAction(load);
   useEffect(() => { act(async () => {}); const t = setInterval(() => { load().catch(() => {}); }, 15000); return () => clearInterval(t); }, []);
   const set = (p: Partial<Settings>) => setForm((f) => f && { ...f, set: { ...f.set, ...p } });
-  const scenes = SCENES.filter(([id]) => id !== 'solo' || hasPlugin(user, 'solo'));
+  const scenes = SCENES.filter(([id]) => (id !== 'solo' || hasPlugin(user, 'solo')) && (id !== 'toneis' || hasPlugin(user, 'toneis')) && ((id !== 'agenda' && id !== 'resumo') || hasPlugin(user, 'ordens') || hasPlugin(user, 'servico')));
 
   const save = () => act(async () => {
     const f = form!;
@@ -58,10 +58,10 @@ export function TvDialog({ user, data, code, onClose }: { user: User; data: Data
           <label>Nome da TV<input value={form.nome} maxLength={40} required placeholder="Escritório" onChange={(e) => setForm({ ...form, nome: e.target.value })} /></label>
           {data.farms.length > 1 && <label>Fazenda<select value={form.set.fazenda} onChange={(e) => set({ fazenda: e.target.value })}>{data.farms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}
           <label>Safra<select value={form.set.safra} onChange={(e) => set({ safra: e.target.value })}>{data.seasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-          <fieldset><legend>O que mostrar</legend>{scenes.map(([id, name]) => <label key={id} className="check"><input type="checkbox" checked={form.set.cenas.includes(id)} onChange={(e) => set({ cenas: SCENES.map(([x]) => x).filter((x) => (x === id ? e.target.checked : form.set.cenas.includes(x))) })} />{name}</label>)}{hasPlugin(user, 'servico') && <label className="check"><input type="checkbox" checked={form.set.servicos} onChange={(e) => set({ servicos: e.target.checked })} />Serviços ao vivo, com a pintura andando</label>}</fieldset>
-          <p>Quem passar na frente da TV vê tudo isso.</p>
+          <fieldset><legend>O que mostrar</legend>{scenes.map(([id, name]) => <label key={id} className="check"><input type="checkbox" checked={form.set.cenas.includes(id)} onChange={(e) => set({ cenas: SCENES.map(([x]) => x).filter((x) => (x === id ? e.target.checked : form.set.cenas.includes(x))) })} />{name}</label>)}{hasPlugin(user, 'servico') && <label className="check"><input type="checkbox" checked={form.set.servicos} onChange={(e) => set({ servicos: e.target.checked })} />Mostrar operação ao vivo, com zoom em cada talhão</label>}</fieldset>
+          <p>Quem passar na frente da TV vê tudo isso. Nome de funcionário e custo não aparecem.</p>
           <label>Fundo do mapa<select value={form.set.fundo} onChange={(e) => set({ fundo: e.target.value as Settings['fundo'] })}><option value="satelite">Satélite</option><option value="branco">Branco</option></select></label>
-          <label>Troca de tela<select value={form.set.tempo} onChange={(e) => set({ tempo: +e.target.value })}>{TIMES.map(([s, n]) => <option key={s} value={s}>{n}, a cada {s} segundos</option>)}</select></label>
+          <label>Troca de tela<select value={form.set.tempo} onChange={(e) => set({ tempo: +e.target.value })}>{TIMES.map(([s, n]) => <option key={s} value={s}>{n}</option>)}</select></label>
           {error && <p className="warn" role="alert">{error}</p>}
           <div className="row"><button className="primary" disabled={busy}>{form.id ? 'Salvar' : 'Ligar TV'}</button><button type="button" disabled={busy} onClick={() => setForm(null)}>Cancelar</button></div>
         </form>
