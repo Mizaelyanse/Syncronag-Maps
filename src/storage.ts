@@ -17,3 +17,9 @@ export const write = (key: string, v: unknown) => {
   try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; }
 };
 export const drop = (key: string) => { try { localStorage.removeItem(key); } catch { /* sem armazenamento */ } };
+
+/** Sair da conta ou ser bloqueado não pode levar a pintura que o servidor ainda não confirmou: ela espera aqui até a mesma pessoa entrar de novo. */
+export const dropWork = (userId: string) => {
+  const w = read(workingKey(userId));
+  if (!w?.now && !w?.endings?.length) drop(workingKey(userId));
+};
