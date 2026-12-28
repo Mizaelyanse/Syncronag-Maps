@@ -359,9 +359,36 @@ const drive = (g: ReturnType<typeof lot>, width: number) => {
   const grid = makeGrid(g), reach = reachOf(width), paint: Paint = { strokes: [], old: '' };
   let r = newRun(0), t = 0;
   return { grid, reach, paint, get run() { return r; }, set run(v) { r = v; }, get time() { return t; },
-    go(e: number, s: number, dt = 5, accuracy = 6) { t += dt * 1000; const x = step(r, { p: spot(g, e, s), accuracy, time: t }, g); r = x.run; if (x.from) extend(paint, toLocal(grid, x.from), toLocal(grid, r.last!.p)); return !!x.from; },
+    go(e: number, s: number, dt = 5, accuracy = 6) { t += dt * 1000; const x = step(r, { p: spot(g, e, s), accuracy, time: t }, g); r = x.run; for (const [a, b] of x.held ?? []) extend(paint, toLocal(grid, a), toLocal(grid, b)); if (x.from) extend(paint, toLocal(grid, x.from), toLocal(grid, r.last!.p)); return !!x.from || !!x.held?.length; },
     pct() { const m = cover(grid, g, [paint], reach); return share(grid, closed(grid, m), [paint], reach); } };
 };
+const mid = (d: ReturnType<typeof drive>) => d.paint.strokes.length;
+test('serviço: salto do GPS que volta não pinta nada fora do caminho', () => {
+  // o que aconteceu em 28/12: pulou 100 m em passos de quase 30 m por segundo, ficou um pouco e voltou
+  const d = drive(lot(300, 200), 2), c = drive(lot(300, 200), 2);
+  const road = (x: typeof d, jump: boolean) => {
+    for (let k = 0; k <= 40; k++) x.go(20 + k * 1.5, 50, 1);
+    [30, 58, 87, 100, 100, 101, 100, 71, 42, 13].forEach((n, k) => x.go(81.5 + k * 1.5, jump ? 50 + n : 50, 1));
+    for (let k = 0; k <= 40; k++) x.go(96.5 + k * 1.5, 50, 1);
+  };
+  road(d, true); road(c, false);
+  assert.equal(d.run.hop, undefined);
+  const lim = toLocal(d.grid, spot(lot(300, 200), 80, 70))[1], base = toLocal(d.grid, spot(lot(300, 200), 80, 50))[1];
+  for (const q of d.paint.strokes.flat()) assert.ok(Math.abs(q[1] - base) < Math.abs(lim - base), 'pintou no salto');
+  assert.ok(Math.abs(d.pct() - c.pct()) < 0.15, `${d.pct()} ${c.pct()}`); // e o trecho de verdade não se perde
+});
+test('serviço: salto que se confirma vale, sem perder o que esperou', () => {
+  const d = drive(lot(300, 200), 2);
+  for (let k = 0; k <= 20; k++) d.go(20 + k * 1.5, 50, 1);
+  const before = d.pct(), n = mid(d);
+  for (let k = 0; k < 15; k++) assert.equal(d.go(60 + k * 1.5, 150, 1), false);
+  assert.equal(d.pct(), before); assert.equal(mid(d), n);
+  for (let k = 15; k <= 40; k++) d.go(60 + k * 1.5, 150, 1);
+  assert.equal(d.run.hop, undefined);
+  const e = drive(lot(300, 200), 2); for (let k = 0; k <= 40; k++) e.go(60 + k * 1.5, 150, 1);
+  assert.ok(Math.abs(d.pct() - before - e.pct()) < 0.15, `${d.pct()} ${before} ${e.pct()}`);
+  assert.equal(mid(d), n + 1); // e nada liga um lugar ao outro
+});
 test('serviço: entra, pinta, sai e para em um minuto, volta e continua, some e desliga', () => {
   const d = drive(lot(200, 100), 8);
   d.go(-300, 50); assert.equal(d.run.phase, 'indo'); assert.equal(d.pct(), 0);

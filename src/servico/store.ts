@@ -287,6 +287,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
       const before = w.run.phase, r = step(w.run, { p: [+f.longitude.toFixed(7), +f.latitude.toFixed(7)] as Position, accuracy: f.accuracy, time: f.time }, service.contorno, covers(service) ? undefined : 80);
       w.run = r.run;
       if (f.accuracy <= BLUR) w.seen = Date.now();
+      for (const [a, b] of r.held ?? []) extend(w.paint, toLocal(grid, a), toLocal(grid, b));
       if (r.from) extend(w.paint, toLocal(grid, r.from), toLocal(grid, r.run.last!.p));
       if (before !== w.run.phase) { keep(); send(); }
       else if (Date.now() - drawn > 1000) { drawn = Date.now(); show(); }

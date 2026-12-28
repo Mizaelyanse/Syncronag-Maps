@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Modal, useAction } from '../Access';
+import { Confirm, Modal, useAction } from '../Access';
 import { cloud } from '../cloud';
 import { isMobile, SITE } from '../native';
 import { hasPlugin } from '../pluginCatalog';
@@ -16,6 +16,8 @@ export function TvDialog({ user, data, code, onClose }: { user: User; data: Data
   const [rows, setRows] = useState<Row[] | null>(null);
   const [form, setForm] = useState<{ id?: string; codigo: string; nome: string; set: Settings } | null>(code ? { codigo: code, nome: 'TV', set: defaults(data) } : null);
   const [note, setNote] = useState('');
+  /** A TV que vai ser desligada, esperando a confirmação. */
+  const [off, setOff] = useState<Row | null>(null);
   const load = useCallback(async () => {
     const { data, error } = await cloud!.from('tvs').select('id,nome,ajustes,ligada_por,vista_em').order('criada_em');
     if (error) throw new Error('Não consegui carregar as TVs. Verifique a internet.');
@@ -50,6 +52,7 @@ export function TvDialog({ user, data, code, onClose }: { user: User; data: Data
   };
   const alive = (r: Row) => !!r.vista_em && Date.now() - +new Date(r.vista_em) < 3 * 60000;
 
+  if (off) return <Confirm title={`Desligar a ${off.nome}?`} text="A tela para de mostrar a fazenda. Para ligar de novo, vai precisar do código que aparece na TV." ok="Desligar" onYes={() => act(() => call('tv_desligar', { p_id: off.id }))} onClose={() => setOff(null)} />;
   return (
     <Modal title="TV da fazenda" onClose={busy ? undefined : onClose}>
       {form ? (
@@ -73,7 +76,7 @@ export function TvDialog({ user, data, code, onClose }: { user: User; data: Data
         {rows && rows.length > 0 && <ul className="tv-rows">{rows.map((r) => (
           <li key={r.id}><div><b>{r.nome}</b><span className={alive(r) ? 'on' : ''}>{alive(r) ? 'Ligada agora' : r.vista_em ? `Vista em ${new Date(r.vista_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : 'Ainda não conectou'}</span></div>
             <button disabled={busy} onClick={() => { setNote(''); setForm({ id: r.id, codigo: '', nome: r.nome, set: { ...defaults(data), ...r.ajustes } }); }}>Ajustar</button>
-            <button className="danger" disabled={busy} onClick={() => act(() => call('tv_desligar', { p_id: r.id }))}>Desligar</button></li>))}</ul>}
+            <button className="danger" disabled={busy} onClick={() => setOff(r)}>Desligar</button></li>))}</ul>}
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button onClick={onClose}>Fechar</button></div>
       </>}
