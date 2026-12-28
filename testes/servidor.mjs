@@ -559,13 +559,13 @@ async function main() {
   const two = await Promise.all([add('adm2', 'ADM'), add('adm3', 'ADM')]);
   check('dois ADM ao mesmo tempo: só cabe um', two.filter((r) => r.s === 200).length === 1 && /2 administradores/.test(two.find((r) => r.s !== 200)?.j.erro), two);
   await add('ed3', 'EDITOR', adm); await add('ed4', 'EDITOR', adm);
-  check('quinto editor é recusado', /4 editores/.test((await add('ed5', 'EDITOR', adm)).j.erro));
+  check('quinto editor é recusado', /4 pessoas no Escritório/.test((await add('ed5', 'EDITOR', adm)).j.erro));
   const extra = (await add('operador', 'OPERADOR', adm)).j.id;
-  check('operador não vira o quinto editor', !!extra && /4 editores/.test((await fn(adm, { acao: 'mudar_funcao', id: extra, funcao: 'EDITOR' })).j.erro));
+  check('operador não vira o quinto editor', !!extra && /4 pessoas no Escritório/.test((await fn(adm, { acao: 'mudar_funcao', id: extra, funcao: 'EDITOR' })).j.erro));
   await fn(adm, { acao: 'excluir_usuario', id: id('editor') });
   check('com um editor excluído, abre vaga', (await fn(adm, { acao: 'mudar_funcao', id: extra, funcao: 'EDITOR' })).s === 200);
-  check('e o excluído não volta sem vaga', /4 editores/.test((await fn(adm, { acao: 'restaurar_usuario', id: id('editor') })).j.erro));
-  check('cadastro novo com 5 editores é recusado inteiro', /4 editores/.test((await fn(sup, { acao: 'criar_empresa', nome: `Zz Cheia ${tag}`, pessoas: ['ADM', 'EDITOR', 'EDITOR', 'EDITOR', 'EDITOR', 'EDITOR'].map((funcao, i) => ({ funcao, nome: `p${i}`, login: `p${i}`, senha: S })) })).j.erro) && (await req(`/rest/v1/empresas?codigo=like.zz-cheia*&select=codigo`, { t: sup })).j.length === 0);
+  check('e o excluído não volta sem vaga', /4 pessoas no Escritório/.test((await fn(adm, { acao: 'restaurar_usuario', id: id('editor') })).j.erro));
+  check('cadastro novo com 5 editores é recusado inteiro', /4 pessoas no Escritório/.test((await fn(sup, { acao: 'criar_empresa', nome: `Zz Cheia ${tag}`, pessoas: ['ADM', 'EDITOR', 'EDITOR', 'EDITOR', 'EDITOR', 'EDITOR'].map((funcao, i) => ({ funcao, nome: `p${i}`, login: `p${i}`, senha: S })) })).j.erro) && (await req(`/rest/v1/empresas?codigo=like.zz-cheia*&select=codigo`, { t: sup })).j.length === 0);
 
   check('entra sem o começo do nome da empresa', !!(await signIn(A.replace(/^zz-/, ''), 'adm', S)));
   check('nome de empresa que não existe não entra', /nome da empresa/.test((await enter('zz-nao-existe-mesmo', 'adm', S)).j.erro ?? ''));
