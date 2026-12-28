@@ -11,6 +11,7 @@ import { isHere, seasonOf } from '../presence';
 import { FleetCosts } from '../painel/FleetCosts';
 import { hasPlugin } from '../pluginCatalog';
 import { Costs } from './Costs';
+import { OrderView } from './OrderView';
 import { ReportDialog } from './ReportDialog';
 import { OrderForm, type Kept } from './OrderForm';
 import { OrderTable, PastTable, type PastActs } from './OrderTable';
@@ -79,9 +80,11 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
   const closed = every.filter((o) => !o.aberta), open = every.filter((o) => o.aberta), workOf = (o: Order) => services.list.find((s) => s.ordem === o.id), f = data.fields.find((x) => x.id === field), known = new Set(data.fields.map((x) => x.id)), places = placeFolders(every);
   const nameOf = placeIn(data), full = (o: Order) => (o.local ? o.local : `talhão ${nameOf(o)}`), asked = adm ? closed.filter((o) => o.exclusao && !o.exclusao.recusou) : [], seasonName = (o: Order) => { const n = data.seasons.find((s) => s.id === seasonOf(data, o))!.name; return /^safr/i.test(n) ? n.toLowerCase() : `safra ${n}`; };
   const answer = (o: Order, yes: boolean) => act(async () => { check((await cloud!.rpc('ordem_decidir_exclusao', { p_id: o.id, p_sim: yes })).error); onNote(yes ? `A OS ${o.numero} foi apagada.` : `Exclusão da OS ${o.numero} recusada. Ela continua no histórico.`); });
-  const acts: PastActs = { busy, see: (s) => act(() => onSee(s)), ...(adm ? { decide: (o, yes) => (yes ? setOk(o) : answer(o, false)) } : canCare(user) ? { ask: setAsking, drop: (o) => act(async () => check((await cloud!.rpc('ordem_pedir_exclusao', { p_id: o.id, p_motivo: '' })).error)) } : {}) };
+  const [seen, setSeen] = useState<Order | null>(null);
+  const acts: PastActs = { busy, open: setSeen, see: (s) => act(() => onSee(s)), ...(adm ? { decide: (o, yes) => (yes ? setOk(o) : answer(o, false)) } : canCare(user) ? { ask: setAsking, drop: (o) => act(async () => check((await cloud!.rpc('ordem_pedir_exclusao', { p_id: o.id, p_motivo: '' })).error)) } : {}) };
   const [reporting, setReporting] = useState(false), report = closed.length > 0 && <button className="primary" onClick={() => setReporting(true)}><Icon name="down" />Exportar relatório</button>;
   const windows = <>
+    {seen && <OrderView order={seen} work={workOf(seen)} place={full(seen)} crops={data.crops} costs={adm} onSee={(s) => { setSeen(null); acts.see(s); }} onClose={() => setSeen(null)} />}
     {reporting && <ReportDialog data={data} user={user} orders={closed} start={{ place: field && field !== GONE ? field : undefined, from, to, kind }} onClose={() => setReporting(false)} />}
     {asking && <AskRemoval order={asking} place={full(asking)} onDone={async () => { await reload(); onNote('Pedido enviado ao administrador.'); }} onClose={() => setAsking(null)} />}
     {ok && <Confirm title={`Apagar a OS ${ok.numero}?`} text={`${ok.tipo}, ${full(ok)}, ${br(ok.data)}. ${ok.exclusao?.nome} pediu: ${ok.exclusao?.motivo}. Ela sai do histórico, o que descontou volta para o estoque, e não dá para desfazer. O registro fica na auditoria.`} ok="Autorizar e apagar" onYes={() => answer(ok, true)} onClose={() => setOk(null)} />}

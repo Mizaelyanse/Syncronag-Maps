@@ -44,7 +44,7 @@ export function OrderTable({ list, workOf, nameOf, fresh, acts }: { list: Order[
 }
 
 /** O que o dono da tela pode fazer com uma ordem fechada. */
-export type PastActs = { busy: boolean; /** Escritório: pedir para apagar, ou desistir. */ ask?: (o: Order) => void; drop?: (o: Order) => void; /** Administrador: responder ao pedido. */ decide?: (o: Order, yes: boolean) => void; see: (s: Service) => void };
+export type PastActs = { busy: boolean; /** Abre a ordem, com o mapa do que foi feito. */ open: (o: Order) => void; /** Escritório: pedir para apagar, ou desistir. */ ask?: (o: Order) => void; drop?: (o: Order) => void; /** Administrador: responder ao pedido. */ decide?: (o: Order, yes: boolean) => void; see: (s: Service) => void };
 type Past = 'data' | 'tipo' | 'numero' | 'pessoa' | 'maquina' | 'horas' | 'diesel' | 'custo';
 const month = (d: string) => { const t = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
 /** As ordens fechadas de um talhão em linhas e colunas, separadas por mês quando estão em ordem de data. */
@@ -72,6 +72,7 @@ export function PastTable({ list, workOf, costs, seasonName, acts }: { list: Ord
               {wait && <span className="state none">{acts.decide ? `${firsts([o.exclusao!.nome])} pediu para apagar: ${o.exclusao!.motivo}` : 'Esperando o administrador autorizar'}</span>}
               {o.exclusao?.recusou && <span className="state none">Exclusão recusada por {firsts([o.exclusao.recusou])}</span>}
               
+              <button type="button" onClick={() => acts.open(o)}>Abrir</button>
               {acts.decide && wait && <><button type="button" className="danger" disabled={acts.busy} onClick={() => acts.decide!(o, true)}>Autorizar</button><button type="button" disabled={acts.busy} onClick={() => acts.decide!(o, false)}>Recusar</button></>}
               {acts.ask && wait && <button type="button" disabled={acts.busy} onClick={() => acts.drop!(o)}>Desistir</button>}
               <More of={`OS ${o.numero}`} disabled={acts.busy} items={[work && !work.bracal && work.status !== 'programado' && { label: 'Ver no mapa', run: () => acts.see(work) }, acts.ask && !wait && { label: 'Apagar', danger: true, run: () => acts.ask!(o) }]} />

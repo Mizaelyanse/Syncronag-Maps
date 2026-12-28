@@ -22,10 +22,10 @@ export type Service = { id: string; campo: string; safra: string; tipo: Kind; cu
 export type Spot = { por: string; servico: string; nome: string; lng: number; lat: number; mudou_em: string };
 export const KINDS: { id: Kind; name: string; color: string; hint: string; width: number }[] = [
   { id: 'preparo', name: 'Preparo do solo', color: '#8a5a34', hint: 'Grade, arado, subsolador, calcário', width: 4 },
-  { id: 'plantio', name: 'Plantio', color: '#4f9a3a', hint: 'Pinta com a cor da cultura', width: 6 },
+  { id: 'plantio', name: 'Plantio', color: '#4f9a3a', hint: 'O caminho aparece com a cor da cultura', width: 6 },
   { id: 'adubacao', name: 'Adubação', color: '#a855c7', hint: 'Adubo e cobertura', width: 12 },
   { id: 'pulverizacao', name: 'Pulverização', color: '#2f8fe0', hint: 'Defensivo, dessecação e capina', width: 18 },
-  { id: 'colheita', name: 'Colheita', color: '#8d8a86', hint: 'O talhão vai ficando cinza', width: 7 },
+  { id: 'colheita', name: 'Colheita', color: '#8d8a86', hint: 'O caminho feito aparece em cinza', width: 7 },
   { id: 'outro', name: 'Outro serviço', color: '#6b7280', hint: 'Cerca, estrada, irrigação e o que mais precisar', width: 3 },
 ];
 export const kindOf = (k: Kind) => KINDS.find((x) => x.id === k) ?? KINDS.at(-1)!;
@@ -82,6 +82,19 @@ function paintOf(s: Area, texts: string[]) {
   const out = kitOf(s).paint(texts.map(readPaint));
   drawn.set(s.id, { key, out });
   return out;
+}
+
+type P = [number, number];
+/** O talhão, a pintura e o caminho em metros, a partir do canto de cima, para desenhar dentro da OS. */
+export function sketch(s: Area, texts: string[]) {
+  const { grid } = kitOf(s), at = (p: Position) => toLocal(grid, p) as P;
+  return { field: s.contorno.coordinates.map((r) => r.map(at)), shape: paintOf(s, texts).shape.map((g) => g.map((r) => r.map(at))), lines: texts.flatMap((t) => readPaint(t).strokes) as P[][] };
+}
+export type Sketch = ReturnType<typeof sketch>;
+export async function fetchSketch(s: Service): Promise<Sketch> {
+  const [a, p] = await Promise.all([s.contorno ? null : cloud!.from('servicos').select('contorno').eq('id', s.id).single(), cloud!.from('servicos_pintura').select('pintura').eq('servico', s.id)]);
+  if (a?.error || p.error) throw new Error('Não consegui abrir o mapa. Verifique a internet e tente de novo.');
+  return sketch({ id: s.id, largura: s.largura, contorno: s.contorno ?? (a!.data as { contorno: Polygon }).contorno }, (p.data as { pintura: string }[]).map((x) => x.pintura).filter(Boolean));
 }
 
 /** Os serviços da empresa e quanto cada um já foi pintado, ao vivo. */
@@ -359,22 +372,21 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
   return { view, start: (s: Service) => begin(s), stop: () => end('parado'), mark, marks };
 }
 
-/** O que os serviços mudam no mapa: a cor de fundo de cada talhão e os pedaços pintados por cima. */
+/** No plantio o caminho tem a cor da cultura, que já é a do talhão: um tom diferente, para aparecer. */
+const apart = (hex: string) => {
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), to = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11 < 110 ? 255 : 0;
+  return '#' + rgb.map((v) => Math.round(v + (to - v) * 0.4).toString(16).padStart(2, '0')).join('');
+};
+/** O trajeto dos serviços em aberto, desenhado por cima do mapa. Nunca muda a cor da cultura: encerrou, o talhão volta ao normal. */
 export const percentOf = (s: Area, texts: string[]) => paintOf(s, texts).percent;
 export function workOf(services: Pick<Services, 'list' | 'paint'>, working: Working | null, safra: string, crops: Crop[]) {
-  const base: Record<string, string> = {}, painted: Feature[] = [];
+  const painted: Feature[] = [];
   // do mais antigo para o mais novo: o último serviço é o que aparece
   for (const s of [...services.list].reverse()) {
     if (s.safra !== safra || s.bracal) continue;
-    const color = colorOf(s, crops), mine = working?.service.id === s.id ? working : null;
-    if (s.status === 'feito' && !mine) {
-      // encerrado: colheita e plantio mudaram o talhão de verdade; o resto fica só no histórico
-      if (s.tipo === 'colheita' || s.tipo === 'plantio') base[s.campo] = color;
-      continue;
-    }
-    if ((s.status === 'programado' && !mine) || !s.contorno) continue;
-    if (s.tipo === 'plantio') base[s.campo] = BARE;
+    const color = s.tipo === 'plantio' ? apart(colorOf(s, crops)) : colorOf(s, crops), mine = working?.service.id === s.id ? working : null;
+    if (((s.status === 'feito' || s.status === 'programado') && !mine) || !s.contorno) continue;
     painted.push({ type: 'Feature', properties: { color }, geometry: { type: 'MultiPolygon', coordinates: mine?.shape ?? paintOf(s, Object.values(services.paint[s.id] ?? {}).filter(Boolean)).shape } });
   }
-  return { base, painted };
+  return painted;
 }

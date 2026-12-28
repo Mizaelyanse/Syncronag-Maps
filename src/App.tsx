@@ -263,9 +263,9 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   /** Serviço aberto do histórico: o mapa mostra só o que foi feito nele. */
   const [past, setPast] = useState<{ service: Service; shape: Feature } | null>(null);
   const done = useMemo(() => workOf(services, working, data.seasonId, data.crops), [services, working, data.seasonId, data.crops]);
-  const items = useMemo(() => (past ? plainItems.map((i) => (i.field.id === past.service.campo ? { ...i, color: '#e6dfd2', dim: false } : { ...i, dim: true })) : Object.keys(done.base).length ? plainItems.map((i) => (done.base[i.field.id] ? { ...i, color: done.base[i.field.id] } : i)) : plainItems), [plainItems, done, past]);
+  const items = useMemo(() => (past ? plainItems.map((i) => (i.field.id === past.service.campo ? { ...i, color: '#e6dfd2', dim: false } : { ...i, dim: true })) : plainItems), [plainItems, past]);
   useEffect(() => setPast(null), [data.farmId, data.seasonId]);
-  const painted = useMemo(() => (past ? [past.shape] : done.painted), [past, done]);
+  const painted = useMemo(() => (past ? [past.shape] : done), [past, done]);
   const crewDots = useMemo(() => services.crew.filter((c) => Date.now() - Date.parse(c.mudou_em) < 3e5).map((c): Feature => ({ type: 'Feature', properties: { id: c.por, name: c.nome.split(' ')[0], icon: `machine-${services.list.find((s) => s.id === c.servico)?.tipo ?? 'preparo'}` }, geometry: { type: 'Point', coordinates: [c.lng, c.lat] } })), [services.crew, services.list]);
   const feed = useFeed(user, watching), tanks = useTanks(user);
   const nameOf = (seasonId: string) => data.seasons.find((x) => x.id === seasonId)?.name ?? '';

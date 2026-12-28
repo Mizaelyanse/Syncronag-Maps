@@ -1,3 +1,4 @@
+import './navegador';
 import { PLACE_TYPES } from '../src/placeTypes';
 import { PLACE_LINES } from '../src/placeLines';
 import { packId, perPage, SIZES, tagLink, tagModules, unpackId } from '../src/pecuaria/tag';
@@ -10,6 +11,7 @@ import { test } from 'node:test';
 import { demoData } from '../src/demo';
 import { docProblem, formatDoc, formatPhone } from '../src/doc';
 import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
+import { workOf } from '../src/servico/store';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { isPerennial, patched, plantingAt } from '../src/planting';
 import { flags, hours, parseNum, sumCosts, firsts, monday, inPeriod, stateOf, placeFolders, folderOf, tidy, type Order } from '../src/os/store';
@@ -402,6 +404,13 @@ test('serviço: parar no meio da espera pinta o que esperava', () => {
   for (let k = 0; k < 5; k++) d.go(60 + k * 1.5, 150, 1);
   const r = settle(d.run, lot(300, 200));
   assert.equal(r.held?.length, 3); /* passo menor que 2 m junta com o seguinte */ assert.equal(r.run.hop, undefined); assert.equal(settle(r.run, lot(300, 200)).held, undefined);
+});
+test('serviço: a pintura mostra o trajeto e some ao encerrar, sem mudar a cor da cultura', () => {
+  const g = lot(200, 100), d = drive(g, 8), crops = [{ id: 'cafe', name: 'Café', color: '#6b3a2a' }, { id: 'milho', name: 'Milho', color: '#e8921c' }] as any;
+  for (let k = 0; k < 10; k++) d.go(20 + k * 8, 50);
+  const of = (tipo: string, status: string, cultura = 'cafe') => workOf({ list: [{ id: 's', campo: 'c', safra: 'a', tipo, status, cultura, contorno: g, largura: 8 }] as any, paint: { s: { eu: write(d.paint) } } }, null, 'a', crops);
+  for (const tipo of ['preparo', 'plantio', 'adubacao', 'pulverizacao', 'colheita', 'outro']) { assert.equal(of(tipo, 'parado').length, 1, tipo); assert.equal(of(tipo, 'feito').length, 0, tipo); assert.equal(of(tipo, 'programado').length, 0, tipo); }
+  for (const c of crops) { const x = of('plantio', 'andando', c.id)[0].properties!.color; assert.match(x, /^#[0-9a-f]{6}$/); assert.notEqual(x, c.color); }
 });
 test('serviço: outro salto durante a espera não joga fora o que esperava', () => {
   const d = drive(lot(300, 200), 2), a = drive(lot(300, 200), 2);
