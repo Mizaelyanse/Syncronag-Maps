@@ -57,7 +57,7 @@ import { OpenWork, PastWork } from './servico/FieldWork';
 import { ServicesPage } from './servico/ServicesPage';
 import { Page } from './os/Page';
 import { FleetCosts } from './painel/FleetCosts';
-import { covers, doneIn, handsOn, titleOf, pct, colorOf, daysOf, isOpen, useServices, useWorking, workOf, type Service, type Services } from './servico/store';
+import { covers, doneIn, handsOn, titleOf, pct, colorOf, daysOf, isOpen, useServices, useWorking, inView, workOf, type Service, type Services } from './servico/store';
 import './servico/servico.css';
 import './look.css';
 import { OperatorAccount } from './os/Operator';
@@ -660,6 +660,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   /** Serviços já avisados ao administrador, e se ele quis ver de perto. */
   const [told, setTold] = useState<string[]>([]), /** Vendo só as máquinas ligadas: pelo aviso, volta sozinho quando todas param; pelo menu, espera. */ [close, setClose] = useState<false | 'aviso' | 'menu'>(false), /** No ao vivo, a máquina que ele escolheu. Vazio mostra todas. */ [eye, setEye] = useState<string | null>(null), eyed = nowWorking.find((s) => s.id === eye);
   const fresher = watching ? nowWorking.filter((s) => !told.includes(s.id)) : [], workKey = nowWorking.map((s) => s.id).join();
+  /** A pintura só aparece ao vivo, no histórico (`past`) e para quem está executando. No mapa parado, só a cor da cultura. */
+  const shown = useMemo(() => (past ? painted : inView(painted, working?.service.id, close ? (eyed ? [eyed.id] : workKey.split(',')) : [])), [painted, past, working?.service.id, close, eyed?.id, workKey]);
   const nearWork = () => { const f = data.fields.filter((x) => (eyed ? [eyed] : nowWorking).some((s) => s.campo === x.id)); if (f.length) map.current?.fit(f); };
   // vendo de perto: acompanha quem entra e quem sai, e volta à fazenda quando todos param
   useEffect(() => {
@@ -667,7 +669,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     if (nowWorking.length) { nearWork(); return; }
     if (close === 'menu') return;
     setClose(false);
-    setToast({ text: 'O serviço parou. A pintura fica guardada no talhão.' });
+    setToast({ text: 'O serviço parou. A pintura fica guardada na ordem de serviço.' });
     map.current?.fit(fields, route, places);
   }, [workKey, close, eyed?.id]);
   /** Entra no ao vivo, em todas as máquinas ou em uma. */
@@ -785,7 +787,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const handsNow = services.boss ? services.list.filter((s) => handsOn(s).length > 0) : [];
   /** Escritório no celular: o que está acontecendo e o que espera por ele, uma linha para cada. */
   const today_: Line[] = handy && edits ? [
-    ...nowWorking.slice(0, 4).map((s) => ({ key: s.id, art: <KindArt kind={s.tipo} color={colorOf(s, data.crops)} />, title: `${titleOf(s)}, talhão ${data.fields.find((f) => f.id === s.campo)?.number ?? '?'}`, sub: whoIn(s, services) || 'Sem sinal do celular', end: doneIn(s, s.feito) || undefined, run: () => showWork(s.campo) })),
+    ...nowWorking.slice(0, 4).map((s) => ({ key: s.id, art: <KindArt kind={s.tipo} color={colorOf(s, data.crops)} />, title: `${titleOf(s)}, talhão ${data.fields.find((f) => f.id === s.campo)?.number ?? '?'}`, sub: whoIn(s, services) || 'Sem sinal do celular', end: doneIn(s, s.feito) || undefined, run: () => goLive(s.id, 'menu') })),
     ...handsNow.slice(0, 6).map((s) => ({ key: s.id, art: <KindArt kind={s.tipo} hand color={colorOf(s, data.crops)} />, title: `${titleOf(s)}, ${s.local ?? `talhão ${data.fields.find((f) => f.id === s.campo)?.number ?? '?'}`}`, sub: `${firsts(handsOn(s).map((x) => x.nome))} ${handsOn(s).length > 1 ? 'estão' : 'está'} fazendo`, run: canCare(user) ? newOrder : undefined })),
     ...(toCheck.length ? [{ key: 'conferir', art: <Icon name="check" />, title: toCheck.length === 1 ? '1 serviço para conferir' : `${toCheck.length} serviços para conferir`, sub: titleOf(toCheck[0]), run: joined ? newOrder : () => { setPlanning(false); setPanel('servicos'); } }] : []),
     ...(canCare(user) && toFinish.length ? [{ key: 'ordens', art: <Icon name="tool" />, title: toFinish.length === 1 ? '1 ordem para fechar' : `${toFinish.length} ordens para fechar`, sub: urgent ? `${urgent} ${urgent === 1 ? 'urgente' : 'urgentes'}` : 'Registro de OS', run: newOrder }] : []),
@@ -912,7 +914,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       </header>
 
       <main>
-        <MapView walk={isPen ? walk : null} ref={map} items={close && nowWorking.length ? items.map((i) => ((eyed ? [eyed] : nowWorking).some((s) => s.campo === i.field.id) ? i : { ...i, dim: true })) : items} work={painted} crew={past ? NO_CREW : crewDots} ground={ground} plain={plain} sun={sun && (worker || !handy)} compare={tool === 'pan' ? compare : null} route={showRoute || tool === 'route' || tool === 'erase' || target ? route : NO_ROUTE} placing={placing} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} names={names} places={showPlaces && !close ? mapPlaces : NO_PLACES} onSelect={(id) => {
+        <MapView walk={isPen ? walk : null} ref={map} items={close && nowWorking.length ? items.map((i) => ((eyed ? [eyed] : nowWorking).some((s) => s.campo === i.field.id) ? i : { ...i, dim: true })) : items} work={shown} crew={past ? NO_CREW : crewDots} ground={ground} plain={plain} sun={sun && (worker || !handy)} compare={tool === 'pan' ? compare : null} route={showRoute || tool === 'route' || tool === 'erase' || target ? route : NO_ROUTE} placing={placing} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={opacity} names={names} places={showPlaces && !close ? mapPlaces : NO_PLACES} onSelect={(id) => {
           setSelectedId(id);
           setSheet(!!id && !(operator && (working ? working.service.campo === id : chores.some((c) => c.campo === id))));
           const f = fields.find((x) => x.id === id), p = places.find((x) => x.id === id);
@@ -993,7 +995,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {handy && narrow && !plain && !sheet && !drawing && !other && <button className="layers" aria-label={ground === 'satelite' ? 'Mudar para o fundo branco' : 'Mudar para o satélite'} onClick={() => { const g = ground === 'satelite' ? 'branco' : 'satelite'; setGround(g); write(GROUND, g); }}><Icon name="layers" /></button>}
       {handy && !operator && !visitor && !sheet && !drawing && !goal && !rec && !past && !other && !close && <TodayButton n={isPen ? sick : watching ? nowWorking.length + handsNow.length : today_.length} onClick={() => setPanel(panel === 'hoje' ? null : 'hoje')} />}
       {fresher.length > 0 && !close && !past && !goal && !panel && <LiveCall list={fresher} data={data} crops={data.crops} services={services} onYes={() => { goLive(null, 'aviso'); setSheet(false); }} onNo={() => setTold([...told, ...fresher.map((s) => s.id)])} />}
-      {watching && close && !past && !panel && !(narrow && sheet) && (!handy || nowWorking.length > 1) && <LiveBar list={nowWorking} on={eyed?.id ?? null} data={data} services={services} onPick={(id) => goLive(id, 'menu')} onExit={wholeFarm} />}
+      {services.boss && close && !past && !panel && !(narrow && sheet) && (!handy || edits || nowWorking.length > 1) && <LiveBar leave={!watching} list={nowWorking} on={eyed?.id ?? null} data={data} services={services} onPick={(id) => goLive(id, 'menu')} onExit={wholeFarm} />}
       {operator && services.on && !working && !goal && !past && <AskAlerts />}
       {operator && services.on && !working && !goal && !past && !panel && <AskBattery />}
       {operator && panel === 'saida' && <OperatorTanks me={user!.id} places={data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)} list={tanks.list} load={tanks.load} onBack={() => setPanel(null)} />}
@@ -1020,7 +1022,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {desk && <DeskNotice label={desk.label} onOpen={desk.run} onClose={() => setDesk(null)} />}
       {past && !drawing && <div className="recall" role="status"><KindArt kind={past.service.tipo} color={colorOf(past.service, data.crops)} /><span><b>Talhão {data.fields.find((f) => f.id === past.service.campo)?.number}{covers(past.service) && `, ${pct(past.service.feito)} feito`}</b><small>{titleOf(past.service)}, {daysOf(past.service)}{covers(past.service) && '. O que está claro ficou sem passar'}.</small></span><button onClick={() => setPast(null)}>Fechar</button></div>}
       {services.manage && narrow && !handy && !sheet && !drawing && !goal && !past && openWork && <section className="opbar boss"><h3>Talhão {selected!.number}</h3>{openWork}</section>}
-      {nowWorking.length > 0 && !handy && (!watching || (narrow && !close && !fresher.length)) && !past && !drawing && !goal && !(narrow && sheet) && <div className="now-working">{nowWorking.slice(0, 4).map((s) => <button key={s.id} onClick={() => (watching ? goLive(s.id, 'menu') : showWork(s.campo))}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><b>{data.fields.find((f) => f.id === s.campo)?.number ?? '?'}</b><span>{doneIn(s, s.feito)}</span></button>)}</div>}
+      {nowWorking.length > 0 && !handy && !close && (!watching || (narrow && !fresher.length)) && !past && !drawing && !goal && !(narrow && sheet) && <div className="now-working">{nowWorking.slice(0, 4).map((s) => <button key={s.id} onClick={() => goLive(s.id, 'menu')}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><b>{data.fields.find((f) => f.id === s.campo)?.number ?? '?'}</b><span>{doneIn(s, s.feito)}</span></button>)}</div>}
       {!narrow && <button className="fold" disabled={busy} aria-expanded={sideOpen} aria-label={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} title={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} onClick={() => fold(sideOpen)}><Icon name={sideOpen ? 'next' : 'back'} /></button>}
       <aside inert={busy || !sideOpen} className={sheet ? 'open' : ''}>
         {narrow && (
@@ -1123,7 +1125,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {user && canCare(user) && panel === 'estoque' && <Stock user={user} orders={new Map(orders.list.map((o) => [o.id, o.numero]))} back="Mapa" onBack={() => setPanel(null)} />}
       {selected && panel === 'servicos-talhao' && <PastWork list={fieldAll} services={linked} crops={data.crops} title={`Talhão ${selected.number}`} season={season.name} number={selected.number} onSee={recallWork} onBack={() => setPanel(null)} />}
       {edits && tanks.on && panel === 'toneis' && <TanksPage crops={data.crops.map((c) => c.name)} centers={farms.map((f) => ({ id: f.id, name: f.name, pen: f.tipo === 'curral' }))} here={data.farmId} cattle={withHerd} places={data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)} tanks={tanks} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
-      {services.manage && panel === 'servicos' && <ServicesPage onOrder={joined ? newOrder : undefined} data={data} fields={fields} services={linked} planning={planning} onShow={showWork} onBack={() => setPanel(null)} />}
+      {services.manage && panel === 'servicos' && <ServicesPage onOrder={joined ? newOrder : undefined} data={data} fields={fields} services={linked} planning={planning} onShow={(s) => (s.status === 'andando' && !s.bracal ? goLive(s.id, 'menu') : s.status === 'programado' || s.bracal ? showWork(s.campo) : recallWork(s).catch(() => setToast({ text: 'Não consegui abrir. Verifique a internet e tente de novo.' })))} onBack={() => setPanel(null)} />}
       {user && panel === 'operador' && <OperatorAccount user={user} onProfile={() => setPanel('account')} onPassword={() => { setPanel(null); onPassword(); }} onForgot={() => { setPanel(null); setForgot(true); }} onNotices={() => setPanel('notices')} onExit={() => { setPanel(null); signOut(); }} onClose={() => setPanel(null)} />}
       {user && forgot && <div className="over-app"><RecoverForm company={user.empresaNome} known={user} onBack={() => setForgot(false)} /></div>}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}

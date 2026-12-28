@@ -12,7 +12,7 @@ import { covers, handsOn, pct, call, colorOf, isOpen, KINDS, kindOf, stateOf, us
 const br = (d: string) => d.split('-').reverse().join('/');
 
 /** Programar e acompanhar os serviços em aberto, um tipo por vez. É do administrador e do Escritório. */
-export function ServicesPage({ data, fields, services, planning, onOrder, onShow, onBack }: { data: Data; /** Talhões da fazenda aberta. */ fields: Field[]; services: Services; planning?: boolean; /** Com a Ordem de serviço, é por ela que se manda um serviço. */ onOrder?: () => void; onShow: (campo: string) => void; onBack: () => void }) {
+export function ServicesPage({ data, fields, services, planning, onOrder, onShow, onBack }: { data: Data; /** Talhões da fazenda aberta. */ fields: Field[]; services: Services; planning?: boolean; /** Com a Ordem de serviço, é por ela que se manda um serviço. */ onOrder?: () => void; onShow: (s: Service) => void; onBack: () => void }) {
   const [adding, setAdding] = useState(!!planning);
   const operators = useOperators(true) ?? [];
   const open = services.list.filter((s) => isOpen(s) && (s.local || data.fields.some((f) => f.id === s.campo)));
@@ -35,7 +35,7 @@ export function ServicesPage({ data, fields, services, planning, onOrder, onShow
                 <b>{s.local ?? `Talhão ${number(s)}`}{s.nome && `, ${s.nome.toLowerCase()}`}{s.tipo === 'plantio' && `, ${data.crops.find((c) => c.id === s.cultura)?.name.toLowerCase() ?? 'cultura excluída'}`}</b>
                 <span>{quiet ? 'Sem sinal do celular há alguns minutos' : stateOf(s)}{people.length > 0 && `: ${people.join(', ')}`}{s.status === 'programado' && ` para ${br(s.dia)}`}{s.status !== 'andando' && s.operador && `, ${operators.find((o) => o.id === s.operador)?.nome ?? 'operador sem acesso'}`}{s.ordem && ', com ordem de serviço'}{s.status === 'parado' && `, desde ${when(s.mudou_em)}`}</span>
                 {s.status !== 'programado' && covers(s) && <div className="sv-bar"><i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i><b>{pct(s.feito)}</b></div>}
-                <div className="row">{!s.local && <button onClick={() => onShow(s.campo)}>Ver no mapa</button>}<Manage s={s} services={services} number={number(s)} /></div>
+                <div className="row">{!s.local && <button onClick={() => onShow(s)}>Ver no mapa</button>}<Manage s={s} services={services} number={number(s)} /></div>
               </div>
             </li>
           );

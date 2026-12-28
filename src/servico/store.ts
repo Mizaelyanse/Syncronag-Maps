@@ -377,7 +377,7 @@ const apart = (hex: string) => {
   const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), to = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11 < 110 ? 255 : 0;
   return '#' + rgb.map((v) => Math.round(v + (to - v) * 0.4).toString(16).padStart(2, '0')).join('');
 };
-/** O trajeto dos serviços em aberto, desenhado por cima do mapa. Nunca muda a cor da cultura: encerrou, o talhão volta ao normal. */
+/** O trajeto dos serviços em aberto. Quem mostra escolhe quais: no mapa parado, nenhum; só ao vivo, no histórico e no relatório. Nunca muda a cor da cultura: encerrou, o talhão volta ao normal. */
 export const percentOf = (s: Area, texts: string[]) => paintOf(s, texts).percent;
 export function workOf(services: Pick<Services, 'list' | 'paint'>, working: Working | null, safra: string, crops: Crop[]) {
   const painted: Feature[] = [];
@@ -386,7 +386,9 @@ export function workOf(services: Pick<Services, 'list' | 'paint'>, working: Work
     if (s.safra !== safra || s.bracal) continue;
     const color = s.tipo === 'plantio' ? apart(colorOf(s, crops)) : colorOf(s, crops), mine = working?.service.id === s.id ? working : null;
     if (((s.status === 'feito' || s.status === 'programado') && !mine) || !s.contorno) continue;
-    painted.push({ type: 'Feature', properties: { color }, geometry: { type: 'MultiPolygon', coordinates: mine?.shape ?? paintOf(s, Object.values(services.paint[s.id] ?? {}).filter(Boolean)).shape } });
+    painted.push({ type: 'Feature', properties: { color, servico: s.id }, geometry: { type: 'MultiPolygon', coordinates: mine?.shape ?? paintOf(s, Object.values(services.paint[s.id] ?? {}).filter(Boolean)).shape } });
   }
   return painted;
 }
+/** O que aparece no mapa: o serviço que a própria pessoa executa e as máquinas vistas ao vivo. Com o mapa parado, nada. */
+export const inView = (painted: Feature[], mine: string | undefined, live: string[]) => painted.filter((x) => x.properties!.servico === mine || live.includes(x.properties!.servico));

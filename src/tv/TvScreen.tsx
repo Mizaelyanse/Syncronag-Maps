@@ -206,6 +206,8 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
     return () => clearTimeout(t);
   }, [at, scenes.length, tempo]);
 
+  /** Só no zoom da máquina trabalhando. Nas outras telas, a cor da cultura. */
+  const shown = useMemo(() => (scene.id === 'servico' ? work.filter((x) => x.properties!.servico === scene.service) : NONE_PAINTED), [work, name]);
   const items = useMemo<MapField[]>(() => fields.map((field) => {
     const s = soil.get(field.id);
     return { field, title: '', dim: false, color: scene.id === 'solo' ? (s ? TONE[status(s.main).tone] : NO_CROP_COLOR) : cropOf(field)?.color ?? NO_CROP_COLOR };
@@ -226,7 +228,7 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
     <div className={`tv tv-show${set.fundo === 'branco' ? ' tv-white' : ''}`}>
       <header><Brand /><h1>{farm.name}</h1><span>{season.name}</span><Clock /></header>
       <main>
-        {webgl ? <MapView ref={map} items={items} work={scene.id === 'solo' ? NONE_PAINTED : work} route={scene.id === 'solo' ? [] : route} track={NONE} guide={null} selectedId={scene.id === 'talhao' || scene.id === 'servico' ? scene.field.id : null} tool="pan" opacity={0.8} names={false} places={places} ground={set.fundo} sun={false} compare={null} placing={null}
+        {webgl ? <MapView ref={map} items={items} work={shown} route={scene.id === 'solo' ? [] : route} track={NONE} guide={null} selectedId={scene.id === 'talhao' || scene.id === 'servico' ? scene.field.id : null} tool="pan" opacity={0.8} names={false} places={places} ground={set.fundo} sun={false} compare={null} placing={null}
           onSelect={nothing} onPoints={nothing} onPicked={nothing} onErase={nothing} onPosition={nothing} onNotice={nothing} /> : <p className="tv-nomap">Esta TV não consegue mostrar o mapa. Use um computador ou uma TV Box.</p>}
       </main>
       <aside key={name}>

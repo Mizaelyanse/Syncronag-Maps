@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { demoData } from '../src/demo';
 import { docProblem, formatDoc, formatPhone } from '../src/doc';
 import { cleanPolygon, hectares, splitPolygon, toKml } from '../src/geo';
-import { workOf } from '../src/servico/store';
+import { inView, workOf } from '../src/servico/store';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from '../src/items';
 import { isPerennial, patched, plantingAt } from '../src/planting';
 import { flags, hours, parseNum, sumCosts, firsts, monday, inPeriod, stateOf, placeFolders, folderOf, tidy, type Order } from '../src/os/store';
@@ -411,6 +411,11 @@ test('serviço: a pintura mostra o trajeto e some ao encerrar, sem mudar a cor d
   const of = (tipo: string, status: string, cultura = 'cafe') => workOf({ list: [{ id: 's', campo: 'c', safra: 'a', tipo, status, cultura, contorno: g, largura: 8 }] as any, paint: { s: { eu: write(d.paint) } } }, null, 'a', crops);
   for (const tipo of ['preparo', 'plantio', 'adubacao', 'pulverizacao', 'colheita', 'outro']) { assert.equal(of(tipo, 'parado').length, 1, tipo); assert.equal(of(tipo, 'feito').length, 0, tipo); assert.equal(of(tipo, 'programado').length, 0, tipo); }
   for (const c of crops) { const x = of('plantio', 'andando', c.id)[0].properties!.color; assert.match(x, /^#[0-9a-f]{6}$/); assert.notEqual(x, c.color); }
+});
+test('serviço: no mapa parado a pintura não aparece; ao vivo, só a máquina escolhida', () => {
+  const p = ['a', 'b', 'c'].map((servico) => ({ type: 'Feature', properties: { servico }, geometry: null })) as any, ids = (x: any[]) => x.map((f) => f.properties.servico).join();
+  assert.equal(ids(inView(p, undefined, [])), ''); assert.equal(ids(inView(p, 'a', [])), 'a');
+  assert.equal(ids(inView(p, undefined, ['b'])), 'b'); assert.equal(ids(inView(p, undefined, [''])), '');
 });
 test('serviço: outro salto durante a espera não joga fora o que esperava', () => {
   const d = drive(lot(300, 200), 2), a = drive(lot(300, 200), 2);

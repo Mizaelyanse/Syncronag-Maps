@@ -48,9 +48,9 @@ export function Panel({ live, on, onWhole, data, fields, tanks, working, service
 }
 
 /** Fica sobre o mapa durante todo o ao vivo: trocar de máquina, ver todas ou sair. */
-export function LiveBar({ list, on, data, services, onPick, onExit }: { list: Service[]; on: string | null; data: Data; services: Services; onPick: (id: string | null) => void; onExit: () => void }) {
+export function LiveBar({ list, on, data, services, leave, onPick, onExit }: { /** No celular, quem não tem a folha do ao vivo precisa do botão de sair aqui. */ leave?: boolean; list: Service[]; on: string | null; data: Data; services: Services; onPick: (id: string | null) => void; onExit: () => void }) {
   return (
-    <div className="live-bar" role="toolbar" aria-label="Ao vivo">
+    <div className={`live-bar${leave ? ' leave' : ''}`} role="toolbar" aria-label="Ao vivo">
       <div>
         {list.length ? <button aria-pressed={!on} onClick={() => onPick(null)}><i className="beat" />{list.length > 1 ? `Todas (${list.length})` : 'Ao vivo'}</button> : <span>Nenhuma máquina ligada</span>}
         {list.length > 1 && list.map((s) => <button key={s.id} aria-pressed={on === s.id} onClick={() => onPick(s.id)}>{[data.fields.find((f) => f.id === s.campo)?.number, whoIn(s, services)].filter(Boolean).join(', ')}</button>)}
