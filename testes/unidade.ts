@@ -381,13 +381,29 @@ test('serviço: salto que se confirma vale, sem perder o que esperou', () => {
   const d = drive(lot(300, 200), 2);
   for (let k = 0; k <= 20; k++) d.go(20 + k * 1.5, 50, 1);
   const before = d.pct(), n = mid(d);
-  for (let k = 0; k < 15; k++) assert.equal(d.go(60 + k * 1.5, 150, 1), false);
+  for (let k = 0; k < 9; k++) assert.equal(d.go(60 + k * 1.5, 150, 1), false);
   assert.equal(d.pct(), before); assert.equal(mid(d), n);
-  for (let k = 15; k <= 40; k++) d.go(60 + k * 1.5, 150, 1);
+  for (let k = 9; k <= 40; k++) d.go(60 + k * 1.5, 150, 1);
   assert.equal(d.run.hop, undefined);
   const e = drive(lot(300, 200), 2); for (let k = 0; k <= 40; k++) e.go(60 + k * 1.5, 150, 1);
   assert.ok(Math.abs(d.pct() - before - e.pct()) < 0.15, `${d.pct()} ${before} ${e.pct()}`);
   assert.equal(mid(d), n + 1); // e nada liga um lugar ao outro
+});
+test('serviço: salto confirmado depois de o sinal sumir não perde o ponto que esperava', () => {
+  const d = drive(lot(300, 200), 2);
+  for (let k = 0; k <= 20; k++) d.go(20 + k * 1.5, 50, 1);
+  const n = mid(d);
+  d.go(100, 150, 1); d.go(110, 150, 300);
+  assert.equal(d.run.hop, undefined); assert.ok(mid(d) > n + 1, String(mid(d) - n));
+});
+test('serviço: outro salto durante a espera não joga fora o que esperava', () => {
+  const d = drive(lot(300, 200), 2), a = drive(lot(300, 200), 2);
+  const rows = (x: typeof d) => { for (const s of [100, 150]) for (let k = 0; k < 7; k++) x.go(60 + k * 1.5, s, 1); };
+  for (let k = 0; k <= 20; k++) d.go(20 + k * 1.5, 30, 1);
+  const before = d.pct(); rows(d);
+  for (const s of [100, 150]) for (let k = 0; k < 7; k++) a.go(60 + k * 1.5, s, k ? 1 : 200);
+  assert.equal(d.run.hop, undefined);
+  assert.ok(Math.abs(d.pct() - before - a.pct()) < 0.15, `${d.pct()} ${before} ${a.pct()}`);
 });
 test('serviço: entra, pinta, sai e para em um minuto, volta e continua, some e desliga', () => {
   const d = drive(lot(200, 100), 8);

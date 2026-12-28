@@ -22,7 +22,7 @@ const MOVED = 30;
 export const BLUR = 50;
 
 /** Quanto uma posição que pulou precisa se manter no lugar novo para valer. Se voltar antes, era erro do GPS. */
-export const HOLD = 20e3;
+export const HOLD = 10e3;
 
 export const newRun = (now: number): Run => ({ phase: 'indo', last: null, left: null, since: now });
 
@@ -35,17 +35,22 @@ export function step(run: Run, fix: Fix, area: Polygon, edge = EDGE): Step {
   if (prev && dt <= 0) return { run };
   const pend = run.hop?.[run.hop.length - 1], gap = pend ? Math.hypot((fix.p[0] - pend.p[0]) * mx, (fix.p[1] - pend.p[1]) * 110574) : 0;
   if (pend && fix.time <= pend.time) return { run };
-  // rápido demais para o trator, ou ainda no lugar para onde pulou: guarda sem pintar
-  if (prev && dt < 180 && (dist / dt >= FAST || (pend && gap < dist))) {
-    const same = pend && gap / ((fix.time - pend.time) / 1000) < FAST, hop = same ? [...run.hop!, fix] : [fix];
+  // rápido demais para o trator, ou ainda longe de onde estava: guarda sem pintar
+  if (prev && ((dt < 180 && dist / dt >= FAST) || (pend && gap < dist))) {
+    // outro salto no meio da espera entra na mesma fila: se era verdade, nada do que esperou se perde
+    const hop = [...(run.hop ?? []), fix];
     if (fix.time - hop[0].time < HOLD) return { run: { ...run, hop } };
-    // ficou no lugar novo: o salto era verdadeiro, e nada do que esperou se perde
     let r: Run = { ...run, hop: undefined, last: null };
     const held: [Position, Position][] = [];
-    for (const f of hop) { const x = step(r, f, area, edge); r = x.run; if (x.from) held.push([x.from, r.last!.p]); }
+    for (const f of hop) { const x = place(r, f, area, edge); r = x.run; if (x.from) held.push([x.from, r.last!.p]); }
     return { run: r, held };
   }
-  if (run.hop) run = { ...run, hop: undefined };
+  // voltou para perto: o salto era erro do GPS
+  return place(run.hop ? { ...run, hop: undefined } : run, fix, area, edge);
+}
+function place(run: Run, fix: Fix, area: Polygon, edge: number): Step {
+  const mx = 111320 * Math.cos((fix.p[1] * Math.PI) / 180), prev = run.last;
+  const dist = prev ? Math.hypot((fix.p[0] - prev.p[0]) * mx, (fix.p[1] - prev.p[1]) * 110574) : 0, dt = prev ? (fix.time - prev.time) / 1000 : 0;
   const park = !run.park || Math.hypot((fix.p[0] - run.park.p[0]) * mx, (fix.p[1] - run.park.p[1]) * 110574) > MOVED ? { p: fix.p, time: fix.time } : run.park;
   // parado no lugar: o tremor do GPS não vira pincelada, mas o sinal continua valendo
   if (prev && run.phase === 'on' && run.left === null && dist < STILL) return { run: { ...run, park, last: { ...prev, time: fix.time } } };

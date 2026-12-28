@@ -131,7 +131,7 @@ function android({ ref, session, user }) {
     await walk(24000);
     const sent = db.got.filter((g) => g.at > off + 1500);
     check('tela apagada: continua enviando', sent.length >= 2, `${sent.length} envios`);
-    check('tela apagada: a pintura cresce', sent.length > 1 && meters(sent.at(-1).p_pintura) > meters(sent[0].p_pintura) + 40 && sent.at(-1).p_lng !== sent[0].p_lng, sent.map((g) => meters(g.p_pintura)).join());
+    check('tela apagada: a pintura cresce', sent.length > 1 && meters(sent.at(-1).p_pintura) > meters(sent[0].p_pintura) + 40 && (sent.at(-1).p_lng !== sent[0].p_lng || sent.at(-1).p_lat !== sent[0].p_lat), sent.map((g) => `${meters(g.p_pintura)} em ${g.p_lng},${g.p_lat}`).join(' | '));
     check('tela apagada: sai pelo lado do aplicativo', (await p.evaluate(() => window.__log.app)) >= 2);
     await p.evaluate(() => window.__screen(true));
     await sleep(800);
