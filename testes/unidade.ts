@@ -17,7 +17,7 @@ import { leading } from '../src/num';
 import { every } from '../src/cloud';
 import { daysLeft, satelliteSources } from '../src/satellite';
 import { blank, closed, join, makeGrid, pack, percent, reachOf, shape, stamp, unpack } from '../src/servico/paint';
-import { newRun, step, tick } from '../src/servico/run';
+import { newRun, settle, step, tick } from '../src/servico/run';
 import { pct } from '../src/servico/paint';
 import { matches } from '../src/painel/Pick';
 import { targetArgs, targetProblem } from '../src/painel/Exit';
@@ -395,6 +395,13 @@ test('serviço: salto confirmado depois de o sinal sumir não perde o ponto que 
   const n = mid(d);
   d.go(100, 150, 1); d.go(110, 150, 300);
   assert.equal(d.run.hop, undefined); assert.ok(mid(d) > n + 1, String(mid(d) - n));
+});
+test('serviço: parar no meio da espera pinta o que esperava', () => {
+  const d = drive(lot(300, 200), 2);
+  for (let k = 0; k <= 20; k++) d.go(20 + k * 1.5, 50, 1);
+  for (let k = 0; k < 5; k++) d.go(60 + k * 1.5, 150, 1);
+  const r = settle(d.run, lot(300, 200));
+  assert.equal(r.held?.length, 3); /* passo menor que 2 m junta com o seguinte */ assert.equal(r.run.hop, undefined); assert.equal(settle(r.run, lot(300, 200)).held, undefined);
 });
 test('serviço: outro salto durante a espera não joga fora o que esperava', () => {
   const d = drive(lot(300, 200), 2), a = drive(lot(300, 200), 2);

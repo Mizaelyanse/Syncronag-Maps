@@ -40,13 +40,18 @@ export function step(run: Run, fix: Fix, area: Polygon, edge = EDGE): Step {
     // outro salto no meio da espera entra na mesma fila: se era verdade, nada do que esperou se perde
     const hop = [...(run.hop ?? []), fix];
     if (fix.time - hop[0].time < HOLD) return { run: { ...run, hop } };
-    let r: Run = { ...run, hop: undefined, last: null };
-    const held: [Position, Position][] = [];
-    for (const f of hop) { const x = place(r, f, area, edge); r = x.run; if (x.from) held.push([x.from, r.last!.p]); }
-    return { run: r, held };
+    return settle({ ...run, hop }, area, edge);
   }
   // voltou para perto: o salto era erro do GPS
   return place(run.hop ? { ...run, hop: undefined } : run, fix, area, edge);
+}
+/** Aceita o que esperava a confirmação. Ao parar o serviço também: na dúvida, é melhor pintar do que perder. */
+export function settle(run: Run, area: Polygon, edge = EDGE): Step {
+  if (!run.hop) return { run };
+  let r: Run = { ...run, hop: undefined, last: null };
+  const held: [Position, Position][] = [];
+  for (const f of run.hop) { const x = place(r, f, area, edge); r = x.run; if (x.from) held.push([x.from, r.last!.p]); }
+  return { run: r, held };
 }
 function place(run: Run, fix: Fix, area: Polygon, edge: number): Step {
   const mx = 111320 * Math.cos((fix.p[1] * Math.PI) / 180), prev = run.last;

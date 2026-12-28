@@ -15,7 +15,7 @@ import { pct } from './paint';
 export { pct };
 import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write as writePaint, type Paint } from './stroke';
 import { stayAwake } from './phone';
-import { BLUR, newRun, step, tick, type Phase, type Run } from './run';
+import { BLUR, newRun, settle, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita' | 'outro';
 export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Escritório escreveu para o operador. */ recado?: string | null; /** Braçal: sem GPS e sem acompanhamento. A pessoa pede para finalizar, e o Escritório fecha. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; /** Braçal: quem disse que começou. Só vale em andamento. */ fazendo?: { id: string; nome: string }[] | null; /** Braçal: quem pediu para finalizar. */ pediu?: string | null; /** Braçal: por que o Escritório devolveu. */ devolvido?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
@@ -261,6 +261,11 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     turn.current++;
     halt.current?.();
     halt.current = null;
+    if (w?.run.hop) {
+      const { grid } = kitOf(w.service), r = settle(w.run, w.service.contorno, covers(w.service) ? undefined : 80);
+      for (const [a, b] of r.held ?? []) extend(w.paint, toLocal(grid, a), toLocal(grid, b));
+      w.run = r.run;
+    }
     if (w) saved.current.mine[w.service.id] = tidy(w);
     if (w && estado) saved.current.endings.push({ id: w.service.id, paint: tidy(w), feito: whole().percent, estado });
     live.current = null;
