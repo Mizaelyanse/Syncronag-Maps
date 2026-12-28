@@ -176,7 +176,6 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
   const soil = useMemo(() => new Map(fields.map((f) => [f.id, latest(soilRows, f.id)] as const).filter(([, l]) => l)), [fields, soilRows]);
 
   const live = useLive(tvKey, set.servicos !== false);
-  const work = useMemo(() => workOf({ list: live as unknown as Service[], paint: Object.fromEntries(live.map((s) => [s.id, Object.fromEntries((s.pintura ?? []).map((t, i) => [i, t]))])) }, null, data.seasonId, data.crops), [live, data]);
   const busy = useMemo(() => live.filter((s) => s.agora && s.contorno && s.safra === data.seasonId && fields.some((f) => f.id === s.campo)), [live, fields, data.seasonId]), busyKey = busy.map((s) => s.id).join();
 
   const chosen = set.cenas.join(), week = useWeek(tvKey, /agenda|resumo|toneis/.test(chosen)), tasks = useMemo(() => (week ? weekList(week, data) : []), [week, data]), hasWeek = tasks.length > 0, hasTanks = !!week?.toneis.length;
@@ -207,7 +206,7 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
   }, [at, scenes.length, tempo]);
 
   /** Só no zoom da máquina trabalhando. Nas outras telas, a cor da cultura. */
-  const shown = useMemo(() => (scene.id === 'servico' ? work.filter((x) => x.properties!.servico === scene.service) : NONE_PAINTED), [work, name]);
+  const shown = useMemo(() => (scene.id === 'servico' ? workOf({ list: live as unknown as Service[], paint: Object.fromEntries(live.map((s) => [s.id, Object.fromEntries((s.pintura ?? []).map((t, i) => [i, t]))])) }, null, data.seasonId, data.crops, [scene.service]) : NONE_PAINTED), [scene.id === 'solo' ? null : live, data, name]);
   const items = useMemo<MapField[]>(() => fields.map((field) => {
     const s = soil.get(field.id);
     return { field, title: '', dim: false, color: scene.id === 'solo' ? (s ? TONE[status(s.main).tone] : NO_CROP_COLOR) : cropOf(field)?.color ?? NO_CROP_COLOR };

@@ -93,14 +93,31 @@ export function share(g: Grid, filled: Mask, paints: Paint[], reach: number): nu
   return filled.length ? Math.floor((n / filled.length) * 1000) / 10 : 0;
 }
 
-const ROUND = 20;
 /** A faixa de um trecho reto, já com as pontas redondas. */
 function band(a: P, b: P, r: number): P[] {
+  const ROUND = r < 1.6 ? 8 : r < 4 ? 12 : 20; // faixa estreita não precisa de ponta tão redonda, e o celular desenha metade dos pontos
   const at = Math.atan2(b[1] - a[1], b[0] - a[0]), out: P[] = [];
   for (let i = 0; i <= ROUND / 2; i++) { const t = at + Math.PI / 2 + (i / (ROUND / 2)) * Math.PI; out.push([a[0] + r * Math.cos(t), a[1] + r * Math.sin(t)]); }
   for (let i = 0; i <= ROUND / 2; i++) { const t = at - Math.PI / 2 + (i / (ROUND / 2)) * Math.PI; out.push([b[0] + r * Math.cos(t), b[1] + r * Math.sin(t)]); }
   out.push(out[0]);
   return out;
+}
+/** O pedaço do talhão que cai dentro da faixa. A faixa não tem reentrância, então basta cortar o contorno por um lado dela de cada vez: centenas de vezes mais rápido que o recorte geral. */
+function trim(field: P[], ring: P[]): P[] {
+  let out = field.slice(0, -1);
+  const turn = Math.sign(ring.reduce((s, p, i) => (i ? s + ring[i - 1][0] * p[1] - p[0] * ring[i - 1][1] : 0), 0));
+  for (let i = 1; i < ring.length && out.length; i++) {
+    const a = ring[i - 1], b = ring[i], side = (p: P) => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) * turn, next: P[] = [];
+    let p = out[out.length - 1], d = side(p);
+    for (const q of out) {
+      const e = side(q);
+      if (d >= 0 !== e >= 0) { const t = d / (d - e); next.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+      if (e >= 0) next.push(q);
+      p = q; d = e;
+    }
+    out = next;
+  }
+  return out.length > 2 ? [...out, out[0]] : [];
 }
 const crosses = (a: P, b: P, c: P, d: P) => { const o = (p: P, q: P, r: P) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
 
@@ -114,7 +131,8 @@ export function brush(g: Grid, area: Polygon, reach: number) {
     if (old) return old;
     const ring = band(a, b, reach);
     let out: P[][][] = inside(a) ? [[ring]] : []; // longe da divisa: ou está todo dentro, ou todo fora
-    if (near(a, b)) {
+    if (near(a, b) && rings.length === 1) { const cut = trim(rings[0], ring); out = cut.length ? [[cut]] : []; }
+    else if (near(a, b)) {
       try { const cut = intersect(featureCollection([whole, polygon([ring])])); out = !cut ? [] : ((cut.geometry.type === 'Polygon' ? [cut.geometry.coordinates] : cut.geometry.coordinates) as P[][][]); } catch { out = []; }
     }
     const map = out.map((p) => p.map((r) => r.map((q) => toMap(g, q))));
@@ -131,7 +149,7 @@ export function brush(g: Grid, area: Polygon, reach: number) {
     if (any) out.push(...shape(g, gap));
     for (const p of paints) {
       if (p.old) { const o = makeGrid(area, true); out.push(...shape(o, closed(o, unpack(o, p.old)))); }
-      for (const s of p.strokes) { const line = curve(straighten(s, slackOf(reach))); if (line.length === 1) out.push(...piece(line[0], line[0])); for (let i = 1; i < line.length; i++) out.push(...piece(line[i - 1], line[i])); }
+      for (const s of p.strokes) { const line = straighten(curve(straighten(s, slackOf(reach))), Math.max(0.12, reach * 0.06)); if (line.length === 1) out.push(...piece(line[0], line[0])); for (let i = 1; i < line.length; i++) out.push(...piece(line[i - 1], line[i])); }
     }
     return out;
   };

@@ -70,7 +70,9 @@ const kits = new Map<string, ReturnType<typeof makeKit>>();
 function makeKit({ contorno, largura }: Area) {
   const grid = makeGrid(contorno), reach = reachOf(largura), draw = brush(grid, contorno, reach);
   /** O desenho e a porcentagem do que todos fizeram juntos. */
-  const paint = (all: Paint[]) => { const mask = cover(grid, contorno, all, reach), full = closed(grid, mask); return { percent: share(grid, full, all, reach), shape: draw(all, mask, full) }; };
+  const paint = (all: Paint[]) => { const mask = cover(grid, contorno, all, reach), full = closed(grid, mask); let shape: Position[][][] | undefined;
+    // o desenho é a parte cara: só é feito para quem vai aparecer na tela
+    return { percent: share(grid, full, all, reach), get shape() { return (shape ??= draw(all, mask, full)); } }; };
   return { grid, reach, paint };
 }
 const kitOf = (s: Area) => { let k = kits.get(s.id); if (!k) kits.set(s.id, (k = makeKit(s))); return k; };
@@ -379,16 +381,16 @@ const apart = (hex: string) => {
 };
 /** O trajeto dos serviços em aberto. Quem mostra escolhe quais: no mapa parado, nenhum; só ao vivo, no histórico e no relatório. Nunca muda a cor da cultura: encerrou, o talhão volta ao normal. */
 export const percentOf = (s: Area, texts: string[]) => paintOf(s, texts).percent;
-export function workOf(services: Pick<Services, 'list' | 'paint'>, working: Working | null, safra: string, crops: Crop[]) {
+export function workOf(services: Pick<Services, 'list' | 'paint'>, working: Working | null, safra: string, crops: Crop[], /** Só estes. Sem a lista, todos. */ only?: string[]) {
   const painted: Feature[] = [];
   // do mais antigo para o mais novo: o último serviço é o que aparece
   for (const s of [...services.list].reverse()) {
-    if (s.safra !== safra || s.bracal) continue;
+    if (s.safra !== safra || s.bracal || (only && !only.includes(s.id))) continue;
     const color = s.tipo === 'plantio' ? apart(colorOf(s, crops)) : colorOf(s, crops), mine = working?.service.id === s.id ? working : null;
     if (((s.status === 'feito' || s.status === 'programado') && !mine) || !s.contorno) continue;
     painted.push({ type: 'Feature', properties: { color, servico: s.id }, geometry: { type: 'MultiPolygon', coordinates: mine?.shape ?? paintOf(s, Object.values(services.paint[s.id] ?? {}).filter(Boolean)).shape } });
   }
   return painted;
 }
-/** O que aparece no mapa: o serviço que a própria pessoa executa e as máquinas vistas ao vivo. Com o mapa parado, nada. */
-export const inView = (painted: Feature[], mine: string | undefined, live: string[]) => painted.filter((x) => x.properties!.servico === mine || live.includes(x.properties!.servico));
+/** Quais aparecem no mapa: o que a própria pessoa executa e as máquinas vistas ao vivo. Com o mapa parado, nenhum. */
+export const inView = (mine: string | undefined, live: string[]) => [mine ?? '', ...live].filter(Boolean);

@@ -413,9 +413,16 @@ test('serviço: a pintura mostra o trajeto e some ao encerrar, sem mudar a cor d
   for (const c of crops) { const x = of('plantio', 'andando', c.id)[0].properties!.color; assert.match(x, /^#[0-9a-f]{6}$/); assert.notEqual(x, c.color); }
 });
 test('serviço: no mapa parado a pintura não aparece; ao vivo, só a máquina escolhida', () => {
-  const p = ['a', 'b', 'c'].map((servico) => ({ type: 'Feature', properties: { servico }, geometry: null })) as any, ids = (x: any[]) => x.map((f) => f.properties.servico).join();
-  assert.equal(ids(inView(p, undefined, [])), ''); assert.equal(ids(inView(p, 'a', [])), 'a');
-  assert.equal(ids(inView(p, undefined, ['b'])), 'b'); assert.equal(ids(inView(p, undefined, [''])), '');
+  assert.deepEqual(inView(undefined, []), []); assert.deepEqual(inView('a', []), ['a']); assert.deepEqual(inView(undefined, ['b']), ['b']);
+  const g = lot(100, 100), list = ['a', 'b'].map((id) => ({ id, campo: 'c', safra: 's', tipo: 'preparo', status: 'andando', contorno: g, largura: 4 })) as any;
+  assert.equal(workOf({ list, paint: {} }, null, 's', [], ['b']).length, 1); assert.equal(workOf({ list, paint: {} }, null, 's', [], []).length, 0);
+});
+test('serviço: um dia inteiro de pintura estreita não pesa no mapa', () => {
+  const g = lot(130, 240), grid = makeGrid(g), reach = reachOf(2), p: Paint = { strokes: [[]], old: '' };
+  for (let k = 0; k < 30; k++) for (let i = 0; i <= 120; i++) { const y = k % 2 ? 240 - i * 2 : i * 2; p.strokes[0].push([3 + k * 3.6 + Math.sin(i * 1.7) * 0.5, y]); }
+  const mask = cover(grid, g, [p], reach), out = brush(grid, g, reach)([p], mask, closed(grid, mask)), [w, n] = g.coordinates[0][0], [e, s] = g.coordinates[0][2], e6 = 1e-6;
+  assert.ok(out.flat(2).length < 75000, `${out.flat(2).length} pontos`);
+  for (const [x, y] of out.flat(2)) assert.ok(x >= Math.min(w, e) - e6 && x <= Math.max(w, e) + e6 && y >= Math.min(n, s) - e6 && y <= Math.max(n, s) + e6, 'saiu do talhão');
 });
 test('serviço: outro salto durante a espera não joga fora o que esperava', () => {
   const d = drive(lot(300, 200), 2), a = drive(lot(300, 200), 2);

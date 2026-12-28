@@ -262,10 +262,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const working = work.view;
   /** Serviço aberto do histórico: o mapa mostra só o que foi feito nele. */
   const [past, setPast] = useState<{ service: Service; shape: Feature } | null>(null);
-  const done = useMemo(() => workOf(services, working, data.seasonId, data.crops), [services, working, data.seasonId, data.crops]);
   const items = useMemo(() => (past ? plainItems.map((i) => (i.field.id === past.service.campo ? { ...i, color: '#e6dfd2', dim: false } : { ...i, dim: true })) : plainItems), [plainItems, past]);
   useEffect(() => setPast(null), [data.farmId, data.seasonId]);
-  const painted = useMemo(() => (past ? [past.shape] : done), [past, done]);
   const crewDots = useMemo(() => services.crew.filter((c) => Date.now() - Date.parse(c.mudou_em) < 3e5).map((c): Feature => ({ type: 'Feature', properties: { id: c.por, name: c.nome.split(' ')[0], icon: `machine-${services.list.find((s) => s.id === c.servico)?.tipo ?? 'preparo'}` }, geometry: { type: 'Point', coordinates: [c.lng, c.lat] } })), [services.crew, services.list]);
   const feed = useFeed(user, watching), tanks = useTanks(user);
   const nameOf = (seasonId: string) => data.seasons.find((x) => x.id === seasonId)?.name ?? '';
@@ -661,7 +659,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [told, setTold] = useState<string[]>([]), /** Vendo só as máquinas ligadas: pelo aviso, volta sozinho quando todas param; pelo menu, espera. */ [close, setClose] = useState<false | 'aviso' | 'menu'>(false), /** No ao vivo, a máquina que ele escolheu. Vazio mostra todas. */ [eye, setEye] = useState<string | null>(null), eyed = nowWorking.find((s) => s.id === eye);
   const fresher = watching ? nowWorking.filter((s) => !told.includes(s.id)) : [], workKey = nowWorking.map((s) => s.id).join();
   /** A pintura só aparece ao vivo, no histórico (`past`) e para quem está executando. No mapa parado, só a cor da cultura. */
-  const shown = useMemo(() => (past ? painted : inView(painted, working?.service.id, close ? (eyed ? [eyed.id] : workKey.split(',')) : [])), [painted, past, working?.service.id, close, eyed?.id, workKey]);
+  const showing = inView(working?.service.id, close ? (eyed ? [eyed.id] : nowWorking.map((s) => s.id)) : []).join();
+  const shown = useMemo(() => (past ? [past.shape] : showing ? workOf(services, working, data.seasonId, data.crops, showing.split(',')) : []), [past, showing, showing && services, working, data.seasonId, data.crops]);
   const nearWork = () => { const f = data.fields.filter((x) => (eyed ? [eyed] : nowWorking).some((s) => s.campo === x.id)); if (f.length) map.current?.fit(f); };
   // vendo de perto: acompanha quem entra e quem sai, e volta à fazenda quando todos param
   useEffect(() => {
