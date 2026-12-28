@@ -52,7 +52,7 @@ export function TvDialog({ user, data, code, onClose }: { user: User; data: Data
   };
   const alive = (r: Row) => !!r.vista_em && Date.now() - +new Date(r.vista_em) < 3 * 60000;
 
-  if (off) return <Confirm title={`Desligar a ${off.nome}?`} text="A tela para de mostrar a fazenda. Para ligar de novo, vai precisar do código que aparece na TV." ok="Desligar" onYes={() => act(() => call('tv_desligar', { p_id: off.id }))} onClose={() => setOff(null)} />;
+  if (off) return <Confirm title={`Desligar a TV ${off.nome.replace(/^tv\s+/i, '')}?`} text="A tela para de mostrar a fazenda. Para ligar de novo, vai precisar do código que aparece na TV." ok="Desligar" onYes={() => act(() => call('tv_desligar', { p_id: off.id }))} onClose={() => setOff(null)} />;
   return (
     <Modal title="TV da fazenda" onClose={busy ? undefined : onClose}>
       {form ? (
