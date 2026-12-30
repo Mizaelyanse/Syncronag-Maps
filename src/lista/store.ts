@@ -8,7 +8,7 @@ import { read, write } from '../storage';
 export const isLista = (u: User | null) => u?.jeito === 'lista';
 export type Routine = { id: string; nome: string; campo: string | null; local: string | null; /** 0 é domingo. */ dias: number[]; /** Vazio: quem puder. */ pessoas: { id: string; nome: string }[] | null; prioridade: 1 | 2 | 3 | null; ativa: boolean; desde: string; ate: string | null };
 export type Mark = { rotina: string; dia: string; feita: boolean; por: string | null; por_nome: string | null; em: string };
-export type Support = { produtos: { id: string; nome: string; unidade: string }[]; implementos: { id: string; nome: string; largura: number }[] };
+export type Support = { produtos: { id: string; nome: string; unidade: string }[]; implementos: { id: string; nome: string; largura: number }[]; maquinas: { id: string; nome: string }[] };
 export const WEEK = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 const dow = (day: string) => new Date(`${day}T12:00`).getDay();
@@ -46,7 +46,7 @@ export type Routines = ReturnType<typeof useRoutines>;
 
 /** Produtos e implementos que o operador pode escolher. Sem saldo e sem preço. Fica no aparelho, para funcionar sem sinal. */
 export function useSupport(on: boolean): Support {
-  const at = 'syncronag-maps:lista-apoio', [got, setGot] = useState<Support>(() => { const v = read(at); return Array.isArray(v?.produtos) ? v : { produtos: [], implementos: [] }; });
-  useEffect(() => { if (on && cloud) cloud.rpc('lista_apoio').then(({ data }) => { if (data) { setGot(data as Support); write(at, data); } }); }, [on]);
+  const at = 'syncronag-maps:lista-apoio', [got, setGot] = useState<Support>(() => { const v = read(at); return { produtos: [], implementos: [], maquinas: [], ...(Array.isArray(v?.produtos) ? v : {}) }; });
+  useEffect(() => { if (on && cloud) cloud.rpc('lista_apoio').then(({ data }) => { if (data) { setGot({ ...(data as Support), maquinas: (data as Support).maquinas ?? [] }); write(at, data); } }); }, [on]);
   return got;
 }

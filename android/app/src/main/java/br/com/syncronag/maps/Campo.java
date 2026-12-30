@@ -234,6 +234,30 @@ public class Campo extends Plugin {
         call.resolve(r);
     }
 
+    /** Serviço novo com o aplicativo fechado: liga para quem está na conta, e desliga ao sair. */
+    @PluginMethod
+    public void vigiar(PluginCall call) {
+        String url = call.getString("url"), apikey = call.getString("apikey"), chave = call.getString("chave");
+        if (url == null || apikey == null || chave == null) Novidades.desligar(getContext());
+        else Novidades.ligar(getContext(), url, apikey, chave);
+        call.resolve();
+    }
+
+    /** A página já mostrou o que chegou até agora. */
+    @PluginMethod
+    public void visto(PluginCall call) {
+        String agora = call.getString("agora");
+        if (agora != null) Novidades.visto(getContext(), agora);
+        call.resolve();
+    }
+
+    /** Aviso na hora, quando o aplicativo está aberto por baixo ou gravando. */
+    @PluginMethod
+    public void avisar(PluginCall call) {
+        Novidades.avisar(getContext(), call.getString("titulo", "Syncronag Maps"), call.getString("texto", ""));
+        call.resolve();
+    }
+
     @Override
     protected void handleOnDestroy() {
         Gravador.ouvinte = null;

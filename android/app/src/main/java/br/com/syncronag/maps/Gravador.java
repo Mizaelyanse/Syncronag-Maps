@@ -214,6 +214,8 @@ public class Gravador extends Service {
             enviar("parado", true);
             return;
         }
+        // com a página dormindo, serviço novo também chega por aqui
+        if (agora - disseEm > QUIETA && rede != null) rede.execute(() -> Novidades.conferirNoServico(getApplicationContext()));
         if (agora - disseEm > QUIETA && !enviando) enviar(foraDesde > 0 && agora - foraDesde > 60_000 ? "parado" : "andando", false);
         mao.postDelayed(this::batida, ENVIO);
     }

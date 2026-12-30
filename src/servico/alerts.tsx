@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { cloud } from '../cloud';
 import { isApp } from '../native';
 import { read, write } from '../storage';
+import { watchNews } from './phone';
 
 /** Chave pública dos avisos. A privada fica só no servidor. */
 const KEY = 'BCCibDx2jQ7cbuLbXNIYjYsV8kK6d5vOJ7K0v0lVI_5ebbcOj4W0UPZa5QHhEWViZXWzetL6HC1Dt1OQozwSCRM';
@@ -17,6 +18,7 @@ async function join() {
 }
 /** Ao sair da conta, este celular deixa de receber. */
 export async function leaveAlerts() {
+  watchNews();
   if (!can) return;
   try {
     const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();

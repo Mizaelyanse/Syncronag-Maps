@@ -43,6 +43,7 @@ import { delays } from '../src/os/reportPdf';
 import { weekList } from '../src/tv/Week';
 import { everyDay, falls } from '../src/lista/store';
 import { meetingOf } from '../src/lista/Meeting';
+import { clock, lost, lostBy, toCheck } from '../src/ocorrencia/store';
 import type { Data } from '../src/types';
 
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
@@ -711,4 +712,12 @@ test('reunião de sexta: pedido, feito, o que ficou e o que apareceu', () => {
   const m = meetingOf(l, (x) => (x.id === 'terminou' ? ({ terminou_em: '2026-12-29T15:00:00Z' } as any) : undefined), { list: [{ id: 'r', nome: 'Ovos', dias: [0, 1, 2, 3, 4, 5, 6], desde: '2026-12-01', ate: null, ativa: true } as any], marks: [{ rotina: 'r', dia: '2026-12-28', feita: true } as any] }, '2026-12-28', '2026-12-30');
   assert.deepEqual([m.asked, m.done, m.left, m.own].map((x) => x.map((y) => y.id)), [['feita', 'terminou', 'falta'], ['feita', 'terminou'], ['falta'], ['dele']]);
   assert.deepEqual(m.routines, [{ nome: 'Ovos', n: 1, of: 3, missed: ['2026-12-29'] }]);
+});
+
+test('ocorrência: a noite não entra na conta, e quem não parou não perde hora', () => {
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).toISOString(), o = (a: string, b: string | null, x: any = {}): any => ({ inicio_em: a, fim_em: b, parado: true, motivo: 'pneu', maquina_nome: 'Trator azul', gravidade: 'simples', conferida_em: null, ...x });
+  assert.deepEqual([lost(o(at(28, 8), at(28, 10, 20))), lost(o(at(28, 19), at(28, 20))), lost(o(at(28, 16), at(29, 8))), lost(o(at(28, 16), at(30, 8))), lost(o(at(28, 8), at(28, 9), { parado: false })), lost(o(at(28, 8), null), new Date(2026, 11, 28, 9, 30).getTime())], [140, 60, 240, 960, 0, 90]);
+  assert.deepEqual([clock(20), clock(140), clock(60)], ['20 min', '2h20', '1h00']);
+  assert.deepEqual(lostBy([o(at(28, 8), at(28, 9)), o(at(28, 8), at(28, 11), { motivo: 'chuva', maquina_nome: '' }), o(at(28, 10), at(28, 11))], 'motivo'), [{ name: 'Chuva', min: 180, n: 1 }, { name: 'Pneu furado', min: 120, n: 2 }]);
+  assert.deepEqual([toCheck(o(at(28, 8), at(28, 9), { gravidade: 'seria' })), toCheck(o(at(28, 8), at(28, 9))), toCheck(o(at(28, 8), null, { gravidade: 'seria' }))], [true, false, false]);
 });

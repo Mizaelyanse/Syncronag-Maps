@@ -1,6 +1,6 @@
 import { Brand } from './Brand';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Modal, Reason, values } from './Access';
+import { Modal, Reason, values, PhoneField } from './Access';
 import { Icon, type IconName } from './Icon';
 import { APK, VERSION } from './native';
 import { access, canEdit, code, roleOf, type User } from './session';
@@ -68,6 +68,7 @@ export function MyAccount({ user, logo = null, onPassword, onSaved, onClose }: {
         {note && <p className={note.ok ? 'done' : 'warn'} role="status">{note.text}</p>}
         <div className="row"><button className="primary" disabled={busy}>Salvar</button><button type="button" onClick={onPassword}>Trocar senha</button><button type="button" onClick={onClose}>Fechar</button></div>
       </form>
+      {client && user.funcao !== 'VISITANTE' && <PhoneField id={user.id} value={user.telefone ?? ''} onSaved={onSaved} />}
       <div className="row"><button onClick={() => setDevices(true)}>Aparelhos conectados</button></div>
       {devices && <DevicesDialog onClose={() => setDevices(false)} />}
       {canEdit(user) && <LogoField image={logo} onChange={onSaved} />}

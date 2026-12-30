@@ -10,6 +10,8 @@ import { TaskOrder } from './TaskOrder';
 import { REASONS, SITUATION, situationOf, unanswered } from './situation';
 import { covers, handsOn, titleOf, pct, type Service, type Working } from './store';
 import { useDrag, useSheetTop } from '../phone/sheet';
+import { MyOccurrence, OpenOccurrence, type NewOccurrence } from '../ocorrencia/Operator';
+import type { Occurrence, Phone } from '../ocorrencia/store';
 import { AskProducts, type UsedLine } from '../lista/ProductsUsed';
 import { OpenOs, type Opening } from '../lista/OpenOs';
 import type { Routine, Support } from '../lista/store';
@@ -29,8 +31,10 @@ const rest = () => (matchMedia(COMPACT).matches ? 'off' : 'mid');
 /** A tela de quem trabalha no campo: o mapa no meio, os serviços em uma folha que sobe e desce, e o menu embaixo. */
 /** O que muda quando a empresa trabalha pela Lista. */
 export type ListKit = { routines: { r: Routine; done: boolean; pending: boolean }[]; onRoutine: (r: Routine, done: boolean) => void; places: string[]; support: Support; onOpen: (o: Opening) => void; onUsed: (s: Service, l: UsedLine[]) => void };
-export function OperatorHome({ kit, on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onSay, onMark, onOut, onHerd, onAccount, onWhole, onRoute }: {
-  /** Vazio no Cronograma. */ kit?: ListKit; /** Com o Acompanhamento ativo. */ on: boolean; list: Service[]; fields: Field[]; crops: Crop[]; working: Working | null; selected: string | null; me: string; /** Serviço aberto. */ task: string | null; /** Como se chama o lançamento de tonel. Vazio quando não há nenhum liberado. */ out: string;
+/** O botão vermelho: o que houve, a que está aberta e para quem ligar. */
+export type TroubleKit = { mine: Occurrence | null; machines: { id: string; nome: string }[]; machineOf: (s?: Service) => string | null; phones: Phone[]; onOpen: (o: NewOccurrence, s?: Service) => void; onDone: (o: Occurrence, back: boolean) => void; onSwap: (o: Occurrence, machine: string) => void };
+export function OperatorHome({ kit, trouble, on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onSay, onMark, onOut, onHerd, onAccount, onWhole, onRoute }: {
+  /** Vazio no Cronograma. */ kit?: ListKit; trouble?: TroubleKit; /** Com o Acompanhamento ativo. */ on: boolean; list: Service[]; fields: Field[]; crops: Crop[]; working: Working | null; selected: string | null; me: string; /** Serviço aberto. */ task: string | null; /** Como se chama o lançamento de tonel. Vazio quando não há nenhum liberado. */ out: string;
   /** A ordem que mandou o serviço. */ orderOf: (s: Service) => Order | undefined; /** Abre o serviço, e leva o mapa até o talhão. */ onPick: (s: Service | null) => void; /** Braçal: começa, para, pede para finalizar ou desiste do pedido. */ onMark: (s: Service, what: 'inicio' | 'pausa' | 'fim' | 'desiste') => void;
   onStart: (s: Service) => void; onStop: () => void; /** Ao parar: terminou, ou continua depois, e por quê. */ onSay: (s: Service, done: boolean, why?: string | null, /** Quando foi, se ele só respondeu depois. */ at?: string) => void; onOut: () => void; onHerd?: () => void; onAccount: () => void; /** Enquadra a fazenda. */ onWhole: () => void; /** Leva pelo trajeto da fazenda. Sem trajeto, abre o Google Maps. */ onRoute?: (campo: string) => void;
 }) {
@@ -41,6 +45,7 @@ export function OperatorHome({ kit, on, list, fields, crops, working, selected, 
   const [later, setLater] = useState<{ s: Service; running: boolean } | null>(null);
   /** Perguntas do dia anterior que ele deixou para responder depois, só nesta abertura. */
   const [skipped, setSkipped] = useState<string[]>([]);
+  /** O botão vermelho foi tocado. */ const [bad, setBad] = useState(false);
   /** Abrindo a própria OS. */ const [opening, setOpening] = useState(false);
   /** Terminou um serviço que gasta produto: quanto usou? */ const [using, setUsing] = useState<Service | null>(null);
   const finished = (s: Service) => { const o = orderOf(s); if (kit && o && SPRAY.includes(o.tipo) && !o.ordens_produtos.length) setUsing(s); };
@@ -131,6 +136,8 @@ export function OperatorHome({ kit, on, list, fields, crops, working, selected, 
         </div>); })}</div>}
     </>;
   }
+  /** Em que serviço ele está, para a ocorrência já nascer preenchida. */
+  const doing = working?.service ?? list.find(mine) ?? one;
   /** Ficou aberto de ontem, e ele não disse se terminou. */
   const old = working ? undefined : list.find((s) => !skipped.includes(s.id) && unanswered(s, me, today()));
   const map = () => { if (working) setOpen(false); else close(); onWhole(); };
@@ -152,12 +159,14 @@ export function OperatorHome({ kit, on, list, fields, crops, working, selected, 
       {sheet && <section className={`opbar folha ${cls} ${size}`} aria-label={working ? 'Serviço em andamento' : one ? `${titleOf(one)}, ${where(one)}` : 'Seus serviços'}>{sheet}</section>}
       <nav className="op-nav" aria-label="Menu">
         <button aria-current={!inList || undefined} onClick={map}><Icon name="map" />Mapa</button>
-        {on && <button className="op-list" aria-current={inList || undefined} onClick={services}><Icon name="list" />Serviços</button>}
+        {on && trouble ? <button className="op-bad" onClick={() => setBad(true)}><span className="kind line"><Icon name="alert" /></span>Ocorrência</button> : on && <button className="op-list" aria-current={inList || undefined} onClick={services}><Icon name="list" />Serviços</button>}
 {on && <button className={`op-go play${ball.cls}`} aria-label={now || working || !next ? undefined : `${ball.label}: ${titleOf(next)}, ${where(next)}`} onClick={ball.run}><span className="kind line"><Icon name={ball.icon} /></span>{ball.label}</button>}
         {out && <button className="op-tanks" onClick={onOut}><Icon name="silo" />{out}</button>}
         <button className="op-me" onClick={onAccount}><Icon name="user" />Conta</button>
       </nav>
       {reading && <TaskOrder s={list.find((x) => x.id === reading.id) ?? reading} order={orderOf(reading)} where={where(reading)} crop={crops.find((c) => c.id === reading.cultura)?.name} onClose={() => setReading(null)} />}
+      {trouble?.mine && !bad && <MyOccurrence key={trouble.mine.id} o={trouble.mine} old={dayOfIso(trouble.mine.inicio_em) < today()} machines={trouble.machines} canResume={!!trouble.mine.servico && trouble.mine.parado && list.some((s) => s.id === trouble.mine!.servico && !over(s)) && !working} onDone={(b) => trouble.onDone(trouble.mine!, b)} onSwap={(m) => trouble.onSwap(trouble.mine!, m)} />}
+      {bad && trouble && <OpenOccurrence about={doing ? `${titleOf(doing)}, ${where(doing).replace(/^Talhão/, 'talhão')}` : ''} machines={trouble.machines} machine={trouble.machineOf(doing)} phones={trouble.phones} onSend={(o) => { setBad(false); setOpen(false); trouble.onOpen(o, doing); }} onClose={() => setBad(false)} />}
       {opening && kit && <OpenOs fields={fields} places={kit.places} support={kit.support} onOpen={(o) => { setOpening(false); kit.onOpen(o); }} onClose={() => setOpening(false)} />}
       {using && kit && <AskProducts title={`${titleOf(using)}, ${where(using).replace(/^Talhão/, 'talhão')}`} list={kit.support.produtos} onSave={(l) => { kit.onUsed(using, l); setUsing(null); }} onSkip={() => setUsing(null)} />}
       {later && <Later title={`${titleOf(later.s)}, ${where(later.s).replace(/^Talhão/, 'talhão')}`} onPick={(why) => { setLater(null); setOpen(false); if (later.running) onStop(); else if (later.s.bracal) onMark(later.s, 'pausa'); onSay(later.s, false, why); }} onClose={() => setLater(null)} />}
@@ -177,6 +186,7 @@ export function OperatorHome({ kit, on, list, fields, crops, working, selected, 
   );
 }
 
+const dayOfIso = (iso: string) => new Date(Date.parse(iso) - 3 * 36e5).toISOString().slice(0, 10);
 const dayAgo = (s: Service) => { const d = new Date(Date.parse(s.mudou_em) - 3 * 36e5).toISOString().slice(0, 10), y = new Date(Date.parse(`${today()}T12:00`) - 864e5).toISOString().slice(0, 10); return d === y ? 'Ontem' : `No dia ${d.slice(8)}/${d.slice(5, 7)}`; };
 /** Por que fica para depois. Um toque só, e dá para não dizer. */
 function Later({ title, onPick, onClose }: { title: string; onPick: (why: string | null) => void; onClose: () => void }) {

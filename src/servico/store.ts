@@ -14,7 +14,7 @@ import { closed, makeGrid, reachOf } from './paint';
 import { pct } from './paint';
 export { pct };
 import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write as writePaint, type Paint } from './stroke';
-import { keepSafe, missed, nativeField, painted, readSafe, record, stayAwake } from './phone';
+import { keepSafe, missed, nativeField, newsSeen, painted, readSafe, record, stayAwake, watchNews } from './phone';
 import { SITUATION, situationOf } from './situation';
 import { BLUR, newRun, settle, step, tick, type Phase, type Run } from './run';
 
@@ -245,6 +245,13 @@ async function registerHand(userId: string) {
 const handOver = (userId: string, e: Pick<Ending, 'id' | 'paint' | 'folha' | 'feito'>) => call('servico_entregar', { p_chave: handOf(userId).k, p_id: e.id, p_folha: e.folha ?? userId, p_pintura: e.paint, p_estado: 'parado', p_feito: Math.floor(e.feito) });
 
 /** Pintura que ficou de quem saiu da conta ou foi bloqueado: vai pela chave do aparelho, com qualquer pessoa ou ninguém na conta. */
+/** Liga neste celular o aviso de serviço novo com o aplicativo fechado. A chave do aparelho pergunta por ele. */
+export async function watchForNews(userId: string) {
+  if (!nativeField()) return;
+  await registerHand(userId);
+  const h = handOf(userId);
+  if (h.ok) { watchNews({ ...SERVER, chave: h.k }); newsSeen(); }
+}
 export async function deliverLeft(current?: string) {
   if (!cloud) return;
   const prefix = workingKey('');

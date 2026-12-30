@@ -316,6 +316,21 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
         await p.context().close();
       }
     },
+    ocorrencias: async () => {
+      const ago = (h) => new Date(Date.now() - h * 36e5).toISOString(), o = (k, x) => ({ id: uid(300 + k), motivo: 'pneu', gravidade: 'simples', texto: null, parado: true, servico: null, ordem: uid(20), maquina: uid(91), maquina_nome: 'Trator azul', campo: 't1', local: null, pessoa: id, pessoa_nome: 'João Reis', inicio_em: ago(1.33), fim_em: null, fim_por: null, conferida_em: null, conferida_por: null, notas: [], ...x });
+      const extra = { route: (at) => (at === 'ocorrencias' ? [o(0), o(1, { motivo: 'quebrou', gravidade: 'seria', maquina_nome: 'Trator verde', inicio_em: ago(5), fim_em: ago(3) }), o(2, { motivo: 'chuva', maquina_nome: '', inicio_em: ago(9), fim_em: ago(7), conferida_em: ago(7) })] : undefined) };
+      const p = await open('editor', { extra });
+      check('ocorrência aberta aparece no mapa', /Trator azul, pneu furado/.test(await text(p, '.oc-alert')) && /talhão CA20, há 1h/.test(await text(p, '.oc-alert')), await text(p, '.oc-alert'));
+      await p.locator('.oc-alert').click();
+      const body = await text(p, 'dialog[open]');
+      check('página de ocorrências: agora, conferir e horas perdidas', /Agora: 1/.test(body) && /Máquina para conferir/.test(body) && /Por motivo/.test(body) && /Por máquina/.test(body), body.slice(0, 700));
+      await p.foto('ocorrencias');
+      await p.locator('.oc-list.yellow button', { hasText: 'Conferida' }).click();
+      await p.locator('dialog[open] textarea').fill('Trocou a embreagem');
+      await p.locator('dialog[open] button.primary', { hasText: 'Está certa' }).click();
+      await sleep(500);
+      check('conferir manda a observação', p.db.calls.some((c) => c.at === 'rpc/ocorrencia_conferir' && c.body.p_nota === 'Trocou a embreagem'));
+    },
     clara: async () => {
       const p = await open('editor'), lum = (q) => p.evaluate((q) => { const c = getComputedStyle(document.querySelector(q)).backgroundColor.match(/\d+/g).map(Number); return (c[0] + c[1] + c[2]) / 3; }, q);
       check('escura: barras escuras', (await lum('header')) < 80 && (await lum('.tools')) < 80);
