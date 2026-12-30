@@ -21,21 +21,23 @@ const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n);
 const label = (m: Machine) => `${m.nome}${m.identificacao ? ` (${m.identificacao})` : ''}`;
 
 /** Abre uma ordem, só com o começo. Ao corrigir uma já fechada, mostra também o fim. O servidor dá o número, baixa o estoque e calcula o custo. */
-export type Kept = { /** Foi para o celular, ou ficou no cronograma. */ sent: boolean; numero: string; to: string; dia: string; /** Pasta do lugar, fora dos talhões. */ folder?: { name: string; fresh: boolean } };
-export function OrderForm({ lista = false, data, setup, field, edit, day, spots, folders, painting, linked, onRegister, onStock, onSaved, onCancel }: { /** Da Lista de serviços: por dia, sem data nem hora, e dá para deixar para quem puder. */ lista?: boolean; /** Dia tocado no cronograma. */ day?: string; /** Nomes de silos e tonéis, para sugerir o lugar. */ spots: string[]; /** Pastas de lugares que já existem. */ folders: Folder[]; data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
+/** O que já vem preenchido em uma ordem nova. */
+export type Seed = { campo?: string; tipo: string; observacao: string; local: string; hand: boolean };
+export type Kept = { id?: string; /** Foi para o celular, ou ficou no cronograma. */ sent: boolean; numero: string; to: string; dia: string; /** Pasta do lugar, fora dos talhões. */ folder?: { name: string; fresh: boolean } };
+export function OrderForm({ seed, lista = false, data, setup, field, edit, day, spots, folders, painting, linked, onRegister, onStock, onSaved, onCancel }: { seed?: Seed; /** Da Lista de serviços: por dia, sem data nem hora, e dá para deixar para quem puder. */ lista?: boolean; /** Dia tocado no cronograma. */ day?: string; /** Nomes de silos e tonéis, para sugerir o lugar. */ spots: string[]; /** Pastas de lugares que já existem. */ folders: Folder[]; data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
   const [id] = useState(() => edit?.id ?? crypto.randomUUID());
   const [paintId] = useState(() => crypto.randomUUID());
   const haOf = (c: string) => { const f = data.fields.find((x) => x.id === c); return f ? typed(+hectares(f.geometry).toFixed(1)) : ''; };
   const [v, setV] = useState(() => {
-    const campo = edit?.campo ?? field ?? '';
+    const campo = edit?.campo ?? field ?? (seed ? seed.campo ?? LOCAL : '');
     return {
-      campo, tipo: edit?.tipo ?? '', data: edit?.data ?? day ?? (lista ? today() : ''), inicio: edit?.inicio.slice(0, 5) ?? '', fim: edit?.fim.slice(0, 5) ?? '', area: edit ? typed(edit.area) : haOf(campo),
+      campo, tipo: edit?.tipo ?? seed?.tipo ?? '', data: edit?.data ?? day ?? (lista ? today() : ''), inicio: edit?.inicio.slice(0, 5) ?? '', fim: edit?.fim.slice(0, 5) ?? '', area: edit ? typed(edit.area) : haOf(campo),
       funcionario: edit?.funcionario ?? '', maquina: edit?.maquina ?? '', implemento: edit?.implemento ?? '', h1: typed(edit?.hor_inicial), h2: edit?.aberta ? '' : typed(edit?.hor_final), final: edit?.data_final ?? '', horas: typed(edit?.horas),
-      observacao: edit?.observacao ?? '', local: edit?.local ?? '',
+      observacao: edit?.observacao ?? seed?.observacao ?? '', local: edit?.local ?? seed?.local ?? '',
     };
   });
   /** Braçal: sem máquina, com quantas pessoas precisar. */
-  const [hand, setHand] = useState(edit ? !!edit.bracal : lista), [level, setLevel] = useState<Level | null>(edit ? edit.prioridade ?? null : 2), [team, setTeam] = useState<string[]>(() => (edit ? [edit.funcionario, ...(edit.equipe ?? []).map((x) => x.id)].filter((x): x is string => !!x) : []));
+  const [hand, setHand] = useState(edit ? !!edit.bracal : seed ? seed.hand : lista), [level, setLevel] = useState<Level | null>(edit ? edit.prioridade ?? null : 2), [team, setTeam] = useState<string[]>(() => (edit ? [edit.funcionario, ...(edit.equipe ?? []).map((x) => x.id)].filter((x): x is string => !!x) : []));
   const outside = hand && v.campo === LOCAL;
   const [lines, setLines] = useState<Line[]>(() => edit?.ordens_produtos.map((p) => ({ item: p.item, total: typed(p.quantidade) })) ?? []);
   const [tried, setTried] = useState(false);
@@ -128,7 +130,7 @@ export function OrderForm({ lista = false, data, setup, field, edit, day, spots,
       } });
       check(error);
       if (program && sending) tellOperators([begun ? linked!.id : paintId]);
-      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program && sending ? ` e enviada para ${goesTo}` : ''}.`, program ? { sent: sending, numero, to: goesTo!, dia: v.data, folder: place } : undefined);
+      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program && sending ? ` e enviada para ${goesTo}` : ''}.`, program ? { id, sent: sending, numero, to: goesTo!, dia: v.data, folder: place } : undefined);
     });
   }
   const line = (i: number, patch: Partial<Line>) => setLines((l) => l.map((x, k) => (k === i ? { ...x, ...patch } : x)));

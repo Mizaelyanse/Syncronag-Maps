@@ -8,7 +8,7 @@ export const SPECIES: { id: Species; name: string; female: string; male: string 
 export type Health = 'saudavel' | 'observacao' | 'tratamento';
 export const HEALTH: Record<Health, string> = { saudavel: 'Saudável', observacao: 'Em observação', tratamento: 'Em tratamento' };
 export type Lot = { id: string; curral: string; area: string | null; nome: string; especie: Species; /** Cabeças sem cadastro uma a uma. */ cabecas: number; /** Cabeças em outra área, depois de um giro: área e quantas. */ fora: Record<string, number>; carencia_ate: string | null; carne_ate: string | null; ativo: boolean };
-export type Animal = { id: string; curral: string; area: string | null; lote: string | null; numero: string; nome: string; especie: Species; raca: string; sexo: 'F' | 'M'; nascimento: string | null; mae: string | null; peso: number | null; saude: Health; prenhe: boolean; parto_previsto: string | null; /** Em lactação. */ leite: boolean; carencia_ate: string | null; carne_ate: string | null; observacao: string; situacao: 'ativo' | 'vendido' | 'morto' | 'transferido' | 'outro'; baixa_em: string | null };
+export type Animal = { id: string; curral: string; area: string | null; lote: string | null; numero: string; /** Identificação do governo, separada do brinco da fazenda. */ oficial?: string; nome: string; especie: Species; raca: string; sexo: 'F' | 'M'; nascimento: string | null; mae: string | null; peso: number | null; saude: Health; prenhe: boolean; parto_previsto: string | null; /** Em lactação. */ leite: boolean; carencia_ate: string | null; carne_ate: string | null; observacao: string; situacao: 'ativo' | 'vendido' | 'morto' | 'transferido' | 'outro'; baixa_em: string | null };
 export type EventKind = 'peso' | 'saude' | 'vacina' | 'medicacao' | 'receita' | 'prenhez' | 'parto' | 'baixa' | 'nota';
 export const EVENTS: Record<EventKind, string> = { medicacao: 'Medicação', vacina: 'Vacina', receita: 'Receita', peso: 'Pesagem', saude: 'Saúde', prenhez: 'Prenhez', parto: 'Parto', baixa: 'Baixa', nota: 'Anotação' };
 export type HerdEvent = { id: string; animal: string | null; lote: string | null; tipo: EventKind; data: string; texto: string; quantidade: number | null; unidade: string; carencia_ate: string | null; proxima: string | null; veterinario: string; crmv: string; ate: string | null; por_nome: string; item?: string | null; carne_ate?: string | null; /** Só ADM e Escritório recebem. */ pecuaria_custos?: { valor: number | null; venda: number | null } | null };
@@ -25,6 +25,9 @@ export type Costs = Record<'racao' | 'racao_kg' | 'sem_preco' | 'remedio' | 'die
 export const farmDay = (add = 0) => new Date(Date.now() + add * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
 /** Bovino e búfalo com menos de um ano são bezerros. */
 export const kindName = (a: Pick<Animal, 'especie' | 'sexo'> & { nascimento?: string | null }) => { if ((a.especie === 'bovino' || a.especie === 'bufalo') && a.nascimento && a.nascimento > farmDay(-365)) return a.sexo === 'F' ? 'Bezerra' : 'Bezerro'; const s = SPECIES.find((x) => x.id === a.especie) ?? SPECIES[7]; return a.sexo === 'F' ? s.female : s.male; };
+/** Os dois números, para a busca: o do brinco e o oficial. */
+export const bothNumbers = (a: Pick<Animal, 'numero' | 'oficial'>) => (a.oficial ? `${a.numero} ${a.oficial}` : a.numero);
+export const cleanOfficial = (v: string) => v.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 30);
 export const animalTitle = (a: Pick<Animal, 'numero' | 'nome'>) => `${a.numero}${a.nome ? `, ${a.nome}` : ''}`;
 /** Leite que ainda não pode ir para o tanque. */
 export const held = (x: { carencia_ate: string | null }, day = farmDay()) => !!x.carencia_ate && x.carencia_ate >= day;

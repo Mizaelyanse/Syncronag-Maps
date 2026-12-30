@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Modal, useAction } from '../Access';
 import { cloud } from '../cloud';
 import type { User } from '../session';
@@ -23,6 +23,9 @@ function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup
   // conta no dia em que o operador disse que terminou, e não no dia em que foi conferido
   const ended = work?.terminou_em ? new Date(Date.parse(work.terminou_em) - 3 * 36e5).toISOString().slice(0, 10) : '';
   const [end, setEnd] = useState(ended || (work?.bracal && began ? began : today())), [meter, setMeter] = useState(''), [worked, setWorked] = useState(''), [tried, setTried] = useState(false);
+  /** Cronograma com horário: as horas já conferidas, sem o almoço. */
+  const [timed, setTimed] = useState<number | null>(null);
+  useEffect(() => { if (!o.por_dia && o.hor_inicial === null && work && !work.bracal) cloud!.rpc('horas_da_ordem', { p_ordem: o.id }).then(({ data }) => { if (typeof data === 'number' && data > 0) { setTimed(data); setWorked((v) => v || num(data, 1)); } }); }, [o.id]);
   const { busy, error, act } = useAction(async () => {});
   // feito antes do dia sem tocar em iniciar: vale a data em que terminou
   const start = began ? (began < o.data ? began : o.data) : end && end < o.data ? end : o.data;
@@ -48,7 +51,7 @@ function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup
       {work && <p className="os-work"><KindArt kind={work.tipo} hand={work.bracal} color={work.bracal ? HAND_COLOR : kindOf(work.tipo).color} /><span>{work.bracal ? (work.feito >= 100 ? `${work.pediu ?? 'O operador'} terminou em ${br(ended || began)}. Confira e finalize.` : `${handsOn(work).length ? `${firsts(handsOn(work).map((x) => x.nome))} ${handsOn(work).length > 1 ? 'ainda estão' : 'ainda está'} fazendo.` : 'Ninguém disse que terminou ainda.'} Finalizar tira o serviço do cronograma deles.`) : work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `${covers(work) ? `Pintura ${pct(work.feito)} feita.` : 'O operador executou.'} ${work.status === 'andando' ? 'O operador ainda está trabalhando: finalizar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
       <label>Data final<input type="date" min={began ? start : undefined} max={today()} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       {byMeter ? <label>Horímetro final{daily && ' (opcional)'}<input inputMode="decimal" maxLength={10} value={meter} placeholder={`Começou em ${num(o.hor_inicial!, 1)}`} onChange={(e) => setMeter(e.target.value)} /></label>
-        : daily ? <p className="solo-soft">Serviço da Lista: conta por dia, sem hora.</p> : <label>Horas trabalhadas{o.equipe?.length ? ' (de cada pessoa)' : ''}<input inputMode="decimal" maxLength={8} value={worked} onChange={(e) => setWorked(e.target.value)} /></label>}
+        : daily ? <p className="solo-soft">Serviço da Lista: conta por dia, sem hora.</p> : <label>Horas trabalhadas{o.equipe?.length ? ' (de cada pessoa)' : ''}<input inputMode="decimal" maxLength={8} value={worked} onChange={(e) => setWorked(e.target.value)} />{timed !== null && <small>{num(timed, 1)} h pelas horas conferidas, sem o almoço.</small>}</label>}
       {(run ?? 0) > 0 && end >= start && <p className="os-total"><b>{span(run!)}</b> de trabalho em {days(start, end)}{fuel.guess !== null && fuel.gasto !== null && `, com ${num(fuel.gasto, 1)} L de diesel`}.</p>}
       {(run ?? 0) > 24 * (Date.parse(end) - Date.parse(start) + 864e5) / 864e5 && <p className="warn">São mais horas do que cabem nesses dias. Confira o horímetro e as datas.</p>}
       {fuel.fields && <details><summary>Diesel e abastecimento (opcional)</summary><div className="os-fuel">{fuel.fields}</div></details>}

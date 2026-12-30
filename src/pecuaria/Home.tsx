@@ -13,7 +13,7 @@ import type { Place, Spot } from '../types';
 import { EventForm } from './Forms';
 import type { HerdTab } from './HerdPage';
 import { flush, type Outbox } from './outbox';
-import { animalTitle, areaOf, countHeads, freeOn, heads, HEALTH, held, herdFail, kindName, MILKS, type Animal, type Herd, type Lot, type Pen } from './store';
+import { animalTitle, areaOf, cleanOfficial, countHeads, freeOn, heads, HEALTH, held, herdFail, kindName, MILKS, type Animal, type Herd, type Lot, type Pen } from './store';
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 /** "Tudo enviado", ou quantos esperam o sinal. */
@@ -40,7 +40,7 @@ export type HomeProps = {
 /** A Pecuária sem mapa: o número da vaca e quatro botões grandes. */
 export function HerdHome(p: HomeProps) {
   const { herd, pens } = p, [penId, setPenId] = useState(pens[0]?.id ?? ''), pen = pens.find((x) => x.id === penId) ?? pens[0], [text, setText] = useState(''), [one, setOne] = useState<Animal | null>(null), [sure, setSure] = useState(false), [med, setMed] = useState<{ animal: Animal } | { lot: Lot } | null>(null), [pick, setPick] = useState(false), [queue, setQueue] = useState(false), [spot, setSpot] = useState(false), [bad, setBad] = useState(false), [checking, setChecking] = useState(false);
-  const typed = text.trim().toLowerCase(), found = useMemo(() => (!typed ? [] : herd.animals.filter((a) => a.numero.toLowerCase().startsWith(typed) || a.nome.toLowerCase().includes(typed)).sort((a, b) => Number(b.numero.toLowerCase() === typed) - Number(a.numero.toLowerCase() === typed)).slice(0, 8)), [typed, herd.animals]);
+  const typed = text.trim().toLowerCase(), found = useMemo(() => (!typed ? [] : herd.animals.filter((a) => a.numero.toLowerCase().startsWith(typed) || (!!a.oficial && typed.length > 3 && a.oficial.toLowerCase().includes(cleanOfficial(typed).toLowerCase()) && !!cleanOfficial(typed)) || a.nome.toLowerCase().includes(typed)).sort((a, b) => Number(b.numero.toLowerCase() === typed) - Number(a.numero.toLowerCase() === typed)).slice(0, 8)), [typed, herd.animals]);
   const n = pen ? countHeads(pen.id, herd.animals, herd.lots).total : 0, sick = herd.animals.filter((a) => a.saude !== 'saudavel').length, stop = herd.animals.filter((a) => held(a)).length, live = one && (herd.animals.find((a) => a.id === one.id) ?? one);
   const choose = (a: Animal) => { setOne(a); setSure(false); }, leave = () => { setOne(null); setSure(false); setText(''); setPick(false); };
   const big = (icon: IconName, label: string, run: () => void, off = false) => <button className="herd-big" disabled={off} onClick={run}><Icon name={icon} />{label}</button>;

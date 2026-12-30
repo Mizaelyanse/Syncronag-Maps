@@ -259,6 +259,13 @@ public class Campo extends Plugin {
         call.resolve();
     }
 
+    /** Os próximos lembretes de horário. Troca os que estavam. */
+    @PluginMethod
+    public void lembretes(PluginCall call) {
+        Lembretes.programar(getContext(), call.getArray("itens", new com.getcapacitor.JSArray()).toString());
+        call.resolve();
+    }
+
     @Override
     protected void handleOnDestroy() {
         Gravador.ouvinte = null;
