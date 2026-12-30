@@ -84,7 +84,7 @@ export function OrderForm({ lista = false, data, setup, field, edit, day, spots,
     if (program) {
       const w = parseNum(largura);
       if (!list) return 'Ainda estou carregando os operadores. Espere um instante e toque de novo.';
-      if (blocked) return `${blocked.nome || 'Esta pessoa'} não está ligado a um operador. Em Cadastros, Funcionários, toque em Editar e escolha o operador dele. Se ele ainda não tem acesso, o administrador cria em Usuários da empresa.`;
+      if (blocked) return `${blocked.nome || 'Esta pessoa'} não está ligado a um operador. Em Cadastros, Funcionários, toque em Editar e escolha o operador dele. Se ele ainda não tem acesso, crie em Usuários da empresa.`;
       if (w === null || !(w >= 0.5 && w <= 60)) return 'Confira a largura de trabalho: de 0,5 a 60 metros.';
       if (kind === 'plantio' && !cultura) return 'Escolha a cultura que vai ser plantada.';
     }
@@ -198,7 +198,7 @@ export function OrderForm({ lista = false, data, setup, field, edit, day, spots,
         {!hand && kind !== 'outro' && <label>Largura de trabalho (m)<input inputMode="decimal" maxLength={5} value={largura} onChange={(e) => setPaint({ ...paint, largura: e.target.value })} /></label>}
         {kind === 'plantio' && <label>Cultura<select value={cultura} onChange={(e) => setPaint({ ...paint, cultura: e.target.value })}><option value="" disabled>Escolha a cultura</option>{data.crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
         {!lista && <p className="os-wide"><b>Enviar agora</b> manda na hora para {goesTo ?? 'quem você escolher'}. <b>Guardar no cronograma</b> deixa pronta para você enviar tudo de uma vez depois. {hand ? 'No celular, a pessoa vê no cronograma e, no fim, pede para finalizar. Quem fecha é você.' : kind === 'outro' ? 'Este tipo não tem porcentagem: o mapa mostra por onde ele passou.' : width === null ? 'Com a largura no cadastro do implemento ou da máquina, ela já vem preenchida.' : ''}</p>}
-        {list && !list.length && <p className="warn os-wide">Nenhum operador cadastrado. O administrador cadastra em Usuários da empresa.</p>}
+        {list && !list.length && <p className="warn os-wide">Nenhum operador cadastrado. Cadastre em Usuários da empresa.</p>}
       </fieldset>}
       <Flags list={flagged} />
       {tried && wrong && <p className="warn" role="alert">{wrong}</p>}

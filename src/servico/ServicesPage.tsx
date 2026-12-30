@@ -11,7 +11,7 @@ import { covers, handsOn, pct, call, colorOf, isOpen, quietFor, quietText, KINDS
 
 const br = (d: string) => d.split('-').reverse().join('/');
 
-/** Programar e acompanhar os serviços em aberto, um tipo por vez. É do administrador e do Escritório. */
+/** Programar e acompanhar os serviços em aberto, um tipo por vez. É da chefia e do Escritório. */
 export function ServicesPage({ data, fields, services, planning, onOrder, onShow, onBack }: { data: Data; /** Talhões da fazenda aberta. */ fields: Field[]; services: Services; planning?: boolean; /** Com a Ordem de serviço, é por ela que se manda um serviço. */ onOrder?: () => void; onShow: (s: Service) => void; onBack: () => void }) {
   const [adding, setAdding] = useState(!!planning);
   const operators = useOperators(true) ?? [];

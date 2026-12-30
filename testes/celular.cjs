@@ -1,4 +1,4 @@
-// O celular do Escritório, do administrador e do visitante: nada do menu do computador pode sumir, e cada um só vê o que é dele.
+// O celular do Escritório, da chefia e do visitante: nada do menu do computador pode sumir, e cada um só vê o que é dele.
 // O servidor é de mentira. node testes/celular.cjs [pasta do site]
 const { chromium, devices } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -102,11 +102,11 @@ const ROLES = {
     },
     bare: async () => { await same('editor', [], 'Escritório sem plugins'); },
     adm: async () => {
-      const p = await same('adm', PLUGINS, 'Administrador');
+      const p = await same('adm', PLUGINS, 'Coordenadoria');
       await tab(p, 'Mapa');
-      check('administrador fica no fundo branco, sem camadas', !(await p.locator('.layers').count()));
-      check('administrador não desenha', !(await p.locator('.op-go.edit').count()));
-      check('administrador abre só com o mapa', !(await p.locator('.folha').count()));
+      check('chefia fica no fundo branco, sem camadas', !(await p.locator('.layers').count()));
+      check('chefia não desenha', !(await p.locator('.op-go.edit').count()));
+      check('chefia abre só com o mapa', !(await p.locator('.folha').count()));
       await p.click('.tasks');
       check('ícone abre os números da fazenda', /Ordens em aberto/.test(await text(p, '.folha')));
       await p.keyboard.press('Escape');
@@ -117,7 +117,7 @@ const ROLES = {
       await tab(p, 'Auditoria');
       check('auditoria abre pela aba do olho', /Auditoria/.test(await text(p, 'dialog[open]')));
     },
-    dono: async () => { const p = await same('dono', PLUGINS, 'Administrador sem Escritório'); check('sem Escritório, o administrador desenha', (await p.locator('.op-go.edit').count()) === 1); },
+    dono: async () => { const p = await same('dono', PLUGINS, 'Chefia sem Escritório'); check('sem Escritório, a chefia desenha', (await p.locator('.op-go.edit').count()) === 1); },
     visitante: async () => {
       const p = await open('visitante');
       await p.locator('.opbar.visit').waitFor();

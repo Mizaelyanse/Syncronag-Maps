@@ -1,12 +1,14 @@
 import { withoutSeason } from './presence';
 import { useState } from 'react';
 import { Modal } from './Access';
-import { mainFarm } from './archive';
 import { formatHa, hectares } from './geo';
 import { isPerennial } from './planting';
 import { uid, type Crop, type Data, type Farm } from './types';
 
 type Props = {
+  /** A fazenda do contrato: nome e exclusão são com o suporte. */
+  main: string;
+  onRename: (id: string, name: string) => void;
   /** Plugin Pecuária ativo: aqui também entram os currais. */
   herd: boolean;
   /** Safras com análise de solo ou ordem de serviço. */
@@ -23,10 +25,12 @@ type Props = {
 };
 const TABS = { farms: 'Fazendas', seasons: 'Safras', crops: 'Culturas' };
 
-/** Propriedades: fazendas, safras e culturas. O nome da fazenda não muda depois de criado. */
-export function Registry({ herd, data, recorded, change, onNewFarm, onOpenFarm, onDeleteFarm, archived, onRestore, onClose }: Props) {
+/** Propriedades: fazendas, safras e culturas. O nome da principal, a do contrato, só o suporte muda. */
+export function Registry({ main, onRename, herd, data, recorded, change, onNewFarm, onOpenFarm, onDeleteFarm, archived, onRestore, onClose }: Props) {
   const [tab, setTab] = useState<keyof typeof TABS>('farms');
   const [note, setNote] = useState('');
+  const [naming, setNaming] = useState<{ id: string; name: string } | null>(null), same = (n: string) => n.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const nameBad = naming ? (!naming.name.trim() ? 'Escreva o nome.' : [...data.farms, ...archived].some((f) => f.id !== naming.id && same(f.name) === same(naming.name)) ? 'Já existe uma propriedade com este nome.' : '') : '';
   const used = (test: (cropId: string | undefined, seasonId: string) => boolean) => Object.entries(data.plantings).some(([k, p]) => p.cropId && test(p.cropId, k.split('|')[1]));
   const patchCrop = (id: string, patch: Partial<Crop>) => change((d) => ({ ...d, crops: d.crops.map((c) => (c.id === id ? { ...c, ...patch } : c)) }), 'crop' + id + Object.keys(patch)[0]);
 
@@ -48,7 +52,7 @@ export function Registry({ herd, data, recorded, change, onNewFarm, onOpenFarm, 
         {tab === 'farms' && <>
           <ul>{data.farms.map((f) => {
             const own = data.fields.filter((x) => x.farmId === f.id), pen = f.tipo === 'curral', spots = data.places.filter((p) => p.farmId === f.id).length;
-            return <li key={f.id}><div><b>{f.name}</b><span>{pen ? `Curral, ${spots} ${spots === 1 ? 'área ou ponto' : 'áreas e pontos'}` : `${own.length} ${own.length === 1 ? 'talhão' : 'talhões'}, ${formatHa(own.reduce((s, x) => s + hectares(x.geometry), 0))}`}</span></div><button onClick={() => onOpenFarm(f.id)}>Abrir no mapa</button>{f.id === mainFarm(data) ? <span className="main-farm" title="É a fazenda do contrato: não pode ser excluída">Principal</span> : <button className="danger" disabled={!pen && data.farms.filter((x) => x.tipo !== 'curral').length < 2} onClick={() => onDeleteFarm(f.id)}>Excluir</button>}</li>;
+            return <li key={f.id}><div><b>{f.name}</b><span>{pen ? `Curral, ${spots} ${spots === 1 ? 'área ou ponto' : 'áreas e pontos'}` : `${own.length} ${own.length === 1 ? 'talhão' : 'talhões'}, ${formatHa(own.reduce((s, x) => s + hectares(x.geometry), 0))}`}</span></div><button onClick={() => onOpenFarm(f.id)}>Abrir no mapa</button>{f.id === main ? <button className="main-farm" title="É a fazenda do contrato" onClick={() => setNote(`${f.name} é a fazenda principal, a mesma do contrato. Para mudar o nome ou excluir, fale com o suporte.`)}>Principal</button> : <button onClick={() => setNaming({ id: f.id, name: f.name })}>Mudar o nome</button>}{f.id !== main && <button className="danger" disabled={!pen && data.farms.filter((x) => x.tipo !== 'curral').length < 2} onClick={() => onDeleteFarm(f.id)}>Excluir</button>}</li>;
           })}</ul>
           {archived.length > 0 && <><h3>Arquivadas</h3><ul>{archived.map((f) => <li key={f.id}><div><b>{f.name}</b><span>Com tudo guardado</span></div><button onClick={() => onRestore(f.id)}>Trazer de volta</button></li>)}</ul></>}
           <button onClick={onNewFarm}>{herd ? 'Nova fazenda ou curral' : 'Nova fazenda'}</button>
@@ -73,6 +77,7 @@ export function Registry({ herd, data, recorded, change, onNewFarm, onOpenFarm, 
         </>}
       </div>
       <div className="row"><button className="primary" onClick={onClose}>Concluir</button></div>
+      {naming && <Modal title="Mudar o nome" onClose={() => setNaming(null)}><form onSubmit={(e) => { e.preventDefault(); if (nameBad) return; const old = data.farms.find((f) => f.id === naming.id)?.name, name = naming.name.trim(); if (name !== old) onRename(naming.id, name); setNaming(null); }}><label>Nome<input value={naming.name} maxLength={60} autoFocus onChange={(e) => setNaming({ ...naming, name: e.target.value })} /></label><p>Talhões, animais e ordens continuam ligados. O nome antigo fica na auditoria.</p>{nameBad && <p className="warn" role="alert">{nameBad}</p>}<div className="row"><button className="primary" disabled={!!nameBad}>Mudar</button><button type="button" onClick={() => setNaming(null)}>Cancelar</button></div></form></Modal>}
     </Modal>
   );
 }

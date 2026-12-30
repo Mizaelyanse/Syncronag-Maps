@@ -11,8 +11,9 @@ import { spaced, until, VisitForm, visitLink } from './Visit';
 import { access, canEdit, code, ROLE, ROLE_HINT, signIn, type Role, type User } from './session';
 
 import { PhotoField } from './PhotoField';
-export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null; visto_em: string | null; versao: string | null; aplicativo: boolean | null; aceitou_em: string | null; vence_em: string | null; /** Só os números. Para o botão de acidente e para o suporte. */ telefone?: string | null };
-export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em,visto_em,versao,aplicativo,aceitou_em,vence_em,telefone';
+import { ResetCode, Safety } from './Safety';
+export type Profile = { /** Ajudante do suporte que o Desenvolvedor deixou ver valores. */ ve_valores?: boolean; /** Manda e também opera. */ opera?: boolean; id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null; visto_em: string | null; versao: string | null; aplicativo: boolean | null; aceitou_em: string | null; vence_em: string | null; /** Só os números. Para o botão de acidente e para o suporte. */ telefone?: string | null };
+export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em,visto_em,versao,aplicativo,aceitou_em,vence_em,telefone,opera,ve_valores';
 /** Acessos recém-criados, para enviar às pessoas. */
 export type Ticket = { empresa: string; /** Para onde mandar, quando a pessoa pediu pela tela de entrada. */ to?: { whatsapp: string; email: string }; people: { nome: string; funcao: string; login: string; senha: string; /** Visitante: entra com o número, sem usuário nem senha. */ numero?: string; vence_em?: string }[] };
 
@@ -165,11 +166,12 @@ export function useAction(reload: () => Promise<void>) {
   return { busy, error, act };
 }
 
-const ORDER: Role[] = ['SUPORTE', 'ADM', 'TI', 'EDITOR', 'OPERADOR', 'TECNICO', 'VISITANTE'];
+const ORDER: Role[] = ['DEV', 'SUPORTE', 'DIRETOR', 'ADM', 'TI', 'EDITOR', 'OPERADOR', 'TECNICO', 'VISITANTE'];
 /** Funções oferecidas a quem cadastra. Técnico é o nome antigo do Operador: continua valendo para quem já tem. */
-export const ROLES_SUPPORT = ['ADM', 'EDITOR', 'OPERADOR', 'VISITANTE'];
-const ROLES_COMPANY = ['EDITOR', 'OPERADOR', 'VISITANTE'];
-const HEADING: Record<string, string> = { SUPORTE: 'Suporte', ADM: 'Administradores', TI: 'TI', EDITOR: 'Escritório', OPERADOR: 'Operadores', TECNICO: 'Técnicos', VISITANTE: 'Visitantes' };
+export const ROLES_SUPPORT = ['DIRETOR', 'ADM', 'EDITOR', 'OPERADOR', 'VISITANTE'];
+/** A chefia cuida do Escritório e dos operadores; o Escritório, só de operador e visitante. */
+const rolesOf = (me: User) => (me.papel === 'SUPORTE' ? ROLES_SUPPORT : me.papel === 'ADM' ? ['EDITOR', 'OPERADOR', 'VISITANTE'] : ['OPERADOR', 'VISITANTE']);
+const HEADING: Record<string, string> = { DEV: 'Desenvolvedor', SUPORTE: 'Suporte', DIRETOR: 'Diretoria', ADM: 'Coordenadoria', TI: 'TI', EDITOR: 'Escritório', OPERADOR: 'Operadores', TECNICO: 'Técnicos', VISITANTE: 'Visitantes' };
 /** "Aplicativo 1.10.0, desatualizado. Último uso em 24/12/2026" */
 const useOf = (p: Profile) => {
   if (!p.visto_em) return 'Ainda não usou';
@@ -215,12 +217,16 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
     if (Array.isArray(data) && data.length) setHanding({ p, list: data, body }); else await access(body);
   });
 
-  const manages = (p: Profile) => p.id !== me.id && (support || p.papel === 'TECNICO' || p.papel === 'EDITOR');
+  /** Das pessoas do suporte, só o Desenvolvedor cuida. Do Desenvolvedor, ninguém. */
+  const dev = me.funcao === 'DEV';
+  const manages = (p: Profile) => p.id !== me.id && p.funcao !== 'DEV' && (support ? p.papel !== 'SUPORTE' || dev : p.papel === 'TECNICO' || (p.papel === 'EDITOR' && me.papel === 'ADM'));
+  const [zeroing, setZeroing] = useState<Profile | null>(null), [safe, setSafe] = useState(0);
   /** A ficha da pessoa, com os botões escritos. */
+  const [cutting, setCutting] = useState<Profile | null>(null);
   const [open, setOpen] = useState<string | null>(null), shown = profiles.find((p) => p.id === open);
   const touch = (p: Profile) => !p.excluir_em && !gone(p) && (manages(p) || !support);
   function buttons(p: Profile) {
-    if (p.excluir_em) return (support || p.papel !== 'ADM') && <button disabled={busy} onClick={() => run({ acao: 'restaurar_usuario', id: p.id })}>Desfazer exclusão</button>;
+    if (p.excluir_em) return manages(p) && <button disabled={busy} onClick={() => run({ acao: 'restaurar_usuario', id: p.id })}>Desfazer exclusão</button>;
     if (gone(p)) return null;
     return <>{manages(p) && locked.includes(p.id) && <button className="primary" disabled={busy} onClick={() => run({ acao: 'liberar_acesso', id: p.id })}>Liberar</button>}{touch(p) && <button disabled={busy} onClick={() => setOpen(p.id)}>Abrir</button>}</>;
   }
@@ -229,10 +235,15 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
     return (
       <Modal title={p.nome} onClose={() => setOpen(null)}>
         <p>{ROLE[p.funcao]}{visit ? `, acesso até ${until(p.vence_em!)}` : `, usuário ${p.login}`}{!p.ativo && ', bloqueado'}. {useOf(p)}.</p>
-        {manage && !own && !visit && <label className="person-role">Função<RoleSelect short value={p.funcao} options={[...(support ? ROLES_SUPPORT : ROLES_COMPANY).filter((x) => x !== 'VISITANTE'), ...(p.funcao === 'TECNICO' ? ['TECNICO'] : [])]} full={full} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} /></label>}
+        {manage && !own && !visit && rolesOf(me).filter((x) => x !== 'VISITANTE').length > 1 && <label className="person-role">Função<RoleSelect short value={p.funcao} options={[...rolesOf(me).filter((x) => x !== 'VISITANTE'), ...(p.funcao === 'TECNICO' ? ['TECNICO'] : [])]} full={full} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} /></label>}
         {!visit && (manage || p.id === me.id) && <PhoneField id={p.id} value={p.telefone ?? ''} onSaved={reload} />}
         {!support && !visit && (me.papel === 'ADM' || me.papel === 'EDITOR') && <PhotoField id={p.id} name={p.nome} company={company.nome} />}
+        {(p.papel === 'ADM' || p.papel === 'EDITOR') && !own && (support || me.papel === 'ADM' || p.id === me.id) && <label className="check"><input type="checkbox" checked={!!p.opera} disabled={busy} onChange={(e) => { const yes = e.target.checked; act(async () => { const { error: x } = await cloud!.rpc('pessoa_opera', { p_pessoa: p.id, p_sim: yes }); if (x) throw new Error('Não consegui salvar. Verifique a internet e tente de novo.'); }); }} />Também trabalha no campo, com o mesmo login</label>}
+        {(manage || p.id === me.id) && !visit && <Safety person={p} version={safe} />}
+        {dev && p.papel === 'SUPORTE' && p.funcao !== 'DEV' && <label className="check"><input type="checkbox" checked={!!p.ve_valores} disabled={busy} onChange={(e) => { const yes = e.target.checked; act(async () => { const { error: x } = await cloud!.rpc('valores_liberar', { p_pessoa: p.id, p_sim: yes }); if (x) throw new Error('Não consegui salvar. Verifique a internet e tente de novo.'); }); }} />Vê valores, descontos e pagamentos dos clientes</label>}
         <div className="person-acts">
+          {manage && p.papel !== 'TECNICO' && <button disabled={busy} onClick={() => go(() => setZeroing(p))}><Icon name="lock" /><span>Zerar o código<small>Perdeu ou trocou de celular. Ativa outro ao entrar.</small></span></button>}
+          {manage && <button disabled={busy} onClick={() => go(() => setCutting(p))}><Icon name="phone" /><span>Desligar o celular<small>Sai de todos os aparelhos. A pintura que está neles continua chegando.</small></span></button>}
           {manage && <button disabled={busy} onClick={() => go(() => reset(p))}><Icon name="key" /><span>{visit ? 'Outro número' : 'Nova senha'}<small>{visit ? 'O número antigo deixa de valer.' : 'Para quem esqueceu. A antiga deixa de valer.'}</small></span></button>}
           {manage && <button disabled={busy} onClick={() => go(() => { const body = { acao: 'ativar_usuario', id: p.id, ativo: !p.ativo }; if (p.ativo) leave(p, body); else run(body); })}><Icon name="lock" /><span>{p.ativo ? 'Bloquear' : 'Desbloquear'}<small>{p.ativo ? 'Sai do sistema agora. Dá para voltar atrás.' : 'Volta a entrar com a mesma senha.'}</small></span></button>}
           {(!support || manage) && <button className="danger" disabled={busy || (!manage && asked.includes(p.id))} onClick={() => go(() => setAsking(p))}><Icon name="close" /><span>{manage ? 'Excluir' : asked.includes(p.id) ? 'Exclusão pedida' : 'Pedir exclusão'}<small>{manage ? 'O histórico do que a pessoa fez continua.' : 'O pedido vai para o suporte.'}</small></span></button>}
@@ -245,14 +256,14 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
   const count = (f: string) => profiles.filter((p) => (p.funcao === f || (f === 'OPERADOR' && p.funcao === 'TECNICO')) && !p.excluir_em && !gone(p)).length;
   const [find, setFind] = useState('');
   const match = (p: Profile) => !find.trim() || code(`${p.nome} ${p.login}`).includes(code(find));
-  const offered = own ? [] : (support ? ROLES_SUPPORT : ROLES_COMPANY), full = offered.filter((f) => f in LIMIT && count(f) >= LIMIT[f]);
+  const offered = own ? [] : rolesOf(me), full = offered.filter((f) => f in LIMIT && count(f) >= LIMIT[f]);
   return (
     <div className="users">
-      <button className="primary create" disabled={busy} onClick={() => setAdding(true)}><Icon name="user" />Criar usuário</button>
+      {(!own || dev) && <button className="primary create" disabled={busy} onClick={() => setAdding(true)}><Icon name="user" />Criar usuário</button>}
       {profiles.length > 8 && <input type="search" className="find-user" aria-label="Procurar pessoa" placeholder="Procurar pelo nome ou usuário" value={find} onChange={(e) => setFind(e.target.value)} />}
-      {adding && <NewUser company={company} roles={offered.map((id) => ({ id, full: full.includes(id) }))} first={!hasEditor && !full.includes('EDITOR') ? 'EDITOR' : 'OPERADOR'} taken={profiles.map((p) => p.login)} onClose={() => setAdding(false)}
+      {adding && <NewUser company={company} roles={offered.map((id) => ({ id, full: full.includes(id) }))} first={!hasEditor && offered.includes('EDITOR') && !full.includes('EDITOR') ? 'EDITOR' : 'OPERADOR'} taken={profiles.map((p) => p.login)} onClose={() => setAdding(false)}
         onDone={async (t) => { setAdding(false); setTicket(t); await Promise.all([reload(), loadAsked()]); }} />}
-      {!own && !hasEditor && <p className="notice">{me.papel === 'ADM' && !canEdit(me) || (support && profiles.length && !legacy) ? 'Ninguém pode editar os mapas agora. Libere uma pessoa para o Escritório.' : 'Enquanto não houver ninguém no Escritório, o administrador edita os mapas. Ao liberar a primeira pessoa, só o Escritório passa a editar.'}</p>}
+      {!own && !hasEditor && <p className="notice">{me.papel === 'ADM' && !canEdit(me) || (support && profiles.length && !legacy) ? 'Ninguém pode editar os mapas agora. Libere uma pessoa para o Escritório.' : 'Enquanto não houver ninguém no Escritório, a Diretoria e a Coordenadoria editam os mapas. Ao liberar a primeira pessoa, só o Escritório passa a editar.'}</p>}
       {ORDER.map((f) => {
         const group = profiles.filter((p) => p.funcao === f && match(p));
         return group.length > 0 && (
@@ -261,7 +272,7 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
             <ul>
               {group.map((p) => (
                 <li key={p.id} className={p.ativo ? '' : 'blocked'}>
-                  <div><b>{p.nome}</b><span>{p.funcao === 'VISITANTE' ? (gone(p) ? 'Prazo terminado. Sai da lista sozinho' : `Acesso até ${until(p.vence_em!)}`) : p.login}{p.id === me.id ? ', você' : ''}{p.excluir_em ? `, excluído. Os dados saem em ${dayOf(p.excluir_em)}` : p.ativo ? '' : ', bloqueado'}{support && asked.includes(p.id) ? ', exclusão pedida' : ''}{p.funcao === 'ADM' && !own ? (p.aceitou_em ? `, aceitou os termos em ${dayOf(p.aceitou_em)}` : ', ainda não aceitou os termos') : ''}{locked.includes(p.id) ? ', travado por senhas erradas' : ''}</span>{support && !p.excluir_em && <span className="use">{useOf(p)}</span>}</div>
+                  <div><b>{p.nome}</b><span>{p.funcao === 'VISITANTE' ? (gone(p) ? 'Prazo terminado. Sai da lista sozinho' : `Acesso até ${until(p.vence_em!)}`) : p.login}{p.id === me.id ? ', você' : ''}{p.excluir_em ? `, excluído. Os dados saem em ${dayOf(p.excluir_em)}` : p.ativo ? '' : ', bloqueado'}{support && asked.includes(p.id) ? ', exclusão pedida' : ''}{(p.funcao === 'ADM' || p.funcao === 'DIRETOR') && !own ? (p.aceitou_em ? `, aceitou os termos em ${dayOf(p.aceitou_em)}` : ', ainda não aceitou os termos') : ''}{locked.includes(p.id) ? ', travado por senhas erradas' : ''}</span>{support && !p.excluir_em && <span className="use">{useOf(p)}</span>}</div>
                   <div className="acts">{buttons(p)}</div>
                 </li>
               ))}
@@ -271,10 +282,12 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
       })}
       {error && <p className="warn" role="alert">{error}</p>}
       {shown && sheet(shown)}
+      {zeroing && <ResetCode person={zeroing} phone={zeroing.telefone ?? undefined} support={support} onDone={async () => { setSafe((n) => n + 1); await reload(); }} onClose={() => setZeroing(null)} />}
+      {cutting && <Confirm title={`Desligar o celular de ${cutting.nome}?`} text="Sai da conta em todos os aparelhos, agora. Para voltar, entra de novo com a senha. A pintura que ainda está no celular continua chegando." ok="Desligar" onYes={() => { const p = cutting; act(async () => { const { error: x } = await cloud!.rpc('pessoa_desligar', { p_pessoa: p.id }); if (x) throw new Error('Não consegui desligar. Verifique a internet e tente de novo.'); }); }} onClose={() => setCutting(null)} />}
       {handing && <HandOver name={handing.p.nome} list={handing.list} people={profiles.filter((x) => x.id !== handing.p.id && x.ativo && !x.excluir_em && (x.funcao === 'OPERADOR' || x.funcao === 'TECNICO'))} onClose={() => setHanding(null)} onYes={(to) => { const h = handing; setHanding(null); act(async () => { if (to !== 'deixar') { const { error: e } = await cloud!.rpc('servicos_repassar', { p_de: h.p.id, p_para: to || null }); if (e) throw new Error('Não consegui passar os serviços. Tente de novo.'); } await access(h.body); }); }} />}
-      {!support && <p className="hint">Outro administrador? Peça ao suporte.</p>}
+      {!support && <p className="hint">Outra pessoa na Diretoria ou na Coordenadoria? Peça ao suporte.</p>}
       {ticket && <TicketDialog ticket={ticket} onAnother={() => { setTicket(null); setAdding(true); }} onClose={() => setTicket(null)} />}
-      {asking && (support || asking.papel === 'EDITOR' || (asking.papel === 'TECNICO' && asking.id !== me.id)
+      {asking && (manages(asking)
         ? <Confirm title={`Excluir ${asking.nome}?`} text={asking.funcao === 'VISITANTE' ? 'O acesso acaba agora, e o número deixa de valer.' : "A pessoa perde o acesso agora. O nome e o login saem do sistema em 30 dias, e até lá você pode desfazer. O histórico do que ela fez continua, sem o nome."} ok="Excluir perfil" onYes={() => leave(asking, { acao: 'excluir_usuario', id: asking.id })} onClose={() => setAsking(null)} />
         : <Reason title={`Pedir a exclusão de ${asking.nome}?`} text="O pedido vai para o suporte. Depois que ele confirmar, a pessoa perde o acesso e os dados dela saem do sistema em 30 dias." label="Motivo (opcional)" ok="Enviar pedido" onClose={() => setAsking(null)} onSend={async (motivo) => { await access({ acao: 'pedir_exclusao', tipo: 'perfil', id: asking.id, motivo }); await loadAsked(); }} />)}
     </div>

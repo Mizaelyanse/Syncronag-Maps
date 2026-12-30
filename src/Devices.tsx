@@ -6,7 +6,7 @@ import { cloud } from './cloud';
 type Device = { id: string; desde: string; visto: string; agente: string; atual: boolean };
 
 /** "Chrome no Windows", a partir do que o navegador informa. */
-function nameOf(agent: string) {
+export function deviceName(agent: string) {
   const os = /Android/i.test(agent) ? 'Android' : /iPhone|iPad/i.test(agent) ? 'iPhone ou iPad' : /Windows/i.test(agent) ? 'Windows' : /Mac OS/i.test(agent) ? 'Mac' : /Linux|X11/i.test(agent) ? 'Linux' : '';
   if (/SyncronagMapsApp|; wv\)/.test(agent)) return 'Aplicativo no Android';
   const browser = /Edg\//.test(agent) ? 'Edge' : /OPR\//.test(agent) ? 'Opera' : /SamsungBrowser/.test(agent) ? 'Samsung Internet' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : '';
@@ -38,7 +38,7 @@ export function DevicesDialog({ onClose }: { onClose: () => void }) {
       {list && (
         <ul className="users devices">
           {list.map((d) => (
-            <li key={d.id}><div><b>{nameOf(d.agente)}</b><span>{d.atual ? 'Este aparelho' : `Usado em ${when(d.visto)}`}</span></div>
+            <li key={d.id}><div><b>{deviceName(d.agente)}</b><span>{d.atual ? 'Este aparelho' : `Usado em ${when(d.visto)}`}</span></div>
               {!d.atual && <div className="acts"><button disabled={busy} onClick={() => run(() => cloud!.rpc('encerrar_aparelho', { p_id: d.id }))}>Encerrar</button></div>}</li>
           ))}
         </ul>

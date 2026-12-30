@@ -22,7 +22,7 @@ let bad = 0, n = 0;
 const check = (name, ok, extra) => { n++; if (!ok) { bad++; console.log('FALHOU', name, JSON.stringify(extra ?? '').slice(0, 260)); } };
 
 const clean = () => sql(`${['pedidos', 'auditoria_selos', 'auditoria', 'avisos', 'maps_items', 'maps_plugin_items', 'plugins'].map((t) => `delete from public.${t} where empresa like 'zz-%';`).join('')}
-  delete from public.auditoria where por_nome = 'Teste automático'; delete from auth.users where id in (select id from public.perfis where empresa like 'zz-%' or login = 'zzauto') or email = 'zzauto@syncronag.syncronag.app';
+  delete from public.auditoria where por_nome = 'Teste automático'; delete from auth.users where id in (select id from public.perfis where empresa like 'zz-%' or login in ('zzauto', 'zzaju')) or email in ('zzauto@syncronag.syncronag.app', 'zzaju@syncronag.syncronag.app');
   delete from public.empresas where codigo like 'zz-%'; delete from public.recuperacoes where email like '%@zz-teste.com'; delete from public.interessados where fazenda like 'zz-%'; select 1`);
 
 /** Entra como o aplicativo entra. */
@@ -227,11 +227,13 @@ async function reports(sup, adm) {
 }
 
 async function main() {
-  const before = await sql(`select (select count(*) from public.empresas where codigo not like 'zz-%') e, (select count(*) from public.perfis where empresa not like 'zz-%' and login <> 'zzauto') p, (select md5(coalesce(string_agg(empresa||kind||id||data::text||deleted, '' order by empresa, kind, id), '')) from public.maps_items where empresa not like 'zz-%') m`);
+  const before = await sql(`select (select count(*) from public.empresas where codigo not like 'zz-%') e, (select count(*) from public.perfis where empresa not like 'zz-%' and login not in ('zzauto', 'zzaju')) p, (select md5(coalesce(string_agg(empresa||kind||id||data::text||deleted, '' order by empresa, kind, id), '')) from public.maps_items where empresa not like 'zz-%') m`);
   const service = (await json(await fetch(`${API}/api-keys?reveal=true`))).find((k) => k.name === 'service_role').api_key;
   const senha = `t-${randomBytes(12).toString('hex')}-A7`;
   const made = await json(await fetch(`${URL_}/auth/v1/admin/users`, { method: 'POST', headers: { apikey: service, Authorization: `Bearer ${service}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'zzauto@syncronag.syncronag.app', password: senha, email_confirm: true }) }));
-  await sql(`insert into public.perfis (id, empresa, login, nome, papel, funcao, trocar_senha) values ('${made.id}', 'syncronag', 'zzauto', 'Teste automático', 'SUPORTE', 'SUPORTE', false); select 1`);
+  await sql(`insert into public.perfis (id, empresa, login, nome, papel, funcao, trocar_senha) values ('${made.id}', 'syncronag', 'zzauto', 'Teste automático', 'SUPORTE', 'DEV', false); select 1`);
+  const made2 = await json(await fetch(`${URL_}/auth/v1/admin/users`, { method: 'POST', headers: { apikey: service, Authorization: `Bearer ${service}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'zzaju@syncronag.syncronag.app', password: senha, email_confirm: true }) }));
+  await sql(`insert into public.perfis (id, empresa, login, nome, papel, funcao, trocar_senha) values ('${made2.id}', 'syncronag', 'zzaju', 'Teste automático', 'SUPORTE', 'SUPORTE', false); select 1`);
   const sup = await signIn('syncronag', 'zzauto', senha);
   check('suporte entra', !!sup);
 
@@ -269,7 +271,13 @@ async function main() {
   const denied = async (name, t, body) => { const r = await fn(t, body); check(name, r.s >= 400, r); };
   await Promise.all([
     denied('ADM não cria ADM', adm, { acao: 'criar_usuario', nome: 'x', login: 'x1', senha: S, funcao: 'ADM' }),
-    denied('Escritório não cria ninguém', ed, { acao: 'criar_usuario', nome: 'x', login: 'x2', senha: S, funcao: 'VISITANTE' }),
+    denied('Escritório não cria Escritório', ed, { acao: 'criar_usuario', nome: 'x', login: 'x2', senha: S, funcao: 'EDITOR' }),
+    denied('Escritório não cria chefia', ed, { acao: 'criar_usuario', nome: 'x', login: 'x2', senha: S, funcao: 'DIRETOR' }),
+    denied('Escritório não transforma operador em Escritório', ed, { acao: 'mudar_funcao', id: id('tecnico'), funcao: 'EDITOR' }),
+    denied('Escritório não mexe na chefia', ed, { acao: 'trocar_senha', id: id('adm'), senha: S }),
+    denied('Escritório não bloqueia a chefia', ed, { acao: 'ativar_usuario', id: id('adm'), ativo: false }),
+    denied('chefia não cria Diretoria', adm, { acao: 'criar_usuario', nome: 'x', login: 'x4', senha: S, funcao: 'DIRETOR' }),
+    denied('Escritório de outra empresa não mexe aqui', edB, { acao: 'trocar_senha', id: id('tecnico'), senha: S }),
     denied('operador não pede plugin', tec, { acao: 'pedir_plugin', plugin: 'locais' }),
     denied('ADM não exclui TI', adm, { acao: 'excluir_usuario', id: id('ti') }),
     denied('ADM não promove a ADM', adm, { acao: 'mudar_funcao', id: id('visitante'), funcao: 'ADM' }),
@@ -279,6 +287,48 @@ async function main() {
     denied('ADM não bloqueia empresa', adm, { acao: 'ativar_empresa', empresa: B, ativa: false }),
     denied('senha fraca é recusada', adm, { acao: 'criar_usuario', nome: 'x', login: 'x3', senha: '12345678', funcao: 'TECNICO' }),
   ]);
+  // o Escritório cuida de operador e visitante, vê pessoas e auditoria, e desliga o celular
+  {
+    const novo = await fn(ed, { acao: 'criar_usuario', nome: 'Do Escritorio', login: 'doed', senha: S, funcao: 'OPERADOR' }), k = novo.j.id, t = await signIn(A, 'doed', S);
+    check('Escritório cria, bloqueia, troca senha e exclui operador', novo.s === 200 && !!t && (await fn(ed, { acao: 'ativar_usuario', id: k, ativo: false })).s === 200 && (await fn(ed, { acao: 'ativar_usuario', id: k, ativo: true })).s === 200 && (await fn(ed, { acao: 'trocar_senha', id: k, senha: S })).s === 200);
+    const outra = await signIn(A, 'doed', S);
+    check('desligar o celular: operador e outra empresa não, Escritório sim, e corta na hora', (await rpc('pessoa_desligar', tec, { p_pessoa: k })).s >= 400 && (await rpc('pessoa_desligar', edB, { p_pessoa: k })).s >= 400 && (await rpc('pessoa_desligar', ed, { p_pessoa: id('adm') })).s >= 400 && (await rpc('meu_perfil', outra)).j !== null && (await rpc('pessoa_desligar', ed, { p_pessoa: k })).s < 300 && (await rpc('meu_perfil', outra)).j === null);
+    await fn(ed, { acao: 'excluir_usuario', id: k });
+    const le = async (t, x) => { const y = await req(`/rest/v1/${x}`, { t }); return Array.isArray(y.j) ? y.j.length : 0; };
+    check('pessoas e auditoria: chefia e Escritório veem igual, operador e visitante nada', (await le(ed, 'perfis?select=id')) === (await le(adm, 'perfis?select=id')) && (await le(ed, 'perfis?select=id')) > 3 && (await le(ed, 'auditoria?select=id')) > 0 && (await le(tec, 'perfis?select=id')) === 0 && (await le(tec, 'auditoria?select=id')) === 0 && (await le(vis, 'auditoria?select=id')) === 0 && (await le(edB, `auditoria?select=id&empresa=eq.${A}`)) === 0);
+    const dir = await fn(sup, { acao: 'criar_usuario', empresa: A, nome: 'Dono', login: 'dono', senha: S, funcao: 'DIRETOR' }), dt = await signIn(A, 'dono', S);
+    check('Diretoria: o suporte cria, e tem o mesmo poder da Coordenadoria', dir.s === 200 && (await rpc('meu_perfil', dt)).j?.papel === 'ADM' && (await le(dt, 'perfis?select=id')) === (await le(adm, 'perfis?select=id')) && (await fn(dt, { acao: 'trocar_senha', id: id('tecnico'), senha: S })).s === 200);
+    check('duas funções: a chefia marca, e entra na lista de quem trabalha', (await rpc('pessoa_opera', tec, { p_pessoa: dir.j.id, p_sim: true })).s >= 400 && (await rpc('pessoa_opera', dt, { p_pessoa: dir.j.id, p_sim: true })).s < 300 && (await rpc('meu_perfil', dt)).j?.opera === true);
+    await fn(sup, { acao: 'excluir_usuario', id: dir.j.id }); await sql(`delete from auth.users where id = '${dir.j.id}'; select 1`);
+  }
+  // Desenvolvedor e ajudante: o que não tem volta passa pelo Desenvolvedor
+  {
+    const aju = await signIn('syncronag', 'zzaju', senha), ativa = async () => (await sql(`select ativa from public.empresas where codigo = '${B}'`))[0].ativa, naFila = async () => (await sql(`select id, descricao from public.autorizacoes where empresa = '${B}' and status = 'aberto'`)), le = async (t, x) => { const y = await req(`/rest/v1/${x}`, { t }); return Array.isArray(y.j) ? y.j.length : 0; };
+    await sql(`insert into public.financeiro (empresa, valor) values ('${B}', 150) on conflict do nothing; select 1`);
+    check('ajudante: não vê valores nem erros, e o servidor barra', (await le(aju, `financeiro?select=empresa&empresa=eq.${B}`)) === 0 && (await le(sup, `financeiro?select=empresa&empresa=eq.${B}`)) === 1 && (await fn(aju, { acao: 'salvar_financeiro', empresa: B, valor: '10' })).s >= 400 && (await fn(aju, { acao: 'registrar_pagamento', empresa: B })).s >= 400 && (await fn(aju, { acao: 'salvar_satelite', chave: 'x'.repeat(30), vence: '2027-06-01' })).s >= 400);
+    check('ajudante: não cria nem mexe em gente do suporte', (await fn(aju, { acao: 'criar_usuario', empresa: 'syncronag', nome: 'x', login: 'zzx', senha: S })).s >= 400 && (await fn(aju, { acao: 'ativar_usuario', id: made.id, ativo: false })).s >= 400 && (await fn(aju, { acao: 'trocar_senha', id: made.id, senha: S })).s >= 400 && (await fn(aju, { acao: 'zerar_codigo', id: made.id, telefone: true, dados: true, motivo: 'x' })).s >= 400 && (await rpc('pessoa_desligar', aju, { p_pessoa: made.id })).s >= 400);
+    check('ajudante: teste de até 15 dias', (await fn(aju, { acao: 'definir_teste', empresa: B, dias: 30 })).s >= 400 && (await fn(aju, { acao: 'definir_teste', empresa: B, dias: 10 })).s === 200 && (await fn(aju, { acao: 'definir_teste', empresa: B, dias: 10 })).s >= 400 && (await fn(sup, { acao: 'definir_teste', empresa: B, dias: null })).s === 200);
+    const pede = await fn(aju, { acao: 'ativar_empresa', empresa: B, ativa: false }), exc = await fn(aju, { acao: 'excluir_empresa', empresa: B });
+    check('ajudante: bloquear e excluir viram pedido, e nada acontece', /Bloquear/.test(pede.j.pedido) && /Excluir/.test(exc.j.pedido) && (await ativa()) === true && (await sql(`select excluida from public.empresas where codigo = '${B}'`))[0].excluida === false && (await naFila()).length === 2, [pede, exc]);
+    const fila = await naFila(), blo = fila.find((x) => /Bloquear/.test(x.descricao)).id, ex = fila.find((x) => /Excluir/.test(x.descricao)).id, responde = (t, id_, sim) => fn(t, { acao: 'responder_autorizacao', id: id_, sim });
+    check('autorizar: só o Desenvolvedor, uma vez, e aí acontece', (await responde(aju, blo, true)).s >= 400 && (await responde(adm, blo, true)).s >= 400 && (await responde(sup, blo, true)).s === 200 && (await ativa()) === false && (await responde(sup, blo, true)).s >= 400 && (await responde(sup, ex, false)).s === 200 && (await sql(`select excluida from public.empresas where codigo = '${B}'`))[0].excluida === false);
+    await fn(sup, { acao: 'ativar_empresa', empresa: B, ativa: true });
+    check('ajudante: trocar senha e liberar cliente ele faz sozinho', (await fn(aju, { acao: 'liberar_acesso', id: id('tecnico') })).s === 200);
+    // código no celular: prazo, exigência no servidor e zerar
+    const novo = (await fn(adm, { acao: 'criar_usuario', nome: 'Com Codigo', login: 'comcod', senha: S, funcao: 'EDITOR' })).j.id, t1 = await signIn(A, 'comcod', S), prazo = async (t) => (await rpc('codigo_prazo', t)).j;
+    const p1 = await prazo(t1), dias = (Date.parse(p1.ate) - Date.now()) / 864e5;
+    check('código: dez dias para quem administra, e operador não precisa', p1.pede && !p1.tem && !p1.agora && dias > 9.9 && dias <= 10 && (await prazo(tec)).pede === false, p1);
+    await sql(`update public.perfis set codigo_ate = now() - interval '1 minute' where id = '${novo}'; select 1`);
+    check('código: passou do prazo, o servidor não entrega nada', (await rpc('meu_perfil', t1)).j === null && (await le(t1, 'maps_items?select=id')) === 0 && (await fn(t1, { acao: 'minha_conta', nome: 'x', login: 'x' })).s === 403 && (await rpc('falta_codigo', t1)).j === true);
+    await sql(`insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret) values (gen_random_uuid(), '${novo}', 'zz', 'totp', 'verified', now(), now(), 'zz'); update public.perfis set codigo_ate = now() + interval '5 days' where id = '${novo}'; select 1`);
+    check('segurança: chefia e suporte veem se está protegido, operador não', !!(await rpc('pessoa_seguranca', adm, { p_pessoa: novo })).j.desde && !!(await rpc('pessoa_seguranca', aju, { p_pessoa: novo })).j.desde && (await rpc('pessoa_seguranca', tec, { p_pessoa: novo })).s >= 400 && (await rpc('pessoa_seguranca', admB, { p_pessoa: novo })).s >= 400);
+    const zera = (t, x = {}) => fn(t, { acao: 'zerar_codigo', id: novo, telefone: true, dados: true, motivo: 'Trocou de celular', ...x });
+    check('zerar: com conferência e motivo, e nunca pelo Escritório ou operador', (await zera(ed)).s >= 400 && (await zera(tec)).s >= 400 && (await zera(aju, { telefone: false })).s >= 400 && (await zera(aju, { motivo: '' })).s >= 400 && (await zera(aju)).s === 200);
+    check('zerar: tira o código, sai dos aparelhos, avisa a Diretoria e pede outro ao entrar', (await sql(`select (select count(*) from auth.mfa_factors where user_id = '${novo}') f, (select count(*) from auth.sessions where user_id = '${novo}') s, (select count(*) from public.avisos where empresa = '${A}' and titulo = 'Código no celular zerado') a`)).every((x) => +x.f === 0 && +x.s === 0 && +x.a === 1) && (await prazo(await signIn(A, 'comcod', S))).agora === true);
+    const chefe = await fn(aju, { acao: 'zerar_codigo', id: id('adm'), telefone: true, dados: true, motivo: 'Perdeu' });
+    check('zerar o da chefia: o ajudante pede ao Desenvolvedor', /Zerar o código/.test(chefe.j.pedido ?? ''), chefe);
+    await fn(adm, { acao: 'excluir_usuario', id: novo }); await sql(`delete from auth.users where id = '${novo}'; select 1`);
+  }
   check('ADM cria operador', (await fn(adm, { acao: 'criar_usuario', nome: 'Novo', login: 'novo', senha: S, funcao: 'OPERADOR' })).s === 200);
   await visitors(sup, adm, ed, A, B);
   check('o novo operador entra', !!(await signIn(A, 'novo', S)));
@@ -337,7 +387,7 @@ async function main() {
     await req('/rest/v1/maps_items', { t: ed, method: 'POST', body: { empresa: A, kind: 'fields', id: lote, data: { id: lote, number: '99', geometry: geo } } });
     const plano = (t) => rpc('servico_programar', t, { p: { id: sv, campo: lote, safra: 's1', tipo: 'pulverizacao', largura: 24 } });
     check('serviço: operador e visitante não programam', (await plano(tec)).s >= 400 && (await plano(vis)).s >= 400);
-    check('serviço: ADM programa', (await plano(adm)).s < 300);
+    check('serviço: no Cronograma a chefia assiste, e o Escritório programa', (await plano(adm)).s >= 400 && (await plano(ed)).s < 300);
     // versão antiga manda apagar: com histórico, o servidor guarda arquivado; sem nada, apaga
     const apaga = async (id) => { await req('/rest/v1/maps_items', { t: ed, method: 'POST', body: { empresa: A, kind: 'fields', id, data: {}, deleted: true }, prefer: 'resolution=merge-duplicates' }); await req(`/rest/v1/maps_items?kind=eq.fields&id=eq.${id}`, { t: ed, method: 'PATCH', body: { deleted: true, data: {} } }); return (await req(`/rest/v1/maps_items?select=deleted,data&kind=eq.fields&id=eq.${id}`, { t: ed })).j[0]; };
     await req('/rest/v1/maps_items', { t: ed, method: 'POST', body: { empresa: A, kind: 'fields', id: 'zz-vazio', data: { id: 'zz-vazio', number: '98', geometry: geo } } });
@@ -382,12 +432,12 @@ async function main() {
     const novas = await rpc('novidades', KEY, { p_chave: chave, p_desde: new Date(Date.now() - 36e5).toISOString() });
     check('serviço novo com o aplicativo fechado: só com a chave do aparelho', Array.isArray(novas.j.novos) && !!novas.j.agora && (await rpc('novidades', KEY, { p_chave: 'f'.repeat(64), p_desde: null })).s >= 400, novas.j);
     await manda(tec, 0, 'L|AgAA|');
-    await rpc('servico_excluir', adm, { p_id: sv });
+    await rpc('servico_excluir', ed, { p_id: sv });
     check('excluído com o celular sem sinal: a pintura volta inteira', (await manda(tec, 2, 'L|CgAA|')).j === 'feito' && (await folhas()) === 'AQID,L|AgAA|,L|BgAA|,L|CgAA|', await folhas());
-    await rpc('servico_excluir', adm, { p_id: sv });
+    await rpc('servico_excluir', ed, { p_id: sv });
   }
 
-  // ordens de serviço e estoque: ADM e Escritório lançam, salário e custo são só do ADM, operador só vê
+  // ordens de serviço e estoque: o Escritório lança, a chefia assiste, os dois veem salário e custo, e o operador só vê a ordem
   const quem = crypto.randomUUID(), veneno = crypto.randomUUID(), os1 = crypto.randomUUID();
   const pessoa = (t) => req('/rest/v1/ordens_funcionarios', { t, method: 'POST', body: { id: quem, nome: 'Zz Tratorista' } });
   check('OS: sem o plugin ninguém cadastra', (await pessoa(adm)).s >= 400);
@@ -396,7 +446,7 @@ async function main() {
   check('OS: ativar o Estoque ativa a Ordem de serviço', par.length === 2 && par.every((p) => p.status === 'ativo'), par);
   check('OS: operador não cadastra, Escritório sim', (await pessoa(tec)).s >= 400 && (await pessoa(ed)).s === 201);
   const paga = (t) => req('/rest/v1/ordens_salarios', { t, method: 'POST', body: { funcionario: quem, mensal: 2200, horas: 220 } });
-  check('OS: salário é só do ADM', (await paga(ed)).s >= 400 && (await paga(adm)).s === 201 && (await req('/rest/v1/ordens_salarios?select=mensal', { t: ed })).j.length === 0);
+  check('OS: salário é da chefia e do Escritório, e o operador não lê de jeito nenhum', (await paga(tec)).s >= 400 && (await paga(admB)).s >= 400 && (await paga(adm)).s === 201 && (await req('/rest/v1/ordens_salarios?select=mensal', { t: ed })).j.length === 1 && (await Promise.all([tec, vis, admB].map((t) => req('/rest/v1/ordens_salarios?select=mensal', { t })))).every((x) => x.j.length === 0) && (await req('/rest/v1/ordens_funcionarios?select=*,ordens_salarios(mensal)', { t: tec })).j.length === 0);
   await req('/rest/v1/estoque_itens', { t: ed, method: 'POST', body: { id: veneno, nome: 'Zz Herbicida', categoria: 'Herbicida', unidade: 'L' } });
   check('OS: entrada no estoque', (await call(ed, 'estoque_mover', { p_id: crypto.randomUUID(), p_item: veneno, p_tipo: 'entrada', p_quantidade: 100, p_valor: 20, p_data: '2026-02-01' })).s < 300);
   const saldo = async () => +(await req(`/rest/v1/estoque_itens?id=eq.${veneno}&select=saldo`, { t: adm })).j[0].saldo;
@@ -404,16 +454,16 @@ async function main() {
   const nova = await lanca(ed);
   check('OS: Escritório lança, recebe o número e o estoque desconta', /^\d{6}$/.test(nova.j) && (await saldo()) === 70, nova);
   check('OS: reenviar não duplica nem desconta de novo', (await lanca(ed)).j === nova.j && (await saldo()) === 70);
-  check('OS: operador, visitante e outra empresa não lançam', (await lanca(tec, crypto.randomUUID())).s >= 400 && (await lanca(vis, crypto.randomUUID())).s >= 400 && (await lanca(admB, crypto.randomUUID())).s >= 400);
-  check('OS: falta de estoque e pulverização sem produto são recusadas', (await lanca(adm, crypto.randomUUID(), { produtos: [{ item: veneno, quantidade: 71 }] })).s >= 400 && (await lanca(adm, crypto.randomUUID(), { produtos: [] })).s >= 400 && (await saldo()) === 70);
-  check('OS: talhão de outra empresa não vale', (await lanca(adm, crypto.randomUUID(), { campo: 'zz-alheio' })).s >= 400);
+  check('OS: operador, visitante, chefia no Cronograma e outra empresa não lançam', (await lanca(adm, crypto.randomUUID())).s >= 400 && (await lanca(tec, crypto.randomUUID())).s >= 400 && (await lanca(vis, crypto.randomUUID())).s >= 400 && (await lanca(admB, crypto.randomUUID())).s >= 400);
+  check('OS: falta de estoque e pulverização sem produto são recusadas', (await lanca(ed, crypto.randomUUID(), { produtos: [{ item: veneno, quantidade: 71 }] })).s >= 400 && (await lanca(ed, crypto.randomUUID(), { produtos: [] })).s >= 400 && (await saldo()) === 70);
+  check('OS: talhão de outra empresa não vale', (await lanca(ed, crypto.randomUUID(), { campo: 'zz-alheio' })).s >= 400);
   const ve = async (t, tabela) => { const { j } = await req(`/rest/v1/${tabela}?select=*`, { t }); return Array.isArray(j) ? j : []; };
   const custo = (await ve(adm, 'ordens_custos'))[0];
   check('OS: custo certo para o ADM', +custo?.mao_obra === 40 && +custo?.produtos === 600, custo);
-  check('OS: operador vê a ordem sem o custo, Escritório também', (await ve(tec, 'ordens')).length === 1 && !(await ve(tec, 'ordens_custos')).length && !(await ve(ed, 'ordens_custos')).length);
+  check('OS: operador vê a ordem sem o custo, e o Escritório com ele', (await ve(tec, 'ordens')).length === 1 && !(await ve(tec, 'ordens_custos')).length && (await ve(ed, 'ordens_custos')).length === 1);
   check('OS: visitante e outra empresa não veem nada', !(await ve(vis, 'ordens')).length && !(await ve(admB, 'ordens')).length && !(await ve(admB, 'estoque_itens')).length);
   const informa = (t, valor) => call(t, 'salario_informar', { p_funcionario: quem, p_mensal: valor, p_horas: 220 });
-  check('OS: Escritório informa o salário sem conseguir ler; operador não', (await informa(ed, 3131)).s < 300 && !(await ve(ed, 'ordens_salarios')).length && (await informa(tec, 1)).s >= 400);
+  check('OS: Escritório informa o salário; operador não', (await informa(ed, 3131)).s < 300 && +(await ve(ed, 'ordens_salarios'))[0]?.mensal === 3131 && (await informa(tec, 1)).s >= 400);
   const trator = crypto.randomUUID(), os2 = crypto.randomUUID(), gradear = (extra, editar) => lanca(ed, os2, { tipo: 'Gradagem', produtos: [], maquina: trator, hor_inicial: 100, hor_final: 104, diesel_gasto: 40, abastecido: 40, diesel_preco: 6, ...extra }, editar);
   await req('/rest/v1/ordens_equipamentos', { t: ed, method: 'POST', body: { id: trator, classe: 'maquina', tipo: 'Trator', nome: 'Zz Trator', consumo: 10, horimetro: 100 } });
   const sinais = async () => (await req(`/rest/v1/auditoria?empresa=eq.${A}&tipo=eq.sinalizado&select=alvo&order=id`, { t: adm })).j;
@@ -424,7 +474,7 @@ async function main() {
   check('OS: litros a menos ficam sinalizados na auditoria', limpo === 0 && acusou.length === 2 && /abaixo do calculado de 40 L/.test(acusou[0].alvo), acusou);
   await call(adm, 'ordem_excluir', { p_id: os2 });
   check('OS: excluir fica sinalizado, com o que ela tinha', (await sinais()).length === 3 && (await req(`/rest/v1/auditoria?empresa=eq.${A}&tipo=eq.excluiu&alvo=like.OS*&select=antes`, { t: adm })).j[0]?.antes?.abastecido === '15');
-  check('OS: corrigir acerta o estoque', (await lanca(adm, os1, { produtos: [{ item: veneno, quantidade: 50 }] }, true)).j === nova.j && (await saldo()) === 50);
+  check('OS: corrigir acerta o estoque', (await lanca(ed, os1, { produtos: [{ item: veneno, quantidade: 50 }] }, true)).j === nova.j && (await saldo()) === 50);
   const pede = (t, m) => call(t, 'ordem_pedir_exclusao', { p_id: os1, p_motivo: m }), decide = (t, sim) => call(t, 'ordem_decidir_exclusao', { p_id: os1, p_sim: sim });
   check('OS: do histórico, o Escritório só pede para apagar', (await call(ed, 'ordem_excluir', { p_id: os1 })).s >= 400 && (await pede(tec, 'x')).s >= 400 && (await pede(ed, 'Lancei errado')).s < 300 && (await decide(ed, true)).s >= 400 && (await decide(admB, true), (await saldo()) !== 100));
   check('OS: o ADM autoriza, e devolve ao estoque', (await decide(adm, true)).s < 300 && (await saldo()) === 100);
@@ -433,7 +483,7 @@ async function main() {
   check('OS em duas etapas: abre sem horas', (await ver())?.aberta === true && (await ver()).horas === null, await ver());
   const amanha = new Date(Date.now() + 864e5).toISOString().slice(0, 10), passa = (t, d, m = null) => call(t, 'ordem_passar', { p_id: os9, p_dia: d, p_motivo: m }), quando = async () => (await req(`/rest/v1/ordens?select=data,mudancas,numero&id=eq.${os9}`, { t: adm })).j[0], era = await quando();
   check('OS passa de dia inteira, com o motivo', (await passa(tec, amanha)).s >= 400 && (await passa(edB, amanha)).s >= 400 && (await passa(ed, '2020-01-01')).s >= 400 && (await passa(ed, amanha, 'Chuva')).s < 300 && (await quando()).data === amanha && (await quando()).numero === era.numero && (await quando()).mudancas[0].motivo === 'Chuva' && (await quando()).mudancas[0].de === era.data, JSON.stringify(await quando()));
-  check('OS em duas etapas: não fecha sem horas nem no futuro', /OS_HORAS/.test((await fecha(adm, { data_final: dia })).j.message) && /OS_FINAL/.test((await fecha(adm, { data_final: '2099-01-01', horas: 3 })).j.message));
+  check('OS em duas etapas: não fecha sem horas nem no futuro', /OS_HORAS/.test((await fecha(ed, { data_final: dia })).j.message) && /OS_FINAL/.test((await fecha(ed, { data_final: '2099-01-01', horas: 3 })).j.message));
   await fecha(ed, { data_final: dia, horas: 3 });
   check('OS em duas etapas: fecha com data e horas', (await ver()).aberta === false && +(await ver()).horas === 3 && (await ver()).data_final === dia, await ver());
   // relatório com chave: sem login se confere, e só quem emitiu sela
@@ -557,18 +607,29 @@ async function main() {
   check('TV: recebe código e segredo sem login', /^[A-Z2-9]{6}$/.test(ask.codigo) && ask.segredo?.length === 64, ask);
   check('TV: antes da aprovação não vê nada', JSON.stringify(await look(ask.segredo)) === '{"estado":"espera"}');
   check('TV: segredo inventado não abre', (await look('x'.repeat(64))).estado === 'fim' && (await look('')).estado === 'fim');
-  check('TV: sem o plugin o ADM não liga', /TV_ACESSO/.test((await tv('tv_ligar', { p_codigo: ask.codigo, p_nome: 'Sala', p_ajustes: set }, adm)).message));
+  check('TV: sem o plugin o Escritório não liga', /TV_ACESSO/.test((await tv('tv_ligar', { p_codigo: ask.codigo, p_nome: 'Sala', p_ajustes: set }, ed)).message));
   await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'tv', ativo: true });
   check('TV: operador não liga', /TV_ACESSO/.test((await tv('tv_ligar', { p_codigo: ask.codigo, p_nome: 'Sala', p_ajustes: set }, tec)).message));
   check('TV: sem login ninguém liga', (await call(undefined, 'tv_ligar', { p_codigo: ask.codigo, p_nome: 'x', p_ajustes: set })).s >= 400);
-  check('TV: código errado', /TV_CODIGO/.test((await tv('tv_ligar', { p_codigo: 'ZZZZZZ', p_nome: 'Sala', p_ajustes: set }, adm)).message));
-  const tela = await tv('tv_ligar', { p_codigo: ask.codigo.toLowerCase().replace(/^(...)/, '$1 '), p_nome: 'Sala', p_ajustes: set }, adm);
+  check('TV: código errado', /TV_CODIGO/.test((await tv('tv_ligar', { p_codigo: 'ZZZZZZ', p_nome: 'Sala', p_ajustes: set }, ed)).message));
+  const tela = await tv('tv_ligar', { p_codigo: ask.codigo.toLowerCase().replace(/^(...)/, '$1 '), p_nome: 'Sala', p_ajustes: set }, ed);
   check('TV: ADM liga, aceitando minúscula e espaço', typeof tela === 'string', tela);
-  check('TV: o código não vale duas vezes', /TV_CODIGO/.test((await tv('tv_ligar', { p_codigo: ask.codigo, p_nome: 'Sala', p_ajustes: set }, adm)).message));
+  check('TV: o código não vale duas vezes', /TV_CODIGO/.test((await tv('tv_ligar', { p_codigo: ask.codigo, p_nome: 'Sala', p_ajustes: set }, ed)).message));
   const seen1 = await look(ask.segredo), text = JSON.stringify(seen1);
   check('TV: vê os mapas da empresa dela e de mais ninguém', seen1.estado === 'ok' && text.includes('zz-solo') && !text.includes('zz-alheio'));
   check('TV: sem mudança, resposta curta', JSON.stringify(await look(ask.segredo, seen1.versao)) === '{"estado":"igual"}');
   await sql(`update public.maps_items set data = data || '{"name":"ao vivo"}' where empresa = '${A}' and id = 'zz-solo'; select 1`);
+  // fazenda principal: o nome é com o suporte, e o resto da fazenda muda
+  {
+    const F = (i, d, t = ed) => req('/rest/v1/maps_items', { t, method: 'POST', body: { empresa: A, kind: 'farms', id: i, data: { id: i, ...d }, deleted: false }, prefer: 'resolution=merge-duplicates' }), nome = async (i) => (await sql(`select data ->> 'name' n, deleted d from public.maps_items where empresa = '${A}' and kind = 'farms' and id = '${i}'`))[0];
+    const antes = await sql(`select data from public.maps_items where empresa = '${A}' and kind = 'farms'`), p = (await sql(`select principal p from public.empresas where codigo = '${A}'`))[0].p;
+    if (!p) await F('zz-f1', { name: 'Zz Sede' });
+    const P = p ?? 'zz-f1', certo = (await nome(P)).n;
+    await F(P, { name: 'Zz Outra', route: [] });
+    check('fazenda principal: o Escritório não muda o nome nem exclui', (await nome(P)).n === certo && ((await req(`/rest/v1/maps_items?kind=eq.farms&id=eq.${P}`, { t: ed, method: 'PATCH', body: { deleted: true, data: {} } })), (await nome(P)).d === false), await nome(P));
+    check('fazenda principal: o suporte muda', (await rpc('principal_mudar', ed, { p_empresa: A, p_fazenda: P, p_nome: 'x' })).s >= 400 && (await rpc('principal_mudar', sup, { p_empresa: A, p_fazenda: P, p_nome: 'Zz Nova Sede' })).s < 300 && (await nome(P)).n === 'Zz Nova Sede' && (await rpc('fazendas_da_empresa', sup, { p_empresa: A })).j.length >= 1 && (await rpc('fazendas_da_empresa', adm, { p_empresa: A })).j.length === 0);
+    if (!antes.length) await sql(`delete from public.maps_items where empresa = '${A}' and kind = 'farms' and id = 'zz-f1'; select 1`);
+  }
   check('TV: mudança no mapa chega', JSON.stringify(await look(ask.segredo, seen1.versao)).includes('ao vivo'));
   check('TV: o que as pessoas fazem no sistema não vai para a tela', !seen1.novidades.length && !/Herbicida|Salário|Tratorista/.test(text));
   const vivo = (versao = '', tem = [], segredo = ask.segredo) => tv('tv_servicos', { p_segredo: segredo, p_versao: versao, p_tem: tem });
@@ -580,7 +641,7 @@ async function main() {
   check('TV: operador, outra empresa e visitante da internet não veem a lista', (await Promise.all([tec, admB].map((t) => req('/rest/v1/tvs?select=id', { t })))).every((r) => r.j.length === 0) && (await req('/rest/v1/tvs?select=id')).s >= 400);
   // agenda e tonéis: só com a chave, só o que foi marcado, e nunca com nome ou custo
   const agendaTv = async (segredo = ask.segredo, versao = '') => tv('tv_semana', { p_segredo: segredo, p_versao: versao }), nada = await agendaTv();
-  await tv('tv_ajustar', { p_id: tela, p_nome: 'Sala', p_ajustes: { ...set, cenas: ['mapa', 'agenda', 'resumo', 'toneis'] } }, adm);
+  await tv('tv_ajustar', { p_id: tela, p_nome: 'Sala', p_ajustes: { ...set, cenas: ['mapa', 'agenda', 'resumo', 'toneis'] } }, ed);
   const tudo = await agendaTv();
   check('TV: agenda só sai se foi marcada', nada.estado === 'ok' && !nada.ordens.length && !nada.toneis.length && tudo.estado === 'ok' && tudo.ordens.length + tudo.toneis.length > 0);
   check('TV: agenda sem nome, sem custo e sem quem lançou', !/funcionario|por_nome|operador|equipe|custo|liberados|entram|preco/.test(JSON.stringify(tudo)));
@@ -627,15 +688,15 @@ async function main() {
   }
   await fn(sup, { acao: 'definir_plugin', empresa: A, plugin: 'tv', ativo: false });
   check('TV: sem o plugin a tela para', (await look(ask.segredo)).estado === 'parada');
-  await tv('tv_desligar', { p_id: tela }, adm);
+  await tv('tv_desligar', { p_id: tela }, ed);
   check('TV: desligada, a chave não abre mais', (await look(ask.segredo)).estado === 'fim');
 
   await soil(adm, 'zz-solo'); // fica para provar que apagar a empresa leva junto
 
-  // limite: 2 administradores e 4 editores. A empresa A está com 1 ADM, e com 2 editores depois dos testes acima
+  // limite: 2 na Coordenadoria e 4 no Escritório. A empresa A está com 1 ADM, e com 2 editores depois dos testes acima
   const add = (login, funcao, t = sup) => fn(t, { acao: 'criar_usuario', empresa: A, nome: login, login, senha: S, funcao });
   const two = await Promise.all([add('adm2', 'ADM'), add('adm3', 'ADM')]);
-  check('dois ADM ao mesmo tempo: só cabe um', two.filter((r) => r.s === 200).length === 1 && /2 administradores/.test(two.find((r) => r.s !== 200)?.j.erro), two);
+  check('dois ADM ao mesmo tempo: só cabe um', two.filter((r) => r.s === 200).length === 1 && /2 pessoas na Coordenadoria/.test(two.find((r) => r.s !== 200)?.j.erro), two);
   await add('ed3', 'EDITOR', adm); await add('ed4', 'EDITOR', adm);
   check('quinto editor é recusado', /4 pessoas no Escritório/.test((await add('ed5', 'EDITOR', adm)).j.erro));
   const extra = (await add('operador', 'OPERADOR', adm)).j.id;

@@ -4,7 +4,7 @@ import { isApp } from '../native';
 import { save } from '../sealPdf';
 import { br } from '../solo/store';
 import type { Data } from '../types';
-import type { User } from '../session';
+import { seesCosts, type User } from '../session';
 import { seasonOf } from '../presence';
 import { PdfView } from '../solo/PdfView';
 import { reportCsv, reportFile, sealedReport, type Report } from './reportPdf';
@@ -14,7 +14,7 @@ const by = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { numeric: true
 /** Escolher o que entra no relatório de ordens fechadas e baixar em PDF ou planilha. */
 export function ReportDialog({ data, user, orders, start, onClose }: { data: Data; user: User; /** Só as fechadas. */ orders: Order[]; /** O que já estava filtrado na pasta aberta. */ start: { place?: string; from?: string; to?: string; kind?: string }; onClose: () => void }) {
   const [v, setV] = useState({ from: start.from ?? '', to: start.to ?? '', season: '', place: start.place ?? '', who: '', kind: start.kind ?? '', style: '', machine: '' }), [view, setView] = useState<Uint8Array | null>(null), [key, setKey] = useState('');
-  const set = (p: Partial<typeof v>) => setV((o) => ({ ...o, ...p })), { busy, error, act } = useAction(async () => {}), adm = user.papel === 'ADM', now = today(), first = `${now.slice(0, 8)}01`, before = plus(first, -1);
+  const set = (p: Partial<typeof v>) => setV((o) => ({ ...o, ...p })), { busy, error, act } = useAction(async () => {}), adm = seesCosts(user), now = today(), first = `${now.slice(0, 8)}01`, before = plus(first, -1);
   const folders = useMemo(() => placeFolders(orders), [orders]), fieldName = (id: string) => data.fields.find((f) => f.id === id)?.number, placeOf = (o: Order) => o.local ? folders.find((f) => f.id === folderOf(o))?.name ?? o.local : fieldName(o.campo) ? `Talhão ${fieldName(o.campo)}` : 'Talhão excluído';
   const uniq = (l: string[]) => [...new Set(l.filter(Boolean))].sort(by), people = useMemo(() => uniq(orders.flatMap(teamOf)), [orders]), kinds = useMemo(() => uniq(orders.map((o) => o.tipo)), [orders]), machines = useMemo(() => uniq(orders.map((o) => o.maquina_nome)), [orders]);
   const fields = data.fields.filter((f) => orders.some((o) => o.campo === f.id)).sort((a, b) => by(a.number, b.number)), seasons = data.seasons.filter((s) => orders.some((o) => seasonOf(data, o) === s.id));

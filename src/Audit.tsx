@@ -110,7 +110,7 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
       </div>
       <div className="row exports">
         {support ? <button className="primary" disabled={busy || !period} onClick={seal}>Exportar com selo</button>
-          : <button className="primary" disabled={busy || asked || !period} onClick={() => setAsking(true)}>{asked ? 'Selo pedido ao suporte' : 'Pedir com selo'}</button>}
+          : me.papel === 'ADM' && <button className="primary" disabled={busy || asked || !period} onClick={() => setAsking(true)}>{asked ? 'Selo pedido ao suporte' : 'Pedir com selo'}</button>}
         {!isApp && <>
           <button disabled={busy || !rows?.length} onClick={csv}>Planilha</button>
           <button disabled={busy || !rows?.length} onClick={print}>Imprimir sem selo</button>

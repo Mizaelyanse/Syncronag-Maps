@@ -7,7 +7,7 @@ type Row = Move & { toneis: { nome: string } };
 const month = (m: string) => { const t = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
 const litres = (n: number) => `${(Math.round(n * 10) / 10).toLocaleString('pt-BR')} L`;
 
-/** Quanto diesel cada frota levou e quanto custou, pelo preço pago nas entradas. Só o administrador vê. */
+/** Quanto diesel cada frota levou e quanto custou, pelo preço pago nas entradas. Só a chefia vê. */
 export function FleetCosts() {
   const [rows, setRows] = useState<Row[] | null>(null), [failed, setFailed] = useState(false), [when, setWhen] = useState(''), [open, setOpen] = useState<string | null>(null);
   useEffect(() => {

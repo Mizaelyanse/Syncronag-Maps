@@ -9,7 +9,7 @@ const month = (m: string) => new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1).toL
 const Bar = ({ s, most }: { s: Sum; most: number }) => <span className="cost-bar" aria-hidden="true">{PARTS.map(([k]) => s[k] > 0 && <i key={k} className={`cost-${k}`} style={{ width: `${(s[k] / most) * 100}%` }} />)}</span>;
 const Split = ({ s }: { s: Sum }) => <small>{PARTS.map(([k, name]) => `${name} ${money(s[k])}`).join(', ')}</small>;
 
-/** Quanto cada talhão custou na safra, inteira ou mês a mês. Só o administrador vê. */
+/** Quanto cada talhão custou na safra, inteira ou mês a mês. Só a chefia vê. */
 export function Costs({ data, orders, onField }: { data: Data; orders: Order[]; onField: (id: string) => void }) {
   const [when, setWhen] = useState<string>();
   const months = [...new Set(orders.map((o) => o.data.slice(0, 7)))].sort(), m = when && months.includes(when) ? when : undefined;

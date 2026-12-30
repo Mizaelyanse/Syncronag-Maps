@@ -52,7 +52,7 @@ function Trend({ current }: { current: Latest }) {
   );
 }
 
-/** Aba própria do plugin Análise de solo. Só o administrador entra; quem garante isso é o banco. */
+/** Aba própria do plugin Análise de solo. Só a chefia entra; quem garante isso é o banco. */
 export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data: Data; /** Só as da safra aberta. */ rows: SoilRow[]; reload: () => Promise<void>; /** Talhão que já abre. */ first?: string; onShow: (field: string) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null), body = useRef<HTMLDivElement>(null);
   const [reports, setReports] = useState<ReportRow[] | null>(null);

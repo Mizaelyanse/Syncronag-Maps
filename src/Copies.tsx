@@ -37,6 +37,6 @@ export function Copies({ company }: { company: { codigo: string; nome: string; e
     ) : <p className="empty">Nenhuma cópia ainda. A primeira sai na próxima madrugada, se houver mapas.</p>)}
     {!company.excluida && <button disabled={busy} onClick={() => act(async () => { await access({ acao: 'copiar_agora', empresa: company.codigo }); setDone('Cópia feita.'); })}>Copiar agora</button>}
     {chosen && <Confirm title={`Voltar os mapas de ${company.nome}?`} ok="Voltar os mapas" onClose={() => setChosen(null)} onYes={() => back(chosen)}
-      text={`Tudo o que o cliente desenhou ou mudou depois de ${when(chosen.ate)} sai do mapa, em todos os aparelhos. O estado de agora fica guardado como outra cópia, e o administrador do cliente é avisado.`} />}
+      text={`Tudo o que o cliente desenhou ou mudou depois de ${when(chosen.ate)} sai do mapa, em todos os aparelhos. O estado de agora fica guardado como outra cópia, e a Diretoria e a Coordenadoria do cliente são avisadas.`} />}
   </>;
 }

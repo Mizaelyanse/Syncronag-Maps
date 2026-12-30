@@ -11,7 +11,7 @@ import { call, defaults, SCENES, TV_KEY, type Key, type Reply, type Settings } f
 type Row = { id: string; nome: string; ajustes: Partial<Settings>; ligada_por: string; vista_em: string | null };
 const TIMES = [[12, 'Rápida: 36 segundos na agenda e no mapa'], [20, 'Normal: 1 minuto na agenda e no mapa'], [35, 'Devagar: quase 2 minutos na agenda e no mapa']] as const;
 
-/** Onde o administrador liga, ajusta e desliga as TVs. */
+/** Onde a chefia liga, ajusta e desliga as TVs. */
 export function TvDialog({ user, data, code, onClose }: { user: User; data: Data; /** Veio do QR Code da TV. */ code?: string; onClose: () => void }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [form, setForm] = useState<{ id?: string; codigo: string; nome: string; set: Settings } | null>(code ? { codigo: code, nome: 'TV', set: defaults(data) } : null);

@@ -6,7 +6,7 @@ import type { Crop } from '../types';
 import { KindArt } from './Kinds';
 import { covers, doneIn, titleOf, pct, call, colorOf, daysOf, isOpen, KINDS, stateOf, type Service, type Services, type Working } from './store';
 
-/** Encerrar, reabrir e excluir, iguais em todo lugar. Só o administrador e o Escritório têm. */
+/** Encerrar, reabrir e excluir, iguais em todo lugar. Só a chefia e o Escritório têm. */
 export function Manage({ s, services, number }: { s: Service; services: Services; number: string }) {
   const [asking, setAsking] = useState<'end' | 'drop' | null>(null);
   const { busy, error, act } = useAction(services.load), order = services.orderOf?.(s);

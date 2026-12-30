@@ -1,4 +1,4 @@
-// O computador do Escritório e do administrador: pasta em planilha, busca, conta, especiais, arquivar e desfazer.
+// O computador do Escritório e da chefia: pasta em planilha, busca, conta, especiais, arquivar e desfazer.
 // O servidor é de mentira. node testes/mesa.cjs [pasta do site] ; FOTOS=pasta guarda as telas
 const { chromium, devices } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -11,7 +11,7 @@ const check = (name, ok, extra = '') => { n++; if (!ok) { bad++; console.log('FA
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const PLUGINS = ['trajeto', 'locais', 'solo', 'tv', 'ordens', 'estoque', 'servico', 'toneis', 'pecuaria'], uid = (k) => `22222222-2222-4222-8222-${String(k).padStart(12, '0')}`;
 const ROLES = {
-  editor: { nome: 'Marcos Lima', papel: 'EDITOR', funcao: 'EDITOR', editaMapa: true }, adm: { nome: 'Ana Prado', papel: 'ADM', funcao: 'ADM', editaMapa: false },
+  editor: { nome: 'Marcos Lima', papel: 'EDITOR', funcao: 'EDITOR', editaMapa: true }, adm: { nome: 'Ana Prado', papel: 'ADM', funcao: 'ADM', editaMapa: false }, diretor: { nome: 'Rui Prado', papel: 'ADM', funcao: 'DIRETOR', editaMapa: false },
   operador: { nome: 'João Reis', papel: 'TECNICO', funcao: 'OPERADOR', editaMapa: false }, visitante: { nome: 'Paulo Reis', papel: 'TECNICO', funcao: 'VISITANTE', editaMapa: false, venceEm: new Date(Date.now() + 9e7).toISOString() },
 };
 /** Vaivém de trator, no formato de src/servico/stroke.ts. */
@@ -39,7 +39,7 @@ const paint = (w, h, step, upTo) => {
   const soil = [{ id: uid(70), laudo: uid(71), campo: 't1', safra: 's1', data: '2026-09-05', laboratorio: 'Laboratório Teste', descricao: 'CA20', de: 0, ate: 20, cultura: 'Café', valores: { ph: 5.4, v: 58 }, abaixo: [] }];
   const session = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated', aal: 'aal1', session_id: id })}.x`, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id, aud: 'authenticated', email: 'teste@zz', app_metadata: {}, user_metadata: {}, created_at: now } };
 
-  const open = async (role, { phone = false, extra = {} } = {}) => {
+  const open = async (role, { phone = false, map = true, extra = {} } = {}) => {
     const user = { id, empresa: 'zz-mesa', empresaNome: 'Fazenda Teste', login: role, trocarSenha: false, aceitarTermos: false, plugins: PLUGINS, ...ROLES[role], ...extra.user }, db = { items: items(), calls: [], ...extra };
     const ctx = await browser.newContext({ ...(phone ? { ...devices['Pixel 7'], deviceScaleFactor: FOTOS ? 2 : 1 } : { viewport: { width: 1366, height: 768 } }), locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block', acceptDownloads: true }), p = await ctx.newPage();
     p.setDefaultTimeout(12000);
@@ -65,7 +65,7 @@ const paint = (w, h, step, upTo) => {
     await p.route(/arcgis|esri|versao\.json/i, (r) => r.abort());
     await p.addInitScript(({ ref, session, user }) => { if (localStorage.getItem('syncronag-maps:user')) return; localStorage.setItem('syncronag-maps:user', JSON.stringify(user)); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(session)); localStorage.setItem('syncronag-maps:avisos-depois', String(Date.now() + 9e9)); localStorage.setItem('syncronag-maps:fundo', '"branco"'); }, { ref: REF, session, user });
     await p.goto(url);
-    await p.locator('.map-canvas canvas').first().waitFor();
+    if (map) await p.locator('.map-canvas canvas').first().waitFor();
     await sleep(500);
     p.db = db;
     p.foto = async (nome) => { if (FOTOS) { await sleep(350); await p.screenshot({ path: path.join(FOTOS, `${nome}.png`) }); } };
@@ -111,7 +111,7 @@ const paint = (w, h, step, upTo) => {
       const p = await open('editor');
       await menu(p, 'Histórico de OS');
       await p.locator('.blue-folders button', { hasText: 'CA20' }).click();
-      check('Escritório não vê custo na pasta', !/Custo/.test(await text(p, '.fs-grid thead')));
+      check('Escritório também vê custo na pasta', /Custo/.test(await text(p, '.fs-grid thead')));
       await p.locator('.fs-grid tbody tr', { hasText: '246211' }).click();
       check('Escritório pede para apagar com o botão escrito', await p.locator('.fs-side button', { hasText: 'Apagar esta OS' }).isVisible());
       await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
@@ -474,6 +474,113 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       check('voltou o sinal: vão o texto e as 6 fotos, uma vez cada', sent[0]?.at === 'rpc/anotacao_salvar' && sent[0].body.p_texto === 'Ferrugem no café' && new Set(sent.slice(1).map((c) => c.body.p_id)).size === 6 && sent.filter((c) => /arquivo/.test(c.at)).length === 6 && sent[1].body.p_dados.length < 500000, sent.map((c) => c.at).join());
       await sleep(600);
       check('depois de enviar, nada fica esperando', !/esperando/.test(await text(p, '.visit')));
+    },
+    suporte: async () => {
+      const firm = { codigo: 'zz-cli', nome: 'Fazenda Cliente', cnpj: '', proprietario: 'Rui Prado', responsavel: 'Rui Prado', cargo: '', telefone: '19900000000', email: '', endereco: '', cidade: 'Pirassununga', uf: 'SP', observacoes: '', ativa: true, excluida: false, excluir_em: null, criada_em: now, teste_ate: null, adm_edita: false, jeito: 'cronograma' };
+      const ppl = [['ADM', 'DIRETOR', 'Rui Prado', uid(711), 'zz-cli'], ['EDITOR', 'EDITOR', 'Lia Sá', uid(712), 'zz-cli'], ['SUPORTE', 'DEV', 'Dono do Sistema', uid(720), 'syncronag'], ['SUPORTE', 'SUPORTE', 'Ajudante Um', uid(721), 'syncronag']].map(([papel, funcao, nome, i, empresa]) => ({ id: i, empresa, login: nome.split(' ')[0].toLowerCase(), nome, papel, funcao, ativo: true, excluir_em: null, visto_em: null, versao: null, aplicativo: null, aceitou_em: null, vence_em: null, telefone: papel === 'ADM' ? '19911112222' : null, opera: false, ve_valores: false }));
+      const ask = { id: uid(730), empresa: 'zz-cli', descricao: 'Bloquear Fazenda Cliente', motivo: '', por_nome: 'Ajudante Um', em: now, status: 'aberto', respondido_em: null, resposta: '' };
+      const route = (at, q) => (at === 'empresas' ? [firm, { ...firm, codigo: 'syncronag', nome: 'Syncronag' }] : at === 'perfis' ? ppl : at === 'autorizacoes' ? [ask] : at === 'rpc/pessoa_seguranca' ? { precisa: true, ate: null, desde: '2027-01-04T12:00:00Z', aparelhos: [{ agente: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120', visto: now }, { agente: 'SyncronagMapsApp Android', visto: now }] } : at === 'rpc/codigo_prazo' ? { pede: true, tem: true, ate: null, agora: false } : at === 'acessos' ? (q.postDataJSON().acao === 'ativar_empresa' ? { pedido: 'Bloquear Fazenda Cliente' } : {}) : undefined);
+      const desk = async (funcao, i) => { const p = await open('editor', { map: false, extra: { route, user: { id: i, empresa: 'syncronag', empresaNome: 'Syncronag', papel: 'SUPORTE', funcao, plugins: [], editaMapa: false, nome: ppl.find((x) => x.id === i).nome } } }); await p.locator('.support .folder').first().waitFor(); return p; };
+      const d = await desk('DEV', uid(720));
+      await d.locator('.inbox', { hasText: 'pede autorização' }).waitFor();
+      check('Desenvolvedor: pedido do ajudante com Autorizar e Negar', (await d.getByRole('button', { name: 'Autorizar' }).count()) === 1 && (await d.getByRole('button', { name: 'Negar' }).count()) === 1);
+      await d.foto('suporte-pedido');
+      await d.getByRole('button', { name: 'Autorizar' }).click(); await sleep(300);
+      check('autorizar vai para o servidor', d.db.calls.some((c) => c.body?.acao === 'responder_autorizacao' && c.body.sim === true), JSON.stringify(d.db.calls.map((c) => c.at)));
+      await d.locator('.folder', { hasText: 'Fazenda Cliente' }).click();
+      check('Desenvolvedor vê o Financeiro', /Financeiro/.test(await text(d, '.support .tabs')));
+      await d.locator('.tabs button', { hasText: 'Usuários' }).click();
+      await d.locator('.users li', { hasText: 'Rui Prado' }).getByRole('button', { name: 'Abrir' }).click();
+      await d.locator('.safety').waitFor();
+      const acts = await text(d, '.person-acts'), safe = await text(d, '.safety');
+      check('segurança da pessoa: protegido, aparelhos e os quatro botões', /Protegido/.test(safe) && /2 aparelhos conectados/.test(safe) && ['Zerar o código', 'Nova senha', 'Desligar o celular', 'Bloquear'].every((x) => acts.includes(x)), `${safe} | ${acts}`);
+      await d.foto('seguranca');
+      await d.locator('.person-acts button', { hasText: 'Zerar o código' }).click();
+      const go = d.locator('dialog[open] button.primary');
+      check('zerar: só com a conferência e o motivo', await go.isDisabled());
+      await d.locator('.safe-check input').nth(0).check(); await d.locator('.safe-check input').nth(1).check(); await d.locator('dialog[open] input[maxlength="200"]').fill('Trocou de celular');
+      await d.foto('zerar');
+      await go.click(); await sleep(300);
+      check('zerar manda o que foi conferido', d.db.calls.some((c) => c.body?.acao === 'zerar_codigo' && c.body.telefone && c.body.dados && c.body.motivo === 'Trocou de celular'));
+      const a = await desk('SUPORTE', uid(721));
+      await a.locator('.inbox', { hasText: 'Esperando o Desenvolvedor' }).waitFor();
+      check('ajudante: o pedido dele espera, sem botões', !(await a.getByRole('button', { name: 'Autorizar' }).count()));
+      await a.click('.burger');
+      check('ajudante: sem satélite nem erros no menu', !/satélite|Erros do sistema/.test(await text(a, '.side')));
+      await a.keyboard.press('Escape');
+      await a.locator('.folder', { hasText: 'Fazenda Cliente' }).click();
+      check('ajudante: sem Financeiro', !/Financeiro/.test(await text(a, '.support .tabs')));
+    },
+    codigo: async () => {
+      const route = (at) => (at === 'rpc/codigo_prazo' ? { pede: true, tem: false, ate: new Date(Date.now() + 8.5 * 864e5).toISOString(), agora: false } : undefined);
+      const p = await open('editor', { extra: { route } });
+      await p.locator('.code-duty').waitFor();
+      check('código: avisa os dias que faltam', /Faltam 9 dias/.test(await text(p, '.code-duty')), await text(p, '.code-duty'));
+      await p.foto('codigo-aviso');
+      await p.locator('.code-duty button', { hasText: 'Depois' }).click();
+      check('código: dá para deixar para depois', !(await p.locator('.code-duty').count()));
+      const o = await open('operador', { phone: true });
+      check('operador não recebe aviso de código', !(await o.locator('.code-duty').count()) && !o.db.calls.some((c) => c.at === 'rpc/codigo_prazo'));
+    },
+    cargos: async () => {
+      const people = [['ADM', 'ADM', 'Ana Prado', id], ['ADM', 'DIRETOR', 'Rui Prado', uid(701)], ['EDITOR', 'EDITOR', 'Marcos Lima', uid(702)], ['EDITOR', 'EDITOR', 'Lia Sá', uid(703)], ['TECNICO', 'OPERADOR', 'João Reis', uid(704)], ['TECNICO', 'VISITANTE', 'Paulo Reis', uid(705)]].map(([papel, funcao, nome, i]) => ({ id: i, empresa: 'zz-mesa', login: nome.split(' ')[0].toLowerCase(), nome, papel, funcao, ativo: true, excluir_em: null, visto_em: null, versao: null, aplicativo: null, aceitou_em: null, vence_em: funcao === 'VISITANTE' ? new Date(Date.now() + 9e7).toISOString() : null, telefone: null, opera: false }));
+      const route = (at) => (at === 'perfis' ? people : undefined);
+      const p = await open('editor', { extra: { route, user: { id: uid(702) } } });
+      await p.click('.burger');
+      check('Escritório: Usuários, Auditoria e Custos no menu', /Usuários da empresa/.test(await text(p, '.side')) && /Auditoria/.test(await text(p, '.side')) && /Custos por talhão/.test(await text(p, '.side')), await text(p, '.side'));
+      await p.locator('.side button', { hasText: 'Usuários da empresa' }).click();
+      await p.locator('.users li').first().waitFor();
+      const line = (q, n) => q.locator('.users li', { hasText: n }), can = async (q, n) => (await line(q, n).getByRole('button', { name: 'Abrir' }).count()) === 1;
+      check('cargos com nome novo', /Diretoria, 1 de 2/.test(await text(p, '.users')) && /Coordenadoria, 1 de 2/.test(await text(p, '.users')) && !/dministrador/.test(await text(p, 'dialog[open]')), (await text(p, 'dialog[open]')).match(/.{30}dministrador.{30}/)?.[0]);
+      await line(p, 'João Reis').getByRole('button', { name: 'Abrir' }).click();
+      const j = await text(p, 'dialog[open]');
+      check('Escritório cuida do operador e desliga o celular, sem mudar o cargo', /Nova senha/.test(j) && /Bloquear/.test(j) && /Desligar o celular/.test(j) && !(await p.locator('.person-role').count()), `[[${j}]]`);
+      await p.foto('pessoa');
+      await p.locator('.person-acts button', { hasText: 'Desligar o celular' }).click();
+      await p.locator('dialog[open] button.danger', { hasText: 'Desligar' }).last().click(); await sleep(300);
+      check('desligar manda para o servidor', p.db.calls.some((c) => c.at === 'rpc/pessoa_desligar' && c.body.p_pessoa === uid(704)));
+      if (await can(p, 'Lia Sá')) { await line(p, 'Lia Sá').getByRole('button', { name: 'Abrir' }).click(); check('Escritório não mexe em outra pessoa do Escritório', !/Nova senha|Bloquear|Desligar o celular/.test(await text(p, '.person-acts')), await text(p, '.person-acts')); await p.locator('dialog[open]').last().getByRole('button', { name: 'Fechar' }).click(); }
+      await p.locator('.users .create').click();
+      const roles = await p.locator('dialog[open] select[aria-label="Função"]').last().innerText();
+      check('Escritório cria só operador e visitante', /Operador/.test(roles) && /Visitante/.test(roles) && !/Escritório|Diretoria|Coordenadoria/.test(roles.replace(/organiza.*/g, '')), roles);
+      const d = await open('diretor', { extra: { route, user: { id: uid(701) } } });
+      await menu(d, 'Usuários da empresa');
+      await line(d, 'Lia Sá').getByRole('button', { name: 'Abrir' }).click();
+      check('Diretoria cuida do Escritório', /Nova senha/.test(await text(d, '.person-acts')) && (await d.locator('.person-role').count()) === 1);
+      await d.keyboard.press('Escape');
+      await menu(d, 'Ordens de serviço').catch(() => {});
+      check('Diretoria tem as telas da chefia', /Ordens de serviço/.test(await text(d, 'dialog[open]')));
+    },
+    funcoes: async () => {
+      const p = await open('adm', { phone: true, extra: { user: { opera: true } } });
+      await p.click('.op-who');
+      await p.locator('dialog[open] .swap').click();
+      await p.locator('.op-home .op-nav', { hasText: 'Conta' }).waitFor();
+      check('vou trabalhar agora: tela do operador, sem menu da chefia', /Conta/.test(await text(p, '.op-nav')) && !/Mais/.test(await text(p, '.op-nav')), await text(p, '.op-nav'));
+      await p.foto('duas-funcoes');
+      await p.locator('.op-me').click();
+      check('mostra o cargo de verdade', /Coordenadoria, trabalhando como operador/.test(await text(p, 'dialog[open]')), await text(p, 'dialog[open]'));
+      await p.locator('dialog[open] .swap', { hasText: 'Voltar para a Coordenadoria' }).click();
+      await p.locator('.op-nav', { hasText: 'Mais' }).waitFor();
+      check('e volta', true);
+    },
+    nomes: async () => {
+      const p = await open('editor', { extra: { user: { principal: 'f1' } } });
+      await menu(p, 'Propriedades');
+      const li = (n) => p.locator('.registry li', { hasText: n });
+      check('principal protegida, a outra muda o nome', !(await li('4 talhões').getByText('Mudar o nome').count()) && (await li('Sítio Novo').getByText('Mudar o nome').count()) === 1, await text(p, '.registry'));
+      await li('4 talhões').getByRole('button', { name: 'Principal' }).click();
+      check('principal: explica que é com o suporte', /mesma do contrato.*suporte/.test(await text(p, '.registry .warn')));
+      await li('Sítio Novo').getByText('Mudar o nome').click();
+      const box = p.locator('dialog[open]').last().locator('input');
+      await box.fill('fazenda TESTE');
+      check('nome repetido não', /Já existe uma propriedade/.test(await text(p, 'dialog[open]')));
+      await box.fill('Sítio da Serra');
+      await p.foto('mudar-nome');
+      await p.locator('dialog[open] button.primary', { hasText: 'Mudar' }).click();
+      const went = () => p.db.calls.some((c) => c.at === 'maps_items' && c.body?.data?.id === 'f2' && c.body.data.name === 'Sítio da Serra');
+      for (let i = 0; i < 30 && !went(); i++) await sleep(250);
+      check('nome novo vai para o servidor', went());
     },
     toneis: async () => {
       const hoje = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10), T = uid(500), F = uid(501), G = uid(502);

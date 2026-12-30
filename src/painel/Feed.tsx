@@ -4,7 +4,7 @@ import { cloud } from '../cloud';
 import type { User } from '../session';
 
 const SHOWN = 18;
-/** O que está acontecendo na empresa, na hora. Só o administrador pode ler a auditoria. */
+/** O que está acontecendo na empresa, na hora. Só a chefia pode ler a auditoria. */
 export function useFeed(user: User | null, on: boolean) {
   const [list, setList] = useState<Entry[]>([]);
   useEffect(() => {

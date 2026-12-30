@@ -6,7 +6,7 @@ import { Icon } from '../Icon';
 import { LayerView, Notice, Pies, ToDo, Verdict } from '../solo/SoilView';
 import { br, latest, type SoilRow } from '../solo/store';
 import type { Data } from '../types';
-import type { User } from '../session';
+import { seesCosts, type User } from '../session';
 import { isHere } from '../presence';
 import { FleetCosts } from '../painel/FleetCosts';
 import { hasPlugin } from '../pluginCatalog';
@@ -54,7 +54,7 @@ export function FieldFolders({ soil, orders, work, notes, onSoil, onOrders, onWo
   );
 }
 
-/** Pasta de análises para quem só consulta. O administrador tem a página completa. */
+/** Pasta de análises para quem só consulta. A chefia tem a página completa. */
 export function SoilFolder({ rows, campo, title, season, onBack }: { /** Só as da safra aberta. */ rows: SoilRow[]; campo: string; title: string; season: string; onBack: () => void }) {
   const [when, setWhen] = useState<string>();
   const dates = [...new Set(rows.filter((r) => r.campo === campo).map((r) => r.data))].sort().reverse(), current = latest(rows, campo, when);
@@ -71,17 +71,17 @@ export function SoilFolder({ rows, campo, title, season, onBack }: { /** Só as 
 /** Número do talhão, ou o lugar escrito na ordem. */
 const placeIn = (data: Data) => (o: Order) => o.local ?? data.fields.find((x) => x.id === o.campo)?.number ?? 'Excluído';
 
-/** O Escritório diz por quê, e o administrador decide. */
+/** O Escritório diz por quê, e a chefia decide. */
 function AskRemoval({ order: o, place, onDone, onClose }: { order: Order; place: string; onDone: () => Promise<void>; onClose: () => void }) {
   const [why, setWhy] = useState(''), [tried, setTried] = useState(false), { busy, error, act } = useAction(onDone);
   return (
     <Modal title={`Apagar a OS ${o.numero}?`} onClose={busy ? undefined : onClose}>
       <form className="tank-form" noValidate onSubmit={(e) => { e.preventDefault(); setTried(true); if (why.trim()) act(async () => { check((await cloud!.rpc('ordem_pedir_exclusao', { p_id: o.id, p_motivo: why.trim() })).error); onClose(); }); }}>
-        <p>{o.tipo}, {place}, {br(o.data)}. Quem apaga é o administrador: ele recebe o seu pedido e autoriza ou recusa. Até lá, a ordem continua aqui.</p>
+        <p>{o.tipo}, {place}, {br(o.data)}. Quem apaga é a Diretoria ou Coordenadoria: recebe o seu pedido e autoriza ou recusa. Até lá, a ordem continua aqui.</p>
         <label>Por que apagar<textarea id="why" rows={2} maxLength={200} value={why} placeholder="Lancei no talhão errado" onChange={(e) => setWhy(e.target.value)} /></label>
-        {tried && !why.trim() && <p className="warn" role="alert">Escreva o motivo, para o administrador decidir.</p>}
+        {tried && !why.trim() && <p className="warn" role="alert">Escreva o motivo, para a Diretoria ou Coordenadoria decidir.</p>}
         {error && <p className="warn" role="alert">{error}</p>}
-        <div className="row"><button className="danger" disabled={busy}>{busy ? 'Enviando' : 'Enviar pedido ao administrador'}</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
+        <div className="row"><button className="danger" disabled={busy}>{busy ? 'Enviando' : 'Enviar pedido'}</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
       </form>
     </Modal>
   );
@@ -90,7 +90,7 @@ function AskRemoval({ order: o, place, onDone, onClose }: { order: Order; place:
 /** Histórico das ordens já fechadas: uma pasta por talhão, com busca por data. Só consulta. */
 export function OrdersPage({ data, user, orders, every, reload, costs = false, field: first, services, soil = NO_SOIL, notes, onSoil, onSee, onNote, onBack }: { data: Data; user: User; /** As que os visitantes escreveram. */ notes?: Notes; /** Análises, para a pasta do talhão. */ soil?: SoilRow[]; onSoil?: (campo: string) => void; onNote: (text: string) => void; /** Só as da safra aberta, para os custos. */ orders: Order[]; /** De todas as safras. */ every: Order[]; reload: () => Promise<void>; /** Já abre nos custos. */ costs?: boolean; field?: string; services: Services; /** Mostra no mapa o que foi pintado. */ onSee: (s: Service) => Promise<void>; onBack: () => void }) {
   const [field, setField] = useState(first), [find, setFind] = useState('');
-  const adm = user.papel === 'ADM', [tab, setTab] = useState<'list' | 'costs' | 'fleet'>(costs ? 'costs' : 'list'), { busy, error, act } = useAction(reload), [asking, setAsking] = useState<Order | null>(null), [ok, setOk] = useState<Order | null>(null);
+  const adm = user.papel === 'ADM', /** Custo e salário também são do Escritório. Autorizar exclusão, não. */ sums = seesCosts(user), [tab, setTab] = useState<'list' | 'costs' | 'fleet'>(costs ? 'costs' : 'list'), { busy, error, act } = useAction(reload), [asking, setAsking] = useState<Order | null>(null), [ok, setOk] = useState<Order | null>(null);
   const closed = every.filter((o) => !o.aberta), workOf = (o: Order) => services.list.find((s) => s.ordem === o.id), f = data.fields.find((x) => x.id === field), known = new Set(data.fields.map((x) => x.id)), places = placeFolders(every);
   const nameOf = placeIn(data), full = (o: Order) => (o.local ? o.local : `talhão ${nameOf(o)}`), asked = adm ? closed.filter((o) => o.exclusao && !o.exclusao.recusou) : [];
   const answer = (o: Order, yes: boolean) => act(async () => { check((await cloud!.rpc('ordem_decidir_exclusao', { p_id: o.id, p_sim: yes })).error); onNote(yes ? `A OS ${o.numero} foi apagada.` : `Exclusão da OS ${o.numero} recusada. Ela continua no histórico.`); });
@@ -98,20 +98,20 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
   const acts: PastActs = { busy, open: setSeen, see: (s) => act(() => onSee(s)), report: services.report, ...(adm ? { decide: (o, yes) => (yes ? setOk(o) : answer(o, false)) } : canCare(user) ? { ask: setAsking, drop: (o) => act(async () => check((await cloud!.rpc('ordem_pedir_exclusao', { p_id: o.id, p_motivo: '' })).error)) } : {}) };
   const [reporting, setReporting] = useState(false), report = closed.length > 0 && <button className="primary" onClick={() => setReporting(true)}><Icon name="down" />Exportar relatório</button>;
   const windows = <>
-    {seen && <OrderView order={seen} work={workOf(seen)} place={full(seen)} crops={data.crops} costs={adm} onSee={(s) => { setSeen(null); acts.see(s); }} onReport={services.report && ((s) => { setSeen(null); services.report!(s); })} onClose={() => setSeen(null)} />}
+    {seen && <OrderView order={seen} work={workOf(seen)} place={full(seen)} crops={data.crops} costs={sums} onSee={(s) => { setSeen(null); acts.see(s); }} onReport={services.report && ((s) => { setSeen(null); services.report!(s); })} onClose={() => setSeen(null)} />}
     {reporting && <ReportDialog data={data} user={user} orders={closed} start={{ place: field && field !== GONE ? field : undefined }} onClose={() => setReporting(false)} />}
-    {asking && <AskRemoval order={asking} place={full(asking)} onDone={async () => { await reload(); onNote('Pedido enviado ao administrador.'); }} onClose={() => setAsking(null)} />}
+    {asking && <AskRemoval order={asking} place={full(asking)} onDone={async () => { await reload(); onNote('Pedido enviado. A Diretoria ou Coordenadoria decide.'); }} onClose={() => setAsking(null)} />}
     {ok && <Confirm title={`Apagar a OS ${ok.numero}?`} text={`${ok.tipo}, ${full(ok)}, ${br(ok.data)}. ${ok.exclusao?.nome} pediu: ${ok.exclusao?.motivo}. Ela sai do histórico, o que descontou volta para o estoque, e não dá para desfazer. O registro fica na auditoria.`} ok="Autorizar e apagar" onYes={() => answer(ok, true)} onClose={() => setOk(null)} />}
   </>;
   const pick = (id?: string) => setField(id);
   /** Escritório e chefia lançam e veem as contas. */
-  const books = user.papel === 'ADM' || user.papel === 'EDITOR', accounts = useAccounts(books), [importing, setImporting] = useState(false);
+  const books = sums, accounts = useAccounts(books), [importing, setImporting] = useState(false);
   const barn = field?.startsWith(BARN) ? data.farms.find((x) => x.id === field.slice(BARN.length)) : undefined;
   if (field) {
     const mine = (o: Order) => (field === GONE ? !known.has(o.campo) && !o.local : folderOf(o) === field), own = every.filter(mine), works = services.list.filter((s) => own.some((o) => o.id === s.ordem) || (!s.local && (field === GONE ? !known.has(s.campo) : s.campo === field)));
     const bills = accounts.list.filter((a) => (barn ? a.fazenda === barn.id : !!f && a.campo === f.id)), wrote = f && notes ? notes.list.filter((n) => n.campo === f.id) : [], title = barn ? (data.farms.length > 1 ? `Fazenda ${barn.name}` : 'Fazenda') : '', place = { campo: f?.id ?? null, fazenda: barn?.id ?? null };
     const firms = [...new Set(accounts.list.map((a) => a.quem).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    const more: Row[] = [...(books ? bills.map((a): Row => ({ key: a.id, date: a.data, sort: 'conta', what: a.descricao, who: a.quem, os: '', gear: '', hours: 0, fuel: 0, detail: [a.nota && `Nota ${a.nota}`, !adm && money(a.valor)].filter(Boolean).join(', '), cost: adm ? a.valor : null })) : []),
+    const more: Row[] = [...(books ? bills.map((a): Row => ({ key: a.id, date: a.data, sort: 'conta', what: a.descricao, who: a.quem, os: '', gear: '', hours: 0, fuel: 0, detail: [a.nota && `Nota ${a.nota}`, !sums && money(a.valor)].filter(Boolean).join(', '), cost: sums ? a.valor : null })) : []),
       ...wrote.map((n): Row => ({ key: n.id, date: new Date(Date.parse(n.criado_em) - 3 * 36e5).toISOString().slice(0, 10), sort: 'nota', what: 'Anotação', who: n.por_nome, os: '', gear: '', hours: 0, fuel: 0, detail: n.texto || (n.files.length ? 'Fotos ou PDF' : ''), cost: null, extra: <NoteCard note={n} canKeep={user.papel === 'EDITOR'} onDone={notes!.load} /> }))];
     const crop = f && data.crops.find((c) => c.id === plantingAt(data, f.id, data.seasonId).cropId)?.name;
     return (
@@ -119,7 +119,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
         {error && <p className="warn" role="alert">{error}</p>}
         <FolderSheet key={field} first={barn && books ? 'contas' : undefined} more={more} area={f ? hectares(f.geometry) : undefined} extraTabs={[...(books && (f || barn) ? [{ id: 'contas', name: 'Contas', n: bills.length, body: (small: boolean) => <Accounts list={bills} place={place} firms={firms} small={small} onSaved={accounts.load} onNote={onNote} /> }] : []), ...(f && notes ? [{ id: 'anotacoes', name: 'Anotações', n: wrote.length, body: wrote.length ? <div className="fs-notes note-list">{wrote.map((n) => <NoteCard key={n.id} note={n} canKeep={user.papel === 'EDITOR'} onDone={notes.load} />)}</div> : <p className="empty">Nenhuma anotação. Quem escreve é o visitante, no botão do meio do celular dele.</p> }] : [])]}
           name={barn ? title : f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : places.find((x) => x.id === field)?.name ?? (field === GONE ? 'Talhões excluídos' : 'Pasta vazia')} about={[crop, f && formatHa(hectares(f.geometry))].filter(Boolean).join(', ')}
-          orders={own} works={works} soil={f ? soil.filter((r) => r.campo === f.id) : NO_SOIL} crops={data.crops} user={user} costs={adm} acts={acts} placeOf={(o) => (o.local ? o.local : `Talhão ${nameOf(o)}`)} actions={<>{own.some((o) => !o.aberta) && <button onClick={() => setReporting(true)}>Exportar relatório</button>}{books && (f || barn) && !isMobile && <button onClick={() => setImporting(true)}><Icon name="down" />Importar do Excel</button>}</>} onSoil={f && onSoil ? () => onSoil(f.id) : undefined} />
+          orders={own} works={works} soil={f ? soil.filter((r) => r.campo === f.id) : NO_SOIL} crops={data.crops} user={user} costs={sums} acts={acts} placeOf={(o) => (o.local ? o.local : `Talhão ${nameOf(o)}`)} actions={<>{own.some((o) => !o.aberta) && <button onClick={() => setReporting(true)}>Exportar relatório</button>}{books && (f || barn) && !isMobile && <button onClick={() => setImporting(true)}><Icon name="down" />Importar do Excel</button>}</>} onSoil={f && onSoil ? () => onSoil(f.id) : undefined} />
         {windows}
         {importing && <ImportAccounts place={place} name={barn ? title.toLowerCase() : `talhão ${f?.number}`} known={bills} onSaved={accounts.load} onNote={onNote} onClose={() => setImporting(false)} />}
       </Page>

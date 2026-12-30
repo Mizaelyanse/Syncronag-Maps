@@ -130,7 +130,7 @@ function Check({ request: r, companies, profiles, onSend, onClose }: { request: 
           <dt>Nome</dt><dd>{r.nome}</dd><dt>Cargo</dt><dd>{r.cargo}</dd><dt>Empresa</dt><dd>{r.empresa_digitada}</dd><dt>Usuário</dt><dd>{r.usuario || 'Não lembrou'}</dd><dt>WhatsApp</dt><dd>{formatPhone(r.whatsapp)}</dd><dt>E-mail</dt><dd>{r.email}</dd>
         </dl>
         {known ? <p className="done">O contato é o mesmo do cadastro da empresa.</p>
-          : <p className="warn">Este contato não é o do cadastro da empresa. Qualquer pessoa pode preencher esse pedido: antes de enviar, confirme com o administrador que é ela mesma.</p>}
+          : <p className="warn">Este contato não é o do cadastro da empresa. Qualquer pessoa pode preencher esse pedido: antes de enviar, confirme com a Diretoria ou Coordenadoria que é ela mesma.</p>}
         <label>Empresa<select value={company} required onChange={(e) => { setCompany(e.target.value); setPerson(''); }}><option value="">Selecione</option>{companies.map((x) => <option key={x.codigo} value={x.codigo}>{x.nome}</option>)}</select></label>
         <label>De quem é o acesso<select value={person} required onChange={(e) => setPerson(e.target.value)}><option value="">Selecione</option>{people.map((p) => <option key={p.id} value={p.id} disabled={!p.ativo}>{p.nome} ({p.login}), {ROLE[p.funcao]}{p.ativo ? '' : ', bloqueado'}</option>)}</select></label>
         <p>A senha atual deixa de valer, e a pessoa cria outra ao entrar.</p>
