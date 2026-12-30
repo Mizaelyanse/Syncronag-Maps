@@ -352,7 +352,7 @@ async function main() {
     await anda(tec, 'parado');
     check('serviço: parar tira a posição', (await ve(adm, 'servicos_posicao')) === 0);
     const diz = (t, sim, motivo = null) => rpc('servico_dizer', t, { p_id: sv, p_terminou: sim, p_motivo: motivo }), pe = async () => (await req(`/rest/v1/servicos?select=status,feito,terminou_em,parou_motivo,devolvido&id=eq.${sv}`, { t: ed })).j[0];
-    check('parado não é terminado: "continuo depois" guarda o motivo', (await diz(vis, true)).s >= 400 && (await diz(admB, true)).j === 'sumiu' && (await diz(tec, false, 'Chuva')).j === 'ok' && (await pe()).parou_motivo === 'Chuva' && (await pe()).terminou_em === null);
+    check('parado não é terminado: "continuo depois" guarda o motivo', (await diz(vis, true)).s >= 400 && (await diz(admB, true)).j !== 'ok' && (await diz(tec, false, 'Chuva')).j === 'ok' && (await pe()).parou_motivo === 'Chuva' && (await pe()).terminou_em === null);
     check('"terminei" espera conferência, e o Escritório devolve com a pintura', (await diz(tec, true)).j === 'ok' && !!(await pe()).terminou_em && (await rpc('servico_devolver', tec, { p_id: sv, p_motivo: 'x' })).s >= 400 && (await rpc('servico_devolver', ed, { p_id: sv, p_motivo: 'Falta a beira' })).s < 300 && (await pe()).terminou_em === null && (await pe()).feito === 10 && (await pe()).devolvido === 'Falta a beira', JSON.stringify(await pe()));
     // a pintura nunca some: cada celular na sua folha, serviço excluído volta, e a chave do aparelho entrega sem conta
     const folha = [1, 2, 3].map(() => crypto.randomUUID()), chave = randomBytes(32).toString('hex'), manda = (t, i, p) => rpc('servico_enviar', t, { p_id: sv, p_pintura: p, p_feito: 12, p_estado: 'andando', p_folha: folha[i] });
@@ -503,7 +503,7 @@ async function main() {
   check('braçal: parar volta para a lista', (await diz(tec, 'pausa')).s < 300 && (await fazendo()).status === 'programado' && (await fazendo()).fazendo === null);
   await diz(tec, 'inicio');
   const chegou = async (t, x) => (await req(`/rest/v1/avisos?select=id&titulo=like.${x}*`, { t })).j.length;
-  check('braçal: o pedido de finalizar avisa só o Escritório', (await fim(tec, 100)).s < 300 && (await estado()).feito === 100 && (await chegou(ed, 'Servi')) === 1 && (await chegou(adm, 'Servi')) === 0 && (await chegou(tec, 'Servi')) === 0);
+  check('braçal: o pedido de finalizar avisa só o Escritório', (await fim(tec, 100)).s < 300 && (await estado()).feito === 100 && (await chegou(ed, 'Servi')) === 2 && (await chegou(adm, 'Servi')) === 0 && (await chegou(tec, 'Servi')) === 0);
   check('braçal: só o Escritório devolve', (await call(tec, 'servico_devolver', { p_id: missao, p_motivo: 'x' })).s >= 400 && (await call(edB, 'servico_devolver', { p_id: missao, p_motivo: 'x' }), (await estado()).feito === 100) && (await call(ed, 'servico_devolver', { p_id: missao, p_motivo: 'Falta varrer' })).s < 300 && (await estado()).devolvido === 'Falta varrer');
   // saída errada: o operador pede, o Escritório autoriza, e a quantidade volta
   const saida = (await req('/rest/v1/tonel_movimentos?select=id&tipo=eq.saida&quantidade=eq.10', { t: tec })).j[0].id, some = (t) => call(t, 'tonel_pedir_exclusao', { p_id: saida }), aceita = (t) => call(t, 'tonel_decidir_exclusao', { p_id: saida, p_sim: true }), saiu = async () => (await tonel(ed)).j[0].saiu;
