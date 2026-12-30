@@ -11,8 +11,9 @@ testes/unidade.sh & U=$!
 node testes/telas.cjs dist & T=$!
 node testes/campo.cjs dist & C=$!
 node testes/celular.cjs dist & M=$!
-node testes/mesa.cjs dist & D=$!
 S=""; [ -n "${SEM_SERVIDOR:-}" ] || { node testes/servidor.mjs & S=$!; }
-R=0; for P in $U $T $C $M $D $S; do wait "$P" || R=1; done
+# a maior espera a do campo, que mede tempo: juntas, faltava máquina
+wait "$C"; X=$?; node testes/mesa.cjs dist & D=$!
+R=$X; for P in $U $T $M $D $S; do wait "$P" || R=1; done
 [ $R = 0 ] && echo "testes: tudo certo" || echo "testes: NÃO publicar"
 exit $R
