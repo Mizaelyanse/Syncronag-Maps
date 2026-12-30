@@ -25,7 +25,7 @@ import { TermsDialog } from './Terms';
 
 type Company = {
   codigo: string; nome: string; responsavel: string; proprietario: string; telefone: string; email: string; cnpj: string; endereco: string; cidade: string; uf: string;
-  observacoes: string; ativa: boolean; excluida: boolean; excluir_em: string | null; criada_em: string; adm_edita: boolean; /** Último dia do teste. Vazio é cliente. */ teste_ate: string | null;
+  observacoes: string; ativa: boolean; excluida: boolean; excluir_em: string | null; criada_em: string; adm_edita: boolean; /** Por data, no cronograma, ou pela Lista de serviços. */ jeito?: 'cronograma' | 'lista'; /** Último dia do teste. Vazio é cliente. */ teste_ate: string | null;
 };
 type Sent = { id: string; titulo: string; texto: string; para: string; categoria: string; por_nome: string; em: string; avisos_lidos: { usuario: string }[] };
 
@@ -215,6 +215,7 @@ function Folder({ me, company: c, profiles, plugins, requests, used, bill, reloa
     </div>
 
     {tab === 'info' && !c.excluida && <Trial company={c} reload={reload} />}
+    {tab === 'info' && !own && !c.excluida && <WorkWay company={c} reload={reload} />}
     {tab === 'info' && <LogoField company={c.codigo} image={logo} onChange={setLogo} />}
     {tab === 'info' && (
       <form onSubmit={save} onChange={() => setSaved(false)} className="sheet">
@@ -278,4 +279,18 @@ function SentNotices({ company, people }: { company: Company; people: Profile[] 
     {(error || failed) && <p className="warn" role="alert">{error || 'Não consegui carregar. Verifique a internet.'}</p>}
     {list && (list.length ? <ul className="log">{list.map((n) => <li key={n.id}><time dateTime={n.em}>{when(n.em)}</time><div><b>{n.titulo}</b><p>{n.texto}</p><span>{CATEGORY[n.categoria]}. {n.para === 'ADM' ? 'Só administradores' : 'Todas as pessoas'}, lida por {n.avisos_lidos.length} de {Math.max(audience(n), n.avisos_lidos.length)}</span></div></li>)}</ul> : <p className="empty">Nenhuma notificação enviada.</p>)}
   </>;
+}
+
+/** Como o cliente trabalha. Na Lista o operador tem autonomia, e o dono precisa saber. */
+function WorkWay({ company: c, reload }: { company: Company; reload: () => Promise<void> }) {
+  const now = c.jeito ?? 'cronograma', [pick, setPick] = useState(now), [aware, setAware] = useState(false), { busy, error, act } = useAction(reload);
+  return (
+    <section className="work-way"><h3>Jeito de trabalhar</h3>
+      <div className="switch" role="radiogroup" aria-label="Jeito de trabalhar">{([['cronograma', 'Cronograma'], ['lista', 'Lista de serviços']] as const).map(([id, name]) => <button key={id} role="radio" aria-checked={pick === id} onClick={() => { setPick(id); setAware(false); }}>{name}</button>)}</div>
+      <p className="hint">{pick === 'lista' ? 'O Escritório ou a chefia escreve o que precisa ser feito. O operador encerra, e abre a própria OS quando surge outra coisa. Conta por dia, sem hora.' : 'O Escritório programa cada serviço por dia, com data, máquina e horas.'}</p>
+      {pick !== now && pick === 'lista' && <label className="check"><input type="checkbox" checked={aware} onChange={(e) => setAware(e.target.checked)} />O dono da empresa está ciente: o operador abre e encerra ordens sem pedir</label>}
+      {error && <p className="warn" role="alert">{error}</p>}
+      {pick !== now && <div className="row"><button className="primary" disabled={busy || (pick === 'lista' && !aware)} onClick={() => act(async () => { const { error: e } = await cloud!.rpc('definir_jeito', { p_empresa: c.codigo, p_jeito: pick }); if (e) throw new Error('Não consegui trocar. Tente de novo.'); })}>Trocar para {pick === 'lista' ? 'Lista de serviços' : 'Cronograma'}</button><span className="solo-soft">Nada do que já foi feito se perde.</span></div>}
+    </section>
+  );
 }

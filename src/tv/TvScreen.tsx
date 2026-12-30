@@ -17,7 +17,7 @@ import { NO_CROP_COLOR, type Data, type Field, type Path, type Planting } from '
 import { KindArt } from '../servico/Kinds';
 import { colorOf, covers, titleOf, pct as share, percentOf, workOf, type Service } from '../servico/store';
 import { call, defaults, pickNews, progress, TV_KEY, upcoming, type LiveReply, type LiveService, type Key, type News, type Reply, type Screen, type Week, type WeekReply } from './api';
-import { AgendaScene, alertsOf, TanksScene, weekList, WeekScene } from './Week';
+import { AgendaScene, alertsOf, ListScene, TanksScene, weekList, WeekScene } from './Week';
 import './tv.css';
 
 const COPY = 'syncronag-maps:tv-dados';
@@ -179,7 +179,7 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
   const live = useLive(tvKey, set.servicos !== false);
   const busy = useMemo(() => live.filter((s) => s.agora && s.contorno && s.safra === data.seasonId && fields.some((f) => f.id === s.campo)), [live, fields, data.seasonId]), busyKey = busy.map((s) => s.id).join();
 
-  const chosen = set.cenas.join(), week = useWeek(tvKey, /agenda|resumo|toneis/.test(chosen)), tasks = useMemo(() => (week ? weekList(week, data) : []), [week, data]), hasWeek = tasks.length > 0, hasTanks = !!week?.toneis.length;
+  const chosen = set.cenas.join(), week = useWeek(tvKey, /agenda|resumo|toneis/.test(chosen)), tasks = useMemo(() => (week ? weekList(week, data) : []), [week, data]), hasWeek = tasks.length > 0 || !!week?.rotinas?.length, hasTanks = !!week?.toneis.length;
   const [at, setAt] = useState({ i: 0, round: 0 });
   /** Agenda, fazenda inteira e cada talhão ao vivo. Depois, o resto. */
   const scenes = useMemo<Scene[]>(() => {
@@ -241,7 +241,7 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
         {scene.id === 'servico' && live.some((s) => s.id === scene.service) && <LiveScene s={live.find((s) => s.id === scene.service)!} f={scene.field} crops={data.crops} />}
         {scene.id === 'solo' && <SoilScene list={fields.map((f) => ({ f, l: soil.get(f.id) }))} />}
       </aside>
-      {scene.id === 'agenda' && week && <AgendaScene monday={week.segunda} list={tasks} />}
+      {scene.id === 'agenda' && week && (week.jeito === 'lista' ? <ListScene week={week} list={tasks} /> : <AgendaScene monday={week.segunda} list={tasks} />)}
       {scene.id === 'resumo' && week && <WeekScene monday={week.segunda} list={tasks} alerts={alerts} />}
       {scene.id === 'toneis' && week && <TanksScene week={week} farms={data.farms} />}
       {scene.id === 'safra' && <SeasonScene name={season.name} p={progress(fields, plantingOf, area)} crops={crops.map((c) => ({ ...c, p: progress(fields.filter((f) => cropOf(f)?.id === c.id), plantingOf, area) }))} />}
@@ -283,7 +283,7 @@ function Clock() {
 function LiveScene({ s, f, crops }: { s: LiveService; f: Field; crops: Data['crops'] }) {
   const color = colorOf(s as unknown as Service, crops), n = s.pintura?.length ? percentOf(s, s.pintura) : s.feito, ha = hectares(f.geometry), crop = s.tipo === 'plantio' && crops.find((c) => c.id === s.cultura)?.name;
   return <div className="tv-live">
-    <p className="tv-now"><i />Fazendo agora</p>
+    <p className="tv-now"><i />Em andamento</p>
     <div className="tv-job"><KindArt kind={s.tipo} color={color} /><div><h2>Talhão {f.number}</h2><p>{titleOf(s)}{crop && `, ${crop}`}</p></div></div>
     {covers(s) && <><b className="tv-pct">{share(n)}</b><span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>
     <p>{formatHa((ha * n) / 100)} de {formatHa(ha)}</p></>}
@@ -295,7 +295,7 @@ const ROWS = 6;
 function AllLive({ list: live, fields, crops }: { list: LiveService[]; fields: Field[]; crops: Data['crops'] }) {
   const place = (s: LiveService) => fields.findIndex((f) => f.id === s.campo), list = [...live].sort((a, b) => place(a) - place(b));
   return <div className={`tv-live tv-all${list.length > 4 ? ' many' : ''}`}>
-    <p className="tv-now"><i />Fazendo agora</p>
+    <p className="tv-now"><i />Em andamento</p>
     <h2>{list.length} {list.length === 1 ? 'serviço' : 'serviços'}</h2>
     <ul>{list.slice(0, ROWS).map((s) => { const color = colorOf(s as unknown as Service, crops), n = s.pintura?.length ? percentOf(s, s.pintura) : s.feito; return <li key={s.id}>
       <KindArt kind={s.tipo} color={color} /><div><b>Talhão {fields.find((f) => f.id === s.campo)?.number}</b><p>{titleOf(s)}</p>{covers(s) && <span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>}</div>{covers(s) && <strong>{share(n)}</strong>}</li>; })}</ul>

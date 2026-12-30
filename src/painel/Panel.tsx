@@ -23,13 +23,13 @@ export function Panel({ live, on, onWhole, data, fields, tanks, working, service
   useMinute(working.length > 0);
   const number = (s: Service) => data.fields.find((f) => f.id === s.campo)?.number ?? '?', total = fields.reduce((n, f) => n + hectares(f.geometry), 0), here = new Set(fields.map((f) => f.id));
   const waiting = services.list.filter((s) => here.has(s.campo) && s.safra === data.seasonId && (s.status === 'programado' || s.status === 'parado')).length, open = orders?.filter((o) => o.aberta && here.has(o.campo)).length ?? 0, spent = orders ? sumCosts(orders.filter((o) => here.has(o.campo))).total : 0, next = upcoming(fields, plantingOf).slice(0, 3);
-  const doing = working.length > 0 && <section aria-label="Fazendo agora"><h2><i className="beat" />Fazendo agora</h2>
+  const doing = working.length > 0 && <section aria-label="Em andamento"><h2><i className="beat" />Em andamento</h2>
         <ul className="doing">{working.map((s) => <li key={s.id}><button aria-pressed={live ? on === s.id : undefined} onClick={() => onField(s.id)}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><span><b>Talhão {number(s)}</b><small>{[signalOf(s, services), titleOf(s).toLowerCase()].filter(Boolean).join(', ')}</small>{covers(s) && <i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i>}</span><strong>{doneIn(s, s.feito)}</strong></button></li>)}</ul></section>;
   const hands = services.list.filter((s) => handsOn(s).length > 0 && (!!s.local || here.has(s.campo)));
   const asked = orders?.filter((o) => !o.aberta && o.exclusao && !o.exclusao.recusou).length ?? 0;
   if (live) return (
     <div className="watch">
-      {doing || <section aria-label="Fazendo agora"><h2>Nenhuma operação ao vivo no momento</h2><p className="empty">Quando um operador iniciar, ele aparece aqui e no mapa.</p></section>}
+      {doing || <section aria-label="Em andamento"><h2>Nenhuma operação ao vivo no momento</h2><p className="empty">Quando um operador iniciar, ele aparece aqui e no mapa.</p></section>}
       <section><button onClick={onWhole}>Sair do ao vivo</button></section>
     </div>
   );

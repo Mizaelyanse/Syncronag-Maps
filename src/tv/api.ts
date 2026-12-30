@@ -11,8 +11,8 @@ export type Settings = { fazenda: string; safra: string; cenas: SceneId[]; fundo
 export type LiveService = Pick<Service, 'id' | 'campo' | 'safra' | 'nome' | 'tipo' | 'cultura' | 'largura' | 'status' | 'feito' | 'contorno'> & { agora: boolean; pintura: string[] | null };
 export type LiveReply = { estado: 'igual' | 'desligado' } | { estado: 'ok'; versao: string; servicos: LiveService[] };
 /** Uma ordem ou serviço na agenda. Sem o nome de quem faz. */
-export type Task = { id: string; campo: string; local: string | null; dia: string; nome: string; prioridade: number | null; feita: boolean; bracal: boolean; area: number | null; andando: boolean | null; conferir: boolean | null };
-export type Week = { segunda: string; ordens: Task[]; toneis: Tank[]; estoque: Stocked[] };
+export type Task = { id: string; campo: string; local: string | null; dia: string; nome: string; prioridade: number | null; feita: boolean; bracal: boolean; area: number | null; andando: boolean | null; conferir: boolean | null; numero?: string | null; /** Dia de onde a ordem veio, quando mudou. */ veio_de?: string | null; por_dia?: boolean; situacao?: 'esperando' | 'andando' | 'parado' | 'conferir' | 'feito' };
+export type Week = { segunda: string; jeito?: string | null; rotinas?: { id: string; nome: string; local: string | null; campo: string | null; feita: boolean }[]; ordens: Task[]; toneis: Tank[]; estoque: Stocked[] };
 export type WeekReply = { estado: 'igual' | 'desligado' } | ({ estado: 'ok'; versao: string } & Week);
 export type News = { titulo: string; fonte: string; data: string };
 export type Screen = { versao: string; empresa: string; ajustes: Partial<Settings>; itens: { k: string; d: any }[]; solo: SoilRow[]; };
