@@ -10,6 +10,7 @@ import { cloud } from '../cloud';
 import { tellOperators } from '../servico/alerts';
 import { KindArt } from '../servico/Kinds';
 import { HAND_COLOR, kindOf, pct, remeasure, useHerdOnly, herdOnlyText, useOperators, type Service } from '../servico/store';
+import { GAP_JOBS } from '../linhas/gaps';
 import { plantingAt } from '../planting';
 import { Flags, useFuel } from './Fuel';
 import { LevelPick } from './Level';
@@ -39,6 +40,8 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit, day, 
   /** Braçal: sem máquina, com quantas pessoas precisar. */
   const [hand, setHand] = useState(edit ? !!edit.bracal : seed ? seed.hand : lista), [level, setLevel] = useState<Level | null>(edit ? edit.prioridade ?? null : 2), [team, setTeam] = useState<string[]>(() => (edit ? [edit.funcionario, ...(edit.equipe ?? []).map((x) => x.id)].filter((x): x is string => !!x) : []));
   const outside = hand && v.campo === LOCAL;
+  /** Contar falhas e Replantio só existem em talhão com linhas de plantio. */
+  const ruled = !!data.rows?.some((r) => r.id === v.campo && r.l.length);
   const [lines, setLines] = useState<Line[]>(() => edit?.ordens_produtos.map((p) => ({ item: p.item, total: typed(p.quantidade) })) ?? []);
   const [tried, setTried] = useState(false);
   const { busy, error, act } = useAction(async () => {});
@@ -80,6 +83,7 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit, day, 
     if (!v.campo) return hand ? 'Escolha onde vai ser o serviço.' : 'Escolha o talhão.';
     if (outside && !v.local.trim()) return 'Escreva o lugar, como Silo 2 ou Curral.';
     if (!v.tipo) return 'Escolha o serviço.';
+    if (hand && GAP_JOBS.includes(v.tipo) && !ruled) return `${v.tipo} precisa das linhas de plantio. Desenhe antes as linhas deste talhão, na ferramenta Linhas.`;
     if (!v.data) return 'Escolha a data de início.';
     if (stage === 'antiga' && (!v.inicio || !v.fim)) return 'Preencha a hora de início e a hora final.';
     if (stage === 'fechada' && !(v.final >= v.data && v.final <= today())) return 'Confira a data final: ela não pode ser antes do início nem no futuro.';
@@ -145,7 +149,7 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit, day, 
         {outside ? <PlacePick value={v.local} folders={folders} ideas={[...spots, ...data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)]} onChange={(local) => set({ local })} />
           : <label>Talhão<FieldSelect data={data} value={v.campo} label="Talhão" onChange={(campo) => { if (!begun) set({ campo, area: haOf(campo) }); }} /></label>}
         {hand && stage === 'aberta' && <button type="button" className="os-link" onClick={() => set({ campo: outside ? '' : LOCAL })}>{outside ? 'É em um talhão' : 'Outro lugar, fora dos talhões'}</button>}
-        {hand ? <div className="os-wide"><span className="os-label">Serviço</span><div className="os-hand">{[...HAND, ...(v.tipo && !HAND.includes(v.tipo) ? [v.tipo] : [])].map((x) => <button type="button" key={x} aria-pressed={v.tipo === x} onClick={() => set({ tipo: x })}>{x}</button>)}</div></div> : <div className="os-wide"><span className="os-label">Serviço</span><div className="sv-kinds os-kinds">{SERVICES.map((g) => <button type="button" key={g.kind} aria-pressed={group === g} disabled={begun && group !== g} onClick={() => { if (group !== g) set({ tipo: g.list[0] }); }}><KindArt kind={g.kind} color={g.kind === 'outro' ? '#6b7280' : kindOf(g.kind).color} /><b>{g.name}</b></button>)}</div></div>}
+        {hand ? <div className="os-wide"><span className="os-label">Serviço</span><div className="os-hand">{[...HAND, ...(ruled || GAP_JOBS.includes(v.tipo) ? GAP_JOBS : []), ...(v.tipo && !HAND.includes(v.tipo) && !GAP_JOBS.includes(v.tipo) ? [v.tipo] : [])].map((x) => <button type="button" key={x} aria-pressed={v.tipo === x} onClick={() => set({ tipo: x })}>{x}</button>)}</div></div> : <div className="os-wide"><span className="os-label">Serviço</span><div className="sv-kinds os-kinds">{SERVICES.map((g) => <button type="button" key={g.kind} aria-pressed={group === g} disabled={begun && group !== g} onClick={() => { if (group !== g) set({ tipo: g.list[0] }); }}><KindArt kind={g.kind} color={g.kind === 'outro' ? '#6b7280' : kindOf(g.kind).color} /><b>{g.name}</b></button>)}</div></div>}
         {!hand && group && group.list.length > 1 && <label>Qual, exatamente<select {...text('tipo')}>{group.list.map((x) => <option key={x}>{x}</option>)}</select></label>}
         {!(lista && stage === 'aberta') && <label>{stage === 'antiga' ? 'Data' : 'Data de início'}<input type="date" max={stage === 'aberta' ? ahead(60) : today()} {...text('data')} /></label>}
         {stage === 'fechada' && <label>Data final<input type="date" min={v.data} max={today()} {...text('final')} /></label>}

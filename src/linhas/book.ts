@@ -31,7 +31,7 @@ const ended = new Map<string, string>();
 export const setEnded = (l: { id: string; status: string; fim_em?: string | null }[]) => { for (const s of l) if (s.status === 'feito' && s.fim_em) ended.set(s.id, s.fim_em); else ended.delete(s.id); };
 export function rowsIn(contorno: Polygon, id = ''): RowField | undefined {
   const end = ended.get(id);
-  return book.find((b) => { if (b.set.dist < LEAST || b.rows.length < 3 || (end && b.set.em && Date.parse(end) < Date.parse(b.set.em))) return false; const l = b.rows[b.rows.length >> 1].parts[0], { back } = plane(b.set.o), p = l[l.length >> 1]; return inRing(contorno.coordinates[0], back(p)); });
+  return book.find((b) => { if (b.set.dist < LEAST || b.rows.length < 3 || (end && b.set.em && Date.parse(end) < Date.parse(b.set.em))) return false; const l = b.rows[b.rows.length >> 1].parts[0], { back } = plane(b.set.o), i = l.length >> 1, p: P = [(l[i - 1][0] + l[i][0]) / 2, (l[i - 1][1] + l[i][1]) / 2]; return inRing(contorno.coordinates[0], back(p)); });
 }
 /** Correções do Escritório, por serviço. */
 let fixes: Record<string, Fixes> = {};

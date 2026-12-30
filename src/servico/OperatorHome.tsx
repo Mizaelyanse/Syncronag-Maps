@@ -34,7 +34,8 @@ const rest = () => (matchMedia(COMPACT).matches ? 'off' : 'mid');
 export type ListKit = { routines: { r: Routine; done: boolean; pending: boolean }[]; onRoutine: (r: Routine, done: boolean) => void; places: string[]; support: Support; onOpen: (o: Opening) => void; onUsed: (s: Service, l: UsedLine[]) => void };
 /** O botão vermelho: o que houve, a que está aberta e para quem ligar. */
 export type TroubleKit = { mine: Occurrence | null; machines: { id: string; nome: string }[]; machineOf: (s?: Service) => string | null; phones: Phone[]; onOpen: (o: NewOccurrence, s?: Service) => void; onDone: (o: Occurrence, back: boolean) => void; onSwap: (o: Occurrence, machine: string) => void };
-export function OperatorHome({ street, kit, trouble, on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onSay, onMark, onOut, onHerd, onAccount, onWhole, onRoute, onReport, onChanged, askHour }: {
+export function OperatorHome({ counts, street, kit, trouble, on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onSay, onMark, onOut, onHerd, onAccount, onWhole, onRoute, onReport, onChanged, askHour }: {
+  /** Contar falhas e Replantio abrem a tela das linhas. */ counts?: (s: Service) => { label: string; open: () => void } | undefined;
   /** Talhão com linhas: a primeira rua, para ele confirmar. */ street?: { k: number; last: number; onSay: (k: number) => void };
   /** Cronograma: a chefia mudou o serviço dele. Vazio quando a fazenda não usa. */ onChanged?: (s?: Service) => void; /** Respondeu sobre outro dia: pergunta a hora em que parou. */ askHour?: (s: Service) => void;
   /** O relatório do próprio serviço. */ onReport?: (s: Service) => void;
@@ -153,6 +154,7 @@ export function OperatorHome({ street, kit, trouble, on, list, fields, crops, wo
   /** Um botão só: leva ao próximo serviço, começa o que está aberto, e depois para ou finaliza. */
   const now = one && !over(one) ? one : null, came = useRef(0);
   const ball = working ? { icon: open ? 'close' : 'stop', label: open ? 'Fechar' : 'Parar', cls: open ? '' : ' stop', run: () => setOpen(!open) } as const
+    : now && mine(now) && counts?.(now) ? { icon: 'play', label: counts(now)!.label, cls: ' go start', run: () => counts(now)!.open() } as const
     : now && mine(now) ? { icon: 'check', label: 'Terminei', cls: ' go', run: () => setAsking(now) } as const
     // dois toques seguidos no próximo serviço não podem começar sem querer
     : now ? { icon: 'play', label: situationOf(now) === 'parado' ? 'Continuar' : 'Iniciar', cls: ' go start', run: () => { if (Date.now() - came.current < 600) return; if (now.bracal) onMark(now, 'inicio'); else onStart(now); } } as const

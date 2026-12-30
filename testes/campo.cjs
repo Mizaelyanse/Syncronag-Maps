@@ -108,6 +108,8 @@ function android({ ref, session, user }) {
       if (u.pathname.endsWith('/rpc/servico_chave')) { db.key.push(q.postDataJSON().p_chave); return say(null); }
       if (u.pathname.endsWith('/rpc/servico_entregar')) { const b = q.postDataJSON(); db.handed = b; db.sheets[b.p_folha] = b.p_pintura; return say('ok'); }
       if (over.meuSetor && u.pathname.endsWith('/pecuaria_equipe')) return say([{ usuario: id }]);
+      if (u.pathname.endsWith('/maps_plugin_items')) return say(over.linhas ?? []);
+      if (u.pathname.endsWith('/rpc/ruas_corrigir')) { (db.ruas ??= []).push(q.postDataJSON()); return say(null); }
       if (u.pathname.endsWith('/maps_items')) return say(rows);
       return say([]);
     });
@@ -355,7 +357,22 @@ function android({ ref, session, user }) {
     const sheets = Object.keys(db.sheets).length, mid = db.total; await p.locator('.sector-go').click(); await p.locator('dialog[open] .primary').click(); await p.waitForSelector('.op-going'); await walk(2000); await halt(); await sleep(2500);
     check('de volta à Lavoura: a mesma folha, sem perder um metro', db.total >= mid && Object.keys(db.sheets).length === sheets && db.got.at(-1).p_estado === 'parado', `${mid} para ${db.total} m, ${Object.keys(db.sheets).length} folhas`);
   };
-  try { await Promise.all([sectors(), dark(), offline(), asleep(), plain(), yesterday(), list(), trouble()]); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
+  /** Talhão com linhas: a pintura vai para a rua, e o operador confirma em qual está. */
+  const streets = async () => {
+    const mx = 111320 * Math.cos((12.65 * Math.PI) / 180), H = 0.004 * 110574, put = (pts) => { let t = '', x = 0, y = 0; const one = (v) => { let k = v < 0 ? -v * 2 - 1 : v * 2; for (; k > 127; k = Math.floor(k / 128)) t += String.fromCharCode((k % 128) + 128); t += String.fromCharCode(k); }; one(pts.length); for (const [a, b] of pts) { const p = Math.round(a * 100), q = Math.round(b * 100); one(p - x); one(q - y); x = p; y = q; } return Buffer.from(t, 'latin1').toString('base64'); };
+    const set = { id: 't1', o: [X, Y], em: '2026-01-01T00:00:00Z', dist: 4, pes: 0.7, angulo: 0, l: Array.from({ length: 40 }, (_, i) => ({ n: i + 1, p: put([[10 + i * 4, -H], [10 + i * 4, 0]]) })) };
+    const { p, db, start } = await phone({ linhas: [{ kind: 'rows', id: 't1', data: set, deleted: false, created_at: now, updated_at: now }] });
+    db.job.largura = 3; await p.reload(); await p.waitForSelector('.go.start'); await start();
+    // sobe pela rua 5, com o GPS a meio metro do meio
+    for (let i = 0; i < 26; i++) { await p.evaluate(([a, b]) => window.__gps(a, b), [X + (10 + 4 * 4 + 2.5) / mx, Y - (H - 10 - i * 5) / 110574]); await sleep(300); }
+    await p.locator('.rt-ask').waitFor();
+    check('rua certa: pergunta entre quais linhas ele está', /entre a linha 5 e a linha 6/.test((await p.locator('.rt-ask').innerText()).replace(/\s+/g, ' ')), await p.locator('.rt-ask').innerText()); if (process.env.FOTOS) await p.screenshot({ path: path.join(process.env.FOTOS, 'rua-certa.png') });
+    check('rua certa: conta em ruas', /de 39 ruas/.test(await p.locator('.folha').innerText()), await p.locator('.folha').innerText());
+    await p.locator('.rt-ask button', { hasText: '+' }).click(); await p.locator('.rt-ask .yes').click(); for (let i = 0; i < 20 && !db.ruas; i++) await sleep(300);
+    check('rua certa: disse que é a 6, e o servidor sabe', Object.values(db.ruas?.[0]?.p_desvios ?? {})[0] === 1, JSON.stringify(db.ruas ?? null)); check('rua certa: não pergunta de novo', !(await p.locator('.rt-ask').count()));
+    check('rua certa: o caminho do GPS vai como veio', db.total > 60, String(db.total));
+  };
+  try { await Promise.all([streets(), sectors(), dark(), offline(), asleep(), plain(), yesterday(), list(), trouble()]); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
   await browser.close();
   server.close();
   console.log(bad ? `campo: ${bad} de ${n} falharam` : `campo: ${n} verificações, tudo certo`);
