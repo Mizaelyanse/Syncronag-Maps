@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tudo o que precisa passar antes de publicar. As cinco baterias rodam ao mesmo tempo.
+# Tudo o que precisa passar antes de publicar. As seis baterias rodam ao mesmo tempo.
 # SEM_SERVIDOR=1 pula a que cria empresas "zz-" no servidor de verdade.
 set -uo pipefail; cd "$(dirname "$0")/.."
 export NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1
@@ -9,7 +9,8 @@ testes/unidade.sh & U=$!
 node testes/telas.cjs dist & T=$!
 node testes/campo.cjs dist & C=$!
 node testes/celular.cjs dist & M=$!
+node testes/mesa.cjs dist & D=$!
 S=""; [ -n "${SEM_SERVIDOR:-}" ] || { node testes/servidor.mjs & S=$!; }
-R=0; for P in $U $T $C $M $S; do wait "$P" || R=1; done
+R=0; for P in $U $T $C $M $D $S; do wait "$P" || R=1; done
 [ $R = 0 ] && echo "testes: tudo certo" || echo "testes: NÃO publicar"
 exit $R

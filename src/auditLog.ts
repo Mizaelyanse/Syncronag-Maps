@@ -22,8 +22,10 @@ export function detail(e: Entry): string {
   const a = e.antes ?? {}, b = e.depois ?? {};
   // ordem excluída: o que ela tinha continua na auditoria
   if (e.tipo === 'excluiu') return e.alvo.startsWith('OS ') ? Object.entries(a).map(([k, v]) => `${LABEL[k] ?? k}: ${show(v, k)}`).join('; ') : '';
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).map((k) => {
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k] && JSON.stringify(a[k]) !== JSON.stringify(b[k])).map((k) => {
     if (k === 'contorno') return !e.antes ? '' : e.alvo.startsWith('Local') ? 'mudou no mapa' : 'contorno redesenhado';
+    if (k === 'larguras' || k === 'largura') return 'largura do trajeto mudou';
+    if (k === 'arquivado' || k === 'arquivada') return b[k] ? 'foi para Arquivados' : 'voltou para o mapa';
     if (k === 'fora') return b[k] ? 'fora desta safra' : 'dentro desta safra';
     if (k === 'trajeto') return !a[k] ? 'trajeto criado' : !b[k] ? 'trajeto apagado' : 'trajeto alterado';
     if (!e.antes && !b[k]) return '';

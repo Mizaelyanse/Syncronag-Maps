@@ -43,7 +43,7 @@ function base64(bytes: Uint8Array): string {
 
 /** Lista de talhões, separada por fazenda quando há mais de uma. */
 export function FieldSelect({ data, value, onChange, label }: { data: Data; value: string; onChange: (id: string) => void; label: string }) {
-  const own = (farm: string) => data.fields.filter((f) => f.farmId === farm).sort((a, b) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true }))
+  const own = (farm: string) => data.fields.filter((f) => f.farmId === farm && !f.arquivado).sort((a, b) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true }))
     .map((f) => <option key={f.id} value={f.id}>Talhão {f.number}{f.name && `, ${f.name}`}</option>);
   return (
     <select aria-label={label} value={data.fields.some((f) => f.id === value) ? value : ''} onChange={(e) => { if (e.target.value) onChange(e.target.value); }}>

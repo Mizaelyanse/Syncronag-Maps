@@ -1,10 +1,10 @@
 import { withoutSeason } from './presence';
 import { useState } from 'react';
 import { Modal } from './Access';
-import { More } from './More';
+import { mainFarm } from './archive';
 import { formatHa, hectares } from './geo';
 import { isPerennial } from './planting';
-import { uid, type Crop, type Data } from './types';
+import { uid, type Crop, type Data, type Farm } from './types';
 
 type Props = {
   /** Plugin Pecuária ativo: aqui também entram os currais. */
@@ -16,12 +16,15 @@ type Props = {
   onNewFarm: () => void;
   onOpenFarm: (id: string) => void;
   onDeleteFarm: (id: string) => void;
+  /** Fazendas que saíram do mapa com o histórico guardado. */
+  archived: Farm[];
+  onRestore: (id: string) => void;
   onClose: () => void;
 };
 const TABS = { farms: 'Fazendas', seasons: 'Safras', crops: 'Culturas' };
 
 /** Propriedades: fazendas, safras e culturas. O nome da fazenda não muda depois de criado. */
-export function Registry({ herd, data, recorded, change, onNewFarm, onOpenFarm, onDeleteFarm, onClose }: Props) {
+export function Registry({ herd, data, recorded, change, onNewFarm, onOpenFarm, onDeleteFarm, archived, onRestore, onClose }: Props) {
   const [tab, setTab] = useState<keyof typeof TABS>('farms');
   const [note, setNote] = useState('');
   const used = (test: (cropId: string | undefined, seasonId: string) => boolean) => Object.entries(data.plantings).some(([k, p]) => p.cropId && test(p.cropId, k.split('|')[1]));
@@ -45,8 +48,9 @@ export function Registry({ herd, data, recorded, change, onNewFarm, onOpenFarm, 
         {tab === 'farms' && <>
           <ul>{data.farms.map((f) => {
             const own = data.fields.filter((x) => x.farmId === f.id), pen = f.tipo === 'curral', spots = data.places.filter((p) => p.farmId === f.id).length;
-            return <li key={f.id}><div><b>{f.name}</b><span>{pen ? `Curral, ${spots} ${spots === 1 ? 'área ou ponto' : 'áreas e pontos'}` : `${own.length} ${own.length === 1 ? 'talhão' : 'talhões'}, ${formatHa(own.reduce((s, x) => s + hectares(x.geometry), 0))}`}</span></div><button onClick={() => onOpenFarm(f.id)}>Abrir no mapa</button><More of={f.name} items={[{ label: 'Excluir', danger: true, disabled: !pen && data.farms.filter((x) => x.tipo !== 'curral').length < 2, run: () => onDeleteFarm(f.id) }]} /></li>;
+            return <li key={f.id}><div><b>{f.name}</b><span>{pen ? `Curral, ${spots} ${spots === 1 ? 'área ou ponto' : 'áreas e pontos'}` : `${own.length} ${own.length === 1 ? 'talhão' : 'talhões'}, ${formatHa(own.reduce((s, x) => s + hectares(x.geometry), 0))}`}</span></div><button onClick={() => onOpenFarm(f.id)}>Abrir no mapa</button>{f.id === mainFarm(data) ? <span className="main-farm" title="É a fazenda do contrato: não pode ser excluída">Principal</span> : <button className="danger" disabled={!pen && data.farms.filter((x) => x.tipo !== 'curral').length < 2} onClick={() => onDeleteFarm(f.id)}>Excluir</button>}</li>;
           })}</ul>
+          {archived.length > 0 && <><h3>Arquivadas</h3><ul>{archived.map((f) => <li key={f.id}><div><b>{f.name}</b><span>Com tudo guardado</span></div><button onClick={() => onRestore(f.id)}>Trazer de volta</button></li>)}</ul></>}
           <button onClick={onNewFarm}>{herd ? 'Nova fazenda ou curral' : 'Nova fazenda'}</button>
         </>}
         {tab === 'seasons' && <>

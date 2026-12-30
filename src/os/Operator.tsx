@@ -1,13 +1,14 @@
 import { Modal } from '../Access';
 import { Icon } from '../Icon';
-import type { User } from '../session';
+import { roleOf, type User } from '../session';
 
 /** Tudo o que o operador tem no lugar do menu: a conta dele. */
-export function OperatorAccount({ user, onProfile, onPassword, onForgot, onNotices, onExit, onClose }: { user: User; onProfile: () => void; onPassword: () => void; onForgot: () => void; onNotices: () => void; onExit: () => void; onClose: () => void }) {
+/** Tocar no próprio nome abre esta janela, igual para Escritório, chefia e operador, no celular e no computador. O visitante tem a barra dele. */
+export function OperatorAccount({ user, where, onWhere, onProfile, onPassword, onForgot, onNotices, onExit, onClose }: { user: User; /** Fazenda e safra abertas agora. */ where: string; onWhere: () => void; onProfile: () => void; onPassword: () => void; onForgot: () => void; onNotices: () => void; onExit: () => void; onClose: () => void }) {
   return (
     <Modal title={user.nome} onClose={onClose}>
-      <p>{user.empresaNome}, operador</p>
-      <div className="op-account"><button onClick={onProfile}><Icon name="user" />Mudar nome ou usuário</button><button onClick={onPassword}><Icon name="key" />Trocar senha</button><button onClick={onForgot}><Icon name="lock" />Esqueci a senha atual</button><button onClick={onNotices}><Icon name="bell" />Notificações</button><button onClick={onExit}><Icon name="exit" />Sair</button></div>
+      <p>{user.empresaNome}, {roleOf(user)}</p>
+      <div className="op-account"><button className="where" onClick={onWhere}><Icon name="map" /><span>Trocar fazenda ou safra<small>{where}</small></span></button><button onClick={onProfile}><Icon name="user" />Mudar nome ou usuário</button><button onClick={onPassword}><Icon name="key" />Trocar senha</button><button onClick={onForgot}><Icon name="lock" />Esqueci a senha atual</button><button onClick={onNotices}><Icon name="bell" />Notificações</button><button onClick={onExit}><Icon name="exit" />Sair</button></div>
       <div className="row"><button onClick={onClose}>Fechar</button></div>
     </Modal>
   );

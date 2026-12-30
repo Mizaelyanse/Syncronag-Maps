@@ -1,0 +1,282 @@
+// O computador do Escritório e do administrador: pasta em planilha, busca, conta, especiais, arquivar e desfazer.
+// O servidor é de mentira. node testes/mesa.cjs [pasta do site] ; FOTOS=pasta guarda as telas
+const { chromium, devices } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const root = path.resolve(process.argv[2] ?? path.join(__dirname, '../dist')), FOTOS = process.env.FOTOS, SO = process.env.SO;
+const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
+const server = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TYPE[path.extname(f)] ?? 'application/octet-stream' }); r.end(e ? '' : d); }); });
+const REF = fs.readFileSync(path.join(__dirname, '../.env.production'), 'utf8').match(/https:\/\/([^.]+)\.supabase/)[1];
+let bad = 0, n = 0;
+const check = (name, ok, extra = '') => { n++; if (!ok) { bad++; console.log('FALHOU mesa:', name, extra); } };
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const PLUGINS = ['trajeto', 'locais', 'solo', 'tv', 'ordens', 'estoque', 'servico', 'toneis', 'pecuaria'], uid = (k) => `22222222-2222-4222-8222-${String(k).padStart(12, '0')}`;
+const ROLES = {
+  editor: { nome: 'Marcos Lima', papel: 'EDITOR', funcao: 'EDITOR', editaMapa: true }, adm: { nome: 'Ana Prado', papel: 'ADM', funcao: 'ADM', editaMapa: false },
+  operador: { nome: 'João Reis', papel: 'TECNICO', funcao: 'OPERADOR', editaMapa: false }, visitante: { nome: 'Paulo Reis', papel: 'TECNICO', funcao: 'VISITANTE', editaMapa: false, venceEm: new Date(Date.now() + 9e7).toISOString() },
+};
+/** Vaivém de trator, no formato de src/servico/stroke.ts. */
+const paint = (w, h, step, upTo) => {
+  const bytes = [], put = (v) => { let k = v < 0 ? -v * 2 - 1 : v * 2; for (; k > 127; k = Math.floor(k / 128)) bytes.push((k % 128) + 128); bytes.push(k); };
+  const pts = []; for (let x = step / 2, i = 0; x < w * upTo; x += step, i++) pts.push(...(i % 2 ? [[x, h - 4], [x, 4]] : [[x, 4], [x, h - 4]]));
+  put(pts.length); let a = 0, b = 0; for (const [x, y] of pts) { const p = Math.round(x * 10), q = Math.round(y * 10); put(p - a); put(q - b); a = p; b = q; }
+  return `L|${Buffer.from(bytes).toString('base64')}|`;
+};
+
+(async () => {
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${server.address().port}/`, browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const id = '11111111-1111-4111-8111-111111111111', now = new Date().toISOString(), exp = Math.floor(Date.now() / 1000) + 3600;
+  const X = -55.73, Y = -12.65, box = (x, y, w = 0.003, h = 0.0024) => ({ type: 'Polygon', coordinates: [[[X + x, Y - y], [X + x + w, Y - y], [X + x + w, Y - y - h], [X + x, Y - y - h], [X + x, Y - y]]] });
+  const items = () => [['farms', 'f1', { id: 'f1', name: 'Fazenda Teste', route: [[[X - 0.0003, Y + 0.0002], [X + 0.0066, Y + 0.0002]], [[X + 0.0015, Y + 0.0002], [X + 0.0015, Y - 0.0056]]] }], ['farms', 'f2', { id: 'f2', name: 'Sítio Novo' }], ['seasons', 's1', { id: 's1', name: 'Safra 2026/27' }],
+    ['crops', 'c1', { id: 'c1', name: 'Café', color: '#814937', unit: 'sc/ha' }], ['crops', 'c2', { id: 'c2', name: 'Cana-de-açúcar', color: '#4bb99e', unit: 't/ha' }],
+    ...[['t1', 'CA20', 0, 0, 'c1'], ['t2', '2', 0.0032, 0, 'c2'], ['t3', '3', 0, 0.0026, 'c2'], ['t4', '4', 0.0032, 0.0026, 'c1']].flatMap(([i, number, x, y, cropId]) => [['fields', i, { id: i, farmId: 'f1', number, name: '', soil: '', geometry: box(x, y) }], ['plantings', `${i}|s1`, { cropId }]])]
+    .map(([kind, i, data]) => ({ kind, id: i, data, deleted: false, created_at: now, updated_at: now }));
+  const mx = 111320 * Math.cos((12.65 * Math.PI) / 180), W = 0.003 * mx, H = 0.0024 * 110574;
+  const JOBS = [['Calagem', 'preparo', 12, 1, '2026-09-18'], ['Adubação de cobertura', 'adubacao', 14, 1, '2026-10-21'], ['Pulverização', 'pulverizacao', 16, 0.96, '2026-11-06'], ['Pulverização', 'pulverizacao', 16, 0.68, '2026-12-10'], ['Roçada', null, 0, 0, '2026-11-25']];
+  const orders = JOBS.map(([tipo, , , , data], k) => ({ id: uid(k + 1), campo: 't1', safra: 's1', numero: `2462${10 + k}`, tipo, data, inicio: '07:00', fim: '11:00', area: 8, aberta: false, data_final: null, horas: 3.5 + k, funcionario: uid(90), funcionario_nome: k % 2 ? 'João Reis' : 'Pedro Dias', maquina: k < 4 ? uid(91) : null, maquina_nome: k < 4 ? 'Trator azul' : '', implemento: null, implemento_nome: '', hor_inicial: k < 4 ? 100 + k * 10 : null, hor_final: k < 4 ? 104 + k * 10 : null, diesel_gasto: k < 4 ? 20 + k * 4 : null, abastecido: null, tanque: null, diesel_preco: null, observacao: k === 3 ? 'Choveu. Falta a parte da direita' : '', por_nome: 'Marcos', bracal: k === 4 || null, prioridade: null, equipe: null, local: null, missao: null, enviada_em: now, exclusao: null, ordens_produtos: k === 2 || k === 3 ? [{ item: uid(92), nome: 'Fungicida', unidade: 'L', quantidade: 3 }] : [], ordens_custos: { mao_obra: 77 + k, diesel: 122, produtos: k * 90 } }))
+    .concat([{ id: uid(20), campo: 't4', safra: 's1', numero: '246230', tipo: 'Pulverização', data: '2026-12-28', inicio: '07:00', fim: '07:00', area: 8, aberta: true, data_final: null, horas: null, funcionario: uid(90), funcionario_nome: 'João Reis', maquina: uid(91), maquina_nome: 'Trator azul', implemento: null, implemento_nome: '', hor_inicial: 150, hor_final: 150, diesel_gasto: null, abastecido: null, tanque: null, diesel_preco: null, observacao: '', por_nome: 'Marcos', bracal: null, prioridade: 1, equipe: null, local: null, missao: {}, enviada_em: now, exclusao: null, ordens_produtos: [], ordens_custos: null }]);
+  const services = JOBS.slice(0, 4).map(([nome, tipo, largura, feito, dia], k) => ({ id: uid(k + 40), campo: 't1', safra: 's1', tipo, cultura: null, largura, dia, status: 'feito', feito: Math.round(feito * 100), operador: id, ordem: uid(k + 1), nome, recado: null, bracal: null, prioridade: null, equipe: null, local: null, fazendo: null, pediu: null, devolvido: null, criado_em: `${dia}T10:00:00Z`, inicio_em: `${dia}T11:00:00Z`, fim_em: `${dia}T15:00:00Z`, mudou_em: `${dia}T15:00:00Z` }));
+  const soil = [{ id: uid(70), laudo: uid(71), campo: 't1', safra: 's1', data: '2026-09-05', laboratorio: 'Laboratório Teste', descricao: 'CA20', de: 0, ate: 20, cultura: 'Café', valores: { ph: 5.4, v: 58 }, abaixo: [] }];
+  const session = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated', aal: 'aal1', session_id: id })}.x`, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id, aud: 'authenticated', email: 'teste@zz', app_metadata: {}, user_metadata: {}, created_at: now } };
+
+  const open = async (role, { phone = false, extra = {} } = {}) => {
+    const user = { id, empresa: 'zz-mesa', empresaNome: 'Fazenda Teste', login: role, trocarSenha: false, aceitarTermos: false, plugins: PLUGINS, ...ROLES[role] }, db = { items: items(), calls: [], ...extra };
+    const ctx = await browser.newContext({ ...(phone ? { ...devices['Pixel 7'], deviceScaleFactor: FOTOS ? 2 : 1 } : { viewport: { width: 1366, height: 768 } }), locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block', acceptDownloads: true }), p = await ctx.newPage();
+    p.setDefaultTimeout(12000);
+    p.on('pageerror', (e) => check(`${role} sem erro na página`, false, e.message));
+    await p.routeWebSocket(/realtime/, (w) => w.close());
+    await p.route(/supabase\.co/, (r) => {
+      const q = r.request(), u = new URL(q.url()), head = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+      if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: head });
+      const say = (v, status = 200) => r.fulfill({ status, headers: { ...head, 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify(v) }), at = u.pathname.replace(/.*\/v1\//, ''), one = /object\+json/.test(q.headers().accept ?? '');
+      if (q.method() !== 'GET') db.calls.push({ at, body: q.postDataJSON?.() });
+      const answer = extra.route?.(at, q, u);
+      if (answer !== undefined) return say(answer);
+      if (at === 'rpc/meu_perfil') return say(user);
+      if (at === 'auth/v1/user' || at === 'user') return say(session.user);
+      if (at === 'maps_items' && q.method() !== 'GET') { for (const b of [q.postDataJSON()].flat()) { db.items = db.items.filter((i) => !(i.kind === b.kind && i.id === b.id)); db.items.push({ ...b, deleted: !!b.deleted, created_at: now, updated_at: new Date().toISOString() }); } return say([]); }
+      if (at === 'maps_items') return say(db.items);
+      if (at === 'ordens') return say(orders);
+      if (at === 'servicos') { const l = /contorno/.test(u.search) ? services.map((s) => ({ id: s.id, contorno: box(0, 0) })) : services, of = (u.searchParams.get('id') ?? '').replace('eq.', ''); return say(one ? l.find((s) => s.id === of) : l); }
+      if (at === 'servicos_pintura') return say(services.map((s, k) => ({ servico: s.id, por: id, pintura: paint(W, H, JOBS[k][2], JOBS[k][3]) })).filter((x) => u.search.includes(x.servico)));
+      if (at === 'solo_amostras') return say(soil);
+      return say(one ? null : []);
+    });
+    await p.route(/arcgis|esri|versao\.json/i, (r) => r.abort());
+    await p.addInitScript(({ ref, session, user }) => { if (localStorage.getItem('syncronag-maps:user')) return; localStorage.setItem('syncronag-maps:user', JSON.stringify(user)); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(session)); localStorage.setItem('syncronag-maps:avisos-depois', String(Date.now() + 9e9)); localStorage.setItem('syncronag-maps:fundo', '"branco"'); }, { ref: REF, session, user });
+    await p.goto(url);
+    await p.locator('.map-canvas canvas').first().waitFor();
+    await sleep(500);
+    p.db = db;
+    p.foto = async (nome) => { if (FOTOS) { await sleep(350); await p.screenshot({ path: path.join(FOTOS, `${nome}.png`) }); } };
+    return p;
+  };
+  const text = async (p, q) => (await p.locator(q).allInnerTexts()).join(' ').replace(/\s+/g, ' ');
+  const menu = async (p, name) => { await p.click('.burger'); await p.locator('.side button', { hasText: name }).first().click(); };
+
+  const tests = {
+    pasta: async () => {
+      const p = await open('adm');
+      await menu(p, 'Ordens de serviço');
+      const page = p.locator('dialog[open]');
+      check('ordens: só pastas e busca', (await page.locator('.tabs').count()) === 0 && (await page.locator('#os-search').count()) === 1 && (await page.locator('.blue-folders button').count()) >= 4);
+      await p.foto('ordens');
+      await page.locator('#os-search').fill('246213');
+      check('busca acha pelo número da OS', /246213/.test(await text(p, '.os-found')));
+      await page.locator('#os-search').fill('ca20');
+      check('busca acha pelo talhão', (await page.locator('.blue-folders button').count()) === 1);
+      await page.locator('.blue-folders button').first().click();
+      await p.locator('.fs-grid tbody tr').first().waitFor();
+      check('pasta: uma linha por registro, com o solo', (await p.locator('.fs-grid tbody tr').count()) === 6, `${await p.locator('.fs-grid tbody tr').count()}`);
+      check('pasta: total embaixo', /6 linhas/.test(await text(p, '.fs-grid tfoot')));
+      const tabs = (await text(p, '.fs-tabs')).replace(/([a-z])(\d)/g, '$1 $2'); for (const x of ['Tudo 6', 'Ordens 5', 'Mapas 4', 'Custos', 'Solo 1']) check(`pasta: aba ${x}`, tabs.includes(x), tabs);
+      await p.locator('.fs-grid tbody tr', { hasText: '246213' }).click();
+      await p.locator('.fs-side .os-sketch').waitFor();
+      check('clicou na linha: mapa e quanto falta', /Pintado, 68%/.test(await text(p, '.fs-side')) && /Falta, 32%/.test(await text(p, '.fs-side')), await text(p, '.fs-side'));
+      await p.foto('pasta-tudo');
+      await p.locator('.fs-switch button', { hasText: 'Trajeto' }).click();
+      check('troca para o trajeto', (await p.locator('.fs-side .os-sketch circle').count()) >= 2);
+      await p.locator('.fs-filter select').selectOption('Pulverização');
+      check('filtro por serviço', (await p.locator('.fs-grid tbody tr').count()) === 2);
+      const [file] = await Promise.all([p.waitForEvent('download'), p.locator('.excel').click()]), csv = fs.readFileSync(await file.path(), 'utf8');
+      check('baixa no Excel o que está filtrado', csv.startsWith('\ufeff') && csv.split('\r\n').length === 3 && /246213/.test(csv), csv.slice(0, 200));
+      await p.locator('.fs-tabs button', { hasText: 'Mapas' }).click();
+      await p.locator('.fs-maps .os-sketch').nth(3).waitFor();
+      await p.foto('pasta-mapas');
+      await p.locator('.fs-tabs button', { hasText: 'Custos' }).click();
+      check('custos mês a mês', /Mão de obra/.test(await text(p, '.fs-costs')) && /Total/.test(await text(p, '.fs-costs')));
+      await p.foto('pasta-custos');
+    },
+    escritorio: async () => {
+      const p = await open('editor');
+      await menu(p, 'Histórico de OS');
+      await p.locator('.blue-folders button', { hasText: 'CA20' }).click();
+      check('Escritório não vê custo na pasta', !/Custo/.test(await text(p, '.fs-grid thead')));
+      await p.locator('.fs-grid tbody tr', { hasText: '246211' }).click();
+      check('Escritório pede para apagar com o botão escrito', await p.locator('.fs-side button', { hasText: 'Apagar esta OS' }).isVisible());
+      await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+    },
+    conta: async () => {
+      for (const role of ['editor', 'adm', 'operador']) {
+        const p = await open(role, { phone: true });
+        await p.click('.op-who');
+        const t = await text(p, 'dialog[open]');
+        check(`${role}: tocar no nome abre a mesma janela`, ['Trocar fazenda ou safra', 'Mudar nome ou usuário', 'Trocar senha', 'Esqueci a senha atual', 'Notificações', 'Sair'].every((x) => t.includes(x)), t);
+        await p.locator('dialog[open] .where').click();
+        await p.locator('dialog[open] button', { hasText: 'Sítio Novo' }).click();
+        check(`${role}: troca de fazenda`, /Sítio Novo/.test(await text(p, '.op-who')));
+        if (role === 'editor') { check('Escritório: televisão verde no lugar da prancheta', (await p.locator('.live-tv').count()) === 1); await p.foto('celular-escritorio'); }
+        await p.context().close();
+      }
+      const p = await open('editor');
+      await p.click('.burger'); await p.locator('.side-name').click();
+      check('no computador, o nome abre a mesma janela', /Trocar fazenda ou safra/.test(await text(p, 'dialog[open]')));
+      await p.foto('conta-computador');
+    },
+    planilha: async () => {
+      const p = await open('adm', { phone: true });
+      await p.locator('.op-nav button', { hasText: 'Ordens' }).click();
+      await p.locator('.blue-folders button', { hasText: 'CA20' }).click();
+      await p.locator('.fs-grid tbody tr').first().waitFor();
+      const left = await p.evaluate(() => { const g = document.querySelector('.fs-grid'); g.scrollLeft = 400; const c = g.querySelector('tbody .k-what').getBoundingClientRect(); return Math.round(c.left - g.getBoundingClientRect().left); });
+      check('celular: "O que foi" fica parado ao arrastar', left === 0, `${left}`);
+      await p.foto('celular-pasta');
+      await p.locator('.fs-grid tbody tr', { hasText: '246213' }).first().click();
+      await p.locator('dialog[open] .os-sketch').waitFor();
+      check('celular: tocou na linha, abre o mapa pintado', /Pintado, 68%/.test(await text(p, 'dialog[open] .fs-map')));
+      await p.foto('celular-linha');
+    },
+    desfazer: async () => {
+      const p = await open('editor'), pick = async (n) => { await p.locator('.list button', { hasText: n }).first().click(); };
+      await pick('CA20');
+      await p.locator('aside label', { hasText: 'Cultura' }).locator('select').selectOption('c2');
+      await p.locator('.tools button', { hasText: 'Desfazer' }).click();
+      check('desfazer diz o que voltou', /Desfeito: Cultura do talhão CA20\. Voltou para Café/.test(await text(p, '.toast')), await text(p, '.toast'));
+      await p.locator('.toast button', { hasText: 'Refazer' }).click();
+      check('refazer devolve', /Refeito: Cultura do talhão CA20/.test(await text(p, '.toast')));
+      await sleep(1700);
+      await p.reload();
+      await p.locator('.map-canvas canvas').first().waitFor();
+      check('depois de recarregar, continua podendo desfazer', await p.locator('.tools button', { hasText: 'Desfazer' }).isEnabled());
+      const b = await p.locator('.tools button', { hasText: 'Desfazer' }).boundingBox();
+      await p.mouse.move(b.x + 20, b.y + 10); await p.mouse.down(); await sleep(700); await p.mouse.up();
+      check('segurando, mostra as últimas', /1\. Cultura do talhão CA20/.test(await text(p, 'dialog[open]')));
+      await p.foto('desfazer');
+      await p.locator('.steps button').first().click();
+      await pick('CA20');
+      check('voltou para Café', (await p.locator('aside label', { hasText: 'Cultura' }).locator('select').inputValue()) === 'c1');
+      await p.click('.tools >> text=Desenhar');
+      const m = await p.locator('.map-canvas').boundingBox(), at = (x, y) => p.mouse.click(m.x + x, m.y + y);
+      for (const [x, y] of [[300, 90], [460, 90], [460, 190]]) { await at(x, y); await sleep(400); }
+      await p.foto('ponto');
+      await p.locator('.tools button', { hasText: 'Desfazer' }).click();
+      check('desenhando, desfaz o ponto', await p.locator('.help button', { hasText: 'Salvar polígono' }).isDisabled());
+      await p.locator('.tools button', { hasText: 'Refazer' }).click();
+      check('e refaz o ponto', await p.locator('.help button', { hasText: 'Salvar polígono' }).isEnabled());
+      await p.locator('.help button', { hasText: 'Cancelar' }).click();
+    },
+    arquivar: async () => {
+      const p = await open('editor');
+      await p.locator('.list button', { hasText: 'CA20' }).first().click();
+      await p.locator('aside button.danger', { hasText: /excluir/i }).click();
+      check('com histórico, a pergunta é arquivar', /Arquivar o talhão CA20/.test(await text(p, 'dialog[open]')) && /5 ordens de serviço/.test(await text(p, 'dialog[open]')), await text(p, 'dialog[open]'));
+      await p.foto('arquivar');
+      await p.locator('dialog[open] button', { hasText: /^Arquivar$/ }).click();
+      check('sai do mapa e entra em Arquivados', /Arquivados/.test(await text(p, 'aside')) && /em 3 talhões/.test(await text(p, 'aside')));
+      await p.locator('.kept-list button', { hasText: 'Abrir' }).click();
+      await p.locator('.fs-grid tbody tr').first().waitFor();
+      check('a pasta do arquivado continua com tudo', /Talhão CA20/.test(await text(p, '.fs-head')) && (await p.locator('.fs-grid tbody tr').count()) === 6);
+      await p.locator('dialog[open] header button').first().click();
+      await p.setInputFiles('input[type=file]', { name: 'x.geojson', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'CA20' }, geometry: box(0.0001, 0) }, { type: 'Feature', properties: { name: '2' }, geometry: box(0.0033, 0) }, { type: 'Feature', properties: { name: '9' }, geometry: box(0.0066, 0) }] })) });
+      await p.locator('.import-list').waitFor();
+      check('importar o que já existe pergunta antes', /2 talhões do arquivo já existem/.test(await text(p, 'dialog[open]')) && /Outro talhão do arquivo é novo/.test(await text(p, 'dialog[open]')), await text(p, 'dialog[open]'));
+      await p.foto('importar');
+      await p.locator('dialog[open] button.primary', { hasText: 'Importar' }).click();
+      check('atualizou o contorno sem dobrar', /1 talhão novo e 2 contornos atualizados/.test(await text(p, '.toast')) && /em 5 talhões/.test(await text(p, 'aside')), await text(p, '.toast'));
+      check('o arquivado voltou com o número dele', !/Arquivados/.test(await text(p, 'aside')));
+      await p.locator('.list button', { hasText: /^9/ }).first().click();
+      await p.locator('aside button.danger', { hasText: /excluir/i }).click();
+      check('sem histórico, pode excluir', /Excluir o talhão 9/.test(await text(p, 'dialog[open]')));
+      await p.locator('dialog[open] button', { hasText: 'Cancelar' }).click();
+      for (let i = 0; i < 40 && !p.db.items.some((x) => x.kind === 'fields' && x.data.number === '9'); i++) await sleep(250);
+      const sent = p.db.items.filter((i) => i.kind === 'fields');
+      check('o servidor recebeu o mesmo talhão, com o desenho novo', sent.filter((i) => i.data.number === 'CA20' && !i.deleted).length === 1 && sent.find((i) => i.id === 't1').data.geometry.coordinates[0][0][0] > X, JSON.stringify(sent.map((i) => [i.id, i.data.number, i.deleted])));
+    },
+    especiais: async () => {
+      const p = await open('editor');
+      await p.click('.tools >> text=Especiais');
+      const names = await p.locator('.picker li').allInnerTexts();
+      check('Especiais abre nas áreas, com a divisa primeiro', /Divisa da propriedade/.test(names[0]) && names.length === 6, names.join());
+      check('área especial fica à esquerda', /^Uma área especial/.test((await text(p, '.picker .switch')).trim()));
+      await p.foto('especiais');
+      await p.locator('.picker .switch button', { hasText: 'Um ponto' }).click();
+      check('ponto não oferece divisa', !/Divisa/.test(await text(p, '.picker ul')) && /Sede/.test(await text(p, '.picker ul')));
+      await p.locator('.picker .switch button').first().click();
+      await p.locator('.picker li button', { hasText: 'Divisa' }).click();
+      await p.setInputFiles('dialog[open] input[type=file]', { name: 'car.kml', mimeType: 'text/xml', buffer: Buffer.from(`<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${[['Reserva legal', box(0, 0)], ['Área do imóvel', box(-0.0008, -0.0008, 0.0082, 0.0074)]].map(([n, g]) => `<Placemark><name>${n}</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${g.coordinates[0].map((c) => c.join(',')).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}</Document></kml>`) });
+      await p.locator('.edge-pick').first().waitFor();
+      check('arquivo com mais de um contorno pergunta, com a maior primeiro', /Qual destas é a divisa/.test(await text(p, 'dialog[open]')) && /Área do imóvel\s*Parece esta/.test(await text(p, 'dialog[open]')), await text(p, 'dialog[open]'));
+      await p.locator('.edge-pick').first().click();
+      check('confere antes de salvar', /É esta a divisa/.test(await text(p, 'dialog[open]')) && (await p.locator('.edge-view').count()) === 1);
+      await p.foto('divisa-conferir');
+      await p.locator('dialog[open] button', { hasText: 'Salvar divisa' }).click();
+      await sleep(1500);
+      check('a divisa não vira talhão nem soma área', /34,7 ha em 4 talhões/.test(await text(p, 'aside')) && /Divisa da propriedade/.test(await text(p, '.spots')) && !/ha/.test(await text(p, '.spots')), await text(p, '.spots'));
+      await p.foto('divisa-mapa');
+      const m = await p.locator('.map-canvas').boundingBox();
+      await p.mouse.click(m.x + m.width * 0.42, m.y + m.height * 0.36);
+      await sleep(300);
+      check('o clique passa para o talhão', /Talhão CA20/.test(await text(p, 'aside h2')), await text(p, 'aside h2'));
+    },
+    largura: async () => {
+      const p = await open('editor');
+      await sleep(900);
+      const m = await p.locator('.map-canvas').boundingBox();
+      // a linha de cima corre logo acima dos talhões
+for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++) { await sleep(700); await p.click('.tools >> text=Enquadrar'); await sleep(1300); for (let y = 66; y < 130 && !(await p.locator('.road-form').count()); y += 8) { await p.mouse.click(m.x + m.width * 0.3, m.y + y); await sleep(420); } }
+      check('tocar na linha abre a largura', (await p.locator('.road-form').count()) === 1 && /a linha inteira/.test(await text(p, '.road-form')));
+      check('começa em 4 metros', (await p.locator('.road-width input').inputValue()) === '4');
+      await p.foto('largura');
+      await p.locator('.road-width input').fill('0');
+      check('largura impossível não salva', await p.locator('.road-form button.primary').isDisabled());
+      await p.locator('.road-width input').fill('6,5');
+      await p.locator('.road-form button.primary').click();
+      check('salvou só esta linha', /Largura desta linha: 6,5 m/.test(await text(p, '.toast')));
+      for (let i = 0; i < 40 && !p.db.calls.some((c) => JSON.stringify(c.body ?? '').includes('larguras')); i++) await sleep(250);
+      const f = p.db.items.find((i) => i.kind === 'farms' && i.id === 'f1') ?? {}, sent = p.db.calls.filter((c) => JSON.stringify(c.body ?? '').includes('larguras'));
+      check('o servidor recebeu a largura', sent.length > 0 && JSON.stringify(sent[0].body).includes('6.5'), JSON.stringify(f).slice(0, 200));
+    },
+    aovivo: async () => {
+      const live = (role) => ({ phone: true, extra: { route: (at, q, u) => (at === 'servicos' && !/contorno/.test(u.search) ? ['t1', 't4'].map((campo, k) => ({ ...services[k], id: uid(k + 40), campo, status: 'andando', feito: 40 + k * 20, fim_em: null, inicio_em: now, mudou_em: now, ordem: null })) : undefined) } });
+      for (const role of ['editor', 'adm']) {
+        const p = await open(role, live(role));
+        await p.evaluate(() => localStorage.setItem('syncronag-maps:modo-sol-campo', 'false'));
+        await p.reload();
+        await p.locator('.map-canvas canvas').first().waitFor(); await sleep(900);
+        if (role === 'editor') { check('televisão mostra quantas máquinas', /2/.test(await text(p, '.live-tv'))); await p.click('.live-tv'); } else await p.click('.op-go');
+        await p.locator('.live-bar').waitFor();
+        await p.foto(`aovivo-${role}`);
+        check(`${role}: barra do ao vivo com as duas máquinas`, /CA20/.test(await text(p, '.live-bar')) && /4/.test(await text(p, '.live-bar')));
+        await p.context().close();
+      }
+    },
+    clara: async () => {
+      const p = await open('editor'), lum = (q) => p.evaluate((q) => { const c = getComputedStyle(document.querySelector(q)).backgroundColor.match(/\d+/g).map(Number); return (c[0] + c[1] + c[2]) / 3; }, q);
+      check('escura: barras escuras', (await lum('header')) < 80 && (await lum('.tools')) < 80);
+      await menu(p, 'Tela clara');
+      await sleep(200);
+      check('clara: barra de cima, ferramentas e lado claros', (await lum('header')) > 200 && (await lum('.tools')) > 200 && (await lum('aside')) > 200, `${await lum('header')} ${await lum('.tools')}`);
+      await p.foto('clara');
+      await menu(p, 'Histórico de OS');
+      await p.locator('.blue-folders button', { hasText: 'CA20' }).click();
+      await p.locator('.fs-grid tbody tr').nth(2).click();
+      check('clara: planilha clara', (await lum('.fs-grid thead th')) > 200);
+      await p.foto('clara-pasta');
+    },
+  };
+  await Promise.all(Object.entries(tests).filter(([k]) => !SO || SO.split(',').includes(k)).map(([k, f]) => f().catch((e) => check(k, false, e.message.split('\n').slice(0, 4).join(' ')))));
+  await browser.close();
+  server.close();
+  console.log(bad ? `mesa: ${bad} de ${n} falharam` : `mesa: ${n} verificações, tudo certo`);
+  process.exit(bad ? 1 : 0);
+})();

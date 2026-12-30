@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export type MoreItem = { label: string; run: () => void; danger?: boolean; disabled?: boolean } | false | null | undefined | '';
-/** O que não é do dia a dia fica aqui: três pontinhos, ou um botão com texto, que abrem a lista. */
-export function More({ items, of, label, disabled }: { items: MoreItem[]; /** De que é, para quem usa leitor de tela. */ of: string; /** Texto no lugar dos três pontinhos. */ label?: string; disabled?: boolean }) {
+/** Os botões ficam escritos na própria linha: ninguém procura Excluir atrás de três pontinhos. Com `label`, quando são muitos, um botão com texto abre a lista. */
+export function More({ items, of, label, disabled }: { items: MoreItem[]; /** De que é, para quem usa leitor de tela. */ of: string; /** Um botão só, que abre a lista. */ label?: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false), button = useRef<HTMLButtonElement>(null), list = items.filter((i): i is Exclude<MoreItem, false | null | undefined | ''> => !!i);
   if (!list.length) return null;
-  return <><button ref={button} type="button" className={label ? 'row-more-text' : 'row-more'} aria-haspopup="menu" aria-expanded={open} aria-label={label ? undefined : `Mais opções: ${of}`} disabled={disabled} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>{label ?? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12v0 M12 12v0 M19 12v0" /></svg>}</button>
+  if (!label) return <span className="row-acts" role="group" aria-label={`Opções: ${of}`}>{list.map((i) => <button key={i.label} type="button" className={i.danger ? 'danger' : undefined} disabled={disabled || i.disabled} onClick={(e) => { e.stopPropagation(); i.run(); }}>{i.label}</button>)}</span>;
+  return <><button ref={button} type="button" className="row-more-text" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>{label}</button>
     {open && <List anchor={button.current!} of={of} list={list} onClose={() => { setOpen(false); button.current?.focus(); }} />}</>;
 }
 function List({ anchor, of, list, onClose }: { anchor: HTMLElement; of: string; list: Exclude<MoreItem, false | null | undefined | ''>[]; onClose: () => void }) {

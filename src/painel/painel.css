@@ -38,4 +38,4 @@
 .silo-text .crop { color: #f0a24a !important; font-weight: 700; }
 .from-links { justify-content: flex-start; flex-wrap: wrap; gap: 4px 22px; margin-top: 4px; } .from-links button { padding: 6px 0; border: 0; background: none; color: var(--link); font-weight: 600; }
 .tank-form label.check { display: flex; align-items: center; gap: 10px; }
-@media (min-width: 761px) { .live-bar.leave { left: 112px; } }
+@media (min-width: 761px) { .live-bar.with-exit { left: 112px; } }

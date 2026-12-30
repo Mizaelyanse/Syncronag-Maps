@@ -66,10 +66,10 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     await p.click('text=Desenhar mesmo assim');
     check('ferramenta de trajeto', await p.locator('.help >> text=Salvar trajeto').isVisible());
     await p.click('.help >> text=Cancelar');
-    await p.click('.tools >> text=Locais');
+    await p.click('.tools >> text=Especiais');
     check('escolher local', (await p.locator('dialog button').count()) > 8);
     await p.click('dialog >> text=Uma área especial');
-    check('áreas especiais', (await p.locator('.picker li').allInnerTexts()).join() === 'Mata e floresta,Represa e lago,Curral,Área de risco,Energia elétrica');
+    check('áreas especiais', (await p.locator('.picker li').allInnerTexts()).join() === 'Divisa da propriedade,Mata e floresta,Represa e lago,Curral,Área de risco,Energia elétrica');
     await p.keyboard.press('Escape');
 
     // fundo liso: nenhuma imagem de satélite é pedida, menos ao desenhar
@@ -108,9 +108,9 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     await p.waitForFunction(() => window.printed, null, { timeout: 60000 });
     check('imprimir mapa', /Fazenda Exemplo[\s\S]*2\.441,8 ha/.test(await p.evaluate(() => window.printed)));
 
-    await p.check('text=Modo sol, para ler');
-    check('modo sol', await p.evaluate(() => document.documentElement.hasAttribute('data-sun')));
-    await p.uncheck('text=Modo sol, para ler');
+    await p.check('aside >> text=Tela clara');
+    check('tela clara', await p.evaluate(() => document.documentElement.hasAttribute('data-sun')));
+    await p.uncheck('aside >> text=Tela clara');
     await p.click('.fold');
     check('recolher painel', await p.locator('.app.folded').count() === 1);
     await p.reload();

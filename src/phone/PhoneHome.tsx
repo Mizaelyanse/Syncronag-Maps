@@ -73,12 +73,12 @@ export function DeskNotice({ label, onOpen, onClose }: { label: string; onOpen: 
 }
 
 /** As ferramentas do mapa. */
-export function Tools({ tools, undo, redo, onClose, onDesk }: { tools: EditTool[]; undo?: () => void; redo?: () => void; onClose: () => void; onDesk: (label: string, run: () => void) => void }) {
+export function Tools({ tools, undo, redo, steps, onClose, onDesk }: { tools: EditTool[]; undo?: () => void; redo?: () => void; /** A lista das últimas ações. */ steps?: () => void; onClose: () => void; onDesk: (label: string, run: () => void) => void }) {
   return (
     <Over title="Editar mapa" onClose={onClose}>
       <ul className="sheet-lines">{tools.map((t) => <li key={t.label}><button disabled={t.disabled} onClick={() => { if (t.desk) return onDesk(t.label, () => { onClose(); t.run(); }); onClose(); t.run(); }}><span className="art"><Icon name={t.icon} /></span><span className="what"><b>{t.label}</b><span>{t.desk ? 'Melhor no computador' : t.text}</span></span></button></li>)}</ul>
       <p className="sheet-tip">Para mudar um talhão ou um local que já existe, toque nele no mapa.</p>
-      <div className="op-links undo"><button disabled={!undo} onClick={undo}><Icon name="undo" />Desfazer</button><button disabled={!redo} onClick={redo}><Icon name="redo" />Refazer</button></div>
+      <div className="op-links undo"><button disabled={!undo} onClick={undo}><Icon name="undo" />Desfazer</button><button disabled={!redo} onClick={redo}><Icon name="redo" />Refazer</button><button disabled={!steps} onClick={steps}><Icon name="list" />Últimas 7</button></div>
     </Over>
   );
 }
@@ -86,17 +86,20 @@ export function Tools({ tools, undo, redo, onClose, onDesk }: { tools: EditTool[
 /** Em qual fazenda, curral e safra a pessoa está. */
 export function Where({ farms, farmId, sum, seasons, seasonId, onFarm, onSeason, onNewFarm, onNewSeason, onClose }: { farms: Farm[]; farmId: string; sum: (f: Farm) => string; /** Vazio no curral, que não tem safra. */ seasons: Season[]; seasonId: string; onFarm: (id: string) => void; onSeason: (id: string) => void; onNewFarm?: () => void; onNewSeason?: () => void; onClose: () => void }) {
   return (
-    <Over title="Onde você está" onClose={onClose}>
+    <Modal title="Onde você está" onClose={onClose}><div className="where-list">
       <h3>{farms.some((f) => f.tipo === 'curral') ? 'Fazendas e currais' : 'Fazendas'}</h3>
       <ul className="sheet-lines">{farms.map((f) => <li key={f.id}><button aria-current={f.id === farmId || undefined} onClick={() => { onClose(); if (f.id !== farmId) onFarm(f.id); }}><span className="art"><Icon name={f.tipo === 'curral' ? 'cow' : 'map'} /></span><span className="what"><b>{f.name}</b><span>{sum(f)}</span></span>{f.id === farmId && <Icon name="check" />}</button></li>)}</ul>
       {seasons.length > 0 && <><h3>Safra</h3><div className="season-pick">{seasons.map((s) => <button key={s.id} aria-pressed={s.id === seasonId} onClick={() => { onClose(); onSeason(s.id); }}>{s.name}</button>)}</div></>}
       {(onNewFarm || onNewSeason) && <div className="op-links">{onNewFarm && <button onClick={() => { onClose(); onNewFarm(); }}>{farms.some((f) => f.tipo === 'curral') ? 'Nova fazenda ou curral' : 'Nova fazenda'}</button>}{onNewSeason && <button onClick={() => { onClose(); onNewSeason(); }}>Nova safra</button>}</div>}
-    </Over>
+    </div><div className="row"><button onClick={onClose}>Fechar</button></div></Modal>
   );
 }
 
 /** Na coluna de ícones do mapa: o que está acontecendo e o que espera pela pessoa. */
 export const TodayButton = ({ n, onClick }: { n: number; onClick: () => void }) => <button className="tasks" aria-label={n ? `Hoje na fazenda: ${n}` : 'Hoje na fazenda'} onClick={onClick}><Icon name="tasks" /><Dot n={n} /></button>;
+
+/** A televisão verde do Escritório: abre direto o ao vivo, com quantas máquinas estão trabalhando. */
+export const LiveButton = ({ n, onClick }: { n: number; onClick: () => void }) => <button className="tasks live-tv" aria-label={n ? `Ver ao vivo: ${n} ${n === 1 ? 'máquina' : 'máquinas'}` : 'Ver ao vivo'} onClick={onClick}><Icon name="tv" /><Dot n={n} /></button>;
 
 export const face = (name: string) => name.split(' ').filter((x) => x.length > 2).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
 type Item = Exclude<MenuItem, 'line' | { title: string }>;
@@ -126,7 +129,7 @@ export function MorePage({ user, logo, items, onAccount, onDesk, onClose }: { us
 export const VisitBar = ({ until, onExit }: { until: string; onExit: () => void }) => <div className="opbar visit"><span>Visita liberada até {until}</span><button onClick={onExit}>Sair</button></div>;
 
 /** Junta tudo sobre o mapa e mantém os botões dele acima da folha. */
-export function PhoneHome({ nav, onHerd, children }: { nav?: ReactNode; onHerd?: () => void; children: ReactNode }) {
+export function PhoneHome({ nav, onHerd, sick, children }: { nav?: ReactNode; onHerd?: () => void; /** Animais em cuidado. */ sick?: number; children: ReactNode }) {
   useSheetTop();
-  return <div className="op-home">{onHerd && <button className="op-herd" aria-label="Pecuária" title="Pecuária" onClick={onHerd}><Icon name="cow" /></button>}{children}{nav}</div>;
+  return <div className="op-home">{onHerd && <button className="op-herd" aria-label={sick ? `Pecuária: ${sick} em cuidado` : 'Pecuária'} title="Pecuária" onClick={onHerd}><Icon name="cow" /><Dot n={sick} /></button>}{children}{nav}</div>;
 }

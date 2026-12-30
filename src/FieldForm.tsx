@@ -13,6 +13,8 @@ type Props = {
   season: string;
   history: { season: string; crop: Crop; yield?: string }[];
   duplicate: boolean;
+  /** Já existiu um com este número, e está arquivado. */
+  older?: { number: string; text: string; onSame: () => void; onOther: () => void };
   onNavigate?: () => void;
   onField: (p: Partial<Field>, tag: string) => void;
   onPlanting: (p: Partial<Planting>, tag: string) => void;
@@ -22,7 +24,7 @@ type Props = {
   extra?: ReactNode;
 };
 
-export function FieldForm({ field, planting, crops, season, history, duplicate, onNavigate, onField, onPlanting, onClose, onDelete, extra }: Props) {
+export function FieldForm({ field, planting, crops, season, history, duplicate, older, onNavigate, onField, onPlanting, onClose, onDelete, extra }: Props) {
   const crop = crops.find((c) => c.id === planting.cropId);
   const ha = hectares(field.geometry);
   const perHa = leading(planting.yield);
@@ -46,6 +48,7 @@ export function FieldForm({ field, planting, crops, season, history, duplicate, 
           <label>Nome<input maxLength={60} value={field.name} onChange={(e) => onField({ name: e.target.value }, field.id + 'name')} /></label>
         </div>
         {duplicate && <p className="warn">Outro talhão desta fazenda já usa este número.</p>}
+        {older && <div className="older" role="alert"><b>Já existiu um {older.number}</b><p>Está arquivado, com {older.text}.</p><button type="button" className="primary" onClick={older.onSame}>É o mesmo, continuar o histórico</button><button type="button" onClick={older.onOther}>É outro talhão</button></div>}
         <label>Solo<input maxLength={80} placeholder="Tipo, textura, última análise" value={field.soil} onChange={(e) => onField({ soil: e.target.value }, field.id + 'soil')} /></label>
       </fieldset>
       <fieldset>
@@ -78,7 +81,7 @@ export function FieldForm({ field, planting, crops, season, history, duplicate, 
           <ul className="history">{history.map((h) => <li key={h.season}><i style={{ background: h.crop.color }} /><span>{h.season}</span><span>{h.crop.name}{h.yield ? `, ${h.yield} ${h.crop.unit}` : ''}</span></li>)}</ul>
         </section>
       )}
-      <div className="row foot"><span>Salvo automaticamente</span><button className="danger" onClick={onDelete}>Desativar ou excluir</button></div>
+      <div className="row foot"><span>Salvo automaticamente</span><button className="danger" onClick={onDelete}>Arquivar ou excluir</button></div>
     </div>
   );
 }

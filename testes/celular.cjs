@@ -52,10 +52,10 @@ const ROLES = {
     const [big, p] = await Promise.all([open(role, true, plugins), open(role, false, plugins)]);
     await big.click('.burger');
     await big.locator('.side button').first().waitFor();
-    const all = await names(big, '.side button');
+    const all = await names(big, '.side button:not(.side-name)');
     await tab(p, 'Mais');
     await p.locator('.more-page').waitFor();
-    const got = await names(p, '.more-page button'), lost = all.filter((x) => !got.includes(x) && !/^(Modo sol|Minha conta)$/.test(x));
+    const got = await names(p, '.more-page button'), lost = all.filter((x) => !got.includes(x) && !/^(Tela clara|Tela escura|Minha conta)$/.test(x));
     check(`${what}: nada do menu some no celular`, all.length > 6 && !lost.length, lost.join(', ') || `${all.length} no computador`);
     check(`${what}: cinco botões embaixo`, (await p.locator('.op-nav button').count()) === 5);
     await big.context().close();
@@ -72,7 +72,7 @@ const ROLES = {
       await p.keyboard.press('Escape');
       await tab(p, 'Mapa');
       check('Escritório abre só com o mapa', !(await p.locator('.folha').count()));
-      for (const [q, what] of [['.tasks', '.sheet-over'], ['.op-go', '.sheet-over'], ['.op-who', '.sheet-over'], ['.op-nav > button:last-child', '.more-page']]) {
+      for (const [q, what] of [['.op-go', '.sheet-over'], ['.op-who', 'dialog[open]'], ['.op-nav > button:last-child', '.more-page']]) {
         await p.click(q);
         await p.locator(what).waitFor();
         await p.keyboard.press('Escape');
@@ -86,7 +86,7 @@ const ROLES = {
       check('camadas: um toque muda o fundo, outro volta', white === 'branco' && (await ground()) === 'satelite', white);
       await p.click('.op-go');
       const tools = await text(p, '.sheet-over');
-      for (const x of ['Desenhar talhão', 'Desenhar trajeto', 'Apagar trajeto', 'Local ou área especial', 'Fazendas, safras', 'Importar arquivo', 'Desfazer', 'Refazer']) check(`ferramenta ${x}`, tools.includes(x));
+      for (const x of ['Desenhar talhão', 'Desenhar trajeto', 'Apagar trajeto', 'Especiais', 'Fazendas, safras', 'Importar arquivo', 'Desfazer', 'Refazer', 'Últimas 7']) check(`ferramenta ${x}`, tools.includes(x));
       await p.locator('.sheet-over button', { hasText: 'Desenhar talhão' }).click();
       check('desenhando o menu sai da frente', !(await p.locator('.op-nav').count()) && (await p.locator('.help button', { hasText: 'Salvar talhão' }).isVisible()));
       await p.locator('.help button', { hasText: 'Cancelar' }).click();
@@ -96,7 +96,8 @@ const ROLES = {
       check('de uma tela vai para a outra', /Silos e tonéis/.test(await text(p, 'dialog[open] h1')) && (await p.locator('dialog[open]').count()) === 1);
       await tab(p, 'Mapa');
       await p.click('.op-who');
-      await p.locator('.sheet-over button', { hasText: 'Sítio Novo' }).click();
+      await p.locator('dialog[open] .where').click();
+      await p.locator('dialog[open] button', { hasText: 'Sítio Novo' }).click();
       check('troca de fazenda pelo nome', /Sítio Novo/.test(await text(p, '.op-who')));
     },
     bare: async () => { await same('editor', [], 'Escritório sem plugins'); },
@@ -110,11 +111,11 @@ const ROLES = {
       check('ícone abre os números da fazenda', /Ordens em aberto/.test(await text(p, '.folha')));
       await p.keyboard.press('Escape');
       await p.click('.op-go');
-      check('bolinha abre o ao vivo', /Nenhuma máquina trabalhando/.test(await text(p, '.folha')) && /Sair do ao vivo/.test(await text(p, '.folha')));
+      check('bolinha abre o ao vivo', /Nenhuma operação ao vivo no momento/.test(await text(p, '.folha')) && /Sair do ao vivo/.test(await text(p, '.folha')));
       await p.click('.op-go');
       check('e sai dele', !(await p.locator('.folha').count()));
-      await tab(p, 'Custos');
-      check('custos abre', /Ordens de serviço/.test(await text(p, 'dialog[open] h1')));
+      await tab(p, 'Auditoria');
+      check('auditoria abre pela aba do olho', /Auditoria/.test(await text(p, 'dialog[open]')));
     },
     dono: async () => { const p = await same('dono', PLUGINS, 'Administrador sem Escritório'); check('sem Escritório, o administrador desenha', (await p.locator('.op-go.edit').count()) === 1); },
     visitante: async () => {

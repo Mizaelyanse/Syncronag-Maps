@@ -43,17 +43,22 @@ export const PLACE_TYPES: PlaceType[] = [
   { id: 'bebedouro', name: 'Bebedouro', color: '#2384cf', texture: 'waves', pen: true, art: `<path ${W} d="M2 13h20l-2.500 7.500h-15z M12 2c2 2.700 3.300 4.400 3.300 6.200a3.300 3.300 0 0 1-6.600 0C8.700 6.400 10 4.700 12 2z"/><path ${C} d="M5.200 15h13.600l-.4 1.400H5.600z"/>` },
   { id: 'saleiro', name: 'Saleiro', color: '#7b7f8c', texture: 'lines', pen: true, art: `<path ${W} d="M12 3l10 5.500v2H2v-2z M4.500 11.300h2V21h-2z M17.500 11.300h2V21h-2z M7.500 14.500h9V18h-9z"/>` },
   { id: 'brete', name: 'Brete e tronco', color: '#5d5a66', texture: 'lines', pen: true, art: `${stroke(2.6, 'M3.500 3.500v17 M20.500 3.500v17 M3.500 7h17 M3.500 17h17')}${stroke(2.2, 'M8.500 9.500L11 12l-2.500 2.500 M15.500 9.500L13 12l2.500 2.500')}` },
+  // só linha: nunca preenche, nunca soma área e o clique passa para o talhão que está embaixo
+  { id: 'divisa', name: 'Divisa da propriedade', color: '#ffffff', texture: 'lines', art: stroke(2.4, 'M8 4.500l3-1 M14 3.700l3 1.300 M19 7l1.500 3 M20.500 13l-1 3 M17 18.500l-3 1.500 M11 20.500l-3.500-.7 M5.200 17.500l-1.500-2.700 M3.700 11.500l.8-3.500') },
   { id: 'outro', name: 'Outro local', color: '#75695f', texture: 'lines', art: `<path ${W} d="M5 2.500h2.300v19H5z"/><path ${W} d="M8.300 3.600H20l-3.100 4.200L20 12H8.300z"/>` },
 ];
 
 /** O que pode ser desenhado como área. O resto se marca com um ponto; áreas antigas de outros tipos continuam no mapa. */
-const AREAS = ['mata', 'represa', 'curral', 'perigo', 'energia'];
+const AREAS = ['divisa', 'mata', 'represa', 'curral', 'perigo', 'energia'];
+/** Divisa da propriedade. */
+export const EDGE = 'divisa';
+export const isEdge = (p: Pick<Place, 'type'>) => p.type === EDGE;
 const PEN_AREAS = ['estabulo', 'piquete', 'bezerreiro', 'ordenha', 'enfermaria', 'espera', 'represa', 'mata'];
 const PEN_POINTS = ['cocho', 'bebedouro', 'agua', 'saleiro', 'brete', 'balanca', 'portaria', 'silo', 'outro'];
 const pick = (ids: string[]) => ids.map((id) => PLACE_TYPES.find((t) => t.id === id)!);
-export const typesFor = (area: boolean, pen = false) => (pen ? pick(area ? PEN_AREAS : PEN_POINTS) : area ? pick(AREAS) : PLACE_TYPES.filter((t) => !t.pen));
+export const typesFor = (area: boolean, pen = false) => (pen ? pick(area ? PEN_AREAS : PEN_POINTS) : area ? pick(AREAS) : PLACE_TYPES.filter((t) => !t.pen && t.id !== EDGE));
 /** Onde ficam animais: mostra quantos há e quantos cabem. */
-export const holdsAnimals = (p: Place) => isArea(p) && !['represa', 'mata'].includes(p.type);
+export const holdsAnimals = (p: Place) => isArea(p) && !['represa', 'mata', EDGE].includes(p.type);
 /** Quanto cobrem quando ficam por cima dos talhões. */
 const ABOVE: Record<Texture, number> = { waves: 0.85, trees: 0.78, leaves: 0.78, lines: 0.85, grass: 0.8, straw: 0.8, tile: 0.8, care: 0.8, soil: 0.8 };
 /** Água e mata cobrem mais, para o azul e o verde se destacarem; as outras deixam ver o terreno. */
@@ -91,6 +96,7 @@ const textureSvg = (t: Texture) => `<svg xmlns="http://www.w3.org/2000/svg" view
 /** Todas as figuras usadas pelo mapa, com nome, desenho e tamanho. */
 export const placeImages = (): { id: string; svg: string; w: number; h: number }[] => [
   ...PLACE_TYPES.map((t) => ({ id: `pin-${t.id}`, svg: pinSvg(t), w: 52, h: 66 })),
+  { id: 'edge-dash', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 6" width="26" height="6"><rect x="1" y="1.100" width="17" height="3.800" fill="#fff" stroke="#1d1712" stroke-width="1.100"/></svg>', w: 26, h: 6 },
   ...(Object.keys(TEXTURES) as Texture[]).map((t) => ({ id: `texture-${t}`, svg: textureSvg(t), w: 24, h: 24 })),
 ];
 
@@ -101,12 +107,15 @@ function roomFor(p: Place): number {
   return Math.log2(((longest + 3) * 9 * 360) / (512 * Math.max(Math.max(...xs) - Math.min(...xs), 1e-6))) - (placeType(p.type).pen || p.type === 'curral' ? 1 : 0);
 }
 
-export function placeFeatures(places: Place[], selectedId: string | null, fields: Field[], wood = forestCutter(places)): { areas: Feature[]; icons: Feature[] } {
+export function placeFeatures(places: Place[], selectedId: string | null, fields: Field[], wood = forestCutter(places)): { areas: Feature[]; icons: Feature[]; edges: Feature[] } {
+  const edges = places.filter(isEdge).flatMap((p): Feature[] => (p.geometry.type === 'Polygon' ? [{ type: 'Feature', properties: { id: p.id, selected: p.id === selectedId }, geometry: { type: 'LineString', coordinates: p.geometry.coordinates[0] } }] : []));
+  places = places.filter((p) => !isEdge(p));
   const props = (p: Place) => {
     const t = placeType(p.type), selected = p.id === selectedId;
     return { id: p.id, name: placeTitle(p), color: t.color, texture: `texture-${t.texture}`, strength: STRENGTH[t.texture], above: ABOVE[t.texture], fence: !!t.pen || (t.id === 'curral'), selected, order: selected ? -1 : PLACE_TYPES.indexOf(t), icon: `pin-${t.id}`, area: isArea(p), room: roomFor(p) };
   };
   return {
+    edges,
     // a mata por último, por cima de tudo. O que ela cobre sai do desenho, menos o que está inteiro dentro dela
     areas: places.filter(isArea).map((p) => {
       const forest = isForest(p), left = forest ? (p.geometry as Polygon) : wood.cut(p.geometry as Polygon), inside = fields.some((f) => inRing(placeCenter(p), f.geometry.coordinates[0]));

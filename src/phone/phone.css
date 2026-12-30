@@ -75,4 +75,8 @@
 .tasks .dot-n { position: absolute; right: -3px; top: -4px; } .tasks svg, .layers svg { width: 24px; height: 24px; }
 .opbar.visit.hint { bottom: calc(108px + env(safe-area-inset-bottom)); padding: 13px 18px; color: var(--ink); }
 .folha .watch .next li:last-child { border-bottom: 0; }
-.app.phone-ui .live-bar.leave > .primary { display: block; flex: none; min-height: 42px; border-radius: 24px; }
+.app.phone-ui .live-bar.with-exit > .primary { display: block; flex: none; min-height: 42px; border-radius: 24px; }
+
+.app.phone-ui .tasks.live-tv { background: var(--go); color: #fff; } .op-herd .dot-n { position: absolute; right: -3px; top: -4px; }
+/* a barra do ao vivo no tema escuro: sem a sombra que virava risco e cantos cinza em volta dos botões */
+[data-campo]:not([data-sun]) .app.phone-ui .live-bar > div button, [data-campo]:not([data-sun]) .app.phone-ui .live-bar > .primary { box-shadow: none; border: 0; }

@@ -6,7 +6,7 @@ import type { Field, Path, Place, Tool } from './types';
 import { machineSvg } from './servico/Kinds';
 import { KINDS } from './servico/store';
 import { forestCutter, isForest, labelOf } from './forest';
-import { placeFeatures, placeImages, placeType } from './placeTypes';
+import { EDGE, placeFeatures, placeImages, placeType } from './placeTypes';
 import { boundsOf } from './geo';
 import { Icon } from './Icon';
 import { COMPACT } from './native';
@@ -31,6 +31,7 @@ export type MapHandle = {
   fit: (fields: Field[], route?: Path[], places?: Place[], duration?: number) => void;
   goTo: (center: [number, number], zoom: number) => void;
   undoPoint: () => void;
+  redoPoint: () => void;
   /** Apaga o ponto tocado, onde não há botão direito. */
   removePoint: () => void;
   /** Move o mapa se o talhão ficar atrás do painel de informações. */
@@ -47,8 +48,15 @@ const RED = '#ff1a1a';
 const SHADE = 0.2;
 const round = { 'line-join': 'round', 'line-cap': 'round' } as const;
 const wide = (a: number, b: number): any => ['interpolate', ['linear'], ['zoom'], 11, a, 17, b];
+/** Daqui para perto, a estrada aparece larga e a linha do meio fica tracejada. */
+const NEAR = 17;
+/** Metros viram pontos de tela conforme a aproximação. `more`: metros a mais, para a beirada. */
+const roadWidth = (lat: number, more = 0): any => { const px = (z: number) => ['*', ['+', ['get', 'w'], more], (512 * 2 ** z) / (40075016.686 * Math.cos((lat * Math.PI) / 180))]; // de longe, 4 metros somem debaixo da linha vermelha: a estrada nunca fica mais fina que o necessário para aparecer
+  return ['interpolate', ['exponential', 2], ['zoom'], ...[12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].flatMap((z) => [z, ['max', px(z), Math.min(4 + (z - 12) * 0.9, 8) + more * 3]])]; };
 /** Distância, em pontos de tela, para grudar no trajeto. O dedo precisa de mais folga que o mouse. */
 const REACH = matchMedia('(pointer: coarse)').matches ? 26 : 14;
+/** Tocar na linha do trajeto: mais justo, para não roubar o toque do talhão. */
+const LINE_REACH = REACH > 20 ? 12 : 7;
 const role = (r: string): any => ['==', ['get', 'role'], r];
 
 /** Áreas especiais: transparentes e por baixo dos talhões, para não disputar com as culturas. Por cima, só a mata e a que fica dentro de um talhão. */
@@ -105,6 +113,7 @@ const BASE: maplibregl.StyleSpecification = {
     areas: { type: 'geojson', data: empty },
     icons: { type: 'geojson', data: empty },
     labels: { type: 'geojson', data: empty },
+    edges: { type: 'geojson', data: empty },
     route: { type: 'geojson', data: empty },
     guide: { type: 'geojson', data: empty },
     track: { type: 'geojson', data: empty },
@@ -119,9 +128,16 @@ const BASE: maplibregl.StyleSpecification = {
     { id: 'line', type: 'line', source: 'fields', layout: round, paint: { 'line-color': '#fffdf7', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 15, 2.2], 'line-opacity': ['case', ['get', 'dim'], 0.35, 0.95] } },
     ...areaLayers(true),
     { id: 'selected', type: 'line', source: 'fields', filter: ['==', ['get', 'id'], ''], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 5 } },
+    // a estrada na largura de verdade: onde passa por um talhão, é o carreador
+    { id: 'road-edge', type: 'line', source: 'route', minzoom: 12, layout: round, paint: { 'line-color': '#a98b62', 'line-width': roadWidth(-20, 0.5) } },
+    { id: 'road', type: 'line', source: 'route', minzoom: 12, layout: round, paint: { 'line-color': '#dcc6a2', 'line-width': roadWidth(-20) } },
     // borda clara fina: o vermelho se perde sobre terra vermelha
-    { id: 'route-edge', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(2.3, 4.6), 'line-opacity': 0.75 } },
-    { id: 'route', type: 'line', source: 'route', layout: round, paint: { 'line-color': RED, 'line-width': wide(1.5, 2.8) } },
+    { id: 'route-edge', type: 'line', source: 'route', maxzoom: 12, layout: round, paint: { 'line-color': '#fff', 'line-width': wide(2.3, 4.6), 'line-opacity': 0.75 } },
+    { id: 'route', type: 'line', source: 'route', maxzoom: NEAR, layout: round, paint: { 'line-color': RED, 'line-width': wide(1.5, 2.8) } },
+    { id: 'route-near', type: 'line', source: 'route', minzoom: NEAR, paint: { 'line-color': RED, 'line-width': 2.2, 'line-dasharray': [5, 3] } },
+    { id: 'route-on', type: 'line', source: 'route', filter: ['==', ['get', 'n'], -1], layout: round, paint: { 'line-color': '#2f7fd6', 'line-width': wide(4, 7), 'line-opacity': 0.8 } },
+    { id: 'edge-on', type: 'line', source: 'edges', filter: ['==', ['get', 'selected'], true], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 8, 'line-opacity': 0.75 } },
+    { id: 'edge', type: 'line', source: 'edges', layout: { 'line-join': 'round' }, paint: { 'line-pattern': 'edge-dash', 'line-width': 5 } },
     { id: 'guide-edge', type: 'line', source: 'guide', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(4.6, 9) } },
     { id: 'guide', type: 'line', source: 'guide', layout: round, paint: { 'line-color': RED, 'line-width': wide(3.2, 6.4) } },
     { id: 'track-edge', type: 'line', source: 'track', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(4, 7) } },
@@ -156,6 +172,13 @@ type Props = {
   ref: Ref<MapHandle>;
   items: MapField[];
   route: Path[];
+  /** Largura de cada linha do trajeto, em metros. Sem valor, 4. */
+  widths?: number[];
+  /** Linha escolhida para mudar a largura. */
+  lineOn?: number | null;
+  onLine?: (line: number) => void;
+  /** O desenho tem o que desfazer, e o que refazer. */
+  onTrail?: (undo: boolean, redo: boolean) => void;
   /** Pedaços já feitos dos serviços em andamento, com a cor de cada um. */
   work?: Feature[];
   /** Quem está trabalhando agora. */
@@ -322,6 +345,7 @@ export function MapView(props: Props) {
     },
     goTo: (center, zoom) => map.current?.flyTo({ center, zoom }),
     undoPoint: () => sketch.current?.undo(),
+    redoPoint: () => sketch.current?.redo(),
     removePoint: () => sketch.current?.removePicked(),
     // acionar de novo com o acompanhamento ligado o desligaria
     locate: () => { if (!following.current) gps.current?.trigger(); },
@@ -349,10 +373,14 @@ export function MapView(props: Props) {
     const around = alone ? [] : places.filter((p) => !((tool === 'edit' || tool === 'place') && p.id === selectedId)), wood = woodOf(around), seen = (i: MapField) => wood.cut(i.field.geometry) ?? i.field.geometry;
     setData('fields', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: seen(i) })));
     setData('labels', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: { type: 'Point', coordinates: labelOf(seen(i)) } })));
-    setData('route', alone ? [] : lines(route));
+    const roads = route.map((coordinates, n) => ({ type: 'Feature' as const, properties: { n, w: live.current.widths?.[n] ?? 4 }, geometry: { type: 'LineString' as const, coordinates } }));
+    setData('route', alone ? [] : roads);
+    if (route.length) for (const [id, more] of [['road', 0], ['road-edge', 0.5]] as const) m.setPaintProperty(id, 'line-width', roadWidth(route[0][0][1], more));
+    m.setFilter('route-on', ['==', ['get', 'n'], live.current.lineOn ?? -1]);
     const marked = placeFeatures(around, selectedId, shown.map((i) => i.field), wood);
     setData('areas', marked.areas);
     setData('icons', marked.icons);
+    setData('edges', marked.edges);
     setData('guide', guide && guide.length > 1 ? lines([guide]) : []);
     if (tool !== 'erase') setData('erase', []);
     const strength = tool === 'route' || tool === 'erase' || tool === 'place' ? opacity * 0.35 : alone ? SHADE : opacity;
@@ -375,7 +403,7 @@ export function MapView(props: Props) {
       const put = (id: string, of: (i: MapField) => any) => (second.getSource(id) as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: compare.items.map((i) => ({ type: 'Feature', properties: p(i), geometry: of(i) })) });
       put('fields', seen);
       put('labels', (i) => ({ type: 'Point', coordinates: labelOf(seen(i)) }));
-      for (const id of ['route', 'areas', 'icons']) (second.getSource(id) as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: id === 'route' ? lines(route) : id === 'areas' ? marked.areas : marked.icons });
+      for (const [id, features] of [['route', roads], ['areas', marked.areas], ['icons', marked.icons], ['edges', marked.edges]] as const) (second.getSource(id) as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features });
     }
     paintGround();
   }
@@ -409,13 +437,15 @@ export function MapView(props: Props) {
     live.current.onPoints([]);
     tip.current!.hidden = true;
     m.getCanvas().style.cursor = '';
-    const onChange = (points: Position[]) => live.current.onPoints(points);
+    const onChange = (points: Position[]) => { live.current.onPoints(points); live.current.onTrail?.(!!sketch.current?.canUndo, !!sketch.current?.canRedo); };
+    live.current.onTrail?.(false, false);
+    const hollow = (place?.type ?? placing) === EDGE;
     live.current.onPicked(false);
     const onPick = (picked: boolean) => live.current.onPicked(picked);
     if (tool === 'draw') sketch.current = new Sketch(m, { shape: 'polygon', color: '#ff7a00', points: [], append: true, drag: true, onChange, onPick });
     if (tool === 'split') sketch.current = new Sketch(m, { shape: 'line', color: '#ff7a00', points: [], append: true, drag: true, onChange, onPick });
     if (tool === 'route') sketch.current = new Sketch(m, { shape: 'line', color: RED, points: [], append: true, drag: false, accept: acceptRoute, onChange, onPick });
-    if (tool === 'zone') sketch.current = new Sketch(m, { shape: 'polygon', color: placeType(placing ?? '').color, points: [], append: true, drag: true, onChange, onPick });
+    if (tool === 'zone') sketch.current = new Sketch(m, { shape: 'polygon', color: hollow ? '#ff7a00' : placeType(placing ?? '').color, hollow, points: [], append: true, drag: true, onChange, onPick });
     if (tool === 'place') {
       const points = place?.geometry.type === 'Point' ? [place.geometry.coordinates] : [];
       sketch.current = new Sketch(m, { shape: 'point', color: '', icon: `pin-${place?.type ?? placing}`, points, append: true, drag: true, onChange, onPick });
@@ -425,7 +455,7 @@ export function MapView(props: Props) {
       const shape = items.find((i) => i.field.id === selectedId)?.field.geometry ?? (place?.geometry.type === 'Polygon' ? place.geometry : null);
       if (!shape) return;
       const points = shape.coordinates[0].slice(0, -1);
-      sketch.current = new Sketch(m, { shape: 'polygon', color: '#ff7a00', points, append: false, drag: true, onChange, onPick });
+      sketch.current = new Sketch(m, { shape: 'polygon', color: '#ff7a00', hollow, points, append: false, drag: true, onChange, onPick });
       onChange(points);
     }
   }
@@ -506,6 +536,9 @@ export function MapView(props: Props) {
         if (n) { setData('erase', []); live.current.onErase(n.line, n.seg); }
       }
       if (tool !== 'pan' || live.current.compare) return;
+      // a linha do trajeto, para mudar a largura. Símbolo em cima dela vale mais
+      const near = live.current.onLine && nearest(live.current.route, [e.lngLat.lng, e.lngLat.lat]);
+      if (near && pixels(near.point, [e.lngLat.lng, e.lngLat.lat]) < LINE_REACH && !m.queryRenderedFeatures(e.point, { layers: ['icon-pin'] }).length) return live.current.onLine!(near.line);
       live.current.onSelect(pick(e.point));
     });
     m.on('mousemove', (e) => {
@@ -560,7 +593,7 @@ export function MapView(props: Props) {
     glide(live.current.crew ?? []);
   }
   useEffect(syncWork, [props.work, props.crew, props.places, props.tool, props.selectedId]);
-  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.guide, props.sun, props.compare, props.ground]);
+  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.widths, props.lineOn, props.guide, props.sun, props.compare, props.ground]);
   // segundo mapa, preso ao primeiro, para comparar duas safras
   const comparing = !!props.compare;
   useEffect(() => {

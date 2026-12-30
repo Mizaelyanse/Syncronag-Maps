@@ -123,7 +123,7 @@ export function toKml(d: Data, fields: Field[], colorOf: (f: Field) => string, c
   const spots = places.map((p) => {
     const c = p.color.slice(1), bgr = c.slice(4, 6) + c.slice(2, 4) + c.slice(0, 2);
     const shape = p.geometry.type === 'Polygon' ? `<Polygon><outerBoundaryIs>${coords(p.geometry.coordinates[0])}</outerBoundaryIs></Polygon>` : `<Point><coordinates>${p.geometry.coordinates[0]},${p.geometry.coordinates[1]},0</coordinates></Point>`;
-    return `<Placemark><name>${xml(p.name)}</name><description>${xml(p.type)}</description><Style><IconStyle><color>ff${bgr}</color></IconStyle><LineStyle><color>ffffffff</color><width>2</width></LineStyle><PolyStyle><color>66${bgr}</color></PolyStyle></Style>${shape}</Placemark>`;
+    return `<Placemark><name>${xml(p.name)}</name><description>${xml(p.type)}</description><Style><IconStyle><color>ff${bgr}</color></IconStyle><LineStyle><color>ffffffff</color><width>2</width></LineStyle><PolyStyle>${p.type === 'Divisa da propriedade' ? '<fill>0</fill>' : `<color>66${bgr}</color>`}</PolyStyle></Style>${shape}</Placemark>`;
   });
   const farm = d.farms.find((f) => f.id === d.farmId);
   const route = (farm?.route ?? []).map((l) => `<Placemark><name>Trajeto</name><Style><LineStyle><color>ff1a1aff</color><width>4</width></LineStyle></Style><LineString><tessellate>1</tessellate>${`<coordinates>${l.map((p) => `${p[0]},${p[1]},0`).join(' ')}</coordinates>`}</LineString></Placemark>`);

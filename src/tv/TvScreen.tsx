@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapView, type MapField, type MapHandle } from '../MapView';
 import { formatHa, hectares } from '../geo';
 import { applyItems } from '../items';
+import { widthOf } from '../width';
 import { SITE, VERSION } from '../native';
 import { cloud } from '../cloud';
 import { qr } from '../Seal';
@@ -165,8 +166,8 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
     return { ...d, farmId: d.farms.some((f) => f.id === s.fazenda) ? s.fazenda! : d.farmId, seasonId: d.seasons.some((x) => x.id === s.safra) ? s.safra! : d.seasonId };
   }, [screen]);
   const set = { ...defaults(data), ...screen.ajustes }, tempo = Math.min(120, Math.max(8, Number(set.tempo) || 20));
-  const farm = data.farms.find((f) => f.id === data.farmId)!, season = data.seasons.find((s) => s.id === data.seasonId)!;
-  const fields = useMemo(() => data.fields.filter((f) => f.farmId === data.farmId && isHere(data, f.id, data.seasonId)).sort((a, b) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true })), [data]);
+  const farm = data.farms.find((f) => f.id === data.farmId)!, widths = useMemo(() => (farm?.route ?? []).map((l) => widthOf(farm, l)), [farm]), season = data.seasons.find((s) => s.id === data.seasonId)!;
+  const fields = useMemo(() => data.fields.filter((f) => f.farmId === data.farmId && !f.arquivado && isHere(data, f.id, data.seasonId)).sort((a, b) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true })), [data]);
   const places = useMemo(() => data.places.filter((p) => p.farmId === data.farmId), [data]);
   const route = useMemo(() => farm.route ?? [], [data]);
   const plantingOf = (f: Field) => plantingAt(data, f.id, data.seasonId);
@@ -227,7 +228,7 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
     <div className={`tv tv-show${set.fundo === 'branco' ? ' tv-white' : ''}`}>
       <header><Brand /><h1>{farm.name}</h1><span>{season.name}</span><Clock /></header>
       <main>
-        {webgl ? <MapView ref={map} items={items} work={shown} route={scene.id === 'solo' ? [] : route} track={NONE} guide={null} selectedId={scene.id === 'talhao' || scene.id === 'servico' ? scene.field.id : null} tool="pan" opacity={0.8} names={false} places={places} ground={set.fundo} sun={false} compare={null} placing={null}
+        {webgl ? <MapView ref={map} items={items} work={shown} route={scene.id === 'solo' ? [] : route} widths={widths} track={NONE} guide={null} selectedId={scene.id === 'talhao' || scene.id === 'servico' ? scene.field.id : null} tool="pan" opacity={0.8} names={false} places={places} ground={set.fundo} sun={false} compare={null} placing={null}
           onSelect={nothing} onPoints={nothing} onPicked={nothing} onErase={nothing} onPosition={nothing} onNotice={nothing} /> : <p className="tv-nomap">Esta TV não consegue mostrar o mapa. Use um computador ou uma TV Box.</p>}
       </main>
       <aside key={name}>

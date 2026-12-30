@@ -4,18 +4,18 @@ import { Modal } from './Access';
 import { Icon } from './Icon';
 import { formatHa, hectares } from './geo';
 import { PLACE_LINES } from './placeLines';
-import { holdsAnimals, isArea, PLACE_TYPES, placeCenter, placeTitle, placeType, typesFor } from './placeTypes';
+import { EDGE, holdsAnimals, isArea, isEdge, PLACE_TYPES, placeCenter, placeTitle, placeType, typesFor } from './placeTypes';
 
 export const PlaceIcon = ({ type, size = 34 }: { type: string; size?: number }) => <svg className="place-line" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={size > 40 ? 1.5 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PLACE_LINES[type] ?? PLACE_LINES.outro} /></svg>;
 
 export function PlacePicker({ pen = false, onPick, onClose }: { /** Mapa de curral: os desenhos são os dele. */ pen?: boolean; onPick: (type: string, area: boolean) => void; onClose: () => void }) {
-  const [area, setArea] = useState(pen);
+  const [area, setArea] = useState(true);
   return (
     <Modal title="Marcar no mapa" onClose={onClose}>
       <div className="picker">
         <div className="switch" role="radiogroup" aria-label="Forma">
-          <button role="radio" aria-checked={!area} onClick={() => setArea(false)}>Um ponto</button>
           <button role="radio" aria-checked={area} onClick={() => setArea(true)}>{pen ? 'Uma área' : 'Uma área especial'}</button>
+          <button role="radio" aria-checked={!area} onClick={() => setArea(false)}>Um ponto</button>
         </div>
         <ul>{typesFor(area, pen).map((t) => <li key={t.id}><button onClick={() => { onClose(); onPick(t.id, area); }}><PlaceIcon type={t.id} size={42} /><span>{t.name}</span></button></li>)}</ul>
       </div>
@@ -32,11 +32,11 @@ function Head({ place, onClose, onNavigate }: CardProps) {
     <div className="field-head" style={{ borderColor: t.color }}>
       {onClose && <button onClick={onClose}><Icon name="back" /> Voltar</button>}
       <div className="place-title"><PlaceIcon type={place.type} size={42} /><h2>{placeTitle(place)}</h2></div>
-      <p>{t.name}{place.geometry.type === 'Polygon' ? ` · ${formatHa(hectares(place.geometry))}` : ''}</p>
-      <div className="row">
+      <p>{isEdge(place) ? 'Só uma linha, para o seu controle. Não vale como documento.' : `${t.name}${place.geometry.type === 'Polygon' ? ` · ${formatHa(hectares(place.geometry))}` : ''}`}</p>
+      {!isEdge(place) && <div className="row">
         {onNavigate && <button className="primary" onClick={onNavigate}>Navegar pelo trajeto</button>}
         <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Abrir no Google Maps</a>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -69,9 +69,9 @@ export function PlaceForm({ onPatch, onReshape, onDelete, pen = false, ...p }: F
       <Head {...p} />
       <fieldset>
         <label>Nome<input maxLength={60} placeholder={placeType(place.type).name} value={place.name} onChange={(e) => onPatch({ name: e.target.value }, place.id + 'name')} /></label>
-        <label>{isArea(place) ? 'Tipo' : 'Símbolo'}<select value={place.type} onChange={(e) => onPatch({ type: e.target.value }, '')}>{PLACE_TYPES.filter((t) => t.id === place.type || typesFor(isArea(place), pen).includes(t)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+        {!isEdge(place) && <label>{isArea(place) ? 'Tipo' : 'Símbolo'}<select value={place.type} onChange={(e) => onPatch({ type: e.target.value }, '')}>{PLACE_TYPES.filter((t) => t.id === place.type || (typesFor(isArea(place), pen).includes(t) && t.id !== EDGE)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
         {pen && holdsAnimals(place) && <label>Quantos animais cabem<input inputMode="numeric" maxLength={6} value={place.cabe ?? ''} onChange={(e) => onPatch({ cabe: Number(e.target.value.replace(/\D/g, '')) || undefined }, place.id + 'cabe')} /></label>}
-        {!pen && <label>Telefone<input type="tel" maxLength={30} value={place.phone} onChange={(e) => onPatch({ phone: e.target.value }, place.id + 'phone')} /></label>}
+        {!pen && !isEdge(place) && <label>Telefone<input type="tel" maxLength={30} value={place.phone} onChange={(e) => onPatch({ phone: e.target.value }, place.id + 'phone')} /></label>}
         <label>Observações<textarea rows={4} maxLength={2000} value={place.notes} onChange={(e) => onPatch({ notes: e.target.value }, place.id + 'notes')} /></label>
         <button onClick={onReshape}>{isArea(place) ? 'Ajustar contorno' : 'Mudar de lugar'}</button>
       </fieldset>

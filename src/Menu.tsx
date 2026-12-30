@@ -11,7 +11,7 @@ import { LogoField } from './logo';
 export type MenuItem = { icon: IconName; label: string; run: () => void; count?: number; /** No celular, avisa que é melhor no computador. */ desk?: boolean } | 'line' | { title: string };
 
 /** Menu lateral, igual para todos: muda só a lista de itens. */
-export function SideMenu({ user, logo, items, onClose }: { user: User; /** Logo do cliente. */ logo?: string | null; items: MenuItem[]; onClose: () => void }) {
+export function SideMenu({ user, logo, items, onName, onClose }: { user: User; /** Tocar no nome abre a janela da conta. */ onName?: () => void; /** Logo do cliente. */ logo?: string | null; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   return (
@@ -19,7 +19,7 @@ export function SideMenu({ user, logo, items, onClose }: { user: User; /** Logo 
       <div>
         <div className="side-head">
           {logo ? <img className="brand" src={logo} alt="" /> : <Brand size={44} />}
-          <div><b>{user.nome}</b><span>{user.empresaNome}</span><span>{roleOf(user)}</span></div>
+          {onName ? <button className="side-name" onClick={() => { onClose(); onName(); }}><b>{user.nome}</b><span>{user.empresaNome}</span><span>{roleOf(user)}</span></button> : <div><b>{user.nome}</b><span>{user.empresaNome}</span><span>{roleOf(user)}</span></div>}
           <button aria-label="Fechar menu" onClick={onClose}><Icon name="close" /></button>
         </div>
         <nav>

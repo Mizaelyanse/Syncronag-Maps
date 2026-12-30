@@ -75,3 +75,6 @@ section:has(.os-sheet) + h2 { margin-top: 30px; }
 .os-facts div { display: grid; grid-template-columns: 104px 1fr; gap: 10px; padding: 7px 0; border-top: 1px solid #ffffff1f; }
 .os-facts dt { opacity: 0.7; }
 .os-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+.os-search { display: flex; gap: 10px; margin-bottom: 16px; } .os-search input { flex: 1; font-size: 16px; padding: 11px 14px; } .os-found { margin-bottom: 18px; } .os-found li + li { border-top: 1px solid var(--line); } .os-found button { display: block; width: 100%; padding: 10px 4px; border: 0; border-radius: 0; background: none; text-align: left; } .os-found button:hover { background: var(--raise); } .os-found b, .os-found span { display: block; } .os-found span { color: var(--soft); }
+.op-account .where span { display: block; } .op-account .where small { display: block; color: var(--soft); } .where-list { max-height: 60dvh; overflow: auto; } .where-list h3 { margin-top: 12px; }

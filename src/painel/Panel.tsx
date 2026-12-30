@@ -29,7 +29,7 @@ export function Panel({ live, on, onWhole, data, fields, tanks, working, service
   const asked = orders?.filter((o) => !o.aberta && o.exclusao && !o.exclusao.recusou).length ?? 0;
   if (live) return (
     <div className="watch">
-      {doing || <section aria-label="Fazendo agora"><h2>Nenhuma máquina trabalhando</h2><p className="empty">Quando um operador iniciar, ele aparece aqui e no mapa.</p></section>}
+      {doing || <section aria-label="Fazendo agora"><h2>Nenhuma operação ao vivo no momento</h2><p className="empty">Quando um operador iniciar, ele aparece aqui e no mapa.</p></section>}
       <section><button onClick={onWhole}>Sair do ao vivo</button></section>
     </div>
   );
@@ -57,9 +57,9 @@ export function Panel({ live, on, onWhole, data, fields, tanks, working, service
 export function LiveBar({ list, on, data, services, leave, onPick, onExit }: { /** No celular, quem não tem a folha do ao vivo precisa do botão de sair aqui. */ leave?: boolean; list: Service[]; on: string | null; data: Data; services: Services; onPick: (id: string | null) => void; onExit: () => void }) {
   useMinute(list.length > 0);
   return (
-    <div className={`live-bar${leave ? ' leave' : ''}`} role="toolbar" aria-label="Ao vivo">
+    <div className={`live-bar${leave ? ' with-exit' : ''}`} role="toolbar" aria-label="Ao vivo">
       <div>
-        {list.length ? <button aria-pressed={!on} onClick={() => onPick(null)}><i className="beat" />{list.length > 1 ? `Todas (${list.length})` : 'Ao vivo'}</button> : <span>Nenhuma máquina ligada</span>}
+        {list.length ? <button aria-pressed={!on} onClick={() => onPick(null)}><i className="beat" />{list.length > 1 ? `Todas (${list.length})` : 'Ao vivo'}</button> : <span>Nenhuma operação ao vivo no momento</span>}
         {list.length > 1 && list.map((s) => <button key={s.id} aria-pressed={on === s.id} onClick={() => onPick(s.id)}>{[data.fields.find((f) => f.id === s.campo)?.number, signalOf(s, services)].filter(Boolean).join(', ')}</button>)}
         {list.length === 1 && quietFor(list[0]) > 0 && <span role="status">{signalOf(list[0], services)}</span>}
       </div>

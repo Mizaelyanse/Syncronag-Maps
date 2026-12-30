@@ -3,7 +3,7 @@ import { deliverLeft } from './servico/store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from './cloud';
 import { isApp, VERSION } from './native';
-import { drop, keyOf, ordersKey, read, servicesKey, soilKey, dropWork, write } from './storage';
+import { drop, keyOf, trailKey, ordersKey, read, servicesKey, soilKey, dropWork, write } from './storage';
 
 export type Role = 'SUPORTE' | 'ADM' | 'TI' | 'EDITOR' | 'OPERADOR' | 'TECNICO' | 'VISITANTE';
 export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; /** Administrador que ainda não aceitou os termos. */ aceitarTermos?: boolean; /** Fim do prazo do visitante. */ venceEm?: string | null; papel: 'SUPORTE' | 'ADM' | 'EDITOR' | 'TECNICO'; funcao?: Role; /** Grava nos mapas. Quem decide é o servidor. */ editaMapa?: boolean; trocarSenha: boolean; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
@@ -106,7 +106,7 @@ export function useSession() {
     await cloud!.auth.signOut({ scope: 'local' });
     // quem só consulta não fica com cópia; quem edita pode ter alterações não enviadas
     if (old) { drop(soilKey(old.id)); drop(ordersKey(old.id)); drop(servicesKey(old.id)); dropWork(old.id); }
-    if (old && !canEdit(old)) drop(keyOf(old.id));
+    if (old && !canEdit(old)) { drop(keyOf(old.id)); drop(trailKey(old.id)); }
     set(null);
     setNotice(ended(old) ? ENDED : 'Acesso bloqueado. Fale com o administrador da empresa ou com o suporte.');
   }, []);
@@ -126,7 +126,7 @@ export function useSession() {
     const expire = () => {
       const old = now.current;
       if (!ended(old)) return false;
-      drop(keyOf(old!.id)); drop(soilKey(old!.id)); drop(ordersKey(old!.id)); drop(servicesKey(old!.id));
+      drop(keyOf(old!.id)); drop(trailKey(old!.id)); drop(soilKey(old!.id)); drop(ordersKey(old!.id)); drop(servicesKey(old!.id));
       set(null);
       setNotice(ENDED);
       cloud!.auth.signOut({ scope: 'local' }).catch(() => {});
@@ -150,7 +150,7 @@ export function useSession() {
     await leaveAlerts();
     const { error } = await cloud!.auth.signOut({ scope: 'local' });
     if (error) throw error;
-    if (id) { drop(keyOf(id)); drop(soilKey(id)); drop(ordersKey(id)); drop(servicesKey(id)); dropWork(id); }
+    if (id) { drop(keyOf(id)); drop(trailKey(id)); drop(soilKey(id)); drop(ordersKey(id)); drop(servicesKey(id)); dropWork(id); }
     set(null);
   }, []);
 
