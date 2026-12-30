@@ -25,7 +25,7 @@ export async function every<T>(page: (from: number, to: number) => PromiseLike<{
 const PAGE = 500;
 /** O que os plugins criam fica em tabela própria, para não atrapalhar versões antigas do aplicativo. */
 export type Table = 'maps_items' | 'maps_plugin_items';
-const tableOf = (key: string): Table => (/^(places|spots):/.test(key) ? 'maps_plugin_items' : 'maps_items');
+const tableOf = (key: string): Table => (/^(places|spots|rows):/.test(key) ? 'maps_plugin_items' : 'maps_items');
 
 /** Tudo que mudou no servidor desde `since`, inclusive exclusões. */
 export async function pull(table: Table, since: string | null): Promise<Row[]> {

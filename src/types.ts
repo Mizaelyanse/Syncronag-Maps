@@ -1,4 +1,5 @@
 import type { Point, Polygon, Position } from 'geojson';
+import type { RowSet } from './linhas/rows';
 
 export type Path = Position[];
 /** `route` é o trajeto da fazenda: uma única rede de linhas, que se ligam mas não se cruzam. */
@@ -34,13 +35,15 @@ export type Data = {
   fields: Field[];
   places: Place[];
   spots?: Spot[];
+  /** Linhas de plantio, uma por talhão de cultura perene. */
+  rows?: RowSet[];
   /** chave: `${fieldId}|${seasonId}` */
   plantings: Record<string, Planting>;
   farmId: string;
   seasonId: string;
 };
 
-export type Tool = 'pan' | 'draw' | 'edit' | 'split' | 'route' | 'erase' | 'place' | 'zone';
+export type Tool = 'pan' | 'draw' | 'edit' | 'split' | 'route' | 'erase' | 'place' | 'zone' | 'rows';
 
 export const STATUS = ['Planejado', 'Plantado', 'Em desenvolvimento', 'Pronto para colher', 'Colhido'];
 export const NO_CROP = 'none';

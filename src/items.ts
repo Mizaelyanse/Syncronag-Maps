@@ -3,8 +3,8 @@ import type { Data, Farm, Path } from './types';
 import { uid } from './types';
 
 /** Os dados do app vistos como registros soltos, a unidade da sincronização. Chave: `tipo:id`. */
-export type Kind = 'farms' | 'seasons' | 'crops' | 'fields' | 'plantings' | 'places' | 'spots';
-const KINDS = ['farms', 'seasons', 'crops', 'fields', 'plantings', 'places', 'spots'];
+export type Kind = 'farms' | 'seasons' | 'crops' | 'fields' | 'plantings' | 'places' | 'spots' | 'rows';
+const KINDS = ['farms', 'seasons', 'crops', 'fields', 'plantings', 'places', 'spots', 'rows'];
 export type Items = Map<string, unknown>;
 export type Row = { kind: Kind; id: string; data: any; deleted: boolean; created_at: string; updated_at: string };
 
@@ -12,6 +12,7 @@ export function toItems(d: Data): Items {
   const items: Items = new Map();
   for (const kind of ['farms', 'seasons', 'crops', 'fields', 'places'] as const) for (const x of d[kind]) items.set(`${kind}:${x.id}`, x);
   for (const x of d.spots ?? []) items.set(`spots:${x.id}`, x);
+  for (const x of d.rows ?? []) items.set(`rows:${x.id}`, x);
   for (const [k, p] of Object.entries(d.plantings)) items.set(`plantings:${k}`, p);
   return items;
 }
@@ -42,7 +43,7 @@ export function applyItems(d: Data, changes: Map<string, any>): Data {
   if (!changes.size) return d;
   const items = toItems(d);
   for (const [k, v] of changes) v === null ? items.delete(k) : items.set(k, v);
-  const out: any = { version: 1, farms: [], seasons: [], crops: [], fields: [], places: [], spots: [], plantings: {}, farmId: d.farmId, seasonId: d.seasonId };
+  const out: any = { version: 1, farms: [], seasons: [], crops: [], fields: [], places: [], spots: [], rows: [], plantings: {}, farmId: d.farmId, seasonId: d.seasonId };
   for (const [key, v] of items) {
     const at = key.indexOf(':'), kind = key.slice(0, at), id = key.slice(at + 1);
     if (kind === 'plantings') out.plantings[id] = v;
@@ -63,14 +64,14 @@ export function normalize(d: Data): Data {
 }
 
 /** Registros que mudaram aqui desde a última sincronização. `places` só vai com o plugin ativo: sem ele o servidor recusa. */
-export function pending(d: Data, base: Record<string, string>, places: boolean): { key: string; data: unknown; deleted: boolean; hash: string }[] {
+export function pending(d: Data, base: Record<string, string>, places: boolean, /** Linhas de plantio: também bastam as Rotas. */ rows = places): { key: string; data: unknown; deleted: boolean; hash: string }[] {
   const items = toItems(d);
   const out = [];
   for (const [key, data] of items) {
     const h = hash(data);
-    if (h !== base[key] && (places || !/^(places|spots):/.test(key))) out.push({ key, data, deleted: false, hash: h });
+    if (h !== base[key] && (/^rows:/.test(key) ? rows : places || !/^(places|spots):/.test(key))) out.push({ key, data, deleted: false, hash: h });
   }
-  for (const key in base) if (base[key] && !items.has(key) && (places || !/^(places|spots):/.test(key))) out.push({ key, data: {}, deleted: true, hash: '' });
+  for (const key in base) if (base[key] && !items.has(key) && (/^rows:/.test(key) ? rows : places || !/^(places|spots):/.test(key))) out.push({ key, data: {}, deleted: true, hash: '' });
   return out;
 }
 

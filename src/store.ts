@@ -80,7 +80,8 @@ export function useStore(user: User | null) {
   const running = useRef<Promise<boolean> | null>(null);
   const timer = useRef(0);
   const alive = useRef(true);
-  const places = useRef(false);
+  const places = useRef(false), routes = useRef(false);
+  routes.current = !!user?.plugins?.some((p) => p === 'locais' || p === 'pecuaria' || p === 'trajeto');
   places.current = !!user?.plugins?.some((p) => p === 'locais' || p === 'pecuaria');
 
   const persist = () => setSaved(user ? write(keyOf(user.id), box.current) : write(GUEST, box.current.data));
@@ -160,7 +161,7 @@ export function useStore(user: User | null) {
         return true;
       }
 
-      const all = pending(box.current.data, box.current.base, places.current);
+      const all = pending(box.current.data, box.current.base, places.current, routes.current);
       const checked = (p: (typeof all)[number]) => p.key.startsWith('farms:') && !p.deleted && !!box.current.farms?.[p.key.slice(6)];
       for (const p of all.filter(checked)) {
         const id = p.key.slice(6);
@@ -177,7 +178,7 @@ export function useStore(user: User | null) {
         box.current = { ...box.current, base: { ...box.current.base, ...Object.fromEntries(part.map((p) => [p.key, p.hash])) } };
         persist();
       }
-      const left = pending(box.current.data, box.current.base, places.current).length > 0;
+      const left = pending(box.current.data, box.current.base, places.current, routes.current).length > 0;
       setDirty(left);
       if (left) later();
       setSync('ok');

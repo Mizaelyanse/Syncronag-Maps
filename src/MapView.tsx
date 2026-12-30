@@ -28,7 +28,7 @@ const PAINT = {
 };
 export type Snapshot = { url: string; metersPerPixel: number };
 export type MapHandle = {
-  fit: (fields: Field[], route?: Path[], places?: Place[], duration?: number) => void;
+  fit: (fields: Field[], route?: Path[], places?: Place[], duration?: number, /** Até onde aproxima. */ near?: number) => void;
   goTo: (center: [number, number], zoom: number) => void;
   undoPoint: () => void;
   redoPoint: () => void;
@@ -40,6 +40,8 @@ export type MapHandle = {
   snapshot: (w: number, h: number, fields: Field[], route: Path[], places: Place[]) => Promise<Snapshot>;
   /** Liga a bolinha azul e passa a acompanhar a posição. */
   locate: () => void;
+  /** O mapa por dentro, para quem edita as linhas de plantio. */
+  raw: () => maplibregl.Map | null;
 };
 
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -53,6 +55,8 @@ const NEAR = 17;
 /** Metros viram pontos de tela conforme a aproximação. `more`: metros a mais, para a beirada. */
 const roadWidth = (lat: number, more = 0): any => { const px = (z: number) => ['*', ['+', ['get', 'w'], more], (512 * 2 ** z) / (40075016.686 * Math.cos((lat * Math.PI) / 180))]; // de longe, 4 metros somem debaixo da linha vermelha: a estrada nunca fica mais fina que o necessário para aparecer
   return ['interpolate', ['exponential', 2], ['zoom'], ...[12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].flatMap((z) => [z, ['max', px(z), Math.min(4 + (z - 12) * 0.9, 8) + more * 3]])]; };
+/** A copa da planta, 1,3 m, na escala do mapa. De longe, um risco fino. */
+const rowWidth = (lat: number): any => ['interpolate', ['exponential', 2], ['zoom'], ...[14, 15, 16, 17, 18, 19, 20, 21, 22].flatMap((z) => [z, Math.max(z < 16 ? 0.7 : 1.1, (1.3 * 512 * 2 ** z) / (40075016.686 * Math.cos((lat * Math.PI) / 180)))])];
 /** Distância, em pontos de tela, para grudar no trajeto. O dedo precisa de mais folga que o mouse. */
 const REACH = matchMedia('(pointer: coarse)').matches ? 26 : 14;
 /** Tocar na linha do trajeto: mais justo, para não roubar o toque do talhão. */
@@ -115,6 +119,10 @@ const BASE: maplibregl.StyleSpecification = {
     labels: { type: 'geojson', data: empty },
     edges: { type: 'geojson', data: empty },
     route: { type: 'geojson', data: empty },
+    rows: { type: 'geojson', data: empty },
+    'row-ends': { type: 'geojson', data: empty },
+    plants: { type: 'geojson', data: empty },
+    'rows-edit': { type: 'geojson', data: empty },
     guide: { type: 'geojson', data: empty },
     track: { type: 'geojson', data: empty },
     erase: { type: 'geojson', data: empty },
@@ -124,8 +132,11 @@ const BASE: maplibregl.StyleSpecification = {
     { id: 'bg', type: 'background', paint: { 'background-color': '#10130f' } },
     ...areaLayers(false),
     { id: 'fill', type: 'fill', source: 'fields', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.8 } },
-    { id: 'work', type: 'fill', source: 'work', paint: { 'fill-color': ['get', 'color'] } },
+    { id: 'work', type: 'fill', source: 'work', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['case', ['has', 'faint'], 0.45, 1] } },
     { id: 'line', type: 'line', source: 'fields', layout: round, paint: { 'line-color': '#fffdf7', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 15, 2.2], 'line-opacity': ['case', ['get', 'dim'], 0.35, 0.95] } },
+    // linhas de plantio: de longe, o risco; de perto, a planta na largura dela
+    { id: 'rows', type: 'line', source: 'rows', minzoom: 14, layout: round, paint: { 'line-color': '#2f6b2a', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0.45, 16, 0.95], 'line-width': rowWidth(-20) } },
+    { id: 'plants', type: 'circle', source: 'plants', minzoom: 18, paint: { 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 18, 1.6, 21, 12.8], 'circle-color': ['match', ['get', 'c'], 0, '#2f7a2c', 1, '#3b8d35', '#27692a'], 'circle-stroke-color': '#1f5a22', 'circle-stroke-width': 0.5 } },
     ...areaLayers(true),
     { id: 'selected', type: 'line', source: 'fields', filter: ['==', ['get', 'id'], ''], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 5 } },
     // a estrada na largura de verdade: onde passa por um talhão, é o carreador
@@ -143,6 +154,12 @@ const BASE: maplibregl.StyleSpecification = {
     { id: 'track-edge', type: 'line', source: 'track', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(4, 7) } },
     { id: 'track', type: 'line', source: 'track', layout: round, paint: { 'line-color': RED, 'line-width': wide(2.6, 4.4) } },
     { id: 'erase', type: 'line', source: 'erase', layout: round, paint: { 'line-color': '#ffd400', 'line-width': wide(6, 11) } },
+    { id: 're-line', type: 'line', source: 'rows-edit', filter: role('line'), layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'] } },
+    { id: 're-next', type: 'line', source: 'rows-edit', filter: role('next'), paint: { 'line-color': '#2f7fd6', 'line-width': 2.5, 'line-dasharray': [2, 1.5] } },
+    { id: 're-num', type: 'symbol', source: 'rows-edit', filter: role('num'), layout: { 'text-field': ['get', 't'], 'text-font': ['Arial Bold'], 'text-size': 12, 'text-allow-overlap': true }, paint: { 'text-color': '#1f1206', 'text-halo-color': '#fff', 'text-halo-width': 1.8 } },
+    { id: 're-point', type: 'symbol', source: 'rows-edit', filter: role('point'), layout: { 'text-field': '■', 'text-font': ['Arial Bold'], 'text-size': 15, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#fff', 'text-halo-color': ['get', 'color'], 'text-halo-width': 2.4 } },
+    { id: 'row-five', type: 'symbol', source: 'row-ends', minzoom: 15.5, maxzoom: 18.5, filter: ['==', ['get', 'five'], true], layout: { 'text-field': ['get', 't'], 'text-font': ['Arial Bold'], 'text-size': 11, 'text-allow-overlap': true }, paint: { 'text-color': '#1f1206', 'text-halo-color': '#fff', 'text-halo-width': 1.8 } },
+    { id: 'row-all', type: 'symbol', source: 'row-ends', minzoom: 18.5, layout: { 'text-field': ['get', 't'], 'text-font': ['Arial Bold'], 'text-size': 13, 'text-allow-overlap': true }, paint: { 'text-color': '#1f1206', 'text-halo-color': '#fff', 'text-halo-width': 2 } },
     {
       id: 'number', type: 'symbol', source: 'labels', minzoom: 9.5,
       layout: { 'text-field': ['get', 'number'], 'text-font': ['Arial Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12, 15, 24], 'text-allow-overlap': true },
@@ -174,6 +191,8 @@ type Props = {
   route: Path[];
   /** Largura de cada linha do trajeto, em metros. Sem valor, 4. */
   widths?: number[];
+  /** Linhas de plantio já salvas, e o número nas pontas. */
+  rows?: { lines: Feature[]; ends: Feature[] };
   /** Linha escolhida para mudar a largura. */
   lineOn?: number | null;
   onLine?: (line: number) => void;
@@ -249,7 +268,7 @@ export function MapView(props: Props) {
   function groundNow(): Ground {
     const { ground, tool, items, route, places, plain } = live.current;
     if (plain) return 'branco';
-    return (tool === 'pan' || tool === 'erase') && (items.length || route.length || places.length) ? ground : 'satelite';
+    return (tool === 'pan' || tool === 'erase' || tool === 'rows') && (items.length || route.length || places.length) ? ground : 'satelite';
   }
   function paintGround() {
     const ground = groundNow(), c = PAINT[ground === 'satelite' && bare.current ? 'falha' : ground];
@@ -297,11 +316,13 @@ export function MapView(props: Props) {
     frame = requestAnimationFrame(step);
     return () => { cancelAnimationFrame(frame); put([]); };
   }, [props.walk?.id]);
+  const hadPlants = useRef(false);
   useImperativeHandle(props.ref, () => ({
-    fit: (fields, route = [], places = [], duration = 900) => soon(() => {
+    raw: () => map.current,
+    fit: (fields, route = [], places = [], duration = 900, near = 16) => soon(() => {
       const b = boundsOf(fields, route, places), c = covered();
       const edge = c.top ? 20 : matchMedia(COMPACT).matches ? 34 : 56;
-      if (b) map.current!.fitBounds(b, { padding: { top: edge + c.top, left: edge + c.left, bottom: edge + c.bottom, right: edge + c.right }, maxZoom: 16, duration });
+      if (b) map.current!.fitBounds(b, { padding: { top: edge + c.top, left: edge + c.left, bottom: edge + c.bottom, right: edge + c.right }, maxZoom: near, duration });
     }),
     reveal: (at) => soon(() => {
       const m = map.current!, c = covered(), size = box.current!.getBoundingClientRect();
@@ -375,6 +396,7 @@ export function MapView(props: Props) {
     setData('labels', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: { type: 'Point', coordinates: labelOf(seen(i)) } })));
     const roads = route.map((coordinates, n) => ({ type: 'Feature' as const, properties: { n, w: live.current.widths?.[n] ?? 4 }, geometry: { type: 'LineString' as const, coordinates } }));
     setData('route', alone ? [] : roads);
+    const { rows } = live.current; setData('rows', alone || !rows ? [] : rows.lines); setData('row-ends', alone || !rows ? [] : rows.ends); plantsNow();
     if (route.length) for (const [id, more] of [['road', 0], ['road-edge', 0.5]] as const) m.setPaintProperty(id, 'line-width', roadWidth(route[0][0][1], more));
     m.setFilter('route-on', ['==', ['get', 'n'], live.current.lineOn ?? -1]);
     const marked = placeFeatures(around, selectedId, shown.map((i) => i.field), wood);
@@ -408,6 +430,22 @@ export function MapView(props: Props) {
     paintGround();
   }
 
+  /** De perto, as mudas uma a uma, só das que estão na tela. */
+  function plantsNow() {
+    const m = map.current, { rows } = live.current;
+    if (!m?.getSource('plants')) return;
+    if (!rows?.lines.length || m.getZoom() < 18) { if (hadPlants.current) { setData('plants', []); hadPlants.current = false; } return; }
+    const b = m.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth(), kx = 111320 * Math.cos((((s + n) / 2) * Math.PI) / 180), ky = 110574, out: FeatureCollection['features'] = [];
+    for (const f of rows.lines) for (const l of (f.geometry as { coordinates: Position[][] }).coordinates) {
+      let left = 0, k = 0; const pes = Math.max(0.3, f.properties!.pes || 1);
+      for (let i = 1; i < l.length && out.length < 6000; i++) {
+        const a = l[i - 1], c = l[i], d = Math.hypot((c[0] - a[0]) * kx, (c[1] - a[1]) * ky);
+        if (Math.max(a[0], c[0]) >= w && Math.min(a[0], c[0]) <= e && Math.max(a[1], c[1]) >= s && Math.min(a[1], c[1]) <= n) for (let x = left; x <= d && out.length < 6000; x += pes) { const p = [a[0] + ((c[0] - a[0]) * x) / d, a[1] + ((c[1] - a[1]) * x) / d]; if (p[0] >= w && p[0] <= e && p[1] >= s && p[1] <= n) out.push({ type: 'Feature', properties: { c: k++ % 3 }, geometry: { type: 'Point', coordinates: p } }); }
+        left = (pes - ((d - left) % pes)) % pes;
+      }
+    }
+    setData('plants', out); hadPlants.current = true;
+  }
   const pixels = (a: Position, b: Position) => {
     const s = map.current!.project(a as [number, number]), t = map.current!.project(b as [number, number]);
     return Math.hypot(s.x - t.x, s.y - t.y);
@@ -562,6 +600,7 @@ export function MapView(props: Props) {
       }
     });
     m.on('mouseout', () => { tip.current!.hidden = true; });
+    m.on('moveend', plantsNow);
 
     return () => { stopSwap(); clearInterval(recheck); clearTimeout(noKey); removeEventListener('online', again); sketch.current?.stop(); sketch.current = null; m.remove(); };
   }, []);
@@ -593,7 +632,7 @@ export function MapView(props: Props) {
     glide(live.current.crew ?? []);
   }
   useEffect(syncWork, [props.work, props.crew, props.places, props.tool, props.selectedId]);
-  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.widths, props.lineOn, props.guide, props.sun, props.compare, props.ground]);
+  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.widths, props.lineOn, props.guide, props.sun, props.compare, props.ground, props.rows]);
   // segundo mapa, preso ao primeiro, para comparar duas safras
   const comparing = !!props.compare;
   useEffect(() => {

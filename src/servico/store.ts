@@ -13,14 +13,16 @@ import type { Crop } from '../types';
 import { closed, makeGrid, reachOf } from './paint';
 import { pct } from './paint';
 export { pct };
-import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write as writePaint, type Paint } from './stroke';
+import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, signed, write as writePaint, type Paint, toMap } from './stroke';
+import { fixesOf, lanesOf, rowsIn, setEnded, setFixes, toMapRing, type RowField } from '../linhas/book';
+import { streetsDone, type Fixes, type Lanes } from '../linhas/streets';
 import { keepSafe, missed, nativeField, newsSeen, painted, readSafe, record, stayAwake, watchNews } from './phone';
 import { SITUATION, situationOf } from './situation';
 import { average, mark as markSpan, markStop, newPace, speed, walk, type Pace, type Span } from './pace';
 import { BLUR, newRun, settle, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita' | 'outro';
-export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Escritório escreveu para o operador. */ recado?: string | null; /** Braçal: sem GPS e sem acompanhamento. A pessoa pede para finalizar, e o Escritório fecha. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; /** Braçal: quem disse que começou. Só vale em andamento. */ fazendo?: { id: string; nome: string }[] | null; /** Braçal: quem pediu para finalizar. */ pediu?: string | null; /** Braçal: por que o Escritório devolveu. */ devolvido?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string; /** Quando a pessoa disse que terminou. Vazio em um parado: continua depois. */ terminou_em?: string | null; terminou_por?: string | null; /** Por que ficou para depois. */ parou_motivo?: string | null; /** Braçal: a primeira vez que alguém começou. */ comecou_em?: string | null; paradas?: { em: string; motivo: string | null; por: string }[] | null };
+export type Service = { /** "4 de 42 ruas". Só na tela. */ ruas?: string; id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Escritório escreveu para o operador. */ recado?: string | null; /** Braçal: sem GPS e sem acompanhamento. A pessoa pede para finalizar, e o Escritório fecha. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; /** Braçal: quem disse que começou. Só vale em andamento. */ fazendo?: { id: string; nome: string }[] | null; /** Braçal: quem pediu para finalizar. */ pediu?: string | null; /** Braçal: por que o Escritório devolveu. */ devolvido?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string; /** Quando a pessoa disse que terminou. Vazio em um parado: continua depois. */ terminou_em?: string | null; terminou_por?: string | null; /** Por que ficou para depois. */ parou_motivo?: string | null; /** Braçal: a primeira vez que alguém começou. */ comecou_em?: string | null; paradas?: { em: string; motivo: string | null; por: string }[] | null };
 export type Spot = { /** km/h, medida no celular. */ velocidade?: number | null; media?: number | null; metros?: number | null; minutos?: number | null; por: string; servico: string; nome: string; lng: number; lat: number; mudou_em: string };
 export const KINDS: { id: Kind; name: string; color: string; hint: string; width: number }[] = [
   { id: 'preparo', name: 'Preparo do solo', color: '#8a5a34', hint: 'Grade, arado, subsolador, calcário', width: 4 },
@@ -36,7 +38,9 @@ export const titleOf = (s: Pick<Service, 'tipo' | 'nome'>) => s.nome || kindOf(s
 export const covers = (s: Pick<Service, 'tipo'>) => s.tipo !== 'outro';
 export { handsOn } from './hands';
 /** Quanto foi feito, em texto. Vazio quando não se mede. */
-export const doneIn = (s: Pick<Service, 'tipo'>, n: number) => (covers(s) ? pct(n) : '');
+export const doneIn = (s: Pick<Service, 'tipo' | 'ruas'>, n: number) => (covers(s) ? `${pct(n)}${s.ruas ? `, ${s.ruas}` : ''}` : '');
+/** "4 de 42 ruas", nos talhões com linhas de plantio. */
+export const streetText = (l?: Pick<Lanes, 'streets'>) => (l ? `${streetsDone(l)} de ${l.streets.length} ruas` : undefined);
 /** Terra sem nada plantado: colhida, ou esperando a plantadeira passar. */
 export const BARE = '#a7a29b';
 export const HAND_COLOR = '#7b5ea7';
@@ -69,23 +73,31 @@ export async function call(name: string, args: Record<string, unknown>) {
 }
 
 type Area = Pick<Service, 'id' | 'contorno' | 'largura'>;
+const textsOf = (rows: unknown) => (rows as { por: string; pintura: string }[]).filter((x) => x.pintura).map((x) => signed(x.pintura, x.por));
 const kits = new Map<string, ReturnType<typeof makeKit>>();
-function makeKit({ contorno, largura }: Area) {
+function makeKit({ id, contorno, largura }: Area) {
   const grid = makeGrid(contorno), reach = reachOf(largura), draw = brush(grid, contorno, reach);
+  /** Talhão com linhas: a pintura vai para a rua certa, e a conta é de ruas. O caminho do GPS continua guardado como veio. */
+  const row = rowsIn(contorno, id), onRows = (all: Paint[]) => {
+    const lanes = lanesOf(row!, all.map((p, i) => ({ id: p.who ?? String(i), strokes: p.strokes.map((s) => s.map((q) => toMap(grid, q))) })), largura, fixesOf(id)), small = Math.min(reach, row!.set.dist / 2); let shape: Position[][][] | undefined, faint: Position[][][] | undefined;
+    return { percent: lanes.percent, lanes, row: row!, /** Na dúvida, mais claro. */ get faint() { return (faint ??= lanes.unsure.map((r) => [toMapRing(row!, r)])); },
+      get shape() { if (!shape) { const loose = [{ strokes: lanes.loose.map((s) => toMapRing(row!, s).map((q) => toLocal(grid, q))), old: '' }], mask = cover(grid, contorno, loose, small); shape = [...lanes.sure.map((r) => [toMapRing(row!, r)]), ...brush(grid, contorno, small)(loose, mask, mask)]; } return shape; } };
+  };
   /** O desenho e a porcentagem do que todos fizeram juntos. */
-  const paint = (all: Paint[]) => { const mask = cover(grid, contorno, all, reach), full = closed(grid, mask); let shape: Position[][][] | undefined;
+  const paint = (all: Paint[]): { percent: number; shape: Position[][][]; faint?: Position[][][]; lanes?: Lanes; row?: RowField } => { if (row && all.every((p) => !p.old)) return onRows(all); const mask = cover(grid, contorno, all, reach), full = closed(grid, mask); let shape: Position[][][] | undefined;
     // o desenho é a parte cara: só é feito para quem vai aparecer na tela
     return { percent: share(grid, full, all, reach), get shape() { return (shape ??= draw(all, mask, full)); } }; };
   return { grid, reach, paint };
 }
 /** A largura pode ser corrigida no meio do serviço: o molde é refeito. */
-const kitOf = (s: Area) => { const id = `${s.id}|${s.largura}`; let k = kits.get(id); if (!k) kits.set(id, (k = makeKit(s))); return k; };
+const kitOf = (s: Area) => { const f = fixesOf(s.id), id = `${s.id}|${s.largura}|${rowsIn(s.contorno, s.id)?.stamp ?? ''}|${f ? JSON.stringify(f) : ''}`; let k = kits.get(id); if (!k) kits.set(id, (k = makeKit(s))); return k; };
+const kitId = (s: Area) => `${rowsIn(s.contorno, s.id)?.stamp ?? ''}${JSON.stringify(fixesOf(s.id) ?? '')}`;
 const drawn = new Map<string, { key: string; out: ReturnType<ReturnType<typeof makeKit>['paint']> }>();
 /** Pintura vinda do servidor: só refaz quando mudou. */
 function paintOf(s: Area, texts: string[]) {
-  const key = `${s.largura}|${texts.join(' ')}`, old = drawn.get(s.id);
+  const kit = kitOf(s), key = `${s.largura}|${kitId(s)}|${texts.join(' ')}`, old = drawn.get(s.id);
   if (old?.key === key) return old.out;
-  const out = kitOf(s).paint(texts.map(readPaint));
+  const out = kit.paint(texts.map(readPaint));
   drawn.set(s.id, { key, out });
   return out;
 }
@@ -94,22 +106,39 @@ type P = [number, number];
 /** O talhão, a pintura e o caminho em metros, a partir do canto de cima, para desenhar dentro da OS. */
 export function sketch(s: Area, texts: string[]) {
   const { grid } = kitOf(s), at = (p: Position) => toLocal(grid, p) as P;
-  return { field: s.contorno.coordinates.map((r) => r.map(at)), shape: paintOf(s, texts).shape.map((g) => g.map((r) => r.map(at))), lines: texts.flatMap((t) => readPaint(t).strokes) as P[][] };
+  return { field: s.contorno.coordinates.map((r) => r.map(at)), shape: paintOf(s, texts).shape.map((g) => g.map((r) => r.map(at))), /** Ruas em dúvida, mais claras. */ faint: (paintOf(s, texts).faint ?? []).map((g) => g.map((r) => r.map(at))), lines: texts.flatMap((t) => readPaint(t).strokes) as P[][] };
 }
 export type Sketch = ReturnType<typeof sketch>;
 /** A mesma conta de sempre, sem os riscos apagados. */
 export const repaint = (s: Area, texts: string[]) => kitOf(s).paint(texts.map(readPaint)).percent;
-export async function fetchSketch(s: Service): Promise<Sketch> {
-  const [a, p] = await Promise.all([s.contorno ? null : cloud!.from('servicos').select('contorno').eq('id', s.id).single(), cloud!.from('servicos_pintura').select('pintura').eq('servico', s.id)]);
-  if (a?.error || p.error) throw new Error('Não consegui abrir o mapa. Verifique a internet e tente de novo.');
-  return sketch({ id: s.id, largura: s.largura, contorno: s.contorno ?? (a!.data as { contorno: Polygon }).contorno }, (p.data as { pintura: string }[]).map((x) => x.pintura).filter(Boolean));
+/** As ruas que o Escritório corrigiu. Sem elas, o mapa abre do mesmo jeito. */
+export async function loadFixes(ids: string[]) {
+  if (!cloud || !ids.length) return;
+  const { data } = await cloud.from('servicos_ruas').select('servico,marcas,desvios').in('servico', ids);
+  if (data?.length) setFixes(Object.fromEntries((data as ({ servico: string } & Fixes)[]).map(({ servico, ...f }) => [servico, f])));
 }
+export async function fetchSketch(s: Service): Promise<Sketch> {
+  await loadFixes([s.id]);
+  const [a, p] = await Promise.all([s.contorno ? null : cloud!.from('servicos').select('contorno').eq('id', s.id).single(), cloud!.from('servicos_pintura').select('por,pintura').eq('servico', s.id)]);
+  if (a?.error || p.error) throw new Error('Não consegui abrir o mapa. Verifique a internet e tente de novo.');
+  return sketch({ id: s.id, largura: s.largura, contorno: s.contorno ?? (a!.data as { contorno: Polygon }).contorno }, textsOf(p.data));
+}
+
+/** As ruas de um serviço, para o Escritório conferir e corrigir. Nulo: o talhão não tem linhas. */
+export async function fetchTexts(s: Service): Promise<{ contorno: Polygon; texts: string[] }> {
+  await loadFixes([s.id]);
+  const [a, p] = await Promise.all([s.contorno ? null : cloud!.from('servicos').select('contorno').eq('id', s.id).single(), cloud!.from('servicos_pintura').select('por,pintura').eq('servico', s.id)]);
+  if (a?.error || p.error) throw new Error('Não consegui abrir as ruas. Verifique a internet e tente de novo.');
+  return { contorno: s.contorno ?? (a!.data as { contorno: Polygon }).contorno, texts: textsOf(p.data) };
+}
+export const streetsOf = (s: Area, texts: string[]) => { const o = paintOf(s, texts); return o.lanes && o.row ? { lanes: o.lanes, row: o.row, shape: o.shape, faint: o.faint ?? [] } : null; };
 
 /** Quanto a pintura cobre com outra largura, para quando o Escritório corrige a largura de um serviço começado. */
 export async function remeasure(s: Service, largura: number): Promise<number> {
-  const [a, p] = await Promise.all([cloud!.from('servicos').select('contorno').eq('id', s.id).single(), cloud!.from('servicos_pintura').select('pintura').eq('servico', s.id)]);
+  await loadFixes([s.id]);
+  const [a, p] = await Promise.all([cloud!.from('servicos').select('contorno').eq('id', s.id).single(), cloud!.from('servicos_pintura').select('por,pintura').eq('servico', s.id)]);
   if (a.error || p.error) throw new Error('Não consegui medir a pintura com a largura nova. Verifique a internet e tente de novo.');
-  return Math.floor(makeKit({ id: s.id, largura, contorno: (a.data as { contorno: Polygon }).contorno }).paint((p.data as { pintura: string }[]).map((x) => x.pintura).filter(Boolean).map(readPaint)).percent);
+  return Math.floor(makeKit({ id: s.id, largura, contorno: (a.data as { contorno: Polygon }).contorno }).paint(textsOf(p.data).map(readPaint)).percent);
 }
 
 /** Vários de uma vez, para a pasta do talhão mostrar todos os mapas. */
@@ -117,22 +146,22 @@ export async function fetchSketches(list: Service[]): Promise<Map<string, Sketch
   const out = new Map<string, Sketch>();
   for (let i = 0; i < list.length; i += 40) {
     const part = list.slice(i, i + 40), ids = part.map((s) => s.id);
-    const [a, p] = await Promise.all([cloud!.from('servicos').select('id,contorno').in('id', ids), cloud!.from('servicos_pintura').select('servico,pintura').in('servico', ids)]);
+    const [a, p] = await Promise.all([cloud!.from('servicos').select('id,contorno').in('id', ids), cloud!.from('servicos_pintura').select('servico,por,pintura').in('servico', ids), loadFixes(ids)]);
     if (a.error || p.error) throw new Error('Não consegui abrir os mapas. Verifique a internet e tente de novo.');
-    for (const s of part) { const c = (a.data as { id: string; contorno: Polygon }[]).find((x) => x.id === s.id)?.contorno; if (c) out.set(s.id, sketch({ id: s.id, largura: s.largura, contorno: c }, (p.data as { servico: string; pintura: string }[]).filter((x) => x.servico === s.id && x.pintura).map((x) => x.pintura))); }
+    for (const s of part) { const c = (a.data as { id: string; contorno: Polygon }[]).find((x) => x.id === s.id)?.contorno; if (c) out.set(s.id, sketch({ id: s.id, largura: s.largura, contorno: c }, textsOf((p.data as { servico: string; por: string; pintura: string }[]).filter((x) => x.servico === s.id)))); }
   }
   return out;
 }
 
 /** Os serviços da empresa e quanto cada um já foi pintado, ao vivo. */
-export function useServices(user: User | null) {
+export function useServices(user: User | null, /** Muda quando as linhas de algum talhão mudam. */ stamp = '') {
   const on = !!user && user.papel !== 'SUPORTE' && hasPlugin(user, 'servico'), key = on ? servicesKey(user!.id) : '';
   const [list, setList] = useState<Service[]>(() => (key && Array.isArray(read(key)) ? read(key) : []));
   /** Por serviço, a pintura de cada pessoa. */
   const [paint, setPaint] = useState<Record<string, Record<string, string>>>({});
   const [crew, setCrew] = useState<Spot[]>([]);
   /** Já veio do servidor. */
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(false), /** Ruas corrigidas: a conta e o desenho se refazem. */ [fixed, setFixed] = useState(0);
   const now = useRef(list);
   now.current = list;
   const areas = useRef<Record<string, Polygon>>(Object.fromEntries(list.filter((s) => s.contorno).map((s) => [s.id, s.contorno])));
@@ -150,11 +179,13 @@ export function useServices(user: User | null) {
       for (const x of r.data as { id: string; contorno: Polygon }[]) areas.current[x.id] = x.contorno;
     }
     const all = raw.map((s) => ({ ...s, contorno: areas.current[s.id] })) as Service[], open = all.filter((s) => s.status === 'andando' || s.status === 'parado').map((s) => s.id);
+    setEnded(raw);
     setList((old) => (JSON.stringify(old) === JSON.stringify(all) ? old : all));
     write(key, all);
     setReady(true);
+    await loadFixes(open); setFixed((n) => n + 1);
     const [p, c] = await Promise.all([open.length ? cloud.from('servicos_pintura').select('servico,por,pintura').in('servico', open) : { data: [] }, boss ? cloud.from('servicos_posicao').select('por,servico,nome,lng,lat,mudou_em,velocidade,media,metros,minutos') : { data: [] }]);
-    if (p.data) { const map: Record<string, Record<string, string>> = {}; for (const r of p.data as { servico: string; por: string; pintura: string }[]) (map[r.servico] ??= {})[r.por] = r.pintura; setPaint(map); }
+    if (p.data) { const map: Record<string, Record<string, string>> = {}; for (const r of p.data as { servico: string; por: string; pintura: string }[]) (map[r.servico] ??= {})[r.por] = signed(r.pintura, r.por); setPaint(map); }
     if (c.data) setCrew(c.data as Spot[]);
   }, [on, key, boss]);
   useEffect(() => {
@@ -172,7 +203,8 @@ export function useServices(user: User | null) {
       setList((l) => (l.some((s) => s.id === n.id) ? l.map((s) => (s.id === n.id ? { ...s, ...known } : s)) : (n.contorno || n.local) && known.campo ? [{ ...known, contorno: n.contorno } as Service, ...l] : l));
     };
     let live = cloud.channel(`servicos:${user!.id}`).on('postgres_changes', { event: '*', table: 'servicos', ...mine }, (e: any) => { apply(e); soon(); })
-      .on('postgres_changes', { event: '*', table: 'servicos_pintura', ...mine }, ({ new: r }: any) => { heard = Date.now(); if (r?.servico) setPaint((old) => ({ ...old, [r.servico]: { ...old[r.servico], [r.por]: r.pintura } })); });
+      .on('postgres_changes', { event: '*', table: 'servicos_pintura', ...mine }, ({ new: r }: any) => { heard = Date.now(); if (r?.servico) setPaint((old) => ({ ...old, [r.servico]: { ...old[r.servico], [r.por]: signed(r.pintura, r.por) } })); });
+    live = live.on('postgres_changes', { event: '*', table: 'servicos_ruas', ...mine }, ({ new: r }: any) => { if (r?.servico) { setFixes({ [r.servico]: { marcas: r.marcas, desvios: r.desvios } }); setFixed((n) => n + 1); } });
     if (boss) live = live.on('postgres_changes', { event: '*', table: 'servicos_posicao', ...mine }, ({ new: r, old: gone, eventType }: any) => { heard = Date.now(); setCrew((l) => [...l.filter((x) => x.por !== (r?.por ?? gone?.por)), ...(eventType === 'DELETE' ? [] : [r as Spot])]); });
     live.subscribe((s) => { up = s === 'SUBSCRIBED'; if (up) load(); });
     // o ao vivo não depende só da conexão permanente: se ela cair ou ficar muda com máquina ligada, pergunta
@@ -183,7 +215,7 @@ export function useServices(user: User | null) {
       if (!doing.length || Date.now() - heard < 25000) return;
       const [p, c] = await Promise.all([cloud!.from('servicos_pintura').select('servico,por,pintura').in('servico', doing), cloud!.from('servicos_posicao').select('por,servico,nome,lng,lat,mudou_em,velocidade,media,metros,minutos')]);
       if (closed || Date.now() - heard < 5000) return;
-      if (p.data) setPaint((old) => { const map = { ...old }; for (const r of p.data as { servico: string; por: string; pintura: string }[]) map[r.servico] = { ...map[r.servico], [r.por]: r.pintura }; return map; });
+      if (p.data) setPaint((old) => { const map = { ...old }; for (const r of p.data as { servico: string; por: string; pintura: string }[]) map[r.servico] = { ...map[r.servico], [r.por]: signed(r.pintura, r.por) }; return map; });
       if (c.data) setCrew(c.data as Spot[]);
     }, 20000);
     const wake = () => { if (document.visibilityState === 'visible') load(); }, every = setInterval(wake, 120000);
@@ -193,16 +225,18 @@ export function useServices(user: User | null) {
   }, [on, boss, load]);
   /** A pintura guardada de um serviço, encerrado ou não, para rever no mapa. */
   const recall = useCallback(async (s: Service): Promise<Feature> => {
-    const [a, p] = await Promise.all([areas.current[s.id] ? null : cloud!.from('servicos').select('contorno').eq('id', s.id).single(), cloud!.from('servicos_pintura').select('pintura').eq('servico', s.id)]);
+    await loadFixes([s.id]);
+    const [a, p] = await Promise.all([areas.current[s.id] ? null : cloud!.from('servicos').select('contorno').eq('id', s.id).single(), cloud!.from('servicos_pintura').select('por,pintura').eq('servico', s.id)]);
     if (a?.error || p.error) throw new Error('Não consegui abrir. Verifique a internet e tente de novo.');
     const contorno = areas.current[s.id] ?? (areas.current[s.id] = (a!.data as { contorno: Polygon }).contorno);
-    return { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: paintOf({ id: s.id, contorno, largura: s.largura }, (p.data as { pintura: string }[]).map((x) => x.pintura)).shape } };
+    const out = paintOf({ id: s.id, contorno, largura: s.largura }, textsOf(p.data));
+    return { type: 'Feature', properties: { ruas: !!out.lanes }, geometry: { type: 'MultiPolygon', coordinates: [...out.shape, ...(out.faint ?? [])] } };
   }, []);
   /** Em aberto, a porcentagem sai da própria pintura: tem a casa decimal e anda ao vivo. */
-  const exact = useMemo(() => list.map((s) => { const p = isOpen(s) && s.contorno && Object.values(paint[s.id] ?? {}).filter(Boolean); return p && p.length ? { ...s, feito: paintOf(s, p).percent } : s; }), [list, paint]);
-  return useMemo(() => ({ on, boss, manage, list: exact, paint, crew, load, recall, ready }), [on, boss, manage, exact, paint, crew, load, recall, ready]);
+  const exact = useMemo(() => list.map((s) => { const p = isOpen(s) && s.contorno && Object.values(paint[s.id] ?? {}).filter(Boolean); return p && p.length ? { ...s, feito: paintOf(s, p).percent, ruas: streetText(paintOf(s, p).lanes) } : s; }), [list, paint, stamp, fixed]);
+  return useMemo(() => ({ on, boss, manage, list: exact, paint, crew, load, recall, ready, fixed }), [fixed, on, boss, manage, exact, paint, crew, load, recall, ready]);
 }
-export type Services = ReturnType<typeof useServices> & { /** A ordem que mandou este serviço. */ orderOf?: (s: Service) => Order | undefined; /** Fecha a ordem, e a pintura junto. */ closeOrder?: (o: Order) => void; /** Abre o relatório do serviço. */ report?: (s: Service) => void; ready?: boolean };
+export type Services = ReturnType<typeof useServices> & { /** A ordem que mandou este serviço. */ orderOf?: (s: Service) => Order | undefined; /** Abre as ruas do serviço, para conferir. */ streets?: (s: Service) => void; /** Fecha a ordem, e a pintura junto. */ closeOrder?: (o: Order) => void; /** Abre o relatório do serviço. */ report?: (s: Service) => void; ready?: boolean };
 export type Operator = { id: string; nome: string };
 /** Quem é só da Pecuária não recebe mapa: a tela avisa antes de mandar um talhão. */
 export function useHerdOnly(on: boolean): string[] {
@@ -285,7 +319,7 @@ export function unsentMeters(userId: string): number {
 /** Velocidade agora e média, em km/h; metros e minutos andando. */
 export type Rhythm = { v: number; media: number; m: number; min: number };
 const rhythmOf = (w: Pace): Rhythm => ({ v: speed(w), media: average(w), m: Math.round(w.m), min: Math.round(w.ms / 6e4) });
-export type Working = { rhythm: Rhythm; service: Service; phase: Phase; percent: number; shape: Position[][][]; /** Sem posição boa nos últimos segundos. */ blind: boolean; /** Faz tempo que nada chega ao servidor. */ late: boolean };
+export type Working = { folha: string; rhythm: Rhythm; service: Service; phase: Phase; percent: number; shape: Position[][][]; faint?: Position[][][]; /** Talhão com linhas: as ruas. */ lanes?: Lanes; row?: RowField; /** Sem posição boa nos últimos segundos. */ blind: boolean; /** Faz tempo que nada chega ao servidor. */ late: boolean };
 
 /** Executa um serviço: pinta pelo GPS, mesmo com o celular no bolso, e manda como está a cada 10 segundos. */
 export function useWorking(user: User | null, services: Services, onNotice: (t: string) => void) {
@@ -311,9 +345,9 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     if (sure || Date.now() - safe.current > 9500) { safe.current = Date.now(); keepSafe(safeName(user!.id), any ? saved.current : null); }
   };
   /** Com o que os colegas já fizeram no mesmo talhão. */
-  const whole = () => { const w = live.current!; return kitOf(w.service).paint([w.paint, ...Object.entries(others.current[w.service.id] ?? {}).filter(([por]) => por !== w.folha).map(([, t]) => readPaint(t))]); };
+  const whole = () => { const w = live.current!; return kitOf(w.service).paint([{ ...w.paint, who: w.folha }, ...Object.entries(others.current[w.service.id] ?? {}).filter(([por]) => por !== w.folha).map(([, t]) => readPaint(t))]); };
   /** Com a tela apagada não há o que desenhar, e desenhar gasta bateria. */
-  const show = () => { const w = live.current; if (!w) return setView(null); if (document.visibilityState === 'hidden') return; setView({ rhythm: rhythmOf(w.pace), service: w.service, phase: w.run.phase, ...whole(), blind: Date.now() - w.seen > 15000, late: Date.now() - w.sent > 45000 }); };
+  const show = () => { const w = live.current; if (!w) return setView(null); if (document.visibilityState === 'hidden') return; setView({ folha: w.folha, rhythm: rhythmOf(w.pace), service: w.service, phase: w.run.phase, ...whole(), blind: Date.now() - w.seen > 15000, late: Date.now() - w.sent > 45000 }); };
 
   const flushNow = async () => {
     // a ordem aberta sem sinal vai antes do que foi feito nela
@@ -569,7 +603,9 @@ export function workOf(services: Pick<Services, 'list' | 'paint'>, working: Work
     if (s.safra !== safra || s.bracal || (only && !only.includes(s.id))) continue;
     const color = s.tipo === 'plantio' ? apart(colorOf(s, crops)) : colorOf(s, crops), mine = working?.service.id === s.id ? working : null;
     if (((s.status === 'feito' || s.status === 'programado') && !mine) || !s.contorno) continue;
-    painted.push({ type: 'Feature', properties: { color, servico: s.id }, geometry: { type: 'MultiPolygon', coordinates: mine?.shape ?? paintOf(s, Object.values(services.paint[s.id] ?? {}).filter(Boolean)).shape } });
+    const out = mine ?? paintOf(s, Object.values(services.paint[s.id] ?? {}).filter(Boolean));
+    painted.push({ type: 'Feature', properties: { color, servico: s.id }, geometry: { type: 'MultiPolygon', coordinates: out.shape } });
+    if (out.faint?.length) painted.push({ type: 'Feature', properties: { color, servico: s.id, faint: true }, geometry: { type: 'MultiPolygon', coordinates: out.faint } });
   }
   return painted;
 }

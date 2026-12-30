@@ -34,7 +34,9 @@ export function startHere(d: Data, ids: string[], seasonId: string): Data {
 /** Troca um talhão pelas suas partes, desta safra em diante. As anteriores ficam com o talhão inteiro. */
 export function splitHere(d: Data, base: Field, made: Field[]): Data {
   const at = d.seasons.findIndex((s) => s.id === d.seasonId), keep = d.seasons.slice(0, at).some((s) => isHere(d, base.id, s.id));
-  const plantings: Record<string, Planting> = { ...d.plantings };
+  const plantings: Record<string, Planting> = { ...d.plantings }, own = d.rows?.find((r) => r.id === base.id);
+  // as linhas de plantio seguem com as partes: cada uma mostra só o que cai dentro dela
+  if (own) d = { ...d, rows: [...d.rows!, ...made.map((f) => ({ ...own, id: f.id }))] };
   d.seasons.slice(at).forEach((s, i) => {
     const key = plantingKey(base.id, s.id), own = d.plantings[key];
     // na primeira, a perene que vinha da safra anterior precisa ir junto

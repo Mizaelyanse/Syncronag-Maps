@@ -796,6 +796,70 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
     },
   };
   // seis telas de cada vez: com todas juntas a máquina atrasa, e o teste acusa o que não é erro
+  tests.linhas = async () => {
+    const p = await open('editor', { extra: { route: (at, q) => (at === 'maps_plugin_items' && q.method() === 'GET' ? [] : undefined) } });
+    await p.locator('.tools button', { hasText: 'Linhas' }).click();
+    const list = await text(p, '.rt-list'); check('linhas: só os perenes, com o que falta', /CA20/.test(list) && /Falta/.test(list) && !/Cana/.test(list) && /0 de 2 talhões prontos/.test(list), list);
+    await p.locator('.rt-list li button', { hasText: 'CA20' }).click(); await p.foto('linhas-1-escolher');
+    await p.locator('.rt-list .primary').click(); await p.locator('.rt-table tbody tr').first().waitFor(); await sleep(1300); await p.foto('linhas-2-gerar');
+    const bar = await text(p, '.rt-bar'); for (const b of ['Gerar', 'Escolher', 'Várias', 'Mover ponto', 'Pôr ponto', 'Tirar ponto', 'Curvar o final', 'Desfazer', 'Refazer', 'Voltar ao original', 'Salvar linhas', 'Cancelar']) check(`linhas: botão ${b}`, bar.includes(b), bar);
+    const many = await p.locator('.rt-table tbody tr').count(); check('linhas: gerou sozinho', many > 40, String(many));
+    const field = (l) => p.locator('.rt-form label', { hasText: l }).locator('input, select');
+    await field('Distância entre linhas').fill('4,00'); await field('Ângulo').fill('0'); await p.locator('.again').click(); await sleep(200);
+    const sum = await text(p, '.rt-sum'); check('linhas: 4 m entre linhas em 325 m', /8[01] linhas/.test(sum) && /mudas/.test(sum), sum);
+    await p.locator('.rt-table tbody tr[data-n="30"]').click(); check('linhas: clicar na tabela escolhe', /Linha 30 escolhida/.test(await text(p, '.rt-foot')), await text(p, '.rt-foot'));
+    await p.locator('.rt-table tbody tr[data-n="34"]').click({ modifiers: ['Shift'] }); check('linhas: com Shift, várias', /5 linhas escolhidas \(30 a 34\)/.test(await text(p, '.rt-foot')), await text(p, '.rt-foot'));
+    await p.locator('.rt-table tbody tr[data-n="30"]').click();
+    await p.locator('.rt-bar button', { hasText: 'Mover ponto' }).click(); await sleep(200);
+    // puxa um quadradinho: procura no mapa onde o cursor muda
+    const box = await p.locator('.map-canvas canvas').first().boundingBox(), y = box.y + box.height / 2; let x0 = 0;
+    await p.locator('.rt-bar button', { hasText: 'Escolher' }).click();
+    for (let x = box.x + 100; x < box.x + box.width - 60 && !x0; x += 2) { await p.mouse.click(x, y); if (/Linha 30 escolhida/.test(await text(p, '.rt-foot'))) x0 = x; }
+    check('linhas: clicar no mapa escolhe', x0 > 0);
+    await p.locator('.rt-bar button', { hasText: 'Pôr ponto' }).click(); await p.mouse.click(x0, y); await sleep(100);
+    await p.locator('.rt-bar button', { hasText: 'Mover ponto' }).click(); await p.mouse.move(x0, y); await p.mouse.down(); await p.mouse.move(x0 + 20, y, { steps: 4 }); await p.mouse.up(); await sleep(300);
+    const foot = await text(p, '.rt-foot'); check('linhas: cruzou, avisa', /A linha 30 cruza a 31/.test(foot), foot); check('linhas: a tabela marca', /Cruza a 31/.test(await text(p, '.rt-table tr[data-n="30"]')), await text(p, '.rt-table tr[data-n="30"]'));
+    await p.foto('linhas-3-cruzou');
+    await p.locator('.rt-bar button', { hasText: 'Desfazer' }).click(); check('linhas: desfazer', !/cruza/.test(await text(p, '.rt-foot'))); await p.locator('.rt-bar button', { hasText: 'Refazer' }).click(); check('linhas: refazer', /cruza/.test(await text(p, '.rt-foot')));
+    await p.locator('.rt-bar button', { hasText: 'Voltar ao original' }).click(); check('linhas: voltar ao original', !/cruza|Ajustada/.test(await text(p, '.rt-foot') + await text(p, '.rt-table')));
+    await p.locator('.rt-table tbody tr[data-n="60"]').click(); await p.locator('.rt-table tbody tr[data-n="78"]').click({ modifiers: ['Shift'] }); await p.locator('.rt-bar button', { hasText: 'Curvar o final' }).click();
+    await p.locator('.rt-bar button', { hasText: 'Salvar linhas' }).click(); await p.locator('.toast', { hasText: 'Linhas do CA20 salvas' }).waitFor();
+    check('linhas: volta para a lista, com Pronto', /Pronto/.test(await text(p, '.rt-list')) && /1 de 2 talhões prontos/.test(await text(p, '.rt-list')));
+    for (let i = 0; i < 40 && !p.db.calls.some((c) => c.at === 'maps_plugin_items'); i++) await sleep(250);
+    const sent = p.db.calls.filter((c) => c.at === 'maps_plugin_items').flatMap((c) => [c.body].flat()).find((x) => x.kind === 'rows'); check('linhas: vão para o servidor, curtas', sent?.id === 't1' && sent.data.dist === 4 && sent.data.l.length > 70 && JSON.stringify(sent.data).length < 20000, JSON.stringify(sent ?? null).slice(0, 200));
+    await p.locator('.rt-list button', { hasText: 'Fechar' }).click(); await sleep(600);
+    check('linhas: legenda e mudas', /Café, com linhas/.test(await text(p, '.legend')) && /Mudas de café que cabem/.test(await text(p, '.rt-card')), await text(p, 'aside')); await p.foto('linhas-4-final');
+    await p.locator('.search input').fill('CA20'); await p.keyboard.press('Enter'); await p.locator('.rt-info').waitFor();
+    const info = await text(p, '.rt-info'); for (const w of ['Mudas que cabem', 'por hectare', 'Metros de linha', '4,00 m', 'Editar linhas', 'Abrir a pasta do talhão']) check(`ficha: ${w}`, info.includes(w), info);
+    await p.foto('linhas-5-ficha'); await p.locator('.rt-info button', { hasText: 'Editar linhas' }).click(); await p.locator('.rt-table tbody tr').first().waitFor(); check('ficha: Editar linhas abre o desenho salvo', /8[01] linhas/.test(await text(p, '.rt-sum')));
+    await p.locator('.rt-bar button', { hasText: 'Cancelar' }).click(); await p.locator('.rt-info').waitFor();
+    const v = await open('visitante'); check('visitante não tem a ferramenta', !(await v.locator('.tools button', { hasText: 'Linhas' }).filter({ visible: true }).count())); await v.context().close();
+    await p.context().close();
+  };
+  tests.ruas = async () => {
+    // 81 linhas de norte a sul, a cada 4 m; a 41 cai no carreador: 78 ruas. O trator fez da 1 à 10, pulou a 6
+    const o = [X, Y], put = (pts) => { let t = '', x = 0, y = 0; const one = (v) => { let k = v < 0 ? -v * 2 - 1 : v * 2; for (; k > 127; k = Math.floor(k / 128)) t += String.fromCharCode((k % 128) + 128); t += String.fromCharCode(k); }; one(pts.length); for (const [a, b] of pts) { const p = Math.round(a * 100), q = Math.round(b * 100); one(p - x); one(q - y); x = p; y = q; } return Buffer.from(t, 'latin1').toString('base64'); };
+    const set = { id: 't1', o, em: '2026-01-01T00:00:00Z', dist: 4, pes: 0.7, angulo: 0, l: Array.from({ length: 81 }, (_, i) => ({ n: i + 1, p: put([[2 + i * 4, -H + 1], [2 + i * 4, -1]]) })) };
+    const go = (ks) => { const bytes = [], push = (v) => { let k = v < 0 ? -v * 2 - 1 : v * 2; for (; k > 127; k = Math.floor(k / 128)) bytes.push((k % 128) + 128); bytes.push(k); }; const pts = ks.flatMap((k, i) => { const x = k * 4 + 0.7; return i % 2 ? [[x, H - 4], [x, 4]] : [[x, 4], [x, H - 4]]; }); push(pts.length); let a = 0, b = 0; for (const [x, y] of pts) { const p = Math.round(x * 10), q = Math.round(y * 10); push(p - a); push(q - b); a = p; b = q; } return `L|${Buffer.from(bytes).toString('base64')}|`; };
+    const job = { ...services[2], id: uid(950), status: 'parado', nome: 'Pulverização', largura: 3, feito: 12, fim_em: null, terminou_em: null, inicio_em: now, criado_em: now, mudou_em: now, safra: 's1', ordem: null, contorno: box(0, 0) }, fixed = [];
+    const route = (at, q, u) => (at === 'maps_plugin_items' && q.method() === 'GET' ? [{ kind: 'rows', id: 't1', data: set, deleted: false, created_at: now, updated_at: now }] : at === 'servicos' ? (/object\+json/.test(q.headers().accept ?? '') ? job : [job]) : at === 'servicos_pintura' ? [{ servico: job.id, por: id, pintura: go([1, 2, 3, 4, 5, 7, 8, 9, 10]) }] : at === 'servicos_ruas' ? fixed : undefined);
+    const p = await open('editor', { extra: { route } });
+    await p.locator('.search input').fill('CA20'); await p.keyboard.press('Enter'); await p.locator('.sv-line').first().waitFor(); await sleep(400);
+    const line = await text(p, '.sv-line'); check('ruas: conta por rua, e a pulada fica de fora', /9 de 78 ruas/.test(line) && /11%|11,/.test(line), line);
+    await p.locator('.sv-line button', { hasText: 'Ver as ruas' }).click(); await p.locator('.rt-streets tbody tr').first().waitFor(); await sleep(900);
+    const row = (k) => p.locator('.rt-streets tbody tr').nth(k - 1); check('ruas: a 6 aparece como não feita', /Não feita/.test(await row(6).innerText()) && /Feita/.test(await row(5).innerText()), await row(6).innerText()); await p.foto('ruas-1');
+    await row(6).locator('button', { hasText: 'Foi feita' }).click(); await sleep(300);
+    const c = p.db.calls.find((x) => x.at === 'rpc/ruas_corrigir'); check('ruas: corrigir manda só a rua, com a conta refeita', c?.body.p_marcas['6'] === true && c.body.p_feito === 12, JSON.stringify(c ?? null)); check('ruas: 10 de 78', /10 de 78 ruas/.test(await text(p, '.rt-head')), await text(p, '.rt-head'));
+    await row(6).locator('button', { hasText: 'Desfazer' }).click(); await sleep(200); check('ruas: desfaz a correção', /9 de 78 ruas/.test(await text(p, '.rt-head')));
+    await p.locator('.rt-streets .check input').check(); check('ruas: só as que faltam', (await p.locator('.rt-streets tbody tr').count()) === 69, String(await p.locator('.rt-streets tbody tr').count()));
+    await p.locator('.rt-streets button', { hasText: 'Voltar' }).click(); check('ruas: volta ao painel', !(await p.locator('.rt-streets').count()));
+    await p.context().close();
+    // fechar o plantio pergunta as mudas, com a conta das linhas
+    const plant = { ...orders.at(-1), id: uid(960), campo: 't1', tipo: 'Plantio', numero: '246299', aberta: true }, a = await open('adm', { extra: { route: (at, q, u) => (at === 'ordens' ? [plant] : at === 'servicos' || at === 'servicos_pintura' ? [] : route(at, q, u)) } });
+    await menu(a, 'Ordens de serviço'); await a.locator('.close-os').first().click();
+    const m = a.locator('.os-close label', { hasText: 'Mudas plantadas' }); await m.waitFor(); check('mudas: já vem a conta das linhas', +(await m.locator('input').inputValue()) > 29000 && /cabem/.test(await m.innerText()), await m.locator('input').inputValue()); await a.foto('mudas');
+    await a.context().close();
+  };
   const queue = Object.entries(tests).filter(([k]) => !SO || SO.split(',').includes(k)), next = async () => { for (let t; (t = queue.shift());) await t[1]().catch((e) => check(t[0], false, e.message.split('\n').slice(0, 9).join(' ').slice(0, 700))); };
   await Promise.all(Array.from({ length: 6 }, next));
   await browser.close();

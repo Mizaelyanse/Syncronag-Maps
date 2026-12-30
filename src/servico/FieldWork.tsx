@@ -28,7 +28,7 @@ export function OpenWork({ list, services, crops, working, number }: { list: Ser
   return <>{list.map((s) => (
     <div key={s.id} className="sv-line">
       <div><KindArt kind={s.tipo} hand={s.bracal} color={colorOf(s, crops)} /><span>{titleOf(s)}, {stateOf(s).toLowerCase()}</span><b>{s.status === 'programado' ? '' : doneIn(s, working?.service.id === s.id ? working.percent : s.feito)}</b></div>
-      {services.manage && <div className="row"><Manage s={s} services={services} number={number} /></div>}
+      {services.manage && <div className="row"><Manage s={s} services={services} number={number} />{s.ruas && services.streets && <button onClick={() => services.streets!(s)}>Ver as ruas</button>}</div>}
     </div>
   ))}</>;
 }

@@ -8,7 +8,8 @@ import { firsts, today, type Order } from '../os/store';
 import { Icon } from '../Icon';
 import { TaskOrder } from './TaskOrder';
 import { REASONS, SITUATION, situationOf, unanswered } from './situation';
-import { covers, handsOn, titleOf, pct, type Service, type Working } from './store';
+import { StreetAsk } from '../linhas/StreetsPanel';
+import { covers, handsOn, titleOf, pct, streetText, type Service, type Working } from './store';
 import { useDrag, useSheetTop } from '../phone/sheet';
 import { MyOccurrence, OpenOccurrence, type NewOccurrence } from '../ocorrencia/Operator';
 import type { Occurrence, Phone } from '../ocorrencia/store';
@@ -33,7 +34,8 @@ const rest = () => (matchMedia(COMPACT).matches ? 'off' : 'mid');
 export type ListKit = { routines: { r: Routine; done: boolean; pending: boolean }[]; onRoutine: (r: Routine, done: boolean) => void; places: string[]; support: Support; onOpen: (o: Opening) => void; onUsed: (s: Service, l: UsedLine[]) => void };
 /** O botão vermelho: o que houve, a que está aberta e para quem ligar. */
 export type TroubleKit = { mine: Occurrence | null; machines: { id: string; nome: string }[]; machineOf: (s?: Service) => string | null; phones: Phone[]; onOpen: (o: NewOccurrence, s?: Service) => void; onDone: (o: Occurrence, back: boolean) => void; onSwap: (o: Occurrence, machine: string) => void };
-export function OperatorHome({ kit, trouble, on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onSay, onMark, onOut, onHerd, onAccount, onWhole, onRoute, onReport, onChanged, askHour }: {
+export function OperatorHome({ street, kit, trouble, on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onSay, onMark, onOut, onHerd, onAccount, onWhole, onRoute, onReport, onChanged, askHour }: {
+  /** Talhão com linhas: a primeira rua, para ele confirmar. */ street?: { k: number; last: number; onSay: (k: number) => void };
   /** Cronograma: a chefia mudou o serviço dele. Vazio quando a fazenda não usa. */ onChanged?: (s?: Service) => void; /** Respondeu sobre outro dia: pergunta a hora em que parou. */ askHour?: (s: Service) => void;
   /** O relatório do próprio serviço. */ onReport?: (s: Service) => void;
   /** Vazio no Cronograma. */ kit?: ListKit; trouble?: TroubleKit; /** Com o Acompanhamento ativo. */ on: boolean; list: Service[]; fields: Field[]; crops: Crop[]; working: Working | null; selected: string | null; me: string; /** Serviço aberto. */ task: string | null; /** Como se chama o lançamento de tonel. Vazio quando não há nenhum liberado. */ out: string;
@@ -74,6 +76,7 @@ export function OperatorHome({ kit, trouble, on, list, fields, crops, working, s
     sheet = open ? <div {...drag(() => {}, () => setOpen(false))}>
       {handle('Voltar para o mapa', () => setOpen(false))}
       <div className="op-one"><Folder s={s} onClick={() => setReading(s)} /><div><h2>{titleOf(s)}</h2><p>{where(s)}{!kit && <>, <When s={s} /></>}</p></div>{covers(s) && <strong>{pct(working.percent)}</strong>}</div>
+      {working.lanes && <p className="op-with">Rua feita: {streetText(working.lanes)}</p>}
       {bar}{line}
       {s.recado && <p className="op-note"><b>Recado para você</b>{s.recado}</p>}
       <div className="op-acts two"><button className="done" onClick={() => { setOpen(false); onStop(); onSay(s, true); finished(s); }}><Icon name="check" />Terminei</button><button className="halt" onClick={() => setLater({ s, running: true })}>Continuo depois</button></div>
@@ -82,7 +85,9 @@ export function OperatorHome({ kit, trouble, on, list, fields, crops, working, s
       {handle('Abrir o serviço', () => setOpen(true))}
       <button className="op-going" onClick={() => setOpen(true)}><i />Serviço em andamento</button>
       <div className="op-now"><b>{titleOf(s)}, {where(s).replace(/^Talhão/, 'talhão')}</b>{covers(s) && <strong>{pct(working.percent)}</strong>}</div>
+      {working.lanes && <p className="op-with">Rua feita: {streetText(working.lanes)}</p>}
       {line}{bar}
+      {street && <StreetAsk key={s.id + working.folha} k={street.k} last={street.last} onSay={street.onSay} />}
     </div>;
   } else if (one) {
     const with_ = mates(one), f = fields.find((x) => x.id === one.campo), at = f && labelPoint(f.geometry);
