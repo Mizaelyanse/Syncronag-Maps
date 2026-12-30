@@ -593,6 +593,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       const t0 = Date.now(); await p.locator('.herd-big', { hasText: 'Ordenha' }).click(); await p.locator('#milk-l').waitFor(); await p.locator('.herd-work button', { hasText: 'Vacas em lactação' }).click();
       check('carência conferida no celular, sem sinal', /Em carência: 104/.test(await text(p, '.herd-stop')), await text(p, '.solo-page')); await p.locator('.herd-stop input').check(); await p.locator('#milk-l').fill('48'); await p.foto('pecuaria-ordenha');
       check('nenhum laranja na ordenha', !(await orange(p)).length, JSON.stringify(await orange(p)));
+      await p.locator('.solo-page button', { hasText: 'Início' }).first().click(); check('digitou e não salvou: avisa antes de sair', /Sair sem salvar/.test(await text(p, 'dialog[open] >> nth=-1'))); await p.locator('dialog[open]').last().getByRole('button', { name: 'Cancelar' }).click();
       await p.getByRole('button', { name: 'Registrar ordenha' }).click(); await p.locator('.os-sent').waitFor(); check('ordenha em menos de 15 segundos, guardada', /guardado neste celular/.test(await text(p, '.os-sent')) && Date.now() - t0 < 15000);
       check('o tanque já soma o que falta enviar', /Tem 548 litros|Tem 53\d litros/.test(await text(p, '.herd-tanks')), await text(p, '.herd-tanks'));
       check('nada foi ao servidor', !p.db.calls.some((c) => /pecuaria_(ordenha|evento|entregar)/.test(c.at)));

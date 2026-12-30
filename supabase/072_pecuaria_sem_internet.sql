@@ -66,6 +66,8 @@ begin
   begin
     perform public.lancar_guardado(p_id, p_nome, v_args); perform public.guardado_hora(p_id, v_em);
   exception when others then v_erro := sqlerrm; end;
+  -- o pedido de antes, que parecia perdido, chegou junto com este: é o mesmo lançamento
+  if v_erro is not null and exists (select 1 from public.ordenhas where id = p_id union all select 1 from public.animais_eventos where id = p_id union all select 1 from public.pecuaria_giros where id = p_id union all select 1 from public.tonel_movimentos where id = p_id) then return 'ok'; end if;
   if v_erro = 'SO_CONSULTA' or v_erro = 'GUARDADO_NOME' then raise exception '%', v_erro; end if;
   if v_erro is not null then
     insert into public.para_conferir (id, empresa, nome, args, em, motivo, pessoa, pessoa_nome) values (p_id, u.empresa, p_nome, v_args, v_em, left(v_erro, 300), u.id, u.nome);

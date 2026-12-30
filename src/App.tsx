@@ -11,7 +11,7 @@ import { PlaceForm, PlaceIcon, PlaceInfo, PlacePicker } from './Places';
 import { EDGE, isArea, isEdge, placeCenter, placeTitle, placeType, spotPlace } from './placeTypes';
 import { SECTOR, SectorAsk, useSector, type Sector } from './setor';
 import { HerdHome, useChecks } from './pecuaria/Home';
-import { useOutbox } from './pecuaria/outbox';
+import { flush, useOutbox } from './pecuaria/outbox';
 import { Registry } from './Registry';
 import { findUpdate, UpdateDialog, UpdateNotice, type Release } from './Update';
 import { Intro, useIntro } from './Intro';
@@ -238,6 +238,8 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   const herdAreas = useMemo(() => [...data.places, ...(data.spots ?? []).map(spotPlace)], [data.places, data.spots]), checks = useChecks(inHerd && herd.money);
   /** Um setor por vez: o mapa aberto é sempre do setor aberto. */
   const goSector = (to: Sector) => { setPanel(null); setSheet(false); setSelectedId(null); setTool('pan'); setHerdView('inicio'); sector.go(to); if (to === 'lavoura' && farm.tipo === 'curral' && fieldFarms[0]) store.view({ farmId: fieldFarms[0].id }); };
+  /** Na Lavoura, o tonel lançado sem sinal que não combinou também precisa ser dito. */
+  useEffect(() => { if (inHerd) return; const f = (e: Event) => { const d = (e as CustomEvent<{ how: string; what: string; text: string }>).detail; setToast({ text: d.how === 'conferir' ? `${d.what}: não combinou e ficou para o Escritório conferir.` : d.text }); }; addEventListener('syncronag:curral-aviso', f); return () => removeEventListener('syncronag:curral-aviso', f); }, [inHerd]);
   const penMap = (id: string) => { setPanel(null); setHerdView('mapa'); if (data.farmId !== id) openFarm(id); };
   useEffect(() => { if (withHerd && !inHerd && farm.tipo === 'curral' && fieldFarms[0]) store.view({ farmId: fieldFarms[0].id }); if (inHerd && herdView === 'mapa' && farm.tipo !== 'curral') pens[0] ? store.view({ farmId: pens[0].id }) : setHerdView('inicio'); }, [inHerd, herdView, farm.id, withHerd, pens.length]);
   /** Giro: de onde os animais saem. */
@@ -710,7 +712,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   }
 
   const signOut = () => setDialog({
-    title: 'Sair da conta?', text: user?.venceEm ? `${notes.drafts.length ? `Atenção: ${notes.waiting ? 'há anotação que ainda não foi enviada' : 'há anotação começada'}. Saindo agora, ela é apagada deste celular. ` : ''}Para voltar, use o mesmo número. Ele vale até ${until(user.venceEm)}.` : `${user && unsentMeters(user.id) ? `Ainda faltam enviar ${formatMeters(unsentMeters(user.id))} de pintura. Ela fica guardada neste celular e segue sozinha quando houver internet, mesmo com você fora da conta. ` : ''}Os mapas continuam salvos na empresa. Para voltar, você vai precisar da empresa, do usuário e da senha.`, ok: 'Sair',
+    title: 'Sair da conta?', text: (box.items.length ? `Atenção: ${box.items.length === 1 ? 'há 1 lançamento' : `há ${box.items.length} lançamentos`} que ainda não ${box.items.length === 1 ? 'foi enviado' : 'foram enviados'}. Fica guardado neste celular até você entrar de novo. ` : '') + (user?.venceEm ? `${notes.drafts.length ? `Atenção: ${notes.waiting ? 'há anotação que ainda não foi enviada' : 'há anotação começada'}. Saindo agora, ela é apagada deste celular. ` : ''}Para voltar, use o mesmo número. Ele vale até ${until(user.venceEm)}.` : `${user && unsentMeters(user.id) ? `Ainda faltam enviar ${formatMeters(unsentMeters(user.id))} de pintura. Ela fica guardada neste celular e segue sozinha quando houver internet, mesmo com você fora da conta. ` : ''}Os mapas continuam salvos na empresa. Para voltar, você vai precisar da empresa, do usuário e da senha.`), ok: 'Sair',
     run: async () => {
       try {
         if (!(await store.syncNow()) && !store.reader) return setToast({ text: 'Ainda há alterações não enviadas. Conecte-se à internet antes de sair.' });
@@ -1306,6 +1308,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {inHerd && herdView === 'inicio' && user && <HerdHome herd={herd} user={user} pens={pens} areas={herdAreas} box={box} checks={checks} handy={handy || operator} running={working ? `Talhão ${data.fields.find((f) => f.id === workingField)?.number ?? ''}`.trim() : undefined} onSwitch={sector.both ? { to: 'lavoura', run: () => setAsking(true) } : undefined} onMap={operator ? undefined : penMap} onOpen={openHerd} onTurn={(pen, who) => setTurning({ pen, from: who ? areaOf(who, herd.lots) : undefined, who })} onMenu={operator ? undefined : () => setPanel('menu')} onAccount={() => setPanel('operador')} onNote={(text) => setToast({ text })}
         jobs={operator ? chores.length : 0} onJobs={() => setHerdView('servicos')} trouble={trouble} onAddPen={herd.manage ? () => setPanel('novo-curral') : undefined} onSpot={herd.manage ? (x) => change((d) => ({ ...d, spots: [...(d.spots ?? []), x] })) : undefined} tanks={operator ? (tanks.list.length ? { label: canEnter(tanks.list, user.id) ? 'Entrada e saída de tonel' : 'Saída de tonel', run: () => setPanel('saida') } : undefined) : tanks.on ? { label: 'Silos e tonéis', run: () => setPanel('toneis') } : undefined} />}
       {inHerd && herdView === 'inicio' && handy && !operator && panel === 'menu' && <MorePage user={user!} logo={logo} items={menuItems} onAccount={() => setPanel('operador')} onDesk={(label, run) => setDesk({ label, run })} onClose={() => setPanel(null)} />}
+      {!inHerd && operator && box.items.length > 0 && !panel && <button className="kept-chip" onClick={() => { flush(); }}><Icon name="sync" />{box.items.length} para enviar</button>}
       {asking && <SectorAsk to={sector.other} running={working ? `O serviço do talhão ${data.fields.find((f) => f.id === workingField)?.number ?? ''}` : undefined} onGo={() => goSector(sector.other)} onClose={() => setAsking(false)} />}
       {panel === 'novo-curral' && <NewPen onCreate={createPen} onClose={() => setPanel(null)} />}
       {herd.on && panel === 'pecuaria' && <HerdPage back={herdView === 'mapa' ? 'Mapa' : 'Início'} cow={cow} queue={box.items} key={herdTab + (herdGoal ?? '') + (cow ?? '')} herd={herd} pens={pens} first={herdPen ?? data.farmId} tab={herdTab} goal={herdGoal} places={herdAreas} company={user!.empresaNome} onTurn={(from, who) => setTurning({ pen: who?.curral ?? herdPen ?? (isPen ? data.farmId : pens[0].id), from, who })} tanksOn={hasPlugin(user, 'toneis')} onPen={(id) => openFarm(id)} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}

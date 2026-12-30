@@ -52,3 +52,4 @@
 @media (max-width: 760px) { .herd-home:not(.handy) > header { flex-wrap: wrap; } .herd-links { grid-template-columns: 1fr 1fr; } }
 :root[data-setor=pecuaria] .op-nav .op-go.edit .kind.line { background: var(--accent); color: #fff; }
 @media (max-width: 480px) { .herd-home:has(.herd-sync.wait) .herd-pen { display: none; } .herd-home > header { gap: 9px; } .herd-home > header select { flex: 1; } .herd-sync { padding: 6px 8px; } .herd-sync:not(.wait) svg { display: none; } }
+.kept-chip { position: absolute; z-index: 4; left: 50%; top: calc(78px + env(safe-area-inset-top)); transform: translateX(-50%); display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border: 0; border-radius: 18px; background: #1877f2; color: #fff; font-weight: 600; box-shadow: 0 2px 10px #0006; } .kept-chip svg { width: 18px; height: 18px; }

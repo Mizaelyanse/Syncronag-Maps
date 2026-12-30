@@ -2,7 +2,7 @@ import { Central } from './suporte/Central';
 import { Contacts, Origin, PriceTable, SetorSwitch, TakeAll, Todo, TvKey, Usage } from './suporte/Client';
 import { ContractTab, MoneyTab, useContract } from './suporte/Contract';
 import { MODELS } from './suporte/Group';
-import { today as todayIso, useDesk, type Card, type Size, type Task } from './suporte/store';
+import { stageOf, today as todayIso, useDesk, type Card, type Size, type Task } from './suporte/store';
 import { Clock, TaskForm, Tasks, useClock, VisitForm, Visits, type VisitStart } from './suporte/Visits';
 import './suporte/suporte.css';
 import { CodeDuty } from './CodeDuty';
@@ -197,7 +197,7 @@ function Folder({ dev, card, sizes, tasks, team, stamp, onVisit, money, me, comp
   return <>
     <div className="bar">
       <button className="back" onClick={onBack}><Icon name="back" />Início</button>
-      <h2>{own ? 'Equipe de suporte' : c.nome}{c.excluida ? <em>Excluída</em> : !c.ativa && <em>Bloqueada</em>}</h2>
+      <h2>{own ? 'Equipe de suporte' : c.nome}{c.excluida ? <em>Excluída</em> : !c.ativa ? <em>Bloqueada</em> : !own && card && <em className={`cl-stage s-${card.contrato ? card.etapa || 'ok' : 'none'}`}>{c.teste_ate ? 'Em teste' : stageOf(card)}</em>}{!own && card?.cuida && <small className="cl-care">Cuida: {team.find((p) => p.id === card.cuida)?.nome ?? ''}</small>}</h2>
       {!own && (c.excluida
         ? <button className="primary" disabled={busy} onClick={() => act(() => access({ acao: 'restaurar_empresa', empresa: c.codigo }))}>Restaurar empresa</button>
         : <>

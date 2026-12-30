@@ -26,3 +26,4 @@
   .cl-stages { grid-template-columns: 1fr; } .cl-contact { grid-template-columns: 1fr 1fr; } .cl-contact .wide, .cl-contact .cl-acts { grid-column: 1 / -1; } .cl-rows li { flex-direction: column; align-items: stretch; } .cl-two { grid-template-columns: 1fr; }
 }
 .support .cl-facts { padding: 0; } .support .cl-facts div { display: block; } dialog.wide:has(.cl-parts, .cl-prices, form.sheet) { width: min(760px, calc(100vw - 24px)); max-width: none; } @media (max-width: 760px) { dialog.wide .sheet { grid-template-columns: 1fr; } }
+.support .bar h2 .cl-stage { background: #1f7a3f; color: #fff; } .support .bar h2 .cl-stage:is(.s-none, .s-vencendo, .s-tolerancia) { background: #8a4b10; } .support .bar h2 .cl-stage:is(.s-consulta, .s-bloqueado) { background: #b3261e; } .cl-care { margin-left: 12px; color: var(--soft); font-size: 15px; font-weight: 400; }

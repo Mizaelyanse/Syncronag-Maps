@@ -54,13 +54,13 @@ export function HerdHome(p: HomeProps) {
       {p.handy && p.onMenu && <button className="burger" aria-label="Mais opções" onClick={p.onMenu}><Icon name="menu" /></button>}
       {!p.handy && p.onSwitch && <button className={`sector-top to-${p.onSwitch.to}`} onClick={p.onSwitch.run}><Icon name="route" />Ir para a {SECTOR[p.onSwitch.to]}</button>}</header>
     <main>
+      {p.running && <button className="herd-running" onClick={p.onSwitch?.run} disabled={!p.onSwitch}><i className="beat" />{p.running} gravando</button>}
+      {p.jobs > 0 && <button className="herd-jobs" onClick={p.onJobs}><Icon name="tool" />{p.jobs === 1 ? '1 serviço para fazer' : `${p.jobs} serviços para fazer`}</button>}
       {!pen ? <p className="empty">{herd.ready ? p.onAddPen ? <>Nenhum curral ainda. Basta o nome, sem desenhar. <button className="primary" onClick={p.onAddPen}>Criar curral</button></> : 'Nenhum curral criado ainda. Quem cria é o Escritório.' : 'Carregando.'}</p> : <>
         {find('herd-n', 'Número do brinco')}
         {matches}
         {!typed && <>
           <div className="herd-four">{big('drop', 'Ordenha', () => p.onOpen('leite', undefined, undefined, pen.id), !herd.launch)}{big('silo', 'Trato', () => p.onOpen('trato', undefined, undefined, pen.id), !herd.launch)}{big('heart', 'Remédio', () => { setText(''); setPick(true); }, !herd.launch)}{big('sync', 'Girar', () => p.onTurn(pen.id), !herd.launch || !n)}</div>
-          {p.running && <button className="herd-running" onClick={p.onSwitch?.run} disabled={!p.onSwitch}><i className="beat" />{p.running} gravando</button>}
-          {p.jobs > 0 && <button className="herd-jobs" onClick={p.onJobs}><Icon name="tool" />{p.jobs === 1 ? '1 serviço para fazer' : `${p.jobs} serviços para fazer`}</button>}
           {p.checks.list.length > 0 && <button className="herd-check" onClick={() => setChecking(true)}><Icon name="alert" />{p.checks.list.length === 1 ? '1 lançamento para conferir' : `${p.checks.list.length} lançamentos para conferir`}</button>}
           {p.box.notes.map((x) => <div key={x.id} className={`herd-told ${x.how}`} role="alert"><p><b>{x.how === 'conferir' ? `${x.what}: para conferir` : x.what}</b><span>{x.how === 'conferir' ? `${why(x.text)} Está guardado, e o Escritório foi avisado.` : x.text}</span></p><button onClick={() => p.box.forget(x.id)}>Entendi</button></div>)}
           <dl className="herd-now"><div><button onClick={() => p.onOpen('animais', undefined, undefined, pen.id)}><dt>No curral</dt><dd>{heads(n)}</dd></button></div><div><button onClick={() => p.onOpen('saude', undefined, undefined, pen.id)}><dt>Em cuidado</dt><dd>{sick}</dd></button></div><div><button onClick={() => p.onOpen('saude', undefined, undefined, pen.id)}><dt>Leite em carência</dt><dd className={stop ? 'over' : ''}>{stop}</dd></button></div></dl>

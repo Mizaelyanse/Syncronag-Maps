@@ -107,6 +107,7 @@ function android({ ref, session, user }) {
       if (u.pathname.endsWith('/rpc/servico_dizer')) { const b = q.postDataJSON(); (db.said ??= []).push({ ...b, at: Date.now() }); db.job = { ...db.job, ...(b.p_terminou ? { terminou_em: b.p_em, terminou_por: 'João' } : { parou_motivo: b.p_motivo, terminou_em: null, paradas: [{ em: b.p_em, motivo: b.p_motivo, por: 'João' }] }) }; return say('ok'); }
       if (u.pathname.endsWith('/rpc/servico_chave')) { db.key.push(q.postDataJSON().p_chave); return say(null); }
       if (u.pathname.endsWith('/rpc/servico_entregar')) { const b = q.postDataJSON(); db.handed = b; db.sheets[b.p_folha] = b.p_pintura; return say('ok'); }
+      if (over.meuSetor && u.pathname.endsWith('/pecuaria_equipe')) return say([{ usuario: id }]);
       if (u.pathname.endsWith('/maps_items')) return say(rows);
       return say([]);
     });
@@ -342,7 +343,19 @@ function android({ ref, session, user }) {
     check('acidente: um toque liga para 192, 193 e a chefia', calls.join() === 'tel:192,tel:193,tel:19900000000', calls.join());
     await shot('oc-acidente');
   };
-  try { await Promise.all([dark(), offline(), asleep(), plain(), yesterday(), list(), trouble()]); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
+  const sectors = async () => {
+    const { p, db, walk, start, halt } = await phone({ plugins: ['servico', 'pecuaria'], setor: 'completo', meuSetor: 'completo' });
+    await start(); await walk(4000);
+    await p.locator('.op-herd').click();
+    check('troca de setor com o trator gravando: avisa que continua', /talhão 1 continua gravando/.test((await p.locator('dialog[open]').innerText()).replace(/\s+/g, ' ')), await p.locator('dialog[open]').innerText());
+    await p.locator('dialog[open] .primary').click(); await p.waitForSelector('.herd-home');
+    check('a faixa mostra o serviço na Pecuária', /Talhão 1 gravando/.test(await p.locator('.herd-running').innerText()));
+    const size = db.total; await walk(6000); for (let i = 0; i < 30 && !(db.total > size + 40); i++) await sleep(500);
+    check('na Pecuária, a pintura continua chegando', db.total > size + 40, `${size} para ${db.total} m`);
+    const sheets = Object.keys(db.sheets).length, mid = db.total; await p.locator('.sector-go').click(); await p.locator('dialog[open] .primary').click(); await p.waitForSelector('.op-going'); await walk(2000); await halt(); await sleep(2500);
+    check('de volta à Lavoura: a mesma folha, sem perder um metro', db.total >= mid && Object.keys(db.sheets).length === sheets && db.got.at(-1).p_estado === 'parado', `${mid} para ${db.total} m, ${Object.keys(db.sheets).length} folhas`);
+  };
+  try { await Promise.all([sectors(), dark(), offline(), asleep(), plain(), yesterday(), list(), trouble()]); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
   await browser.close();
   server.close();
   console.log(bad ? `campo: ${bad} de ${n} falharam` : `campo: ${n} verificações, tudo certo`);
