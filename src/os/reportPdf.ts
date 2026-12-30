@@ -6,7 +6,7 @@ import { clean, png } from '../sealPdf';
 import { br, num } from '../solo/store';
 import { hours, money, span, sumCosts, teamOf, type Order } from './store';
 
-export type Report = { company: string; companyName: string; /** O que foi filtrado, em palavras. */ filters: string[]; by: string; /** Só o administrador vê valores. */ costs: boolean; orders: Order[]; placeOf: (o: Order) => string };
+export type Report = { company: string; companyName: string; /** O que foi filtrado, em palavras. */ filters: string[]; by: string; /** Só a chefia vê valores. */ costs: boolean; orders: Order[]; placeOf: (o: Order) => string };
 const fuel = (o: Order) => o.diesel_gasto ?? o.abastecido ?? 0, litres = (n: number) => `${num(n, 1)} L`, cost = (o: Order) => (o.ordens_custos ? sumCosts([o]).total : null);
 const gear = (o: Order) => (o.bracal ? 'Braçal' : [o.maquina_nome, o.implemento_nome].filter(Boolean).join(', '));
 const dates = (o: Order) => (o.data_final && o.data_final !== o.data ? `${br(o.data)} a ${br(o.data_final)}` : br(o.data));

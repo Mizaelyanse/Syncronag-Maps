@@ -9,7 +9,7 @@ export const spaced = (n: string) => n.replace(/\D/g, '').slice(0, 8).replace(/^
 /** O link já leva a empresa, sem acento nem %20. */
 export const visitLink = (site: string, empresa: string) => `${site}?visita=${encodeURIComponent(empresa.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).replace(/%20/g, '+')}`;
 
-/** Entrada do visitante: só a empresa e o número que o administrador mandou. */
+/** Entrada do visitante: só a empresa e o número que a chefia mandou. */
 export function VisitForm({ company, notice, onBack }: { company: string; /** Por que o acesso anterior acabou. */ notice: string; onBack: () => void }) {
   const [empresa, setEmpresa] = useState(company);
   const [numero, setNumero] = useState('');

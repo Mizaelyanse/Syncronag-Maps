@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Confirm, Modal, useAction, values } from '../Access';
 import { cloud } from '../cloud';
-import type { User } from '../session';
+import { seesCosts, type User } from '../session';
 import { Depots } from '../painel/Depots';
 import { More } from '../More';
 import { hasPlugin } from '../pluginCatalog';
@@ -32,7 +32,7 @@ export function Registers({ user, back, onBack }: { user: User; back: string; on
   const [form, setForm] = useState<{ worker?: Worker; machine?: Machine } | null>(null);
   const [removing, setRemoving] = useState<{ id: string; nome: string } | null>(null);
   const { busy, error, act } = useAction(load);
-  const adm = user.papel === 'ADM', table = tab === 'workers' ? 'ordens_funcionarios' : 'ordens_equipamentos';
+  const adm = seesCosts(user), table = tab === 'workers' ? 'ordens_funcionarios' : 'ordens_equipamentos';
   const rows = !setup ? [] : tab === 'workers' ? setup.workers.map((w) => { const s = setup.wages.find((x) => x.funcionario === w.id); return { ...w, text: [w.cargo, s ? `${money(s.mensal)} por mês, ${money(s.mensal / s.horas)} por hora` : w.tem_salario ? 'salário informado' : 'sem salário: o custo não será calculado'], edit: () => setForm({ worker: w }) }; })
     : setup.machines.filter((m) => m.classe === tab).map((m) => ({ ...m, text: [m.tipo, m.identificacao, m.horimetro !== null && `horímetro ${num(m.horimetro, 1)}`, m.consumo !== null && `${num(m.consumo)} L por hora`, m.largura !== null && `${num(m.largura, 1)} m de largura`], edit: () => setForm({ machine: m }) }));
   return (
@@ -73,10 +73,10 @@ function WorkerForm({ worker, wage, adm, operators, reload, onClose }: { worker?
       }); }}>
         {operators === undefined ? <label>Nome completo<input name="nome" minLength={3} maxLength={80} defaultValue={worker?.nome} autoComplete="off" required /></label>
           : <label>Operador<select key={operators?.length} name="usuario" defaultValue={worker?.usuario ?? operators?.find((o) => o.nome === worker?.nome)?.id ?? ''} required><option value="" disabled>{!operators ? 'Carregando' : operators.length ? 'Escolha o operador' : 'Nenhum operador cadastrado'}</option>{operators?.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>}
-        {operators !== undefined && <p>Só aparece quem já tem acesso de operador. Falta alguém? O administrador cadastra em Usuários da empresa.</p>}
+        {operators !== undefined && <p>Só aparece quem já tem acesso de operador. Falta alguém? Cadastre em Usuários da empresa.</p>}
         <label>Função<input name="cargo" maxLength={60} defaultValue={worker?.cargo} placeholder="Tratorista" /></label>
         <div className="two"><label>Salário por mês (R$)<input name="mensal" inputMode="decimal" maxLength={14} defaultValue={typed(wage?.mensal)} placeholder={!adm && worker?.tem_salario ? 'Já informado' : ''} /></label><label>Horas por mês<input name="horas" inputMode="decimal" maxLength={6} defaultValue={typed(wage?.horas ?? 220)} /></label></div>
-        <p>{!adm && worker?.tem_salario ? 'O salário já foi informado. Preencha só para trocar.' : 'Com os encargos, o custo do talhão fica mais certo.'} Depois de salvo, só o administrador vê o valor.</p>
+        <p>{!adm && worker?.tem_salario ? 'O salário já foi informado. Preencha só para trocar.' : 'Com os encargos, o custo do talhão fica mais certo.'} Só o Escritório, a Diretoria e a Coordenadoria veem o valor.</p>
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className="primary" disabled={busy}>Salvar</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
       </form>

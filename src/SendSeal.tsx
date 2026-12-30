@@ -23,7 +23,7 @@ export function SendSeal({ seal, phone, who, request, onSent, onClose }: { seal:
           {ok ? <a className={saved ? 'button primary' : 'button'} target="_blank" rel="noreferrer" href={`https://wa.me/55${digits}?text=${encodeURIComponent(text)}`}>Abrir o WhatsApp</a> : <p>Informe o número com o DDD.</p>}
           <p>A mensagem já vai escrita. Arraste o PDF para a conversa e envie.</p></li>
         <li><b>Avise o cliente</b><button disabled={busy || !ok} onClick={() => act(async () => { await access({ acao: 'avisar_selo', empresa: seal.empresa, codigo: seal.codigo, whatsapp: digits, pedido: request }); await onSent(); onClose(); })}>Já enviei</button>
-          <p>O administrador recebe uma notificação dizendo que o PDF foi para este número.</p></li>
+          <p>A Diretoria e a Coordenadoria recebem uma notificação dizendo que o PDF foi para este número.</p></li>
       </ol>
       {error && <p className="warn" role="alert">{error}</p>}
       <div className="row"><button disabled={busy} onClick={onClose}>Enviar depois</button></div>

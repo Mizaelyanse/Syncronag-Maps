@@ -51,7 +51,7 @@ const short = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: 
 export const daysOf = (s: Service) => { if (!s.inicio_em) return s.dia.split('-').reverse().join('/'); const a = short(s.inicio_em), b = short(s.fim_em ?? s.mudou_em); return a === b ? a : `${a} a ${b}`; };
 export const stateOf = (s: Service) => SITUATION[situationOf(s)].name;
 const FAIL: Record<string, string> = {
-  SERVICO_OUTRO: 'Este serviço é de outro operador.', SERVICO_OPERADOR: 'Este operador não tem mais acesso. Escolha outro.', SERVICO_ACESSO: 'Só o administrador e o Escritório, com o plugin ativo, podem fazer isto.', SERVICO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SERVICO_LIMITE: 'Há serviços demais em aberto. Encerre ou exclua os antigos.',
+  SERVICO_OUTRO: 'Este serviço é de outro operador.', SERVICO_OPERADOR: 'Este operador não tem mais acesso. Escolha outro.', SERVICO_ACESSO: 'Só o Escritório e a chefia, com o plugin ativo, podem fazer isto.', SERVICO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SERVICO_LIMITE: 'Há serviços demais em aberto. Encerre ou exclua os antigos.',
 };
 type Refused = Error & { /** Foi a internet, e não o servidor. */ offline?: boolean; code?: string };
 export async function call(name: string, args: Record<string, unknown>) {
@@ -357,7 +357,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
         if (live.current !== w) return;
         w.sent = Date.now();
         // a pintura já chegou: só não há mais o que fazer neste serviço
-        if (r === 'feito' || r === 'sumiu' || r === 'outro') { end(null); onNotice(r === 'feito' ? 'Este serviço foi encerrado pela administração. O que você pintou está guardado.' : r === 'outro' ? 'Este serviço passou para outro operador. O que você pintou está guardado.' : 'Este serviço foi cancelado.'); }
+        if (r === 'feito' || r === 'sumiu' || r === 'outro') { end(null); onNotice(r === 'feito' ? 'Este serviço foi encerrado pelo Escritório. O que você pintou está guardado.' : r === 'outro' ? 'Este serviço passou para outro operador. O que você pintou está guardado.' : 'Este serviço foi cancelado.'); }
       } catch { /* sem sinal ou recusado: fica aqui e tenta de novo */ }
     });
     sending.current = false;

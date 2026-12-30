@@ -157,7 +157,7 @@ export function TvScreen() {
       <h1>TV da fazenda</h1>
       {state === 'parada' ? <>
         <p><b>Esta TV está pausada.</b></p>
-        <p>{why?.empresa && `${why.empresa}: `}{why?.motivo === 'encerrada' ? `a empresa foi encerrada${why.dia ? ` em ${why.dia}` : ''}.` : why?.motivo === 'bloqueada' ? 'o acesso da empresa está bloqueado. Fale com o suporte.' : why?.motivo === 'sem_tv' ? 'a empresa não está mais com a TV da fazenda ativa.' : 'fale com o administrador da empresa.'}</p>
+        <p>{why?.empresa && `${why.empresa}: `}{why?.motivo === 'encerrada' ? `a empresa foi encerrada${why.dia ? ` em ${why.dia}` : ''}.` : why?.motivo === 'bloqueada' ? 'o acesso da empresa está bloqueado. Fale com o suporte.' : why?.motivo === 'sem_tv' ? 'a empresa não está mais com a TV da fazenda ativa.' : 'fale com o Escritório da empresa.'}</p>
         {sure ? <><p>Ligar em outra empresa? Vai aparecer um código novo aqui.</p><div className="tv-choice"><button autoFocus onClick={() => { setSure(false); again(); }}>Sim, quero um código novo</button><button onClick={() => setSure(false)}>Voltar</button></div></> : <button className="primary" autoFocus onClick={() => setSure(true)}>Ligar em outra empresa</button>}
       </> : key ? <>
         <p>No Syncronag Maps, entre com o acesso do Escritório, abra o menu, <b>TV da fazenda</b>, e digite:</p>

@@ -1,3 +1,4 @@
+import { Activate } from './CodeDuty';
 import { Brand } from './Brand';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Modal, Reason, values, PhoneField } from './Access';
@@ -37,7 +38,7 @@ export function MyAccount({ user, logo = null, onPassword, onSaved, onClose }: {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<'perfil' | 'empresa' | null>(null);
   const [open, setOpen] = useState<string[]>([]);
-  const [devices, setDevices] = useState(false);
+  const [devices, setDevices] = useState(false), [codes, setCodes] = useState(false);
   const client = user.papel !== 'SUPORTE';
   useEffect(() => {
     if (!client) return;
@@ -69,7 +70,8 @@ export function MyAccount({ user, logo = null, onPassword, onSaved, onClose }: {
         <div className="row"><button className="primary" disabled={busy}>Salvar</button><button type="button" onClick={onPassword}>Trocar senha</button><button type="button" onClick={onClose}>Fechar</button></div>
       </form>
       {client && user.funcao !== 'VISITANTE' && <PhoneField id={user.id} value={user.telefone ?? ''} onSaved={onSaved} />}
-      <div className="row"><button onClick={() => setDevices(true)}>Aparelhos conectados</button></div>
+      <div className="row"><button onClick={() => setDevices(true)}>Aparelhos conectados</button>{user.papel !== 'TECNICO' && <button onClick={() => setCodes(true)}>Código no celular</button>}</div>
+      {codes && <Activate user={user} onClose={() => setCodes(false)} />}
       {devices && <DevicesDialog onClose={() => setDevices(false)} />}
       {canEdit(user) && <LogoField image={logo} onChange={onSaved} />}
       {client && (

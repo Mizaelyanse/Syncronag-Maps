@@ -22,7 +22,7 @@ export type News = { titulo: string; fonte: string; data: string };
 export type Screen = { versao: string; empresa: string; ajustes: Partial<Settings>; itens: { k: string; d: any }[]; solo: SoilRow[]; };
 export type Reply = { estado: 'espera' | 'fim' | 'igual' } | { estado: 'parada'; empresa?: string; motivo?: 'encerrada' | 'bloqueada' | 'sem_tv'; dia?: string | null } | ({ estado: 'ok' } & Screen);
 
-/** O que a TV guarda no navegador dela. Quem tem o segredo só lê o que o administrador escolheu mostrar. */
+/** O que a TV guarda no navegador dela. Quem tem o segredo só lê o que a chefia escolheu mostrar. */
 export const TV_KEY = 'syncronag-maps:tv';
 export type Key = { segredo: string; codigo: string };
 

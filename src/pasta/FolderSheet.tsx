@@ -126,7 +126,7 @@ function Detail({ row: r, index, crops, costs, acts, user, name, placeOf }: Prop
       {work && acts.report && <button onClick={() => acts.report!(work)}>Relatório do serviço</button>}
       {work && <button onClick={() => acts.see(work)}>Ver no mapa grande</button>}
     </div>
-    {wait && <p className="solo-soft">{acts.decide ? `${o!.exclusao!.nome} pediu para apagar: ${o!.exclusao!.motivo}` : 'Esperando o administrador autorizar a exclusão.'}</p>}
+    {wait && <p className="solo-soft">{acts.decide ? `${o!.exclusao!.nome} pediu para apagar: ${o!.exclusao!.motivo}` : 'Esperando a Diretoria ou Coordenadoria autorizar a exclusão.'}</p>}
     {o && acts.decide && wait && <div className="fs-acts"><button className="danger" disabled={acts.busy} onClick={() => acts.decide!(o, true)}>Autorizar</button><button disabled={acts.busy} onClick={() => acts.decide!(o, false)}>Recusar</button></div>}
     {o && !o.aberta && acts.ask && <div className="fs-acts">{wait ? <button disabled={acts.busy} onClick={() => acts.drop!(o)}>Desistir de apagar</button> : <button disabled={acts.busy} onClick={() => acts.ask!(o)}>Apagar esta OS</button>}</div>}
     {pdf && <PdfView bytes={pdf} name={`OS ${r.os}`} onClose={() => setPdf(null)} />}

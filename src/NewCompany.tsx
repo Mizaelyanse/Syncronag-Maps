@@ -31,7 +31,7 @@ const person = (funcao: string): Person => ({ key: ++serial, funcao, nome: '', l
 
 /** Cadastro de cliente: a empresa e as pessoas dela, cada uma com a sua função. */
 export function NewCompany({ lead, onDone, onCancel }: { /** Pedido da página de vendas: já vem com os dados. */ lead?: Lead | null; onDone: (empresa: string, ticket: Ticket) => void; onCancel: () => void }) {
-  const [people, setPeople] = useState<Person[]>(() => [{ ...person('ADM'), ...(lead && { nome: lead.nome, login: suggest(lead.nome, []) }) }, person('EDITOR')]);
+  const [people, setPeople] = useState<Person[]>(() => [{ ...person('DIRETOR'), ...(lead && { nome: lead.nome, login: suggest(lead.nome, []) }) }, person('EDITOR')]);
   const [trial, setTrial] = useState(lead ? '15' : '');
   const { busy, error, act } = useAction(async () => {});
   const patch = (key: number, p: Partial<Person>) => setPeople((l) => l.map((x) => (x.key === key ? { ...x, ...p } : x)));
@@ -52,10 +52,10 @@ export function NewCompany({ lead, onDone, onCancel }: { /** Pedido da página d
       <div className="sheet"><CompanyFields company={lead ? { nome: lead.fazenda, telefone: formatPhone(lead.telefone), proprietario: lead.nome, cidade: lead.cidade.replace(/[\s,/-]+[a-z]{2}$/i, ''), uf: UFS.find((u) => new RegExp(`[\\s,/-]${u}$`, 'i').test(lead.cidade)) } : undefined} />
         <label>Acesso<select value={trial} onChange={(e) => setTrial(e.target.value)}><option value="">Cliente, sem prazo</option>{[7, 15, 30].map((n) => <option key={n} value={n}>Teste de {n} dias</option>)}</select></label></div>
       <h3>Pessoas</h3>
-      <p>A primeira é o administrador responsável: ele acompanha a fazenda e cuida das pessoas. Quem trabalha no sistema é o Escritório, com até 4 pessoas. Você pode tirar ou incluir pessoas agora, ou depois, na pasta da empresa.</p>
+      <p>A primeira é a pessoa responsável, da Diretoria ou da Coordenadoria: acompanha a fazenda e cuida das pessoas. Quem trabalha no sistema é o Escritório, com até 4 pessoas. Você pode tirar ou incluir pessoas agora, ou depois, na pasta da empresa.</p>
       {people.map((p, i) => (
         <div key={p.key} className="sheet person">
-          <label>Função{i === 0 ? <input value="Administrador responsável" disabled /> : <RoleSelect value={p.funcao} options={ROLES_SUPPORT.filter((f) => f !== 'VISITANTE')} full={Object.keys(LIMIT).filter((f) => people.filter((x) => x.funcao === f).length >= LIMIT[f])} onChange={(funcao) => patch(p.key, { funcao })} />}</label>
+          <label>Função{i === 0 ? <RoleSelect short value={p.funcao} options={['DIRETOR', 'ADM']} onChange={(funcao) => patch(p.key, { funcao })} /> : <RoleSelect value={p.funcao} options={ROLES_SUPPORT.filter((f) => f !== 'VISITANTE')} full={Object.keys(LIMIT).filter((f) => people.filter((x) => x.funcao === f).length >= LIMIT[f])} onChange={(funcao) => patch(p.key, { funcao })} />}</label>
           <label>Nome<input value={p.nome} maxLength={80} required onChange={(e) => { const others = people.filter((x) => x.key !== p.key).map((x) => code(x.login, '.')), auto = !p.login || p.login === suggest(p.nome, others); patch(p.key, { nome: e.target.value, ...(auto ? { login: suggest(e.target.value, others) } : {}) }); }} /></label>
           <label>Usuário<input value={p.login} maxLength={40} autoCapitalize="none" autoComplete="off" required onChange={(e) => patch(p.key, { login: e.target.value })} />{!!p.login && people.some((x) => x.key < p.key && code(x.login, '.') === code(p.login, '.')) && <small className="warn">Já usado acima. Ponha o sobrenome ou um número.</small>}</label>
           <label>Senha inicial<input value={p.senha} minLength={8} maxLength={72} autoComplete="off" required onChange={(e) => patch(p.key, { senha: e.target.value })} /></label>

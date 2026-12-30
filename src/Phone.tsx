@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Confirm, Modal, values } from './Access';
 import { cloud } from './cloud';
 import { Icon } from './Icon';
+import { whats } from './contact';
 import { isApp, isMobile } from './native';
 import { qr } from './Seal';
 import { access, type User } from './session';
@@ -31,7 +32,10 @@ const digits = (v: string) => v.replace(/\D/g, '');
 
 /** Senha certa em conta com código ativado: falta o código do celular. */
 export function CodeScreen({ onDone, onExit }: { onDone: () => Promise<void>; onExit: () => void }) {
-  const [backup, setBackup] = useState(false);
+  const [backup, setBackup] = useState(false), [lost, setLost] = useState(false);
+  /** Passou do prazo, ou o código foi zerado: não há o que digitar, e sim o que ativar. */
+  const { phones, load } = usePhones(), [fresh, setFresh] = useState(false);
+  useEffect(() => { if (phones && !phones.length) setFresh(true); }, [phones]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -63,16 +67,22 @@ export function CodeScreen({ onDone, onExit }: { onDone: () => Promise<void>; on
       setError(err.message);
     } finally { setBusy(false); }
   }
+  if (fresh && phones) return (
+    <div className="login"><form onSubmit={(e) => e.preventDefault()}><Brand size={56} /><h1>Ative o código no celular</h1><p>A sua conta cuida da fazenda, e por isso precisa dele. Leva um minuto.</p><button type="button" className="link" onClick={onExit}>Sair</button></form>
+      <PhonesDialog me={{ nome: '', login: '' }} phones={phones} onChange={load} onClose={() => { if (phones.length) onDone(); else onExit(); }} forced /></div>
+  );
   return (
     <div className="login">
       <form onSubmit={submit} key={String(backup)}>
         <Brand size={56} />
         <h1>Código do celular</h1>
-        <p>{backup ? 'Digite um dos códigos reserva que você guardou. Ele vale uma vez e desliga o código no celular, para você ativar de novo.' : 'Abra o aplicativo autenticador e digite o código do Syncronag Maps.'}</p>
+        <p>{backup ? 'Digite um dos códigos reserva que você guardou. Ele vale uma vez e desliga o código no celular, para você ativar de novo.' : 'Só ao entrar em um aparelho novo, ou depois de sair da conta. Abra o autenticador e digite o código do Syncronag Maps.'}</p>
         {error && <p className="warn" role="alert">{error}</p>}
         {backup ? <label>Código reserva<input name="reserva" className="code" autoCapitalize="characters" autoComplete="off" maxLength={12} required autoFocus /></label> : <CodeInput />}
         <button className="primary" disabled={busy}>{busy ? 'Conferindo' : 'Entrar'}</button>
-        <button type="button" className="link" onClick={() => { setBackup(!backup); setError(''); }}>{backup ? 'Usar o código do celular' : 'Estou sem o celular'}</button>
+        <button type="button" className="link" onClick={() => { setBackup(!backup); setError(''); }}>{backup ? 'Usar o código do celular' : 'Usar um código reserva'}</button>
+        <button type="button" className="link" onClick={() => setLost(!lost)}>Perdi o celular</button>
+        {lost && <div className="lost"><p><b>Sem o celular e sem o código reserva?</b> Quem é do Escritório pede para a Diretoria ou Coordenadoria zerar, em Usuários. Diretoria e Coordenadoria falam com o suporte: a gente liga para o telefone do cadastro, confirma que é você e zera.</p><a className="button" href={whats('Olá! Perdi o celular do código do Syncronag Maps e preciso zerar.')} target="_blank" rel="noreferrer">Falar com o suporte</a></div>}
         <button type="button" className="link" onClick={onExit}>Voltar</button>
       </form>
     </div>
@@ -110,7 +120,7 @@ function Qr({ text }: { text: string }) {
   return <div className="phone-qr" ref={ref} role="img" aria-label="QR para o aplicativo autenticador" />;
 }
 
-export function PhonesDialog({ me, phones, onChange, onClose }: { me: User; phones: Phone[]; onChange: () => Promise<void>; onClose: () => void }) {
+export function PhonesDialog({ me, phones, forced, onChange, onClose }: { me: Pick<User, 'nome' | 'login'>; /** Não dá para deixar para depois. */ forced?: boolean; phones: Phone[]; onChange: () => Promise<void>; onClose: () => void }) {
   const [step, setStep] = useState<'list' | 'name' | { id: string; uri: string; secret: string } | { codes: string[] }>(phones.length ? 'list' : 'name');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -153,7 +163,7 @@ export function PhonesDialog({ me, phones, onChange, onClose }: { me: User; phon
     <Modal title="Guarde os códigos reserva">
       <p>Se você perder o celular, um deles libera a entrada. Guarde fora do celular, como num papel ou num gerenciador de senhas. Eles não aparecem de novo.</p>
       <pre className="codes">{step.codes.join('\n')}</pre>
-      <div className="row"><button onClick={() => copy(step.codes.join('\n'))}>{copied ? 'Copiado' : 'Copiar'}</button><button className="primary" onClick={() => setStep('list')}>Já guardei</button></div>
+      <div className="row"><button onClick={() => copy(step.codes.join('\n'))}>{copied ? 'Copiado' : 'Copiar'}</button><button className="primary" onClick={() => (forced ? onClose() : setStep('list'))}>Já guardei</button></div>
     </Modal>
   );
   if (typeof step === 'object') return (
@@ -179,7 +189,7 @@ export function PhonesDialog({ me, phones, onChange, onClose }: { me: User; phon
     <Modal title="Código no celular" onClose={onClose}>
       <form onSubmit={start}>
         <p>Além da senha, a entrada vai pedir um código que muda a cada 30 segundos. É grátis e funciona sem internet no celular.</p>
-        <label>Nome deste celular<input name="nome" defaultValue={`Celular de ${me.nome}`.slice(0, 40)} maxLength={40} required /></label>
+        <label>Nome deste celular<input name="nome" defaultValue={(me.nome ? `Celular de ${me.nome}` : 'Meu celular').slice(0, 40)} maxLength={40} required /></label>
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className="primary" disabled={busy}>Continuar</button><button type="button" onClick={onClose}>Cancelar</button></div>
       </form>
@@ -187,11 +197,11 @@ export function PhonesDialog({ me, phones, onChange, onClose }: { me: User; phon
   );
   return (
     <Modal title="Código no celular" onClose={onClose}>
-      <p>Qualquer um destes celulares gera o código para entrar com o usuário {me.login}.</p>
+      <p>Qualquer um destes celulares gera o código para entrar{me.login && ` com o usuário ${me.login}`}.</p>
       <ul className="users phones">
         {phones.map((f) => (
           <li key={f.id}><div><b>{f.friendly_name}</b><span>Desde {new Date(f.created_at).toLocaleDateString('pt-BR')}</span></div>
-            <div className="acts"><button className="danger" disabled={busy} onClick={() => setRemoving(f)}>Remover</button></div></li>
+            <div className="acts">{phones.length > 1 && <button className="danger" disabled={busy} onClick={() => setRemoving(f)}>Remover</button>}</div></li>
         ))}
       </ul>
       {error && <p className="warn" role="alert">{error}</p>}
@@ -201,8 +211,8 @@ export function PhonesDialog({ me, phones, onChange, onClose }: { me: User; phon
         <button onClick={onClose}>Fechar</button>
       </div>
       {removing && <Confirm title={`Remover ${removing.friendly_name}?`} ok="Remover" onClose={() => setRemoving(null)}
-        text={phones.length === 1 ? 'É o único celular. A conta volta a entrar só com a senha.' : 'Ele deixa de gerar código para esta conta. Os outros continuam valendo.'}
-        onYes={() => { const { id } = removing; setRemoving(null); run(async () => { await access({ acao: 'remover_celular', id }); await onChange(); if (phones.length === 1) onClose(); }); }} />}
+        text="Ele deixa de gerar código para esta conta. Os outros continuam valendo."
+        onYes={() => { const { id } = removing; setRemoving(null); run(async () => { await access({ acao: 'remover_celular', id }); await onChange(); }); }} />}
     </Modal>
   );
 }

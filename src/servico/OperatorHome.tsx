@@ -105,7 +105,7 @@ export function OperatorHome({ kit, trouble, on, list, fields, crops, working, s
           {!one.bracal && !over(one) && one.inicio_em && <button onClick={() => { onSay(one, true); finished(one); }}>Já terminei</button>}
           <button className="back" onClick={back}>Voltar para a lista</button>
         </div>
-        {!one.bracal && <p className="op-seen">Enquanto você trabalha, a administração vê onde você está. Ao parar, deixa de ver.</p>}
+        {!one.bracal && <p className="op-seen">Enquanto você trabalha, o Escritório e a chefia veem onde você está. Ao parar, deixa de ver.</p>}
       </div>
     </>;
   } else if (on && size !== 'off') {

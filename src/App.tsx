@@ -33,6 +33,7 @@ import { KindArt } from './servico/Kinds';
 import { CloseOrder } from './os/CloseOrder';
 import { WorkReportView } from './servico/WorkReport';
 import { LossesPage } from './painel/Losses';
+import { CodeDuty } from './CodeDuty';
 import { NoteForm } from './anota/NoteForm';
 import { NotesPage } from './anota/NotesPage';
 import { useNotes, when as whenNote } from './anota/store';
@@ -90,7 +91,7 @@ import { clock, lost, motiveName, toCheck as unseen, useChiefs, useOccurrences, 
 import { OccurrencePage } from './ocorrencia/OccurrencePage';
 import { falls, isLista, mineRoutine, useRoutines, useSupport } from './lista/store';
 import { read, write } from './storage';
-import { canEdit, useSession, type User } from './session';
+import { canEdit, roleOf, seesCosts, useSession, type User } from './session';
 import { cloud } from './cloud';
 import { COMPACT, isApp, isMobile } from './native';
 import { patched, plantingAt } from './planting';
@@ -137,7 +138,7 @@ const GROUNDS: [Ground, string][] = [['satelite', 'Satélite'], ['branco', 'Bran
 const ADDRESS = new URLSearchParams(location.search);
 /** Endereço ?selo=CÓDIGO, do documento de auditoria: abre a conferência, com ou sem login. */
 const SEAL = ADDRESS.get('selo');
-/** ?tv é a tela da TV; ?ligartv=CÓDIGO vem do QR Code dela, para o administrador aprovar. */
+/** ?tv é a tela da TV; ?ligartv=CÓDIGO vem do QR Code dela, para a chefia aprovar. */
 /** ?animal=CÓDIGO vem do QR Code da placa. Vale depois do login, uma vez. */
 let TAG = ADDRESS.get('animal');
 const TV = ADDRESS.has('tv'), LINK_TV = ADDRESS.get('ligartv');
@@ -149,6 +150,9 @@ export function App() {
 
 function Main() {
   const session = useSession();
+  /** "Vou trabalhar agora": quem manda e também opera vê a tela do operador, com o mesmo login. O poder no servidor não muda. */
+  const [acting, setActing] = useState(() => read(ACTING) === true);
+  const act = (on: boolean) => { write(ACTING, on); setActing(on); };
   const { user } = session;
   const intro = useIntro();
   const [demo, setDemo] = useState(!cloud);
@@ -158,7 +162,7 @@ function Main() {
   if (session.waiting) screen = <CodeScreen onDone={session.refresh} onExit={() => { session.signOut().catch(() => {}); }} />;
   else if (user?.aceitarTermos) screen = <TermsScreen onDone={session.refresh} onExit={() => { session.signOut().catch(() => {}); }} />;
   else if (user?.papel === 'SUPORTE') screen = <SupportScreen key={user.id} me={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} />;
-  else if (user) screen = <MapApp key={user.id + user.papel + canEdit(user) + user.trocarSenha} user={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} onLogin={() => {}} />;
+  else if (user) { const field = acting && !!user.opera && isMobile, me: User = field ? { ...user, papel: 'TECNICO', funcao: 'OPERADOR', editaMapa: false } : user; screen = <MapApp key={user.id + me.papel + canEdit(me) + user.trocarSenha} user={me} role={field ? roleOf(user) : undefined} onAct={user.opera && isMobile ? act : undefined} onSignOut={async () => { await session.signOut(); act(false); }} onPassword={() => setPassword(true)} onAccount={session.refresh} onLogin={() => {}} />; }
   else if (demo) screen = <MapApp key="demo" user={null} onSignOut={session.signOut} onPassword={() => {}} onAccount={() => {}} onLogin={() => setDemo(false)} />;
   else screen = <LoginScreen notice={session.notice} onDemo={() => setDemo(true)} />;
 
@@ -171,13 +175,14 @@ function Main() {
   </>;
 }
 
-type MapAppProps = { user: User | null; onSignOut: () => Promise<void>; onPassword: () => void; onAccount: () => void; onLogin: () => void };
+const ACTING = 'syncronag-maps:trabalhando';
+type MapAppProps = { user: User | null; /** O cargo de verdade, de quem está com a tela do operador. */ role?: string; /** Troca entre as duas funções. */ onAct?: (field: boolean) => void; onSignOut: () => Promise<void>; onPassword: () => void; onAccount: () => void; onLogin: () => void };
 
-function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps) {
+function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }: MapAppProps) {
   const store = useStore(user);
   const { data, change } = store;
   const { reader } = store;
-  /** O administrador só assiste: mapa em fundo branco e o painel da fazenda. Em empresa sem Escritório, ele ainda faz tudo. */
+  /** A chefia só assiste: mapa em fundo branco e o painel da fazenda. Em empresa sem Escritório, ele ainda faz tudo. */
   const watching = user?.papel === 'ADM' && !canEdit(user);
   /** No celular: um ponto do desenho está escolhido, ou a ficha está aberta para mudar. */
   const [picked, setPicked] = useState(false);
@@ -594,7 +599,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const deleteFarm = (id: string) => {
     const gone = data.farms.find((f) => f.id === id)!, pen = gone.tipo === 'curral', inside = pen ? countHeads(id, herd.animals, herd.lots).total : 0;
     if (pen && (!herd.ready || inside)) return setToast({ text: inside ? `${gone.name} tem ${heads(inside)}. Mude de curral ou dê baixa antes de excluir.` : 'Ainda estou carregando os animais. Tente de novo em alguns segundos.' });
-    if (!pen && id === mainFarm(data)) return setToast({ text: `${gone.name} é a fazenda principal da empresa e não pode ser excluída.` });
+    if (!pen && id === (user?.principal ?? mainFarm(data))) return setToast({ text: `${gone.name} é a fazenda principal da empresa e não pode ser excluída.` });
     const own = data.fields.filter((f) => f.farmId === id), ids = new Set(own.map((f) => f.id)), used = own.filter((f) => hasPast(pastOf(f.id))).length;
     if (used) return setDialog({
       title: `Arquivar ${gone.name}?`, text: `${used === 1 ? 'Um talhão dela já tem' : `${used} talhões dela já têm`} histórico, e histórico não se apaga. A fazenda sai do mapa e das listas, com tudo guardado. Para trazer de volta, abra Propriedades.`, ok: 'Arquivar fazenda',
@@ -722,6 +727,12 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const [lossFrom, setLossFrom] = useState<'toneis' | null>(null);
   /** O relatório aberto, em cima de qualquer tela. */
   const [reporting, setReporting] = useState<Service | null>(null);
+  /** Só troca com tudo enviado, e sem serviço andando: nada se perde no caminho. */
+  const swap = onAct && (async (field: boolean) => {
+    if (work.view) return setToast({ text: 'Pare o serviço antes de voltar.' });
+    if (field && !(await store.syncNow()) && store.dirty) return setToast({ text: 'Ainda há alterações não enviadas. Espere sincronizar e tente de novo.' });
+    onAct(field);
+  });
   const linked = useMemo<Services>(() => ({ ...services, orderOf: (s) => (s.ordem ? orders.list.find((o) => o.id === s.ordem) : undefined), closeOrder: canCare(user) ? setClosing : undefined, report: setReporting }), [services, orders.list, user]);
   const seasonOrders = useMemo(() => orders.list.filter((o) => seasonOf(data, o) === data.seasonId), [orders.list, data.seasons, data.seasonId]);
   const recorded = useMemo(() => new Set([...soil.rows, ...orders.list].map((x) => seasonOf(data, x))), [soil.rows, orders.list, data.seasons]);
@@ -735,7 +746,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   /** Abre direto no formulário de programar. */
   const [planning, setPlanning] = useState(false);
   const nowWorking = services.boss ? services.list.filter((s) => s.status === 'andando' && !s.bracal) : [];
-  /** Serviços já avisados ao administrador, e se ele quis ver de perto. */
+  /** Serviços já avisados à chefia, e se ela quis ver de perto. */
   const [told, setTold] = useState<string[]>([]), /** Vendo só as máquinas ligadas: pelo aviso, volta sozinho quando todas param; pelo menu, espera. */ [close, setClose] = useState<false | 'aviso' | 'menu'>(false), /** No ao vivo, a máquina que ele escolheu. Vazio mostra todas. */ [eye, setEye] = useState<string | null>(null), eyed = nowWorking.find((s) => s.id === eye);
   const fresher = watching ? nowWorking.filter((s) => !told.includes(s.id)) : [], workKey = nowWorking.map((s) => s.id).join();
   /** A pintura só aparece ao vivo, no histórico (`past`) e para quem está executando. No mapa parado, só a cor da cultura. */
@@ -894,13 +905,13 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') },
       ...(fields.length ? [{ icon: 'print', label: 'Imprimir o mapa', desk: true, run: () => setPanel('print') } as const] : []),
       'line', { icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, 'line',
-    ] as MenuItem[] : adm ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
+    ] as MenuItem[] : edits ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
     ...(edits && tanks.on ? [{ icon: 'silo', label: 'Silos e tonéis', count: tanks.asked.length, run: () => setPanel('toneis') } as const] : []),
     ...(edits && canLose ? [{ icon: 'down', label: 'Perdas', run: () => setPanel('perdas') } as const] : []),
     ...(registers && (isPen || !canCare(user)) ? [registerItem] : []),
     ...(cropMenu && edits && soil.on ? [{ icon: 'soil', label: 'Análise de solo', run: () => { setSoilField(undefined); setPanel('solo'); } } as const] : []),
     ...(isPen && canCare(user) ? [{ icon: 'box', label: 'Estoque', run: () => setPanel('estoque') } as const] : []),
-    ...(cropMenu && canCare(user) ? ['line', { title: 'Ordem de serviço' }, { icon: 'tool', label: lista ? 'Lista de serviços' : 'Registro de OS', count: orders.list.filter((o) => o.aberta).length, run: newOrder }, { icon: 'file', label: 'Histórico de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, registerItem, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }, ...(adm ? [{ icon: 'money', label: 'Custos por talhão', run: () => { setOrderField(undefined); setPanel('os-custos'); } } as const] : []), 'line'] as const : []),
+    ...(cropMenu && canCare(user) ? ['line', { title: 'Ordem de serviço' }, { icon: 'tool', label: lista ? 'Lista de serviços' : 'Registro de OS', count: orders.list.filter((o) => o.aberta).length, run: newOrder }, { icon: 'file', label: 'Histórico de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, registerItem, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }, ...(seesCosts(user!) ? [{ icon: 'money', label: 'Custos por talhão', run: () => { setOrderField(undefined); setPanel('os-custos'); } } as const] : []), 'line'] as const : []),
     ...(edits && hasPlugin(user, 'tv') ? [{ icon: 'tv', label: 'TV da fazenda', desk: true, run: () => setPanel('tv') } as const] : []),
     ...(cropMenu && boss ? [{ icon: 'alert', label: 'Ocorrências', count: openOcc.length + checkOcc.length, run: () => setPanel('ocorrencias') } as const] : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
@@ -910,6 +921,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
     ...(edits ? [{ icon: 'plugin', label: 'Plugins', desk: true, run: () => setPanel('plugins') } as const] : []),
     ...(isApp ? [{ icon: 'down', label: 'Procurar atualização', run: () => { findUpdate().then((r) => (r ? setRelease(r) : setToast({ text: 'Você já está na versão mais nova.' })), () => setToast({ text: 'Não consegui verificar. Confira a internet.' })); } } as const] : []),
     'line',
+    ...(swap ? [{ icon: 'play', label: 'Vou trabalhar agora', run: () => swap(true) } as const] : []),
     { icon: 'user', label: 'Minha conta', run: () => setPanel('operador') },
     { icon: 'key', label: 'Trocar senha', run: onPassword },
     { icon: 'audit', label: 'Termos e privacidade', run: () => setPanel('terms') },
@@ -919,7 +931,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   const toFinish = orders.list.filter((o) => o.aberta), toCheck = services.list.filter((s) => s.bracal && s.feito >= 100 && isOpen(s)), sick = herd.on ? herd.animals.filter((a) => a.saude !== 'saudavel').length : 0, low = tanks.on ? tanks.list.map((t) => fillOf(t, tanks.stock)).filter(isLow) : [];
   const handsNow = services.boss ? services.list.filter((s) => handsOn(s).length > 0) : [];
   const nextDays = handy && edits && !isPen ? upcoming(fields, plantingOf).slice(0, 3) : [];
-  /** Menu de baixo do Escritório e do administrador: dois de cada lado, conforme o que a empresa usa. */
+  /** Menu de baixo do Escritório e da chefia: dois de cada lado, conforme o que a empresa usa. */
   const tabs: Tab[] = [
     { id: 'mapa', icon: 'map', label: 'Mapa', run: mapTab },
     isPen && herd.on ? { id: 'pecuaria', icon: 'cow', label: 'Animais', run: () => openHerd('animais') } : watching && canCare(user) ? { id: 'os', icon: 'tool', label: 'Lista', count: toFinish.length, run: newOrder } : watching ? (orders.on ? { id: 'os', icon: 'tool', label: 'Ordens', count: orders.list.filter((o) => o.exclusao && !o.exclusao.recusou).length, run: () => { setOrderField(undefined); setPanel('os'); } } : { id: 'team', icon: 'users', label: 'Usuários', run: () => setPanel('team') }) : canCare(user) ? { id: 'os', icon: 'tool', label: 'Ordens', count: toFinish.length + toCheck.filter((s) => !s.ordem).length, run: newOrder } : services.manage ? { id: 'servicos', icon: 'tool', label: 'Serviços', run: () => { setPlanning(false); setPanel('servicos'); } } : { id: 'registry', icon: 'home', label: 'Fazendas', run: () => setPanel('registry') },
@@ -1258,6 +1270,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {edits && hasPlugin(user, 'tv') && panel === 'tv' && <TvDialog user={user!} data={{ ...data, farms: fieldFarms, farmId: isPen ? fieldFarms[0]?.id ?? data.farmId : data.farmId }} code={new URLSearchParams(location.search).get('ligartv') ?? undefined} onClose={() => { setPanel(null); if (LINK_TV) window.history.replaceState(null, '', location.pathname); }} />}
       {soil.on && !edits && panel === 'solo-ver' && soilField && <SoilFolder season={season.name} rows={soilRows} campo={soilField} title={`Talhão ${data.fields.find((f) => f.id === soilField)?.number ?? ''}`} onBack={() => setPanel(null)} />}
       {gate.dialog}
+      {user && !panel && !drawing && !rec && !work.view && <CodeDuty user={user} />}
       {visitor && panel === 'anota' && <NoteForm notes={notes} fields={everyField.map((f) => ({ id: f.id, name: [f.number, f.name, cropOf(f)?.name.toLowerCase()].filter(Boolean).join(', ') }))} start={selected?.id} until={user!.venceEm ? whenNote(user!.venceEm) : 'o fim do prazo'} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
       {selected && !visitor && panel === 'anotacoes' && <NotesPage title={`Talhão ${selected.number}`} list={notes.list.filter((n) => n.campo === selected.id)} notes={notes} canKeep={edits} onBack={() => setPanel(null)} />}
       {reporting && user && <WorkReportView key={reporting.id} user={user} service={services.list.find((s) => s.id === reporting.id) ?? reporting} order={linked.orderOf?.(reporting)} place={reporting.local ?? `Talhão ${data.fields.find((f) => f.id === reporting.campo)?.number ?? 'excluído'}`} crops={data.crops} onChanged={canCare(user) || edits ? services.load : undefined} onSee={operator ? undefined : (s) => { setReporting(null); setPanel(null); recallWork(s).catch(() => setToast({ text: 'Não consegui abrir. Verifique a internet e tente de novo.' })); }} onClose={() => setReporting(null)} />}
@@ -1266,13 +1279,13 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {user && orders.on && canCare(user) && panel === 'os-registro' && <RegisterPage spots={tanks.list.map((t) => t.nome)} data={data} user={user} every={orders.list} reload={orders.reload} season={season.name} services={linked} routines={routines} onHistory={handy ? () => { setOrderField(undefined); setPanel('os'); } : undefined} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
       {user && registers && panel === 'os-cadastros' && <Registers user={user} back="Mapa" onBack={() => setPanel(null)} />}
       {canLose && panel === 'perdas' && <LossesPage onBack={() => { setPanel(lossFrom); setLossFrom(null); }} />}
-      {adm && tanks.on && panel === 'frota' && <Page icon="money" title="Diesel por frota" back="Mapa" onBack={() => setPanel(null)}><FleetCosts /></Page>}
+      {user && seesCosts(user) && tanks.on && panel === 'frota' && <Page icon="money" title="Diesel por frota" back="Mapa" onBack={() => setPanel(null)}><FleetCosts /></Page>}
       {user && canCare(user) && panel === 'estoque' && <Stock user={user} orders={new Map(orders.list.map((o) => [o.id, o.numero]))} back="Mapa" onBack={() => setPanel(null)} />}
       {selected && panel === 'servicos-talhao' && <PastWork list={fieldAll} services={linked} crops={data.crops} title={`Talhão ${selected.number}`} season={season.name} number={selected.number} onSee={recallWork} onBack={() => setPanel(null)} />}
       {edits && tanks.on && panel === 'toneis' && <TanksPage onLosses={() => { setLossFrom('toneis'); setPanel('perdas'); }} crops={data.crops.map((c) => c.name)} centers={farms.map((f) => ({ id: f.id, name: f.name, pen: f.tipo === 'curral' }))} here={data.farmId} cattle={withHerd} places={data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)} tanks={tanks} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
       {services.manage && panel === 'servicos' && <ServicesPage onOrder={joined ? newOrder : undefined} data={data} fields={fields} services={linked} planning={planning} onShow={(s) => (s.status === 'andando' && !s.bracal ? goLive(s.id, 'menu') : s.status === 'programado' || s.bracal ? showWork(s.campo) : recallWork(s).catch(() => setToast({ text: 'Não consegui abrir. Verifique a internet e tente de novo.' })))} onBack={() => setPanel(null)} />}
       {user && panel === 'where' && <Where farms={[...fieldFarms, ...pens]} farmId={data.farmId} sum={(f) => { const of = data.fields.filter((x) => x.farmId === f.id && isHere(data, x.id, data.seasonId)); return f.tipo === 'curral' ? `Curral${herd.on ? `, ${heads(countHeads(f.id, herd.animals, herd.lots).total)}` : ''}` : of.length ? `${of.length} ${of.length === 1 ? 'talhão' : 'talhões'}, ${formatHa(of.reduce((n, x) => n + hectares(x.geometry), 0))}` : 'Nenhum talhão'; }} seasons={isPen ? [] : data.seasons} seasonId={data.seasonId} onFarm={openFarm} onSeason={(id) => store.view({ seasonId: id })} onNewFarm={reader ? undefined : newFarm} onNewSeason={reader || isPen ? undefined : newSeason} onClose={() => setPanel(null)} />}
-      {user && panel === 'operador' && <OperatorAccount user={user} where={[farm.name, !isPen && data.seasons.find((x) => x.id === data.seasonId)?.name].filter(Boolean).join(', ')} onWhere={() => setPanel('where')} onProfile={() => setPanel('account')} onPassword={() => { setPanel(null); onPassword(); }} onForgot={() => { setPanel(null); setForgot(true); }} onNotices={() => setPanel('notices')} onExit={() => { setPanel(null); signOut(); }} onClose={() => setPanel(null)} />}
+      {user && panel === 'operador' && <OperatorAccount role={role} onAct={swap && (handy || role) ? () => { setPanel(null); swap(!role); } : undefined} user={user} where={[farm.name, !isPen && data.seasons.find((x) => x.id === data.seasonId)?.name].filter(Boolean).join(', ')} onWhere={() => setPanel('where')} onProfile={() => setPanel('account')} onPassword={() => { setPanel(null); onPassword(); }} onForgot={() => { setPanel(null); setForgot(true); }} onNotices={() => setPanel('notices')} onExit={() => { setPanel(null); signOut(); }} onClose={() => setPanel(null)} />}
       {user && forgot && <div className="over-app"><RecoverForm company={user.empresaNome} known={user} onBack={() => setForgot(false)} /></div>}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
       {user && panel === 'plugins' && (
@@ -1297,7 +1310,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         if (t.curral !== data.farmId) store.view({ farmId: t.curral });
         setTimeout(() => { map.current?.fit([], [], both, 700); herd.showTurn(t); setToast({ text }); }, 120);
       }} />}
-      {panel === 'registry' && <Registry herd={withHerd} data={shownData} archived={data.farms.filter((f) => !farmAlive(f))} onRestore={(id) => { change((d) => setFarmArchived(d, id, false)); setToast({ text: `${data.farms.find((f) => f.id === id)?.name} voltou, com tudo guardado.`, undo: true }); }} recorded={recorded} change={change} onNewFarm={() => { setPanel(null); setTimeout(newFarm); }} onOpenFarm={(id) => { setPanel(null); openFarm(id); }} onDeleteFarm={(id) => { setPanel(null); deleteFarm(id); }} onClose={() => setPanel(null)} />}
+      {panel === 'registry' && <Registry main={user?.principal ?? mainFarm(data) ?? ''} onRename={(id, name) => { change((d) => ({ ...d, farms: d.farms.map((f) => (f.id === id ? { ...f, name } : f)) })); setToast({ text: `Agora se chama ${name}.`, undo: true }); }} herd={withHerd} data={shownData} archived={data.farms.filter((f) => !farmAlive(f))} onRestore={(id) => { change((d) => setFarmArchived(d, id, false)); setToast({ text: `${data.farms.find((f) => f.id === id)?.name} voltou, com tudo guardado.`, undo: true }); }} recorded={recorded} change={change} onNewFarm={() => { setPanel(null); setTimeout(newFarm); }} onOpenFarm={(id) => { setPanel(null); openFarm(id); }} onDeleteFarm={(id) => { setPanel(null); deleteFarm(id); }} onClose={() => setPanel(null)} />}
       {store.unsent && <AskDialog title="Você tem mudanças que não foram enviadas" text="Agora só o Escritório grava nos mapas. Baixe o arquivo com as suas mudanças e passe a quem é do Escritório, que pode importar em Arquivo." ok="Baixar" run={() => download('mudancas-nao-enviadas.json', 'application/json', JSON.stringify(store.unsent))} onClose={store.forgetUnsent} />}
       {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Talhões desenhados na demonstração deste navegador: ${store.guest.fields.length}. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}
       {dialog && <AskDialog key={dialog.title} {...dialog} onClose={() => setDialog(null)} />}

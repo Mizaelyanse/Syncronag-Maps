@@ -58,7 +58,7 @@ export function Billing({ company, bill, reload }: { company: string; bill?: Bil
       <label>Valor em reais<input name="valor" inputMode="decimal" placeholder="149,90" defaultValue={bill?.valor == null ? '' : Number(bill.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} /></label>
       <label>Cobrança<select name="periodo" defaultValue={bill?.periodo ?? 'mensal'}><option value="mensal">Mensal</option><option value="anual">Anual</option></select></label>
       <label>Próximo vencimento<input name="vence_em" type="date" defaultValue={bill?.vence_em ?? ''} /></label>
-      <label className="check full"><input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />Avisar os administradores do cliente automaticamente</label>
+      <label className="check full"><input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />Avisar a Diretoria e a Coordenadoria do cliente automaticamente</label>
       {remind && <fieldset className="full remind"><legend>Quando avisar</legend>{REMIND.map(([n, label]) => <label key={n} className="check"><input type="checkbox" name="dias" value={n} defaultChecked={(bill?.dias ?? [-5, 1, 7]).includes(n)} />{label}</label>)}</fieldset>}
       <p className="full">O aviso sai de manhã, no sininho do cliente. O sistema nunca bloqueia ninguém por atraso: isso continua sendo decisão sua.</p>
       {error && <p className="warn full" role="alert">{error}</p>}

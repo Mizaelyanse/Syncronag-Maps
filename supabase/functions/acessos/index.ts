@@ -25,17 +25,24 @@ const juntos = (plugin: string) => [plugin, PAR[plugin]].filter(Boolean);
 const nomeDe = (plugin: string) => (PAR[plugin] ? `${PLUGINS.ordens} e ${PLUGINS.estoque}` : PLUGINS[plugin]);
 // função é o nome; papel é o poder. Mesma lista de src/session.ts
 const FUNCOES = lista<{ papel: string; nome: string }>({
-  ADM: { papel: 'ADM', nome: 'administrador' }, TI: { papel: 'ADM', nome: 'TI' },
+  DIRETOR: { papel: 'ADM', nome: 'Diretoria' }, ADM: { papel: 'ADM', nome: 'Coordenadoria' }, TI: { papel: 'ADM', nome: 'TI' },
   EDITOR: { papel: 'EDITOR', nome: 'escritório' },
   OPERADOR: { papel: 'TECNICO', nome: 'operador' }, TECNICO: { papel: 'TECNICO', nome: 'técnico' }, VISITANTE: { papel: 'TECNICO', nome: 'visitante' },
-  SUPORTE: { papel: 'SUPORTE', nome: 'suporte' },
+  SUPORTE: { papel: 'SUPORTE', nome: 'suporte' }, DEV: { papel: 'SUPORTE', nome: 'suporte' },
 });
+/** O nível acima do suporte. Só existe um, e nenhuma tela cria outro. */
+const dev = (eu: Perfil) => eu.papel === 'SUPORTE' && eu.funcao === 'DEV';
+const SO_DEV = 'Só o Desenvolvedor faz isto.';
+/** Dias de teste que o ajudante dá sozinho. */
+const TESTE_AJUDANTE = 15;
 /** Regras do banco, em 018_visitante_operador.sql. */
-const CHEIO: Record<string, string> = { ADM: '2 administradores', EDITOR: '4 pessoas no Escritório', VISITANTE: '4 visitantes com acesso valendo', OPERADOR: '80 operadores' };
-/** Poderes que o ADM (ou TI) da empresa cria, bloqueia, muda e exclui. ADM e TI são com o suporte. */
+const CHEIO: Record<string, string> = { DIRETOR: '2 pessoas na Diretoria', ADM: '2 pessoas na Coordenadoria', EDITOR: '4 pessoas no Escritório', VISITANTE: '4 visitantes com acesso valendo', OPERADOR: '80 operadores' };
+/** Quem cada um cria, bloqueia, muda e exclui. Diretoria e Coordenadoria cuidam do Escritório e dos operadores; o Escritório, só de operador e visitante. A chefia é com o suporte. */
 const DA_EMPRESA = ['EDITOR', 'TECNICO'];
+const cuida = (eu: Perfil, papel: string) => eu.papel === 'SUPORTE' || (eu.papel === 'ADM' && DA_EMPRESA.includes(papel)) || (eu.papel === 'EDITOR' && papel === 'TECNICO');
+const SO_CHEFIA = 'Pessoas do Escritório são com a Diretoria ou Coordenadoria. Diretoria e Coordenadoria, com o suporte.';
 /** Quem já é TI continua; não se cria mais. */
-const SEM_TI = 'A função TI não existe mais. Use Administrador ou Escritório.';
+const SEM_TI = 'A função TI não existe mais. Use Coordenadoria ou Escritório.';
 const CATEGORIAS = ['geral', 'pagamento', 'manutencao', 'urgente'];
 const DIAS = 30;
 
@@ -110,7 +117,7 @@ function alertar(titulo: string, corpo: string) {
 /** Confere a senha, contando os erros. Devolve a sessão nova, ou recusa com o motivo. */
 async function conferirSenha(p: Perfil, senha: unknown, agente: string, errado = ERRADO) {
   const { data: t } = await db.from('tentativas').select('espera_ate').eq('usuario', p.id).maybeSingle();
-  const travado = 'Acesso travado por muitas senhas erradas. Peça para liberar: o administrador da empresa libera o Escritório e os operadores, e o suporte libera os administradores.';
+  const travado = 'Acesso travado por muitas senhas erradas. Peça para liberar: o Escritório libera os operadores, a Diretoria ou Coordenadoria libera o Escritório, e o suporte libera a Diretoria e a Coordenadoria.';
   const espera = (ate: string) => { const min = Math.max(1, Math.ceil((Date.parse(ate) - Date.now()) / 60000)); return `Muitas tentativas. Espere ${min} ${min === 1 ? 'minuto' : 'minutos'}.`; };
   if (t?.espera_ate === 'infinity') throw new Recusa(travado);
   if (t?.espera_ate && Date.parse(t.espera_ate) > Date.now()) throw new Recusa(espera(t.espera_ate));
@@ -242,7 +249,7 @@ async function entrarVisita(b: any, agente: string, ip: string) {
   const origem = await resumo(`${ip.replace(/[.:]/g, 'Z')}|visita`), hora = new Date(Date.now() - 36e5).toISOString();
   const erros = async (campo: string, v: string) => (await db.from('visitas_erros').select('em', { count: 'exact', head: true }).eq(campo, v).gte('em', hora)).count ?? 0;
   const [daqui, dela] = await Promise.all([erros('origem', origem), erros('empresa', cod)]);
-  exige(daqui < 10 && dela < 60, 'Muitas tentativas. Espere uma hora ou peça outro número ao administrador.');
+  exige(daqui < 10 && dela < 60, 'Muitas tentativas. Espere uma hora ou peça outro número à fazenda.');
   const { data: v } = await db.from('visitas').select(`perfis(${COLUNAS},ativo,vence_em)`).eq('empresa', cod).eq('numero', await resumoVisita(cod, numero)).maybeSingle<any>();
   const p = v?.perfis;
   if (!p) {
@@ -250,8 +257,8 @@ async function entrarVisita(b: any, agente: string, ip: string) {
     await db.from('visitas_erros').delete().lt('em', new Date(Date.now() - 864e5).toISOString());
     throw new Recusa(errado);
   }
-  exige(Date.parse(p.vence_em) > Date.now(), 'O prazo deste acesso terminou. Peça outro número ao administrador da fazenda.');
-  exige(p.ativo, 'Este acesso está bloqueado. Fale com o administrador da fazenda.');
+  exige(Date.parse(p.vence_em) > Date.now(), 'O prazo deste acesso terminou. Peça outro número à fazenda.');
+  exige(p.ativo, 'Este acesso está bloqueado. Fale com a fazenda.');
   const { data: u } = await db.auth.admin.getUserById(p.id);
   const cliente = createClient(BASE, PUBLICA, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { 'User-Agent': agente } } });
   const { data, error } = await cliente.auth.signInWithPassword({ email: u!.user!.email!, password: senhaVisita(numero) });
@@ -284,7 +291,7 @@ async function criarUsuario(empresa: string, funcao: string, u: any): Promise<{ 
 // ---------- 1. Qualquer usuário: a própria conta ----------
 async function daConta(eu: Perfil, b: any) {
   if (b.acao === 'minha_conta') {
-    exige(eu.funcao !== 'VISITANTE', 'Os dados do visitante são mudados pelo administrador da fazenda.');
+    exige(eu.funcao !== 'VISITANTE', 'Os dados do visitante são mudados pelo Escritório da fazenda.');
     const { login, nome } = conferirPessoa(b);
     if (login === eu.login && nome === eu.nome) return { login };
     if (login !== eu.login) {
@@ -302,7 +309,7 @@ async function daConta(eu: Perfil, b: any) {
     exige(eu.papel !== 'SUPORTE', 'O suporte exclui direto pela pasta da empresa.');
     const motivo = texto(b.motivo, 500);
     if (b.tipo === 'empresa') {
-      exige(eu.papel === 'ADM', 'Só o administrador pede a exclusão da empresa.');
+      exige(eu.papel === 'ADM', 'Só a Diretoria ou Coordenadoria pede a exclusão da empresa.');
       const { data: ja } = await db.from('pedidos').select('id').match({ empresa: eu.empresa, tipo: 'excluir_empresa', status: 'aberto' }).limit(1);
       if (ja?.length) return {};
       await pedir(eu, { tipo: 'excluir_empresa', motivo });
@@ -360,8 +367,9 @@ async function dosUsuarios(eu: Perfil, b: any) {
     const empresa = suporte ? String(b.empresa) : eu.empresa;
     let funcao = String(b.funcao ?? b.papel ?? 'TECNICO');
     if (empresa === 'syncronag') funcao = 'SUPORTE';
-    exige(FUNCOES[funcao] && (funcao === 'SUPORTE') === (empresa === 'syncronag'), 'Função inválida.');
-    exige(suporte || DA_EMPRESA.includes(FUNCOES[funcao].papel), 'Administradores e TI são criados pelo suporte.');
+    exige(FUNCOES[funcao] && funcao !== 'DEV' && (funcao === 'SUPORTE') === (empresa === 'syncronag'), 'Função inválida.');
+    exige(empresa !== 'syncronag' || dev(eu), 'Só o Desenvolvedor cria e exclui pessoas do suporte.');
+    exige(cuida(eu, FUNCOES[funcao].papel), SO_CHEFIA);
     const { data } = await db.from('empresas').select('excluida').eq('codigo', empresa).maybeSingle();
     exige(data && !data.excluida, 'Empresa não encontrada.');
     // versões antigas mostrariam uma senha que o visitante não usa mais
@@ -371,8 +379,10 @@ async function dosUsuarios(eu: Perfil, b: any) {
     return novo;
   }
   const { data: alvo } = await db.from('perfis').select(`${COLUNAS},excluir_em,vence_em`).eq('id', String(b.id)).maybeSingle<any>();
-  exige(alvo && (suporte || (alvo.empresa === eu.empresa && DA_EMPRESA.includes(alvo.papel))), 'Usuário não encontrado.');
+  exige(alvo && (suporte || (alvo.empresa === eu.empresa && cuida(eu, alvo.papel))), 'Usuário não encontrado.');
   exige(alvo.id !== eu.id, 'Use "Minha conta" para mudar o seu próprio acesso.');
+  exige(alvo.funcao !== 'DEV', 'Ninguém muda, bloqueia nem exclui o Desenvolvedor.');
+  exige(alvo.papel !== 'SUPORTE' || dev(eu), 'Só o Desenvolvedor cuida das pessoas do suporte.');
   exige(!alvo.excluir_em || b.acao === 'restaurar_usuario', 'Este perfil está em exclusão. Desfaça a exclusão antes.');
 
   if (b.acao === 'ativar_usuario') {
@@ -383,6 +393,19 @@ async function dosUsuarios(eu: Perfil, b: any) {
   if (b.acao === 'liberar_acesso') {
     await zerarFalhas(alvo.id);
     await auditar(eu, alvo.empresa, `Acesso de ${marca(alvo)} liberado depois de senhas erradas`);
+    return {};
+  }
+  if (b.acao === 'zerar_codigo') {
+    const motivo = texto(b.motivo, 200);
+    exige(motivo, 'Escreva o motivo.');
+    exige(!suporte || (b.telefone === true && b.dados === true), 'Marque o que você conferiu antes de zerar.');
+    for (const f of (certo(await db.auth.admin.mfa.listFactors({ userId: alvo.id })) as any).factors) certo(await db.auth.admin.mfa.deleteFactor({ id: f.id, userId: alvo.id }));
+    certo(await db.from('codigos_reserva').delete().eq('usuario', alvo.id));
+    // ao entrar de novo, ativa outro na hora
+    certo(await db.from('perfis').update({ codigo_ate: new Date().toISOString() }).eq('id', alvo.id));
+    certo(await db.rpc('sessoes_encerrar', { p_id: alvo.id }));
+    await auditar(eu, alvo.empresa, `Código no celular de ${marca(alvo)} zerado${suporte ? ', depois de ligar para o telefone do cadastro e conferir dados da fazenda' : ''}. Motivo: ${motivo}`);
+    if (alvo.papel !== 'SUPORTE') await avisarAdm(eu, alvo.empresa, 'Código no celular zerado', `O código de ${alvo.nome} foi zerado ${suporte ? 'pelo suporte' : `por ${eu.nome}`}. Motivo: ${motivo}. Ao entrar, essa pessoa ativa um código novo. Se ninguém daí pediu, fale com o suporte agora.`);
     return {};
   }
   if (b.acao === 'trocar_senha' && alvo.funcao === 'VISITANTE') {
@@ -405,18 +428,18 @@ async function dosUsuarios(eu: Perfil, b: any) {
   };
   if (b.acao === 'mudar_funcao') {
     const funcao = String(b.funcao);
-    exige(FUNCOES[funcao] && funcao !== 'SUPORTE' && alvo.papel !== 'SUPORTE', 'Função inválida.');
+    exige(FUNCOES[funcao] && FUNCOES[funcao].papel !== 'SUPORTE' && alvo.papel !== 'SUPORTE', 'Função inválida.');
     exige(funcao !== 'TI' || alvo.funcao === 'TI', SEM_TI);
-    exige(suporte || DA_EMPRESA.includes(FUNCOES[funcao].papel), 'Administradores e TI são criados pelo suporte.');
+    exige(cuida(eu, FUNCOES[funcao].papel), SO_CHEFIA);
     if (funcao === alvo.funcao) return {};
     exige(funcao !== 'VISITANTE' && alvo.funcao !== 'VISITANTE', 'Visitante tem prazo e não muda de função. Crie outro acesso.');
-    exige(alvo.papel !== 'ADM' || FUNCOES[funcao].papel === 'ADM' || (await outroAdm()), 'É a única pessoa com acesso de administrador. Libere outra antes.');
+    exige(alvo.papel !== 'ADM' || FUNCOES[funcao].papel === 'ADM' || (await outroAdm()), 'É a única pessoa na Diretoria e na Coordenadoria. Libere outra antes.');
     certo(await db.from('perfis').update({ funcao, papel: FUNCOES[funcao].papel }).eq('id', alvo.id));
     await auditar(eu, alvo.empresa, `Função de ${marca(alvo)} alterada de ${FUNCOES[alvo.funcao].nome} para ${FUNCOES[funcao].nome}`);
     return {};
   }
   if (b.acao === 'excluir_usuario') {
-    exige(DA_EMPRESA.includes(alvo.papel) || (await outroAdm()), alvo.papel === 'ADM' ? 'É a única pessoa com acesso de administrador. Libere outra antes, ou exclua a empresa.' : 'É a única pessoa do suporte.');
+    exige(DA_EMPRESA.includes(alvo.papel) || (await outroAdm()), alvo.papel === 'ADM' ? 'É a única pessoa na Diretoria e na Coordenadoria. Libere outra antes, ou exclua a empresa.' : 'É a única pessoa do suporte.');
     if (alvo.funcao === 'VISITANTE') {
       await auditar(eu, alvo.empresa, 'Visitante excluído antes do prazo');
       const { error } = await db.auth.admin.deleteUser(alvo.id);
@@ -467,13 +490,14 @@ async function criarEmpresa(eu: Perfil, b: any) {
   exige(!/^syncronag-?maps$/.test(cod), 'Este nome é reservado ao suporte.');
   const pessoas: any[] = Array.isArray(b.pessoas) ? b.pessoas : [{ ...b.adm, funcao: 'ADM' }];
   exige(pessoas.length >= 1 && pessoas.length <= 20, 'Cadastre de 1 a 20 pessoas.');
-  exige(pessoas.every((p) => FUNCOES[p?.funcao] && p.funcao !== 'SUPORTE'), 'Escolha a função de cada pessoa.');
-  exige(pessoas.some((p) => FUNCOES[p.funcao].papel === 'ADM'), 'Cadastre pelo menos um administrador ou TI.');
+  exige(pessoas.every((p) => FUNCOES[p?.funcao] && FUNCOES[p.funcao].papel !== 'SUPORTE'), 'Escolha a função de cada pessoa.');
+  exige(pessoas.some((p) => FUNCOES[p.funcao].papel === 'ADM'), 'Cadastre pelo menos uma pessoa na Diretoria ou na Coordenadoria.');
   // confere tudo antes de gravar qualquer coisa
   const logins = pessoas.filter((p) => p.funcao !== 'VISITANTE').map((p) => { senhaValida(p.senha); return conferirPessoa(p).login; });
   const igual = logins.find((l, i) => logins.indexOf(l) !== i);
   exige(!igual, `Há duas pessoas com o usuário ${igual}. Mude um deles, com o sobrenome ou um número.`);
 
+  exige(dev(eu) || !b.teste || prazo(b.teste) <= TESTE_AJUDANTE, `Você pode dar até ${TESTE_AJUDANTE} dias de teste. Para mais, peça ao Desenvolvedor.`);
   const teste = b.teste ? diaEm(prazo(b.teste)) : null;
   const dados = ficha(b);
   dados.responsavel ||= texto(pessoas.find((p) => FUNCOES[p.funcao].papel === 'ADM').nome, 80);
@@ -542,7 +566,8 @@ async function doSuporte(eu: Perfil, b: any) {
     if (b.recusar === true) { certo(await fecha('recusado')); return {}; }
     const { data: p } = await db.from('perfis').select(`${COLUNAS},ativo,excluir_em`).eq('id', String(b.perfil)).maybeSingle<any>();
     exige(p && p.id !== eu.id, 'Escolha de quem é o acesso.');
-    exige(p.funcao !== 'VISITANTE', 'Visitante não tem senha. O administrador cria outro número.');
+    exige(p.papel !== 'SUPORTE' || (dev(eu) && p.funcao !== 'DEV'), 'Só o Desenvolvedor cuida das pessoas do suporte.');
+    exige(p.funcao !== 'VISITANTE', 'Visitante não tem senha. O Escritório cria outro número.');
     exige(p.ativo && !p.excluir_em, 'Este acesso está bloqueado ou excluído. Libere na pasta da empresa antes de enviar uma senha nova.');
     const { error } = await db.auth.admin.updateUserById(p.id, { password: senhaValida(b.senha) });
     if (error) throw fraca(error);
@@ -650,6 +675,7 @@ async function doSuporte(eu: Perfil, b: any) {
   else if (b.acao === 'definir_teste') {
     exige(e.codigo !== 'syncronag' && !e.excluida, 'Esta empresa não pode ficar em teste.');
     const ate = b.dias === null ? null : diaEm(prazo(b.dias), e.teste_ate);
+    exige(dev(eu) || !ate || ate <= diaEm(TESTE_AJUDANTE), `Você pode dar até ${TESTE_AJUDANTE} dias de teste, contando de hoje. Para mais, peça ao Desenvolvedor.`);
     [novo, feito] = [{ teste_ate: ate, ativa: true }, ate ? `Teste até ${br(ate)}` : 'Virou cliente, sem prazo de teste'];
   }
   else if (b.acao === 'excluir_empresa') [novo, feito] = [{ excluida: true, excluir_em: new Date(Date.now() + DIAS * 864e5).toISOString() }, `Empresa excluída. Os dados saem em ${DIAS} dias`];
@@ -686,7 +712,7 @@ async function definirLogo(eu: Perfil, b: any) {
   return {};
 }
 
-// ---------- Código no celular (só contas de suporte) ----------
+// ---------- Código no celular: suporte, Diretoria, Coordenadoria e Escritório ----------
 const resumo = async (v: unknown) => {
   const limpo = String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(limpo)))].map((n) => n.toString(16).padStart(2, '0')).join('');
@@ -719,8 +745,8 @@ async function doCodigo(eu: Perfil, b: any) {
     return { codigos };
   }
   exige(este, 'Este celular já foi removido.');
+  exige(lista.length > 1, 'O código no celular é obrigatório para você. Adicione outro celular antes de remover este.');
   await desligar(eu, este!.id);
-  if (lista.length === 1) certo(await db.from('codigos_reserva').delete().eq('usuario', eu.id));
   await auditar(eu, eu.empresa, `Código no celular removido de ${marca(eu)}: ${este!.friendly_name}`);
   return {};
 }
@@ -741,26 +767,69 @@ const nivel = (token: string) => {
 const CONTA = ['minha_conta', 'pedir_exclusao'];
 const CELULAR = ['ativar_celular', 'novos_codigos', 'remover_celular'];
 const EMPRESA = ['pedir_plugin', 'pedir_selo'];
-const USUARIOS = ['criar_usuario', 'ativar_usuario', 'liberar_acesso', 'trocar_senha', 'mudar_funcao', 'excluir_usuario', 'restaurar_usuario'];
+const USUARIOS = ['criar_usuario', 'ativar_usuario', 'liberar_acesso', 'trocar_senha', 'mudar_funcao', 'excluir_usuario', 'restaurar_usuario', 'zerar_codigo'];
+
+/** O que o ajudante não decide sozinho. Vazio: pode fazer. */
+async function pedeAutorizacao(eu: Perfil, b: any): Promise<{ empresa: string; descricao: string } | null> {
+  if (eu.papel !== 'SUPORTE' || dev(eu)) return null;
+  const acao = String(b?.acao ?? ''), empresa = async (c: unknown) => { const { data } = await db.from('empresas').select('codigo,nome').eq('codigo', String(c)).maybeSingle<any>(); exige(data && data.codigo !== 'syncronag', 'Empresa não encontrada.'); return data; };
+  exige(!['salvar_satelite', 'salvar_financeiro', 'registrar_pagamento'].includes(acao), SO_DEV);
+  if (acao === 'excluir_empresa' || (acao === 'ativar_empresa' && b.ativa !== true)) { const e = await empresa(b.empresa); return { empresa: e.codigo, descricao: `${acao === 'excluir_empresa' ? 'Excluir' : 'Bloquear'} ${e.nome}` }; }
+  if (acao === 'voltar_copia') {
+    const e = await empresa(b.empresa), { data: c } = await db.from('copias').select('ate').eq('id', Number(b.copia)).eq('empresa', e.codigo).maybeSingle<any>();
+    exige(c, 'Esta cópia não existe mais.');
+    return { empresa: e.codigo, descricao: `Voltar os mapas de ${e.nome} para a cópia de ${new Date(c.ate).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}` };
+  }
+  if (acao === 'zerar_codigo') {
+    const { data: p } = await db.from('perfis').select(COLUNAS).eq('id', String(b.id)).maybeSingle<Perfil>();
+    if (p?.papel !== 'ADM') return null;
+    exige(b.telefone === true && b.dados === true && texto(b.motivo, 200), 'Marque o que você conferiu e escreva o motivo.');
+    const e = await empresa(p.empresa);
+    return { empresa: e.codigo, descricao: `Zerar o código de ${marca(p)}, ${FUNCOES[p.funcao].nome} de ${e.nome}` };
+  }
+  return null;
+}
+async function pedirAutorizacao(eu: Perfil, b: any, x: { empresa: string; descricao: string }) {
+  const { data: ja } = await db.from('autorizacoes').select('id').match({ status: 'aberto', empresa: x.empresa, descricao: x.descricao }).limit(1);
+  if (ja?.length) return x.descricao;
+  const { pedido_motivo, aplicativo: _, ...pedido } = b;
+  certo(await db.from('autorizacoes').insert({ empresa: x.empresa, pedido, descricao: x.descricao.slice(0, 300), motivo: texto(pedido_motivo ?? b.motivo, 500), por: eu.id, por_nome: eu.nome }));
+  await auditar(eu, 'syncronag', `Pediu autorização: ${x.descricao}`);
+  alertar('Pedido de autorização', `${eu.nome}: ${x.descricao}.`);
+  return x.descricao;
+}
+async function responderAutorizacao(eu: Perfil, b: any, token: string, agente: string) {
+  exige(dev(eu), SO_DEV);
+  const muda = (de: string, para: string) => db.from('autorizacoes').update({ status: para, respondido_em: para === 'aberto' ? null : new Date().toISOString(), resposta: para === 'aberto' ? '' : texto(b.resposta, 300) }).eq('id', String(b.id)).eq('status', de).select('*');
+  // marca antes de fazer: dois toques não fazem duas vezes
+  const p = certo(await muda('aberto', b.sim === true ? 'autorizado' : 'negado'))?.[0] as any;
+  exige(p, 'Este pedido já foi respondido.');
+  if (b.sim === true) try { await executar(eu, p.pedido, token, agente); } catch (e) { await muda('autorizado', 'aberto'); throw e; }
+  await auditar(eu, 'syncronag', `${b.sim === true ? 'Autorizou' : 'Negou'} o pedido de ${p.por_nome}: ${p.descricao}`);
+  return {};
+}
 
 async function executar(eu: Perfil, b: any, token: string, agente: string) {
   const acao = String(b?.acao ?? '');
+  if (acao === 'responder_autorizacao') return await responderAutorizacao(eu, b, token, agente);
+  const falta = await pedeAutorizacao(eu, b);
+  if (falta) return { pedido: await pedirAutorizacao(eu, b, falta) };
   let r: unknown;
   if (CONTA.includes(acao)) r = await daConta(eu, b);
   else if (acao === 'trocar_minha_senha') r = await trocarMinhaSenha(eu, b, token, agente);
   else if (CELULAR.includes(acao)) {
-    exige(eu.papel === 'SUPORTE', 'O código no celular é só para o suporte.');
+    exige(eu.papel !== 'TECNICO', 'Operador e visitante não usam código no celular.');
     r = await doCodigo(eu, b);
   }
   else if (EMPRESA.includes(acao)) {
-    // o plugin é pedido por quem usa: o Escritório. A auditoria com selo continua com o administrador
+    // o plugin é pedido por quem usa: o Escritório. A auditoria com selo continua com a chefia
     exige(eu.papel === 'ADM' || (eu.papel === 'EDITOR' && acao === 'pedir_plugin'), 'Você não tem permissão para isso.');
     r = await daEmpresa(eu, b);
   } else if (acao === 'definir_logo') {
     exige(['ADM', 'EDITOR', 'SUPORTE'].includes(eu.papel), 'Você não tem permissão para isso.');
     r = await definirLogo(eu, b);
   } else if (USUARIOS.includes(acao)) {
-    exige(eu.papel === 'ADM' || eu.papel === 'SUPORTE', 'Você não tem permissão para isso.');
+    exige(['ADM', 'EDITOR', 'SUPORTE'].includes(eu.papel), 'Você não tem permissão para isso.');
     r = await dosUsuarios(eu, b);
   } else {
     exige(eu.papel === 'SUPORTE', 'Só o suporte pode fazer isso.');
@@ -787,7 +856,7 @@ Deno.serve(async (req) => {
     if (!data?.user) return responde(401, { erro: 'Entre de novo na sua conta.' });
     const { data: eu } = await db.from('perfis').select(`${COLUNAS},ativo,vence_em,empresas(ativa,excluida)`).eq('id', data.user.id).maybeSingle<any>();
     if (!eu?.ativo || (eu.vence_em && Date.parse(eu.vence_em) <= Date.now()) || !eu.empresas?.ativa || eu.empresas.excluida) return responde(403, { erro: 'Acesso bloqueado.' });
-    if (nivel(token) !== 'aal2' && (await celulares(eu.id)).length) {
+    if (nivel(token) !== 'aal2' && ((await celulares(eu.id)).length || certo(await db.rpc('codigo_exigido', { p_id: eu.id })))) {
       if (b?.acao === 'usar_codigo_reserva') return responde(200, await usarReserva(eu, b));
       return responde(403, { erro: 'Digite o código do celular.' });
     }

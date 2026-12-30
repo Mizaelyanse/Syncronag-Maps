@@ -11,7 +11,7 @@ export type ReportRow = { id: string; laboratorio: string; numero: string; data:
 
 const COLUMNS = 'id,laudo,campo,safra,data,laboratorio,descricao,de,ate,cultura,valores,abaixo';
 
-/** Resultados ligados aos talhões. Toda a empresa vê; quem envia e muda é o administrador. */
+/** Resultados ligados aos talhões. Toda a empresa vê; quem envia e muda é a chefia. */
 export function useSoil(user: User | null) {
   const on = !!user && hasPlugin(user, 'solo');
   // a 1.20 guardava em outro formato
