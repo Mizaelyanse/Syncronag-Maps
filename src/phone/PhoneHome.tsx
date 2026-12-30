@@ -126,7 +126,7 @@ export function MorePage({ user, logo, items, onAccount, onDesk, onClose }: { us
 }
 
 /** Visitante: só o mapa. O prazo e a saída ficam à mão. */
-export const VisitBar = ({ until, onExit }: { until: string; onExit: () => void }) => <div className="opbar visit"><span>Visita liberada até {until}</span><button onClick={onExit}>Sair</button></div>;
+export const VisitBar = ({ until, waiting }: { until: string; /** Anotações esperando sinal. */ waiting: number }) => <div className="opbar visit hint"><span>Visita liberada até {until}{waiting > 0 && `. ${waiting === 1 ? '1 anotação esperando' : `${waiting} anotações esperando`} sinal`}</span></div>;
 
 /** Junta tudo sobre o mapa e mantém os botões dele acima da folha. */
 export function PhoneHome({ nav, onHerd, sick, children }: { nav?: ReactNode; onHerd?: () => void; /** Animais em cuidado. */ sick?: number; children: ReactNode }) {

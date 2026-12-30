@@ -1,4 +1,5 @@
 import { leaveAlerts } from './servico/alerts';
+import { dropNotes } from './anota/store';
 import { deliverLeft } from './servico/store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from './cloud';
@@ -150,7 +151,7 @@ export function useSession() {
     await leaveAlerts();
     const { error } = await cloud!.auth.signOut({ scope: 'local' });
     if (error) throw error;
-    if (id) { drop(keyOf(id)); drop(trailKey(id)); drop(soilKey(id)); drop(ordersKey(id)); drop(servicesKey(id)); dropWork(id); }
+    if (id) { drop(keyOf(id)); drop(trailKey(id)); drop(soilKey(id)); drop(ordersKey(id)); drop(servicesKey(id)); dropWork(id); await dropNotes(id); }
     set(null);
   }, []);
 

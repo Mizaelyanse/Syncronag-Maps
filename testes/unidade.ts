@@ -47,6 +47,8 @@ import { clock, lost, lostBy, toCheck } from '../src/ocorrencia/store';
 import { average, mark, markStop, newPace, speed, walk, type Span } from '../src/servico/pace';
 import { build, cut, without } from '../src/servico/workReport';
 import { write as writeLines } from '../src/servico/stroke';
+import { lossBy, sizes } from '../src/painel/losses';
+import { draftsOf, parseDate, parseMoney, readSheet, twice } from '../src/contas/store';
 import type { Data } from '../src/types';
 
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
@@ -756,4 +758,27 @@ test('relatório: a soma dos trechos é a distância da folha 1, e parar não é
   const twice = without({ id: 'x', largura: 10, contorno: area }, { sheets: [{ por: 'a', pintura: fix.p_folhas[0].pintura }], fixed: [{ por: 'a', fora: [1], em: '', quem: '' }] }, ['a|1']);
   assert.deepEqual(twice.p_folhas[0].fora, [1, 2]);
   assert.ok(Math.abs(cut([[0, 0], [0, 100]], [1, 3])[0].at(-1)![1] - 25) < 1e-9);
+});
+
+test('perdas: a soma do ano é a dos lançamentos, sem preço aparece, e o antigo fica fora', () => {
+  const x = (o: any): any => ({ id: '1', fonte: 'leite', lugar: 'Tanque', data: '2026-12-01', motivo: 'Azedou', observacao: '', por_nome: '', qtd: 500, unidade: 'L', valor: null, antiga: false, ...o }), l = [x({}), x({ motivo: 'Laticínio recusou', qtd: 800, valor: 1840 }), x({ fonte: 'beneficiamento', lugar: 'Silo', qtd: 1100, unidade: 'kg', valor: 2310 }), x({ antiga: true, qtd: 9999, valor: 5 })];
+  assert.deepEqual(lossBy(l, (y) => y.fonte).map((s) => [s.name, s.valor, sizes(s.qtd), sizes(s.sem)]), [['beneficiamento', 2310, '1.100 kg', ''], ['leite', 1840, '1.300 L', '500 L']]);
+  assert.equal(lossBy(l, () => 'tudo')[0].valor, 4150);
+});
+
+test('Excel: data e valor em qualquer jeito de escrever', () => {
+  assert.deepEqual(['09/10/2026', '9/10/26', '9/10', '2026-10-09', '46304', '09/10/2026 08:00', '31/02/2026', 'abc', '1980'].map((v) => parseDate(v, 2026)), ['2026-10-09', '2026-10-09', '2026-10-09', '2026-10-09', '2026-10-09', '2026-10-09', '', '', '']);
+  assert.deepEqual(['R$ 1.234,56', '312,40', '312.4', '1.500', '-50,00', '(80,00)', '1,234.50', 'x', ''].map(parseMoney).map(String), ['1234.56', '312.4', '312.4', '1500', '50', '80', '1234.5', 'NaN', 'NaN']);
+});
+test('Excel: colar 30 linhas, com e sem título, em qualquer ordem', () => {
+  const line = (i: number) => [`${String(i % 28 + 1).padStart(2, '0')}/10/2026`, `Energia da bomba ${i}`, 'CPFL', `${5500 + i}`, `R$ ${(100 + i).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`];
+  const l = Array.from({ length: 30 }, (_, i) => line(i)), a = readSheet(l.map((r) => r.join('\t')).join('\r\n'));
+  assert.deepEqual(a.cols, ['data', 'descricao', 'quem', 'nota', 'valor']);
+  const d = draftsOf(a.rows, a.cols, []);
+  assert.deepEqual([d.length, d.filter((x) => x.bad).length, d.reduce((n, x) => n + x.valor, 0), d[3].data], [30, 0, 3435, '2026-10-04']);
+  const b = readSheet(['Fornecedor;Valor;Histórico;Data', 'Oficina Central;680,00;Conserto do pulverizador;14/11/2026', 'Transp;250;Frete do adubo;15/02/2027', ';930,00;Total;'].join('\n'));
+  assert.deepEqual(b.cols, ['quem', 'valor', 'descricao', 'data']);
+  const e = draftsOf(b.rows, b.cols, [{ id: '1', campo: 't', fazenda: null, data: '2026-11-14', descricao: 'conserto do Pulverizador', quem: '', nota: '', valor: 680 }]);
+  assert.deepEqual(e.map((x) => [x.descricao, x.valor, x.again, x.warn]), [['Conserto do pulverizador', 680, true, false], ['Frete do adubo', 250, false, false]]);
+  assert.deepEqual(['Óleo diesel S10', 'Compra de adubo', 'Frete do diesel', 'Energia', 'Arrendamento'].map(twice), [true, true, false, false, false]);
 });

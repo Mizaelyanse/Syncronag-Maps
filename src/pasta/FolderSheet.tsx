@@ -12,6 +12,7 @@ import { colorOf, covers, fetchSketch, fetchSketches, isOpen, pct, titleOf, type
 import { WorkSketch } from '../os/OrderView';
 import { reportFile, sealedReport } from '../os/reportPdf';
 import { hours, jobName, money, span, stateOf, sumCosts, teamOf, type Order } from '../os/store';
+import { cents, isSoil } from '../contas/store';
 import type { PastActs } from '../os/OrderTable';
 import './pasta.css';
 
@@ -38,7 +39,7 @@ export function rowsOf(orders: Order[], works: Service[], soil: SoilRow[], costs
 const painted = (r: Row) => (r.work && !r.work.bracal && !r.work.local && r.work.status !== 'programado' && r.work.inicio_em ? r.work : undefined);
 
 const COLS: { key: Key; name: string; right?: boolean }[] = [{ key: 'date', name: 'Data' }, { key: 'what', name: 'O que foi' }, { key: 'who', name: 'Quem' }, { key: 'os', name: 'OS' }, { key: 'gear', name: 'Máquina' }, { key: 'hours', name: 'Horas', right: true }, { key: 'fuel', name: 'Diesel', right: true }, { key: 'detail', name: 'Produto ou detalhe' }, { key: 'cost', name: 'Custo', right: true }, { key: 'map', name: 'Mapa' }];
-const text = (r: Row, k: Key) => ({ date: br(r.date), what: r.what, who: r.who, os: r.os, gear: r.gear, hours: r.hours ? num(r.hours, 1) : '', fuel: r.fuel ? num(r.fuel, 1) : '', detail: r.detail, cost: r.cost === null ? '' : num(r.cost, 2), map: painted(r) && covers(r.work!) ? pct(r.work!.feito) : painted(r) ? 'Trajeto' : '' })[k];
+const text = (r: Row, k: Key) => ({ date: br(r.date), what: r.what, who: r.who, os: r.os, gear: r.gear, hours: r.hours ? num(r.hours, 1) : '', fuel: r.fuel ? num(r.fuel, 1) : '', detail: r.detail, cost: r.cost === null ? '' : cents(r.cost), map: painted(r) && covers(r.work!) ? pct(r.work!.feito) : painted(r) ? 'Trajeto' : '' })[k];
 
 /** Planilha que o Excel abre direto, com o que está na tela. */
 export function toCsv(rows: Row[], cols = COLS): string {
@@ -48,13 +49,13 @@ export function toCsv(rows: Row[], cols = COLS): string {
 export const download = (name: string, type: string, body: BlobPart) => { const url = URL.createObjectURL(new Blob([body], { type })); Object.assign(document.createElement('a'), { href: url, download: name }).click(); setTimeout(() => URL.revokeObjectURL(url), 5000); };
 const useCompact = () => useSyncExternalStore((on) => { const q = matchMedia(COMPACT); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, () => matchMedia(COMPACT).matches);
 
-type Props = { /** "Talhão CA20", "Silo 2". */ name: string; /** Café, 7,9 ha. */ about: string; orders: Order[]; works: Service[]; soil: SoilRow[]; crops: Crop[]; user: User; costs: boolean; acts: PastActs; /** Linhas e abas de outras partes: contas, anotações. */ more?: Row[]; extraTabs?: { id: string; name: string; n: number; body: ReactNode }[]; actions?: ReactNode; costRows?: { name: string; of: (r: Row) => number }[]; onSoil?: () => void; placeOf: (o: Order) => string };
+type Props = { /** "Talhão CA20", "Silo 2". */ name: string; /** Café, 7,9 ha. */ about: string; orders: Order[]; works: Service[]; soil: SoilRow[]; crops: Crop[]; user: User; costs: boolean; acts: PastActs; /** Linhas e abas de outras partes: contas, anotações. */ more?: Row[]; extraTabs?: { id: string; name: string; n: number; body: ReactNode | ((small: boolean) => ReactNode) }[]; /** Pasta que começa em outra aba. */ first?: string; actions?: ReactNode; /** Hectares, para o custo por hectare. */ area?: number; onSoil?: () => void; placeOf: (o: Order) => string };
 
 /** A pasta do talhão, no formato que o fazendeiro já conhece: linhas, colunas, filtro e abas embaixo. */
 export function FolderSheet(p: Props) {
   const { name, about, costs, crops } = p, small = useCompact();
   const all = useMemo(() => [...rowsOf(p.orders, p.works, p.soil, costs), ...(p.more ?? [])], [p.orders, p.works, p.soil, costs, p.more]);
-  const [tab, setTab] = useState<string>('tudo'), [find, setFind] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''), [sort, setSort] = useState<{ key: Key; down: boolean }>({ key: 'date', down: false });
+  const [tab, setTab] = useState<string>(p.first ?? 'tudo'), [find, setFind] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''), [sort, setSort] = useState<{ key: Key; down: boolean }>({ key: 'date', down: false });
   const [only, setOnly] = useState<Partial<Record<Key, string>>>({}), [menu, setMenu] = useState<Key | null>(null), [more, setMore] = useState(false), [picked, setPicked] = useState<string | null>(null);
   const words = plain(find).split(/\s+/).filter(Boolean), cols = COLS.filter((c) => (c.key !== 'cost' || costs) && all.some((r) => c.key === 'date' || c.key === 'what' || text(r, c.key)));
   const rows = all.filter((r) => (tab !== 'ordens' || r.sort === 'ordem') && (!from || (r.end ?? r.date) >= from) && (!to || r.date <= to) && Object.entries(only).every(([k, v]) => text(r, k as Key) === v) && (!words.length || words.every((w) => plain(cols.map((c) => text(r, c.key)).join(' ')).includes(w))))
@@ -65,10 +66,11 @@ export function FolderSheet(p: Props) {
   const extra = p.extraTabs?.find((t) => t.id === tab), table = tab === 'tudo' || tab === 'ordens';
   const kinds = [...new Set(all.map((r) => r.what))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const total = { hours: rows.reduce((n, r) => n + r.hours, 0), fuel: rows.reduce((n, r) => n + r.fuel, 0), cost: rows.reduce((n, r) => n + (r.cost ?? 0), 0) };
+  const whole = all.reduce((n, r) => n + (r.cost ?? 0), 0);
   return (
     <div className="fs">
       <div className="fs-head">
-        <div><h2>{name}</h2><p>{[about, `${all.length} ${all.length === 1 ? 'registro' : 'registros'}`, costs && total.cost > 0 && !dirty && tab === 'tudo' && money(all.reduce((n, r) => n + (r.cost ?? 0), 0))].filter(Boolean).join(', ')}</p></div>
+        <div><h2>{name}</h2><p>{[about, `${all.length} ${all.length === 1 ? 'registro' : 'registros'}`, costs && whole > 0 && money(whole), costs && whole > 0 && !!p.area && `${money(whole / p.area)} por hectare`].filter(Boolean).join(', ')}</p></div>
         <div className="fs-do">{p.actions}{table && rows.length > 0 && !isApp && <button className="excel" onClick={() => download(`${plain(name).replace(/\W+/g, '-')}.csv`, 'text/csv;charset=utf-8', toCsv(rows, cols))}><Icon name="down" />Baixar no Excel</button>}</div>
       </div>
       {table && all.length > 0 && <div className={`fs-filter${more ? ' more' : ''}`}>
@@ -89,12 +91,12 @@ export function FolderSheet(p: Props) {
             {!small && <td className="n">{i + 1}</td>}
             {(small ? [cols[1], cols[0], ...cols.slice(2)] : cols).map((c) => <td key={c.key} className={`${c.right ? 'r ' : ''}k-${c.key}`} title={c.key === 'detail' ? r.detail : undefined}>{c.key === 'what' ? <button type="button" className="fs-open" onClick={(e) => { e.stopPropagation(); setPicked(r.key); }}><i className={r.sort} title={NAMES[r.sort]} />{r.what}</button> : c.key === 'map' && painted(r) ? <><i className="chip" style={{ background: colorOf(r.work!, crops) }} />{text(r, 'map')}</> : c.key === 'date' && r.end ? <>{br(r.date)}<small> até {br(r.end)}</small></> : text(r, c.key)}</td>)}
           </tr>)}</tbody>
-          <tfoot><tr>{!small && <td className="n" />}{(small ? [cols[1], cols[0], ...cols.slice(2)] : cols).map((c, i) => <td key={c.key} className={`${c.right ? 'r ' : ''}k-${c.key}`}>{i === 0 ? `${small ? '' : 'Total de '}${rows.length} ${rows.length === 1 ? 'linha' : 'linhas'}` : c.key === 'hours' ? num(total.hours, 1) : c.key === 'fuel' ? num(total.fuel, 1) : c.key === 'cost' ? num(total.cost, 2) : ''}</td>)}</tr></tfoot>
+          <tfoot><tr>{!small && <td className="n" />}{(small ? [cols[1], cols[0], ...cols.slice(2)] : cols).map((c, i) => <td key={c.key} className={`${c.right ? 'r ' : ''}k-${c.key}`}>{i === 0 ? `${small ? '' : 'Total de '}${rows.length} ${rows.length === 1 ? 'linha' : 'linhas'}` : c.key === 'hours' ? num(total.hours, 1) : c.key === 'fuel' ? num(total.fuel, 1) : c.key === 'cost' ? cents(total.cost) : ''}</td>)}</tr></tfoot>
         </table></div> : <p className="empty">{all.length ? 'Nada com este filtro.' : 'Nada registrado aqui ainda. Cada ordem fechada entra sozinha.'}</p>)}
         {current && table && (small ? <Modal title={current.what} onClose={() => setPicked(null)}><Detail row={current} {...p} /><div className="row"><button onClick={() => setPicked(null)}>Fechar</button></div></Modal> : <aside className="fs-side"><Detail key={current.key} row={current} index={rows.indexOf(current) + 1} {...p} /></aside>)}
         {tab === 'mapas' && <Maps list={maps} crops={crops} onOpen={(r) => { setFind(''); setFrom(''); setTo(''); setOnly({}); setTab('tudo'); setPicked(r.key); }} />}
-        {tab === 'custos' && <Months rows={all} />}
-        {extra?.body}
+        {tab === 'custos' && <Months rows={all} area={p.area} />}
+        {typeof extra?.body === 'function' ? extra.body(small) : extra?.body}
       </div>
       <div className="fs-tabs" role="tablist">{tabs.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => (t.id === 'solo' ? p.onSoil!() : setTab(t.id))}>{t.name}{t.n !== undefined && <span>{t.n}</span>}</button>)}</div>
     </div>
@@ -140,16 +142,16 @@ function Maps({ list, crops, onOpen }: { list: Row[]; crops: Crop[]; onOpen: (r:
 }
 
 const PARTS: { name: string; of: (r: Row) => number }[] = [
-  { name: 'Mão de obra', of: (r) => r.order?.ordens_custos?.mao_obra ?? 0 }, { name: 'Diesel', of: (r) => r.order?.ordens_custos?.diesel ?? 0 }, { name: 'Produtos', of: (r) => r.order?.ordens_custos?.produtos ?? 0 }, { name: 'Contas', of: (r) => (r.sort === 'conta' ? r.cost ?? 0 : 0) },
+  { name: 'Mão de obra', of: (r) => r.order?.ordens_custos?.mao_obra ?? 0 }, { name: 'Diesel', of: (r) => r.order?.ordens_custos?.diesel ?? 0 }, { name: 'Produtos', of: (r) => r.order?.ordens_custos?.produtos ?? 0 }, { name: 'Contas', of: (r) => (r.sort === 'conta' && !isSoil(r.what) ? r.cost ?? 0 : 0) }, { name: 'Análises', of: (r) => (r.sort === 'conta' && isSoil(r.what) ? r.cost ?? 0 : 0) },
 ];
 /** Custos mês a mês: soma sozinho o que vem das ordens e das contas. */
-function Months({ rows }: { rows: Row[] }) {
+function Months({ rows, area }: { rows: Row[]; area?: number }) {
   const paid = rows.filter((r) => PARTS.some((x) => x.of(r))), months = [...new Set(paid.map((r) => r.date.slice(0, 7)))].sort(), label = (m: string) => new Date(+m.slice(0, 4), +m.slice(5) - 1, 1).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }).replace(' de ', ' ').replace('.', '');
-  const missing = rows.filter((r) => r.order && !r.order.aberta && r.order.ordens_custos && (r.order.ordens_custos.mao_obra === null || r.order.ordens_custos.diesel === null)).length, sum = (l: Row[], f: (r: Row) => number) => l.reduce((n, r) => n + f(r), 0), of = (m: string) => paid.filter((r) => r.date.startsWith(m)), v = (n: number) => (n ? num(n, 2) : '');
+  const missing = rows.filter((r) => r.order && !r.order.aberta && r.order.ordens_custos && (r.order.ordens_custos.mao_obra === null || r.order.ordens_custos.diesel === null)).length, sum = (l: Row[], f: (r: Row) => number) => l.reduce((n, r) => n + f(r), 0), of = (m: string) => paid.filter((r) => r.date.startsWith(m)), v = (n: number) => (n ? cents(n) : '');
   if (!paid.length) return <p className="empty">Nenhum custo ainda. Ele sai das ordens fechadas, do salário das pessoas e do preço do diesel e dos produtos.</p>;
   return <div className="fs-costs"><p className="solo-soft">Soma sozinho o que vem das ordens{paid.some((r) => r.sort === 'conta') && ' e das contas'}.{missing > 0 && ` Em ${missing} ${missing === 1 ? 'ordem falta' : 'ordens falta'} o salário ou o preço do diesel.`}</p><div className="fs-grid"><table>
-    <thead><tr><th>Custo</th>{months.map((m) => <th key={m} className="r">{label(m)}</th>)}<th className="r">Total</th></tr></thead>
-    <tbody>{PARTS.filter((x) => sum(paid, x.of)).map((x) => <tr key={x.name}><td><b>{x.name}</b></td>{months.map((m) => <td key={m} className="r">{v(sum(of(m), x.of))}</td>)}<td className="r"><b>{v(sum(paid, x.of))}</b></td></tr>)}</tbody>
-    <tfoot><tr><td>Total</td>{months.map((m) => <td key={m} className="r">{v(PARTS.reduce((n, x) => n + sum(of(m), x.of), 0))}</td>)}<td className="r">{v(PARTS.reduce((n, x) => n + sum(paid, x.of), 0))}</td></tr></tfoot>
+    <thead><tr><th>Custo</th>{months.map((m) => <th key={m} className="r">{label(m)}</th>)}<th className="r">Total</th>{area && <th className="r">Por hectare</th>}</tr></thead>
+    <tbody>{PARTS.filter((x) => sum(paid, x.of)).map((x) => <tr key={x.name}><td><b>{x.name}</b></td>{months.map((m) => <td key={m} className="r">{v(sum(of(m), x.of))}</td>)}<td className="r"><b>{v(sum(paid, x.of))}</b></td>{area && <td className="r">{v(sum(paid, x.of) / area)}</td>}</tr>)}</tbody>
+    <tfoot><tr><td>Total</td>{months.map((m) => <td key={m} className="r">{v(PARTS.reduce((n, x) => n + sum(of(m), x.of), 0))}</td>)}<td className="r">{v(PARTS.reduce((n, x) => n + sum(paid, x.of), 0))}</td>{area && <td className="r">{v(PARTS.reduce((n, x) => n + sum(paid, x.of), 0) / area)}</td>}</tr></tfoot>
   </table></div></div>;
 }
