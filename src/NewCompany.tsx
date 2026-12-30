@@ -1,3 +1,5 @@
+import { SetorPick } from './suporte/Client';
+import { fitSize, type Setor, type Size } from './suporte/store';
 import { useRef, useState, type FormEvent } from 'react';
 import { newPassword, ROLES_SUPPORT, RoleSelect, type Ticket, useAction, values } from './Access';
 import { Icon } from './Icon';
@@ -30,9 +32,13 @@ let serial = 0;
 const person = (funcao: string): Person => ({ key: ++serial, funcao, nome: '', login: '', senha: newPassword() });
 
 /** Cadastro de cliente: a empresa e as pessoas dela, cada uma com a sua função. */
-export function NewCompany({ lead, onDone, onCancel }: { /** Pedido da página de vendas: já vem com os dados. */ lead?: Lead | null; onDone: (empresa: string, ticket: Ticket) => void; onCancel: () => void }) {
+export function NewCompany({ lead, onDone, onCancel, sizes, dev }: { sizes: Size[]; dev: boolean; /** Pedido da página de vendas: já vem com os dados. */ lead?: Lead | null; onDone: (empresa: string, ticket: Ticket) => void; onCancel: () => void }) {
   const [people, setPeople] = useState<Person[]>(() => [{ ...person('DIRETOR'), ...(lead && { nome: lead.nome, login: suggest(lead.nome, []) }) }, person('EDITOR')]);
-  const [trial, setTrial] = useState(lead ? '15' : '');
+  const [trial, setTrial] = useState(lead ? '15' : ''), [from, setFrom] = useState(lead ? 'Site' : '');
+  const [setor, setSetor] = useState<Setor>('completo'), [jeito, setJeito] = useState<'' | 'cronograma' | 'lista'>(''), [aware, setAware] = useState(false), [tv, setTv] = useState(false), [ha, setHa] = useState(''), [heads, setHeads] = useState('');
+  /** Fazenda pequena trabalha melhor pela Lista. */
+  const small = setor === 'pecuaria' ? true : !!ha && +ha < 250, way = jeito || (small ? 'lista' : 'cronograma');
+  const [land, setLand] = useState(''), [herd, setHerd] = useState(''), landSize = land || (ha ? fitSize(sizes, 'lavoura', +ha)?.codigo : '') || '', herdSize = herd || (heads ? fitSize(sizes, 'pecuaria', +heads)?.codigo : '') || '', porte = [setor !== 'pecuaria' && landSize, setor !== 'lavoura' && herdSize].filter(Boolean).join('+');
   const { busy, error, act } = useAction(async () => {});
   const patch = (key: number, p: Partial<Person>) => setPeople((l) => l.map((x) => (x.key === key ? { ...x, ...p } : x)));
 
@@ -41,17 +47,38 @@ export function NewCompany({ lead, onDone, onCancel }: { /** Pedido da página d
     const { nome, cnpj, proprietario, telefone, email, endereco, cidade, uf } = values(e);
     act(async () => {
       const pessoas = people.map(({ funcao, nome, login, senha }) => ({ funcao, nome, login, senha }));
-      const r = await access({ acao: 'criar_empresa', nome, cnpj, proprietario, telefone, email, endereco, cidade, uf, pessoas, teste: trial ? +trial : null, interessado: lead?.id });
+      const r = await access({ acao: 'criar_empresa', nome, cnpj, proprietario, telefone, email, endereco, cidade, uf, pessoas, teste: trial ? +trial : null, interessado: lead?.id, setor, jeito: way, ciente: aware, tv, porte, veio_por: from });
       onDone(r.empresa, { empresa: nome.trim(), people: r.pessoas.map((p: any, i: number) => ({ ...p, senha: pessoas[i].senha })) });
     });
   }
 
   return (
     <form onSubmit={save} className="newcompany">
-      <h3>Empresa</h3>
+      <h3>1. Dados</h3>
+      <p>{trial ? 'No teste grátis bastam o nome, o dono e o telefone.' : 'Cliente que paga precisa de CNPJ ou CPF, dono, telefone, e-mail da cobrança e cidade.'}</p>
       <div className="sheet"><CompanyFields company={lead ? { nome: lead.fazenda, telefone: formatPhone(lead.telefone), proprietario: lead.nome, cidade: lead.cidade.replace(/[\s,/-]+[a-z]{2}$/i, ''), uf: UFS.find((u) => new RegExp(`[\\s,/-]${u}$`, 'i').test(lead.cidade)) } : undefined} />
-        <label>Acesso<select value={trial} onChange={(e) => setTrial(e.target.value)}><option value="">Cliente, sem prazo</option>{[7, 15, 30].map((n) => <option key={n} value={n}>Teste de {n} dias</option>)}</select></label></div>
-      <h3>Pessoas</h3>
+        <label>Acesso<select value={trial} onChange={(e) => setTrial(e.target.value)}><option value="">Cliente, sem prazo</option>{(dev ? [7, 15, 30] : [7, 15]).map((n) => <option key={n} value={n}>Teste de {n} dias</option>)}</select></label>
+        <label>Veio por<input value={from} maxLength={80} placeholder="Indicação" onChange={(e) => setFrom(e.target.value)} /></label></div>
+      <h3>2. O que ele produz?</h3>
+      <SetorPick value={setor} onPick={setSetor} />
+      <div className="sheet">
+        {setor !== 'pecuaria' && <label>Área, em hectares<input inputMode="numeric" value={ha} placeholder="180" onChange={(e) => { setHa(e.target.value.replace(/\D/g, '').slice(0, 6)); setLand(''); }} /></label>}
+        {setor !== 'lavoura' && <label>Cabeças de gado<input inputMode="numeric" value={heads} placeholder="120" onChange={(e) => { setHeads(e.target.value.replace(/\D/g, '').slice(0, 6)); setHerd(''); }} /></label>}
+        <label className="check full"><input type="checkbox" checked={tv} onChange={(e) => setTv(e.target.checked)} />Também quer a TV da fazenda</label>
+      </div>
+      <h3>3. Como ele trabalha?</h3>
+      <div className="cl-pick" role="radiogroup" aria-label="Jeito de trabalhar">
+        <button type="button" role="radio" aria-checked={way === 'cronograma'} onClick={() => setJeito('cronograma')}><b>Cronograma</b><span>Planeja a semana: cada pessoa, cada dia.</span></button>
+        <button type="button" role="radio" aria-checked={way === 'lista'} onClick={() => setJeito('lista')}><b>Lista de serviços{small && <em>sugerido{setor !== 'pecuaria' && `: ${ha} ha`}</em>}</b><span>Solta o que precisa ser feito, e quem está livre faz.</span></button>
+      </div>
+      {way === 'lista' && <label className="check"><input type="checkbox" required checked={aware} onChange={(e) => setAware(e.target.checked)} />O dono sabe: o operador abre e encerra a própria OS</label>}
+      <h3>4. Plano</h3>
+      <div className="sheet">
+        {setor !== 'pecuaria' && <SizeField label="Porte da lavoura" unit="ha" list={sizes.filter((x) => x.setor === 'lavoura')} value={landSize} onPick={setLand} />}
+        {setor !== 'lavoura' && <SizeField label="Porte da pecuária" unit="cabeças" list={sizes.filter((x) => x.setor === 'pecuaria')} value={herdSize} onPick={setHerd} />}
+        <p className="full">O preço segue o porte, e não o jeito de trabalhar. O contrato, com valor e parcelas, é cadastrado na ficha logo depois.</p>
+      </div>
+      <h3>5. Pessoas</h3>
       <p>A primeira é a pessoa responsável, da Diretoria ou da Coordenadoria: acompanha a fazenda e cuida das pessoas. Quem trabalha no sistema é o Escritório, com até 4 pessoas. Você pode tirar ou incluir pessoas agora, ou depois, na pasta da empresa.</p>
       {people.map((p, i) => (
         <div key={p.key} className="sheet person">
@@ -64,7 +91,8 @@ export function NewCompany({ lead, onDone, onCancel }: { /** Pedido da página d
       ))}
       <button type="button" disabled={people.length >= 20} onClick={() => setPeople((l) => [...l, person('OPERADOR')])}>Incluir outra pessoa</button>
       {error && <p className="warn" role="alert">{error}</p>}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Liberando' : 'Liberar empresa'}</button><button type="button" onClick={onCancel}>Cancelar</button></div>
+      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Liberando' : 'Criar acesso'}</button><button type="button" onClick={onCancel}>Cancelar</button></div>
     </form>
   );
 }
+const SizeField = ({ label, unit, list, value, onPick }: { label: string; unit: string; list: Size[]; value: string; onPick: (v: string) => void }) => <label>{label}<select value={value} onChange={(e) => onPick(e.target.value)}><option value="">Defino depois</option>{list.map((x) => <option key={x.codigo} value={x.codigo}>{x.nome}{x.ate ? `, até ${x.ate.toLocaleString('pt-BR')} ${unit}` : ''}</option>)}</select></label>;

@@ -58,6 +58,36 @@ function ficha(b: any) {
   return f;
 }
 
+/** CNPJ (com letras, desde julho de 2026) ou CPF, pelos dígitos do fim. Mesma conta de src/doc.ts. */
+function documentoCerto(v: string) {
+  const d = v.toUpperCase().replace(/[^0-9A-Z]/g, ''), dig = (p: string, w: number[]) => { const r = [...p].reduce((s, c, i) => s + (c.charCodeAt(0) - 48) * w[i], 0) % 11; return r < 2 ? 0 : 11 - r; };
+  if (new Set(d).size < 2) return false;
+  if (/^\d{11}$/.test(d)) { const w = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]; return d.endsWith(`${dig(d.slice(0, 9), w.slice(1))}${dig(d.slice(0, 10), w)}`); }
+  if (/^[0-9A-Z]{12}\d{2}$/.test(d)) { const w = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]; return d.endsWith(`${dig(d.slice(0, 12), w.slice(1))}${dig(d.slice(0, 13), w)}`); }
+  return false;
+}
+/** O documento é de verdade, e nenhum outro cliente usa o mesmo. */
+async function conferirDocumento(cnpj: string, menos: string) {
+  if (!cnpj) return;
+  exige(documentoCerto(cnpj), 'CNPJ ou CPF inválido. Confira os números.');
+  const so = (v: string) => v.toUpperCase().replace(/[^0-9A-Z]/g, ''), lista = certo(await db.from('empresas').select('codigo,nome,cnpj').neq('cnpj', '')) as { codigo: string; nome: string; cnpj: string }[];
+  const outra = lista.find((e) => e.codigo !== menos && so(e.cnpj) === so(cnpj));
+  exige(!outra, `Este CNPJ ou CPF já é do cliente ${outra?.nome}.`);
+}
+/** Um aviso igual para vários clientes, agora ou com data para sair. */
+async function avisoGrupo(eu: Perfil, b: any) {
+  const titulo = texto(b.titulo, 100), corpo = texto(b.texto, 2000), pedidas = [...new Set((Array.isArray(b.empresas) ? b.empresas : []).map(String))].filter((c) => c !== 'syncronag').slice(0, 500);
+  exige(titulo && corpo, 'Preencha o título e a mensagem.');
+  const categoria = CATEGORIAS.includes(b.categoria) ? b.categoria : 'geral', sai = b.sai_em ? new Date(String(b.sai_em)) : null;
+  exige(!sai || (!Number.isNaN(sai.getTime()) && sai.getTime() < Date.now() + 366 * 864e5), 'Data de envio inválida.');
+  const vao = certo(await db.from('empresas').select('codigo').in('codigo', pedidas).eq('excluida', false)) as { codigo: string }[];
+  exige(vao.length, 'Escolha pelo menos um cliente.');
+  const grupo = crypto.randomUUID(), depois = sai && sai.getTime() > Date.now() ? sai.toISOString() : null;
+  certo(await db.from('avisos').insert(vao.map((e) => ({ empresa: e.codigo, titulo, texto: corpo, para: b.para === 'ADM' || categoria === 'pagamento' ? 'ADM' : 'TODOS', categoria, por_nome: eu.nome, grupo, ...(depois && { sai_em: depois, em: depois }) }))));
+  await auditar(eu, 'syncronag', `Aviso em grupo para ${vao.length} ${vao.length === 1 ? 'cliente' : 'clientes'}: ${titulo}`);
+  return { grupo, quantos: vao.length };
+}
+
 async function auditar(eu: Perfil, empresa: string, alvo: string, antes?: unknown, depois?: unknown) {
   const { error } = await db.from('auditoria').insert({ empresa, por: eu.id, por_nome: eu.nome, papel: eu.funcao, tipo: 'acesso', alvo: alvo.slice(0, 200), antes, depois });
   if (error) console.error(error);
@@ -500,12 +530,22 @@ async function criarEmpresa(eu: Perfil, b: any) {
   exige(dev(eu) || !b.teste || prazo(b.teste) <= TESTE_AJUDANTE, `Você pode dar até ${TESTE_AJUDANTE} dias de teste. Para mais, peça ao Desenvolvedor.`);
   const teste = b.teste ? diaEm(prazo(b.teste)) : null;
   const dados = ficha(b);
+  await conferirDocumento(String(dados.cnpj ?? ''), '');
+  const setor = ['lavoura', 'pecuaria', 'completo'].includes(b.setor) ? b.setor : null, jeito = b.jeito === 'lista' ? 'lista' : 'cronograma';
+  // quem paga tem ficha inteira. No teste, basta o nome, o dono e o telefone
+  if (setor) exige((teste ? ['proprietario', 'telefone'] : ['cnpj', 'proprietario', 'telefone', 'email', 'cidade']).every((k) => dados[k]), teste ? 'Preencha o dono e o telefone.' : 'Cliente que paga precisa de CNPJ ou CPF, dono, telefone, e-mail da cobrança e cidade.');
+  if (setor && jeito === 'lista') exige(b.ciente === true, 'Confirme que o dono sabe: na Lista, o operador abre e encerra a própria OS.');
   dados.responsavel ||= texto(pessoas.find((p) => FUNCOES[p.funcao].papel === 'ADM').nome, 80);
-  const { error } = await db.from('empresas').insert({ codigo: cod, nome, ...dados, teste_ate: teste });
+  const { error } = await db.from('empresas').insert({ codigo: cod, nome, ...dados, teste_ate: teste, ...(setor && { setor, jeito }) });
   if (error) throw error.code === '23505' ? new Recusa('Já existe uma empresa com este nome. Veja também as excluídas.') : error;
   const feitas: Awaited<ReturnType<typeof criarUsuario>>[] = [];
   try {
     for (const p of pessoas) feitas.push(await criarUsuario(cod, p.funcao, p));
+    if (setor) {
+      certo(await db.rpc('setor_ligar', { p_empresa: cod, p_setor: setor }));
+      if (b.tv === true) certo(await db.from('plugins').upsert({ empresa: cod, plugin: 'tv', status: 'ativo', alterado_em: new Date().toISOString() }));
+    }
+    certo(await db.from('clientes').insert({ empresa: cod, veio_por: texto(b.veio_por, 80), porte: texto(b.porte, 60) || null, cuida: eu.id }));
   } catch (e) {
     for (const f of feitas) await db.auth.admin.deleteUser(f.id);
     await db.from('empresas').delete().eq('codigo', cod);
@@ -519,6 +559,7 @@ async function criarEmpresa(eu: Perfil, b: any) {
 
 async function doSuporte(eu: Perfil, b: any) {
   if (b.acao === 'criar_empresa') return await criarEmpresa(eu, b);
+  if (b.acao === 'aviso_grupo') return await avisoGrupo(eu, b);
   if (b.acao === 'responder_interessado') {
     const feito = certo(await db.from('interessados').update({ status: b.recusar === true ? 'recusado' : 'atendido', respondido_por: eu.nome, respondido_em: new Date().toISOString() }).eq('id', String(b.id)).eq('status', 'aberto').select('id'));
     exige(feito?.length, 'Este pedido já foi respondido.');
@@ -658,20 +699,20 @@ async function doSuporte(eu: Perfil, b: any) {
     certo(await db.from('plugins').upsert(juntos(plugin).map((x) => ({ empresa: e.codigo, plugin: x, status: ativo ? 'ativo' : 'inativo', alterado_em: new Date().toISOString() }))));
     if (ativo) for (const x of juntos(plugin)) await baixar(eu, { empresa: e.codigo, tipo: 'plugin', plugin: x });
     await auditar(eu, e.codigo, `Plugin ${nome} ${ativo ? 'ativado' : 'desativado'}`);
-    if (ativo) await avisarAdm(eu, e.codigo, 'Plugin ativado', `O plugin ${nome} está pronto para uso. Abra o menu, Plugins.`);
+    if (ativo) await avisarAdm(eu, e.codigo, 'Função nova liberada', `${nome} está pronto para uso. Abra o menu.`);
     return {};
   }
   if (b.acao === 'enviar_aviso') {
     const titulo = texto(b.titulo, 100), corpo = texto(b.texto, 2000);
     exige(titulo && corpo, 'Preencha o título e a mensagem.');
-    certo(await db.from('avisos').insert({ empresa: e.codigo, titulo, texto: corpo, para: b.para === 'ADM' ? 'ADM' : 'TODOS', categoria: CATEGORIAS.includes(b.categoria) ? b.categoria : 'geral', por_nome: eu.nome }));
+    certo(await db.from('avisos').insert({ empresa: e.codigo, titulo, texto: corpo, para: b.para === 'ADM' || b.categoria === 'pagamento' ? 'ADM' : 'TODOS', categoria: CATEGORIAS.includes(b.categoria) ? b.categoria : 'geral', por_nome: eu.nome }));
     await auditar(eu, e.codigo, `Notificação enviada: ${titulo}`);
     return {};
   }
 
   let novo: Record<string, unknown>, feito: string;
   // desbloquear depois do prazo: sem tirar o teste vencido, ela seria bloqueada de novo
-  if (b.acao === 'ativar_empresa') [novo, feito] = [{ ativa: b.ativa === true, ...(b.ativa === true && e.teste_ate && e.teste_ate < diaEm(0) && { teste_ate: null }) }, b.ativa === true ? 'Empresa desbloqueada' : 'Empresa bloqueada'];
+  if (b.acao === 'ativar_empresa') [novo, feito] = [{ ativa: b.ativa === true, ...(b.ativa === true && e.teste_ate && e.teste_ate < diaEm(0) && { teste_ate: null }), ...(b.ativa === true && e.etapa === 'bloqueado' && { etapa: '', etapa_desde: null }) }, b.ativa === true ? 'Empresa desbloqueada' : 'Empresa bloqueada'];
   else if (b.acao === 'definir_teste') {
     exige(e.codigo !== 'syncronag' && !e.excluida, 'Esta empresa não pode ficar em teste.');
     const ate = b.dias === null ? null : diaEm(prazo(b.dias), e.teste_ate);
@@ -683,6 +724,7 @@ async function doSuporte(eu: Perfil, b: any) {
   else if (b.acao === 'editar_empresa') {
     const nome = texto(b.nome, 80);
     exige(nome, 'Informe o nome da empresa.');
+    if ('cnpj' in b && texto(b.cnpj, 30) !== e.cnpj) await conferirDocumento(texto(b.cnpj, 30), e.codigo);
     [novo, feito] = [{ nome, ...ficha(b) }, 'Informações da empresa alteradas'];
   } else return;
   if (b.acao === 'excluir_empresa' && e.excluida) return {};
@@ -770,11 +812,12 @@ const EMPRESA = ['pedir_plugin', 'pedir_selo'];
 const USUARIOS = ['criar_usuario', 'ativar_usuario', 'liberar_acesso', 'trocar_senha', 'mudar_funcao', 'excluir_usuario', 'restaurar_usuario', 'zerar_codigo'];
 
 /** O que o ajudante não decide sozinho. Vazio: pode fazer. */
-async function pedeAutorizacao(eu: Perfil, b: any): Promise<{ empresa: string; descricao: string } | null> {
+async function pedeAutorizacao(eu: Perfil, b: any): Promise<{ empresa: string | null; descricao: string } | null> {
   if (eu.papel !== 'SUPORTE' || dev(eu)) return null;
   const acao = String(b?.acao ?? ''), empresa = async (c: unknown) => { const { data } = await db.from('empresas').select('codigo,nome').eq('codigo', String(c)).maybeSingle<any>(); exige(data && data.codigo !== 'syncronag', 'Empresa não encontrada.'); return data; };
   exige(!['salvar_satelite', 'salvar_financeiro', 'registrar_pagamento'].includes(acao), SO_DEV);
   if (acao === 'excluir_empresa' || (acao === 'ativar_empresa' && b.ativa !== true)) { const e = await empresa(b.empresa); return { empresa: e.codigo, descricao: `${acao === 'excluir_empresa' ? 'Excluir' : 'Bloquear'} ${e.nome}` }; }
+  if (acao === 'aviso_grupo') { const n = Array.isArray(b.empresas) ? b.empresas.length : 0; exige(n && texto(b.titulo, 100) && texto(b.texto, 2000), 'Escolha os clientes e preencha a mensagem.'); return { empresa: null, descricao: `Aviso em grupo para ${n} ${n === 1 ? 'cliente' : 'clientes'}: ${texto(b.titulo, 100)}` }; }
   if (acao === 'voltar_copia') {
     const e = await empresa(b.empresa), { data: c } = await db.from('copias').select('ate').eq('id', Number(b.copia)).eq('empresa', e.codigo).maybeSingle<any>();
     exige(c, 'Esta cópia não existe mais.');
@@ -789,8 +832,8 @@ async function pedeAutorizacao(eu: Perfil, b: any): Promise<{ empresa: string; d
   }
   return null;
 }
-async function pedirAutorizacao(eu: Perfil, b: any, x: { empresa: string; descricao: string }) {
-  const { data: ja } = await db.from('autorizacoes').select('id').match({ status: 'aberto', empresa: x.empresa, descricao: x.descricao }).limit(1);
+async function pedirAutorizacao(eu: Perfil, b: any, x: { empresa: string | null; descricao: string }) {
+  const { data: ja } = await db.from('autorizacoes').select('id').match({ status: 'aberto', ...(x.empresa && { empresa: x.empresa }), descricao: x.descricao }).limit(1);
   if (ja?.length) return x.descricao;
   const { pedido_motivo, aplicativo: _, ...pedido } = b;
   certo(await db.from('autorizacoes').insert({ empresa: x.empresa, pedido, descricao: x.descricao.slice(0, 300), motivo: texto(pedido_motivo ?? b.motivo, 500), por: eu.id, por_nome: eu.nome }));

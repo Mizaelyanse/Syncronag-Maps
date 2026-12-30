@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Row } from './items';
 import { throughApp } from './appHttp';
+import { watchReply } from './halted';
 
 // Endereço e chave publicável: são públicos por natureza. O acesso é barrado pelas regras do banco.
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -8,7 +9,7 @@ const KEY = import.meta.env.VITE_SUPABASE_KEY as string | undefined;
 
 /** Para o lado Android, que fala direto com o servidor quando a página dorme. */
 export const SERVER = { url: URL ?? '', apikey: KEY ?? '' };
-export const cloud = URL && KEY ? createClient(URL, KEY, { global: { fetch: throughApp } }) : null;
+export const cloud = URL && KEY ? createClient(URL, KEY, { global: { fetch: async (a, b) => watchReply(await throughApp(a, b)) } }) : null;
 
 /** O servidor devolve no máximo mil linhas por vez: busca página por página. `null` quando a internet falha no meio. */
 export async function every<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[] | null> {

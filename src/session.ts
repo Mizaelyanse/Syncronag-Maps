@@ -7,7 +7,7 @@ import { isApp, VERSION } from './native';
 import { drop, keyOf, trailKey, ordersKey, read, servicesKey, soilKey, dropWork, write } from './storage';
 
 export type Role = 'SUPORTE' | 'DEV' | 'DIRETOR' | 'ADM' | 'TI' | 'EDITOR' | 'OPERADOR' | 'TECNICO' | 'VISITANTE';
-export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; /** Chefia que ainda não aceitou os termos. */ aceitarTermos?: boolean; /** Fim do prazo do visitante. */ venceEm?: string | null; papel: 'SUPORTE' | 'ADM' | 'EDITOR' | 'TECNICO'; funcao?: Role; /** Grava nos mapas. Quem decide é o servidor. */ editaMapa?: boolean; trocarSenha: boolean; telefone?: string | null; /** Manda e também opera: um login só. */ opera?: boolean; /** Fazenda do contrato: o nome é com o suporte. */ principal?: string | null; /** Como a empresa trabalha: por data, no cronograma, ou pela Lista de serviços. */ jeito?: 'cronograma' | 'lista'; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
+export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; /** Chefia que ainda não aceitou os termos. */ aceitarTermos?: boolean; /** Contrato vencido: vê e não lança. */ parada?: 'consulta' | null; /** Só para a chefia: até quando está pago, quando já venceu. */ planoAte?: string | null; /** O que a empresa contratou. */ setor?: 'lavoura' | 'pecuaria' | 'completo'; /** Fim do prazo do visitante. */ venceEm?: string | null; papel: 'SUPORTE' | 'ADM' | 'EDITOR' | 'TECNICO'; funcao?: Role; /** Grava nos mapas. Quem decide é o servidor. */ editaMapa?: boolean; trocarSenha: boolean; telefone?: string | null; /** Manda e também opera: um login só. */ opera?: boolean; /** Fazenda do contrato: o nome é com o suporte. */ principal?: string | null; /** Como a empresa trabalha: por data, no cronograma, ou pela Lista de serviços. */ jeito?: 'cronograma' | 'lista'; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
 /** `papel` é o poder; a função é o nome de quem o tem. Mesma lista de supabase/functions/acessos. */
 export const ROLE: Record<string, string> = { SUPORTE: 'Suporte', /** O cliente só vê "suporte". */ DEV: 'Suporte', DIRETOR: 'Diretoria', ADM: 'Coordenadoria', TI: 'TI', EDITOR: 'Escritório', OPERADOR: 'Operador', TECNICO: 'Técnico', VISITANTE: 'Visitante' };
 export const ROLE_HINT: Record<string, string> = { DIRETOR: 'o dono: decide, acompanha e autoriza', ADM: 'mesmo poder da Diretoria', TI: 'mesmo poder da Coordenadoria', EDITOR: 'organiza e confere: mapas, ordens e operadores', OPERADOR: 'vê os mapas e navega', TECNICO: 'só visualiza', VISITANTE: 'vê e navega por até 3 dias' };
@@ -65,6 +65,8 @@ export function useSession() {
   const [notice, setNotice] = useState('');
   /** Senha certa, falta o código do celular. */
   const [waiting, setWaiting] = useState(false);
+  /** Empresa bloqueada pelo contrato. A conta continua no aparelho: o que falta enviar segue, e a ocorrência também. */
+  const [blocked, setBlocked] = useState<{ chefia: boolean; empresa: string } | null>(null);
   const now = useRef(user);
   const used = useRef(0);
   // pintura de quem saiu da conta sem sinal: segue assim que houver internet, com ou sem alguém na conta
@@ -89,6 +91,7 @@ export function useSession() {
     if (error) return;
     if (data) {
       setNotice('');
+      setBlocked(null);
       setWaiting(false);
       // o suporte vê quais empresas pararam de usar
       if (Date.now() - used.current > 6 * 36e5) { used.current = Date.now(); cloud!.rpc('registrar_uso', { p_versao: VERSION, p_aplicativo: isApp }).then(() => {}); }
@@ -103,6 +106,10 @@ export function useSession() {
       set(null);
       return setWaiting(true);
     }
+    const { data: stage, error: e3 } = await cloud!.rpc('minha_etapa');
+    if (stage) return setBlocked(stage as { chefia: boolean; empresa: string });
+    // o servidor antigo ainda não conhece a pergunta; sem internet, não decide nada
+    if (e3 && !e3.code) return;
     const old = now.current;
     await cloud!.auth.signOut({ scope: 'local' });
     // quem só consulta não fica com cópia; quem edita pode ter alterações não enviadas
@@ -120,7 +127,7 @@ export function useSession() {
         // a conexão ao vivo também precisa saber que o código foi digitado
         if (event === 'MFA_CHALLENGE_VERIFIED') cloud!.realtime.setAuth();
         if (session) refresh();
-        else if (event === 'SIGNED_OUT') { set(null); setWaiting(false); }
+        else if (event === 'SIGNED_OUT') { set(null); setBlocked(null); setWaiting(false); }
       });
     });
     // o prazo vale também sem internet: o mapa guardado sai do aparelho
@@ -155,5 +162,5 @@ export function useSession() {
     set(null);
   }, []);
 
-  return { user, notice, waiting, refresh, signOut };
+  return { user, notice, waiting, blocked, refresh, signOut };
 }

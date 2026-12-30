@@ -6,7 +6,6 @@ import { FieldForm } from './FieldForm';
 import { Icon } from './Icon';
 import { SyncStatus } from './SyncStatus';
 import { MyAccount, SideMenu, type MenuItem } from './Menu';
-import { PluginsDialog } from './Plugins';
 import { hasPlugin } from './pluginCatalog';
 import { PlaceForm, PlaceIcon, PlaceInfo, PlacePicker } from './Places';
 import { EDGE, isArea, isEdge, placeCenter, placeTitle, placeType } from './placeTypes';
@@ -34,6 +33,8 @@ import { CloseOrder } from './os/CloseOrder';
 import { WorkReportView } from './servico/WorkReport';
 import { LossesPage } from './painel/Losses';
 import { CodeDuty } from './CodeDuty';
+import { BlockedScreen, Halt } from './halt';
+import { isHalted } from './halted';
 import { NoteForm } from './anota/NoteForm';
 import { NotesPage } from './anota/NotesPage';
 import { useNotes, when as whenNote } from './anota/store';
@@ -160,6 +161,7 @@ function Main() {
 
   let screen;
   if (session.waiting) screen = <CodeScreen onDone={session.refresh} onExit={() => { session.signOut().catch(() => {}); }} />;
+  else if (session.blocked) screen = <BlockedScreen chief={session.blocked.chefia} company={session.blocked.empresa} onCheck={session.refresh} onExit={() => { session.signOut().catch(() => {}); }} />;
   else if (user?.aceitarTermos) screen = <TermsScreen onDone={session.refresh} onExit={() => { session.signOut().catch(() => {}); }} />;
   else if (user?.papel === 'SUPORTE') screen = <SupportScreen key={user.id} me={user} onSignOut={session.signOut} onPassword={() => setPassword(true)} onAccount={session.refresh} />;
   else if (user) { const field = acting && !!user.opera && isMobile, me: User = field ? { ...user, papel: 'TECNICO', funcao: 'OPERADOR', editaMapa: false } : user; screen = <MapApp key={user.id + me.papel + canEdit(me) + user.trocarSenha} user={me} role={field ? roleOf(user) : undefined} onAct={user.opera && isMobile ? act : undefined} onSignOut={async () => { await session.signOut(); act(false); }} onPassword={() => setPassword(true)} onAccount={session.refresh} onLogin={() => {}} />; }
@@ -170,6 +172,7 @@ function Main() {
   const done = () => { setPassword(false); session.refresh(); };
   return <>
     {screen}
+    {user && user.papel !== 'SUPORTE' && !session.blocked && !session.waiting && <Halt user={user} />}
     {intro ? <Intro stage={intro} /> : <UpdateNotice />}
     {user && !user.aceitarTermos && (user.trocarSenha || password) && <PasswordDialog key={String(user.trocarSenha)} forced={user.trocarSenha} onDone={done} onClose={() => setPassword(false)} />}
   </>;
@@ -203,7 +206,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   const [menu, setMenu] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [panel, setPanel] = useState<'anota' | 'anotacoes' | 'perdas' | 'menu' | 'notices' | 'team' | 'audit' | 'account' | 'plugins' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'toneis' | 'saida' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'where' | 'hoje' | 'os-registro' | 'os-cadastros' | 'frota' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | 'pecuaria' | 'novo-mapa' | 'divisa' | 'ocorrencias' | null>(() => (LINK_TV ? 'tv' : null));
+  const [panel, setPanel] = useState<'anota' | 'anotacoes' | 'perdas' | 'menu' | 'notices' | 'team' | 'audit' | 'account' | 'registry' | 'picker' | 'terms' | 'summary' | 'print' | 'toneis' | 'saida' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'where' | 'hoje' | 'os-registro' | 'os-cadastros' | 'frota' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | 'pecuaria' | 'novo-mapa' | 'divisa' | 'ocorrencias' | null>(() => (LINK_TV ? 'tv' : null));
   const logo = useLogo(user);
   /** Quem trabalha no campo: a tela dele é clara, a menos que ele escureça. */
   const worker = user?.funcao === 'OPERADOR' || user?.funcao === 'TECNICO';
@@ -242,7 +245,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     if (!TAG || !user) return;
     const done = (text?: string) => { TAG = null; window.history.replaceState(null, '', location.pathname); if (text) setToast({ text }); }, id = unpackId(TAG);
     if (!id) return done('Este código não é de um animal.');
-    if (!herd.able) return done('Este código é de um animal, e o plugin Pecuária não está ativo para você.');
+    if (!herd.able) return done('Este código é de um animal, e a Pecuária não está liberada para você.');
     if (!herd.ready) { if (herd.denied) done('Você não está liberado na Pecuária. Peça ao Escritório.'); return; }
     const a = herd.animals.find((x) => x.id === id);
     if (!a) return done('Este animal já teve baixa, ou não é desta empresa.');
@@ -677,7 +680,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       setToast({ text: `Importado: ${parts.join(' e ')}.`, undo: true });
     };
     if (lines.length && !withRoutes) {
-      if (!made.length && !redo.length) return setToast({ text: 'O arquivo tem um trajeto. Para importar, peça o plugin Rotas no menu, Plugins.' });
+      if (!made.length && !redo.length) return setToast({ text: 'O arquivo tem um trajeto. Para importar, a empresa precisa das Rotas: fale com o suporte.' });
       return apply(null);
     }
     if (!lines.length) return apply(null);
@@ -911,14 +914,13 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     ...(registers && (isPen || !canCare(user)) ? [registerItem] : []),
     ...(cropMenu && edits && soil.on ? [{ icon: 'soil', label: 'Análise de solo', run: () => { setSoilField(undefined); setPanel('solo'); } } as const] : []),
     ...(isPen && canCare(user) ? [{ icon: 'box', label: 'Estoque', run: () => setPanel('estoque') } as const] : []),
-    ...(cropMenu && canCare(user) ? ['line', { title: 'Ordem de serviço' }, { icon: 'tool', label: lista ? 'Lista de serviços' : 'Registro de OS', count: orders.list.filter((o) => o.aberta).length, run: newOrder }, { icon: 'file', label: 'Histórico de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, registerItem, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }, ...(seesCosts(user!) ? [{ icon: 'money', label: 'Custos por talhão', run: () => { setOrderField(undefined); setPanel('os-custos'); } } as const] : []), 'line'] as const : []),
+    ...(cropMenu && canCare(user) ? ['line', { title: 'Ordem de serviço' }, { icon: 'tool', label: lista ? 'Lista de serviços' : 'Registro de OS', count: orders.list.filter((o) => o.aberta).length, run: newOrder }, { icon: 'file', label: 'Histórico de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, ...(services.manage && joined ? [{ icon: 'eye', label: 'Serviços em aberto', run: () => { setPlanning(false); setPanel('servicos'); } } as const] : []), registerItem, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }, ...(seesCosts(user!) ? [{ icon: 'money', label: 'Custos por talhão', run: () => { setOrderField(undefined); setPanel('os-custos'); } } as const] : []), 'line'] as const : []),
     ...(edits && hasPlugin(user, 'tv') ? [{ icon: 'tv', label: 'TV da fazenda', desk: true, run: () => setPanel('tv') } as const] : []),
     ...(cropMenu && boss ? [{ icon: 'alert', label: 'Ocorrências', count: openOcc.length + checkOcc.length, run: () => setPanel('ocorrencias') } as const] : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
     ...(cropMenu ? [{ icon: 'chart', label: 'Resumo da fazenda', run: () => setPanel('summary') } as const] : []),
     { icon: sun ? 'moon' : 'sun', label: sun ? 'Tela escura' : 'Tela clara', run: () => setSun(!sun) },
     ...(narrow ? [{ icon: 'sync', label: 'Sincronizar agora', run: () => { store.syncNow().then((ok) => setToast({ text: ok ? 'Tudo sincronizado.' : 'Não consegui sincronizar. Verifique a internet.' })); } } as const] : []),
-    ...(edits ? [{ icon: 'plugin', label: 'Plugins', desk: true, run: () => setPanel('plugins') } as const] : []),
     ...(isApp ? [{ icon: 'down', label: 'Procurar atualização', run: () => { findUpdate().then((r) => (r ? setRelease(r) : setToast({ text: 'Você já está na versão mais nova.' })), () => setToast({ text: 'Não consegui verificar. Confira a internet.' })); } } as const] : []),
     'line',
     ...(swap ? [{ icon: 'play', label: 'Vou trabalhar agora', run: () => swap(true) } as const] : []),
@@ -1145,7 +1147,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {operator && services.on && !working && !goal && !past && !panel && <AskBattery />}
       {operator && panel === 'saida' && <OperatorTanks me={user!.id} places={data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)} list={tanks.list} load={tanks.load} onBack={() => setPanel(null)} />}
       {operator && !goal && !past && !rec && <OperatorHome onReport={setReporting} kit={kit} trouble={trouble} orderOf={(s) => linked.orderOf?.(s)} on={services.on} me={user!.id} task={task} list={chores} fields={data.fields} crops={data.crops} working={working} selected={selectedId} out={tanks.list.length ? (canEnter(tanks.list, user!.id) ? 'Entrada e saída' : 'Saída') : ''}
-        onPick={(s) => pickChore(s, true)} onMark={work.mark} onStart={(s) => gate.ask(() => { pickChore(s, true); work.start(s); })} onStop={work.stop} onSay={work.say} onOut={() => setPanel('saida')} onHerd={herd.on && pens.length > 0 && !working ? () => openHerd('trato') : undefined} onAccount={() => setPanel('operador')}
+        onPick={(s) => pickChore(s, true)} onMark={(s, a) => { if (a === 'inicio' && s.status === 'programado' && isHalted()) return; work.mark(s, a); }} onStart={(s) => s.status === 'programado' && isHalted() ? undefined : gate.ask(() => { pickChore(s, true); work.start(s); })} onStop={work.stop} onSay={work.say} onOut={() => setPanel('saida')} onHerd={herd.on && pens.length > 0 && !working ? () => openHerd('trato') : undefined} onAccount={() => setPanel('operador')}
         onWhole={() => { setSheet(false); setTimeout(() => map.current?.fit(fields, route, places), 260); }} onRoute={canNavigate ? navigateTo : undefined} />}
       {handy && !operator && !drawing && !goal && !rec && !past && !other && <PhoneHome nav={sheet ? undefined : phoneNav} onHerd={herd.on && pens.length > 0 && !isPen && !panel && !close ? () => openHerd(sick ? 'saude' : 'animais') : undefined} sick={sick}>
         {panel === 'edit' ? <Tools tools={editTools} undo={store.canUndo ? () => undo() : undefined} redo={store.canRedo ? redo : undefined} steps={store.canUndo ? () => { setPanel(null); setStepList(true); } : undefined} onClose={() => setPanel(null)} onDesk={(label, run) => setDesk({ label, run })} />
@@ -1288,19 +1290,6 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {user && panel === 'operador' && <OperatorAccount role={role} onAct={swap && (handy || role) ? () => { setPanel(null); swap(!role); } : undefined} user={user} where={[farm.name, !isPen && data.seasons.find((x) => x.id === data.seasonId)?.name].filter(Boolean).join(', ')} onWhere={() => setPanel('where')} onProfile={() => setPanel('account')} onPassword={() => { setPanel(null); onPassword(); }} onForgot={() => { setPanel(null); setForgot(true); }} onNotices={() => setPanel('notices')} onExit={() => { setPanel(null); signOut(); }} onClose={() => setPanel(null)} />}
       {user && forgot && <div className="over-app"><RecoverForm company={user.empresaNome} known={user} onBack={() => setForgot(false)} /></div>}
       {panel === 'terms' && <TermsDialog onClose={() => setPanel(null)} />}
-      {user && panel === 'plugins' && (
-        <PluginsDialog user={user} canAsk={edits} canUse={edits} phone={narrow || isApp} onChange={onAccount} onClose={() => setPanel(null)} uses={{
-          trajeto: !isApp ? { label: 'Desenhar trajeto', run: startRoute } : rec ? 'Já há uma gravação aberta no mapa.' : { label: 'Gravar trajeto', run: record },
-          tv: { label: 'Abrir', run: () => setPanel('tv') },
-          servico: { label: 'Abrir', run: () => { setPlanning(false); setPanel('servicos'); } },
-          ordens: { label: 'Abrir registro', run: canCare(user) ? newOrder : () => { setOrderField(undefined); setPanel('os'); } },
-          toneis: { label: 'Abrir', run: () => setPanel('toneis') },
-          pecuaria: { label: pens.length ? 'Abrir' : 'Criar curral', run: () => (pens.length ? openHerd('animais') : setPanel('novo-mapa')) },
-          estoque: { label: 'Abrir estoque', run: () => setPanel('estoque') },
-          solo: { label: 'Abrir', run: () => { setSoilField(undefined); setPanel('solo'); } },
-          locais: { label: 'Marcar no mapa', run: () => setPanel('picker') },
-        }} />
-      )}
       {panel === 'novo-mapa' && <NewFarmDialog onCreate={(name, pen) => (pen ? createPen(name) : createFarm(name))} onClose={() => setPanel(null)} />}
       {herd.on && panel === 'pecuaria' && <HerdPage key={herdTab + (herdGoal ?? '')} herd={herd} pens={pens} first={data.farmId} tab={herdTab} goal={herdGoal} places={data.places} company={user!.empresaNome} onTurn={(from, who) => setTurning({ pen: isPen ? data.farmId : pens[0].id, from, who })} tanksOn={hasPlugin(user, 'toneis')} onPen={(id) => openFarm(id)} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
       {turning && <TurnDialog herd={herd} pen={turning.pen} places={data.places} from={turning.from} who={turning.who} onClose={() => setTurning(null)} onDone={(t, text) => {

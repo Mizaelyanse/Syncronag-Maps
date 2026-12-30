@@ -186,7 +186,7 @@ function useHerdTanks(kind: HerdTank['tipo'], on: boolean) {
   useEffect(() => { load(); }, [load]);
   return { list, load };
 }
-const NoTank = ({ c, what }: { c: Ctx; what: string }) => <p className="empty">{c.tanksOn ? `Nenhum ${what} criado. ${c.herd.manage ? 'Crie em Silos e tonéis, no menu.' : 'Quem cria é o Escritório.'}` : `Para isto, a empresa precisa do plugin Silos e tonéis. ${c.herd.manage ? 'Peça em Plugins, no menu.' : ''}`}</p>;
+const NoTank = ({ c, what }: { c: Ctx; what: string }) => <p className="empty">{c.tanksOn ? `Nenhum ${what} criado. ${c.herd.manage ? 'Crie em Silos e tonéis, no menu.' : 'Quem cria é o Escritório.'}` : 'Para isto, a empresa precisa de Silos e tonéis. Fale com o suporte.'}</p>;
 const Sent = ({ children }: { children: ReactNode }) => <div className="os-sent" role="status"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" /><path d="M14 27l8 8 16-17" /></svg><div>{children}</div></div>;
 /** O tanque deste curral vem primeiro. */
 const mineFirst = (list: HerdTank[], pen: string) => [...list].sort((a, b) => Number(b.centro === pen) - Number(a.centro === pen));
