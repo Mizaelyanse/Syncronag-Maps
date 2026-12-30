@@ -121,6 +121,7 @@ function Detail({ row: r, index, crops, costs, acts, user, name, placeOf }: Prop
     <div className="fs-acts">
       <button className="zap" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(say)}`, '_blank', 'noopener')}>WhatsApp</button>
       {o && !o.aberta && <button disabled={busy} onClick={print}>{busy ? 'Montando' : 'PDF'}</button>}
+      {work && acts.report && <button onClick={() => acts.report!(work)}>Relatório do serviço</button>}
       {work && <button onClick={() => acts.see(work)}>Ver no mapa grande</button>}
     </div>
     {wait && <p className="solo-soft">{acts.decide ? `${o!.exclusao!.nome} pediu para apagar: ${o!.exclusao!.motivo}` : 'Esperando o administrador autorizar a exclusão.'}</p>}

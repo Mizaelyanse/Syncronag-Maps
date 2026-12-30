@@ -1,3 +1,4 @@
+import { formatPhone } from './doc';
 import { Brand } from './Brand';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { cloud } from './cloud';
@@ -9,8 +10,9 @@ import { TermsDialog } from './Terms';
 import { spaced, until, VisitForm, visitLink } from './Visit';
 import { access, canEdit, code, ROLE, ROLE_HINT, signIn, type Role, type User } from './session';
 
-export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null; visto_em: string | null; versao: string | null; aplicativo: boolean | null; aceitou_em: string | null; vence_em: string | null };
-export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em,visto_em,versao,aplicativo,aceitou_em,vence_em';
+import { PhotoField } from './PhotoField';
+export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null; visto_em: string | null; versao: string | null; aplicativo: boolean | null; aceitou_em: string | null; vence_em: string | null; /** Só os números. Para o botão de acidente e para o suporte. */ telefone?: string | null };
+export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em,visto_em,versao,aplicativo,aceitou_em,vence_em,telefone';
 /** Acessos recém-criados, para enviar às pessoas. */
 export type Ticket = { empresa: string; /** Para onde mandar, quando a pessoa pediu pela tela de entrada. */ to?: { whatsapp: string; email: string }; people: { nome: string; funcao: string; login: string; senha: string; /** Visitante: entra com o número, sem usuário nem senha. */ numero?: string; vence_em?: string }[] };
 
@@ -228,6 +230,8 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
       <Modal title={p.nome} onClose={() => setOpen(null)}>
         <p>{ROLE[p.funcao]}{visit ? `, acesso até ${until(p.vence_em!)}` : `, usuário ${p.login}`}{!p.ativo && ', bloqueado'}. {useOf(p)}.</p>
         {manage && !own && !visit && <label className="person-role">Função<RoleSelect short value={p.funcao} options={[...(support ? ROLES_SUPPORT : ROLES_COMPANY).filter((x) => x !== 'VISITANTE'), ...(p.funcao === 'TECNICO' ? ['TECNICO'] : [])]} full={full} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} /></label>}
+        {!visit && (manage || p.id === me.id) && <PhoneField id={p.id} value={p.telefone ?? ''} onSaved={reload} />}
+        {!support && !visit && (me.papel === 'ADM' || me.papel === 'EDITOR') && <PhotoField id={p.id} name={p.nome} company={company.nome} />}
         <div className="person-acts">
           {manage && <button disabled={busy} onClick={() => go(() => reset(p))}><Icon name="key" /><span>{visit ? 'Outro número' : 'Nova senha'}<small>{visit ? 'O número antigo deixa de valer.' : 'Para quem esqueceu. A antiga deixa de valer.'}</small></span></button>}
           {manage && <button disabled={busy} onClick={() => go(() => { const body = { acao: 'ativar_usuario', id: p.id, ativo: !p.ativo }; if (p.ativo) leave(p, body); else run(body); })}><Icon name="lock" /><span>{p.ativo ? 'Bloquear' : 'Desbloquear'}<small>{p.ativo ? 'Sai do sistema agora. Dá para voltar atrás.' : 'Volta a entrar com a mesma senha.'}</small></span></button>}
@@ -277,6 +281,12 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
   );
 }
 
+/** Telefone da pessoa. No acidente, um toque liga para a chefia. */
+export function PhoneField({ id, value, onSaved }: { id: string; value: string; onSaved?: () => void }) {
+  const [v, setV] = useState(formatPhone(value)), [note, setNote] = useState(''), plain = v.replace(/\D/g, ''), bad = plain.length > 0 && (plain.length < 10 || plain.length > 13);
+  const save = async () => { const { error } = await cloud!.rpc('telefone_salvar', { p_pessoa: id, p_telefone: plain }); setNote(error ? 'Não consegui salvar. Confira o número e a internet.' : 'Salvo.'); if (!error) onSaved?.(); };
+  return <div className="phone-field"><label>Telefone com DDD<input type="tel" inputMode="tel" maxLength={20} value={v} placeholder="(19) 90000-0000" onChange={(e) => { setV(e.target.value); setNote(''); }} /></label><button type="button" disabled={bad || plain === value.replace(/\D/g, '')} onClick={save}>Salvar</button>{note && <small role="status">{note}</small>}</div>;
+}
 /** Bloqueou alguém com serviço aberto: para quem passar? */
 function HandOver({ name, list, people, onYes, onClose }: { name: string; list: { nome: string; onde: string }[]; people: Profile[]; onYes: (to: string) => void; onClose: () => void }) {
   const [to, setTo] = useState(people[0]?.id ?? '');
@@ -290,8 +300,8 @@ function HandOver({ name, list, people, onYes, onClose }: { name: string; list: 
   );
 }
 
-export function Confirm({ title, text, ok, onYes, onClose }: { title: string; text: string; ok: string; onYes: () => void; onClose: () => void }) {
-  return <Modal title={title} onClose={onClose}><p>{text}</p><div className="row"><button className="danger" onClick={() => { onClose(); onYes(); }}>{ok}</button><button onClick={onClose}>Cancelar</button></div></Modal>;
+export function Confirm({ title, text, ok, onYes, onClose, children }: { title: string; text: string; ok: string; onYes: () => void; onClose: () => void; children?: ReactNode }) {
+  return <Modal title={title} onClose={onClose}><p>{text}</p>{children}<div className="row"><button className="danger" onClick={() => { onClose(); onYes(); }}>{ok}</button><button onClick={onClose}>Cancelar</button></div></Modal>;
 }
 
 export function TeamDialog({ me, onClose }: { me: User; onClose: () => void }) {

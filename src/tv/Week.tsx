@@ -26,7 +26,7 @@ export function weekList(week: Week, data: Data, now = today()): Row[] {
 const LEVEL: Record<number, string> = { 1: '#d93a2b', 2: '#f0b429', 3: '#2f9e55' };
 
 const CARDS = 5;
-export function AgendaScene({ monday, list }: { monday: string; list: Row[] }) {
+export function AgendaScene({ monday, list, now: going, done }: { monday: string; list: Row[]; /** Andando ou parado agora: fica grande, em cima da semana. */ now: Row[]; /** Porcentagem por talhão e serviço. */ done: Record<string, number> }) {
   // no domingo a semana de trabalho acabou: mostra hoje e os próximos seis dias
   const now = today(), start = now === plus(monday, 6) ? now : monday, days = Array.from({ length: 7 }, (_, i) => plus(start, i)), old = list.filter((r) => r.dia < start && r.state !== 'feito'), rank = { andando: 0, parado: 1, esperando: 2, conferir: 3, feito: 4 };
   // domingo só aparece quando há serviço, ou quando é hoje
@@ -34,6 +34,7 @@ export function AgendaScene({ monday, list }: { monday: string; list: Row[] }) {
   return (
     <section className="tv-season tv-agenda">
       <h2>Agenda da semana<span className="tv-legend">{[1, 2, 3].map((n) => <span key={n}><i style={{ background: LEVEL[n] }} />{['Urgente', 'Importante', 'Pode esperar'][n - 1]}</span>)}</span></h2><p>{br(start)} a {br(plus(start, 6))}{old.length > 0 && <b> {old.length} {old.length === 1 ? 'serviço ficou' : 'serviços ficaram'} de dias anteriores</b>}</p>
+      {going.length > 0 && <div className="tv-today"><h3>Agora na fazenda</h3><ul>{going.sort((a, b) => rank[a.state] - rank[b.state]).slice(0, 4).map((r) => <li key={r.id} style={{ borderColor: SITUATION[r.state].color }}><b>{r.nome}</b><span>{r.where}</span><em style={{ color: SITUATION[r.state].color }}>{r.state === 'andando' && !r.bracal && done[`${r.campo}|${r.nome}`] ? `${Math.floor(done[`${r.campo}|${r.nome}`])}%` : SITUATION[r.state].name}</em></li>)}</ul></div>}
       <div className="tv-days" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>{shown.map((d) => {
         const of = list.filter((r) => r.dia === d).sort((a, b) => rank[a.state] - rank[b.state] || +b.late - +a.late || (a.prioridade ?? 9) - (b.prioridade ?? 9)), week = new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { weekday: 'long' }).replace('-feira', '');
         return <div key={d} className={d === now ? 'today' : ''}>

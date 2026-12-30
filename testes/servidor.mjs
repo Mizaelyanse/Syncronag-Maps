@@ -364,6 +364,24 @@ async function main() {
     const entrega = (k, p, i = 1) => rpc('servico_entregar', KEY, { p_chave: k, p_id: sv, p_folha: folha[i], p_pintura: p, p_estado: 'andando' });
     check('chave do aparelho: entrega sem ninguém na conta', (await entrega(chave, 'L|BgAA|')).j === 'ok' && (await folhas()).includes('L|BgAA|'));
     check('chave do aparelho: outra chave não entrega, e ninguém lê as chaves', (await entrega('f'.repeat(64), 'L|AAAA|')).s >= 400 && (await req('/rest/v1/entregas?select=*', { t: adm })).s >= 400 && (await req('/rest/v1/servicos_apagados?select=*', { t: adm })).s >= 400);
+    // hora, velocidade, foto e risco errado
+    const trechos = [[1767000000, 1767003600, 900, 4, 0]], tempos = (t) => rpc('servico_tempos_guardar', t, { p_id: sv, p_folha: folha[0], p_trechos: trechos, p_metros: 4200, p_minutos: 41 }), lidos = async (t) => (await req('/rest/v1/servicos_tempos?select=trechos', { t })).j.length;
+    await tempos(tec); await rpc('servico_ritmo', tec, { p_id: sv, p_v: 5.4, p_media: 5, p_metros: 4200, p_minutos: 41 });
+    check('hora de cada trecho: só Escritório e chefia leem', (await lidos(ed)) === 1 && (await lidos(adm)) === 1 && (await lidos(tec)) === 0 && (await lidos(vis)) === 0 && (await lidos(admB)) === 0);
+    const quem = (await sql(`select id from public.perfis where empresa = '${A}' and login = 'tecnico'`))[0].id, imagem = 'data:image/jpeg;base64,AAAA', foto = (t, ok = true) => rpc('foto_salvar', t, { p_pessoa: quem, p_foto: imagem, p_autorizada: ok });
+    check('foto: só Escritório e chefia põem, e visitante não vê', (await foto(tec)).s >= 400 && (await foto(admB)).s >= 400 && (await foto(ed)).s < 300 && (await req('/rest/v1/pessoas_fotos?select=perfil', { t: vis })).j.length === 0 && (await req('/rest/v1/pessoas_fotos?select=perfil', { t: admB })).j.length === 0);
+    const corrige = (t) => rpc('pintura_corrigir', t, { p_servico: sv, p_folhas: [{ por: folha[0], pintura: 'L|AA==|', fora: [0] }], p_feito: 5 });
+    check('risco errado: não com o trator andando, nem pelo operador', (await corrige(ed)).s >= 400 && (await anda(tec, 'parado')).s < 300 && (await corrige(tec)).s >= 400 && (await corrige(admB)).s >= 400);
+    check('risco errado: sai, fica guardado, e volta', (await corrige(ed)).s < 300 && !(await folhas()).includes('L|AgAA|') && (await req('/rest/v1/pinturas_originais?select=pintura', { t: ed })).s >= 400 && (await rpc('pintura_original', ed, { p_servico: sv })).s < 300 && (await folhas()).includes('L|AgAA|'), await folhas());
+    check('suporte: recebe o relatório, e só ele lê', (await rpc('relato_mandar', tec, { p_servico: sv, p_texto: 'x' })).s >= 400 && (await rpc('relato_mandar', ed, { p_servico: sv, p_texto: 'Faixa sem pintar' })).s < 300 && (await req(`/rest/v1/suporte_relatos?empresa=eq.${A}&select=titulo`, { t: sup })).j.length === 1 && (await req('/rest/v1/suporte_relatos?select=titulo', { t: adm })).j.length === 0);
+    // ocorrência
+    const oc = crypto.randomUUID(), abre = (t, k, x = {}) => rpc('ocorrencia_abrir', t, { p_id: k, p: { motivo: 'pneu', seria: false, parado: true, maquina: null, servico: sv, texto: null, em: new Date().toISOString(), ...x } }), oque = async (t) => (await req('/rest/v1/ocorrencias?select=id,fim_em', { t })).j;
+    check('ocorrência: operador abre, chefia e Escritório veem, outra empresa e visitante não', (await abre(tec, oc)).s < 300 && (await abre(vis, crypto.randomUUID())).s >= 400 && (await oque(ed)).length === 1 && (await oque(adm)).length === 1 && (await oque(admB)).length === 0 && (await oque(vis)).length === 0, await oque(ed));
+    check('ocorrência: quem abriu encerra', (await rpc('ocorrencia_fechar', tec, { p_id: oc, p_em: new Date().toISOString(), p_nota: null })).s < 300 && !!(await oque(ed))[0].fim_em);
+    check('telefone: cada um o seu, e o operador liga para a chefia', (await rpc('telefone_salvar', tec, { p_pessoa: quem, p_telefone: '19900000000' })).s < 300 && (await rpc('telefone_salvar', admB, { p_pessoa: quem, p_telefone: '19911111111' })).s >= 400 && Array.isArray((await rpc('telefones_da_chefia', tec)).j));
+    const novas = await rpc('novidades', KEY, { p_chave: chave, p_desde: new Date(Date.now() - 36e5).toISOString() });
+    check('serviço novo com o aplicativo fechado: só com a chave do aparelho', Array.isArray(novas.j.novos) && !!novas.j.agora && (await rpc('novidades', KEY, { p_chave: 'f'.repeat(64), p_desde: null })).s >= 400, novas.j);
+    await manda(tec, 0, 'L|AgAA|');
     await rpc('servico_excluir', adm, { p_id: sv });
     check('excluído com o celular sem sinal: a pintura volta inteira', (await manda(tec, 2, 'L|CgAA|')).j === 'feito' && (await folhas()) === 'AQID,L|AgAA|,L|BgAA|,L|CgAA|', await folhas());
     await rpc('servico_excluir', adm, { p_id: sv });

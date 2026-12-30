@@ -11,8 +11,9 @@ export type FieldJob = { servico: string; folha: string; titulo: string; chave: 
 type Field = {
   acordado(o: { ligar: boolean }): Promise<void>; bateria(): Promise<{ livre: boolean }>; liberarBateria(): Promise<void>;
   pronto(): Promise<Ready>; resolver(o: { item: Item }): Promise<void>;
-  gravar(o: FieldJob): Promise<void>; pararGravacao(): Promise<void>; pintou(o: { ate: number }): Promise<void>; pontos(o: { desde: number }): Promise<{ pontos: [number, number, number, number][] }>;
+  gravar(o: FieldJob): Promise<void>; pararGravacao(): Promise<void>; pintou(o: { ate: number; metros?: number; ms?: number }): Promise<void>; pontos(o: { desde: number }): Promise<{ pontos: [number, number, number, number][] }>;
   guardar(o: { nome: string; texto?: string }): Promise<void>; guardado(o: { nome: string }): Promise<{ texto?: string }>;
+  vigiar(o: { url?: string; apikey?: string; chave?: string }): Promise<void>; visto(o: { agora: string }): Promise<void>; avisar(o: { titulo: string; texto: string }): Promise<void>;
   addListener(event: 'ponto', fn: (f: Fix) => void): Promise<PluginListenerHandle>;
 };
 const field = registerPlugin<Field>('Campo');
@@ -38,8 +39,14 @@ export async function record(job: FieldJob, onFix: (f: Fix) => void, onDenied: (
 }
 /** O que o Android recebeu depois desta hora. */
 export const missed = async (since: number): Promise<Fix[]> => (has() ? (await field.pontos({ desde: since })).pontos.map(([time, longitude, latitude, accuracy]) => ({ time, longitude, latitude, accuracy })) : []);
-export const painted = (until: number) => { if (has()) field.pintou({ ate: until }).catch(() => {}); };
+export const painted = (until: number, metros = 0, ms = 0) => { if (has()) field.pintou({ ate: until, metros, ms }).catch(() => {}); };
 export const nativeField = has;
+/** Aviso de serviço novo com o aplicativo fechado. Sem dados, desliga. */
+export const watchNews = (o?: { url: string; apikey: string; chave: string }) => { if (has()) field.vigiar(o ?? {}).catch(() => {}); };
+/** O aplicativo está na tela e já mostrou o que chegou: não precisa avisar de novo depois. Dois minutos de folga, para relógio adiantado não engolir um aviso. */
+export const newsSeen = () => { if (has() && document.visibilityState === 'visible') field.visto({ agora: new Date(Date.now() - 12e4).toISOString() }).catch(() => {}); };
+/** Notificação comum do celular, para quando a tela está apagada ou em outro aplicativo. */
+export const notify = (titulo: string, texto: string) => { if (has() && document.visibilityState !== 'visible') field.avisar({ titulo, texto }).catch(() => {}); };
 /** O armazenamento da página só chega ao disco de tempos em tempos: o celular que desliga perdia até um minuto. */
 export const keepSafe = (name: string, v: unknown) => { if (has()) field.guardar({ nome: name, ...(v ? { texto: JSON.stringify(v) } : {}) }).catch(() => {}); };
 export const readSafe = async (name: string): Promise<any> => { if (!has()) return null; try { return JSON.parse((await field.guardado({ nome: name })).texto ?? 'null'); } catch { return null; } };

@@ -56,6 +56,9 @@ public class Gravador extends Service {
     /** Até quando a página já pintou e o servidor confirmou, na hora do GPS; e quando ela disse isso, no relógio. */
     static volatile long pintadoAte, disseEm;
     static volatile boolean ligado;
+    /** Quanto já tinha andado quando a página falou pela última vez, e quanto andou desde então. */
+    private static volatile double metros;
+    private static volatile long andando;
     /** O último ponto que chegou, na hora do GPS. */
     static volatile long ultimoPonto;
 
@@ -71,6 +74,8 @@ public class Gravador extends Service {
     private long comeco, chegouEm, andouEm, foraDesde, ultimoEnvio;
     private Location ultima, andouDe;
     private boolean avisouMudo, enviando;
+    /** Metros por segundo, suavizada. */
+    private double velocidade;
     private BroadcastReceiver economia;
 
     @Override
@@ -183,6 +188,16 @@ public class Gravador extends Service {
             avisouMudo = false;
             getSystemService(NotificationManager.class).cancel(ALARME);
         }
+        if (ultima != null) {
+            long dt = hora - ultima.getTime();
+            double d = l.distanceTo(ultima), v = dt > 0 ? d / (dt / 1000.0) : 0;
+            // parado não conta: a média é só andando
+            if (dt <= 30_000 && v >= 0.4 && v < 25 && l.getAccuracy() <= 50) {
+                metros += d;
+                andando += dt;
+                velocidade = velocidade == 0 ? v : velocidade * 0.7 + v * 0.3;
+            } else if (v < 0.4) velocidade = 0;
+        }
         ultima = l;
         if (andouDe == null || l.distanceTo(andouDe) > 30) {
             andouDe = l;
@@ -214,6 +229,8 @@ public class Gravador extends Service {
             enviar("parado", true);
             return;
         }
+        // com a página dormindo, serviço novo também chega por aqui
+        if (agora - disseEm > QUIETA && rede != null) rede.execute(() -> Novidades.conferirNoServico(getApplicationContext()));
         if (agora - disseEm > QUIETA && !enviando) enviar(foraDesde > 0 && agora - foraDesde > 60_000 ? "parado" : "andando", false);
         mao.postDelayed(this::batida, ENVIO);
     }
@@ -224,7 +241,10 @@ public class Gravador extends Service {
         try {
             b.put("p_chave", cfg.getString("chave")).put("p_id", cfg.getString("servico")).put("p_folha", cfg.getString("folha")).put("p_estado", estado);
             b.put("p_pintura", folha == null || folha.vazia() ? JSONObject.NULL : folha.texto());
-            if (ultima != null && "andando".equals(estado)) b.put("p_lng", ultima.getLongitude()).put("p_lat", ultima.getLatitude());
+            if (ultima != null && "andando".equals(estado)) {
+                b.put("p_lng", ultima.getLongitude()).put("p_lat", ultima.getLatitude());
+                b.put("p_ritmo", new JSONObject().put("v", Math.round((chegouEm > System.currentTimeMillis() - 15_000 ? velocidade : 0) * 36) / 10.0).put("media", andando > 20_000 ? Math.round(metros / (andando / 1000.0) * 36) / 10.0 : 0).put("m", Math.round(metros)).put("min", andando / 60_000));
+            }
         } catch (JSONException e) {
             if (acabou) encerrar();
             return;
@@ -267,6 +287,11 @@ public class Gravador extends Service {
         } finally {
             c.disconnect();
         }
+    }
+
+    static void ritmo(double m, long ms) {
+        metros = m;
+        andando = ms;
     }
 
     /** A página acordou, leu os pontos e já entregou a pintura até aqui. */

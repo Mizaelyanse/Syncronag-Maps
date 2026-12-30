@@ -43,6 +43,10 @@ import { delays } from '../src/os/reportPdf';
 import { weekList } from '../src/tv/Week';
 import { everyDay, falls } from '../src/lista/store';
 import { meetingOf } from '../src/lista/Meeting';
+import { clock, lost, lostBy, toCheck } from '../src/ocorrencia/store';
+import { average, mark, markStop, newPace, speed, walk, type Span } from '../src/servico/pace';
+import { build, cut, without } from '../src/servico/workReport';
+import { write as writeLines } from '../src/servico/stroke';
 import type { Data } from '../src/types';
 
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
@@ -711,4 +715,45 @@ test('reunião de sexta: pedido, feito, o que ficou e o que apareceu', () => {
   const m = meetingOf(l, (x) => (x.id === 'terminou' ? ({ terminou_em: '2026-12-29T15:00:00Z' } as any) : undefined), { list: [{ id: 'r', nome: 'Ovos', dias: [0, 1, 2, 3, 4, 5, 6], desde: '2026-12-01', ate: null, ativa: true } as any], marks: [{ rotina: 'r', dia: '2026-12-28', feita: true } as any] }, '2026-12-28', '2026-12-30');
   assert.deepEqual([m.asked, m.done, m.left, m.own].map((x) => x.map((y) => y.id)), [['feita', 'terminou', 'falta'], ['feita', 'terminou'], ['falta'], ['dele']]);
   assert.deepEqual(m.routines, [{ nome: 'Ovos', n: 1, of: 3, missed: ['2026-12-29'] }]);
+});
+
+test('ocorrência: a noite não entra na conta, e quem não parou não perde hora', () => {
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).toISOString(), o = (a: string, b: string | null, x: any = {}): any => ({ inicio_em: a, fim_em: b, parado: true, motivo: 'pneu', maquina_nome: 'Trator azul', gravidade: 'simples', conferida_em: null, ...x });
+  assert.deepEqual([lost(o(at(28, 8), at(28, 10, 20))), lost(o(at(28, 19), at(28, 20))), lost(o(at(28, 16), at(29, 8))), lost(o(at(28, 16), at(30, 8))), lost(o(at(28, 8), at(28, 9), { parado: false })), lost(o(at(28, 8), null), new Date(2026, 11, 28, 9, 30).getTime())], [140, 60, 240, 960, 0, 90]);
+  assert.deepEqual([clock(20), clock(140), clock(60)], ['20 min', '2h20', '1h00']);
+  assert.deepEqual(lostBy([o(at(28, 8), at(28, 9)), o(at(28, 8), at(28, 11), { motivo: 'chuva', maquina_nome: '' }), o(at(28, 10), at(28, 11))], 'motivo'), [{ name: 'Chuva', min: 180, n: 1 }, { name: 'Pneu furado', min: 120, n: 2 }]);
+  assert.deepEqual([toCheck(o(at(28, 8), at(28, 9), { gravidade: 'seria' })), toCheck(o(at(28, 8), at(28, 9))), toCheck(o(at(28, 8), null, { gravidade: 'seria' }))], [true, false, false]);
+});
+
+test('velocidade: igual à do trator, e a parada não derruba a média', () => {
+  let w = newPace(), t = 1e12, x = -47;
+  const at = (n: number, kmh: number) => { for (let i = 0; i < n; i++) { t += 1000; x += kmh / 3.6 / (111320 * Math.cos((21 * Math.PI) / 180)); w = walk(w, t, [x, -21]); } };
+  at(60, 5.2);
+  assert.ok(Math.abs(speed(w, t) - 5.2) < 0.2, String(speed(w, t)));
+  const before = average(w);
+  at(600, 0);
+  assert.deepEqual([speed(w, t), average(w), Math.abs(before - 5.2) < 0.1], [0, before, true]);
+  at(60, 7);
+  assert.ok(Math.abs(average(w) - 6.1) < 0.2 && speed(w, t + 60000) === 0);
+});
+test('relatório: a soma dos trechos é a distância da folha 1, e parar não é falha', () => {
+  let s: Span[] = [];
+  const day = Date.UTC(2026, 11, 28, 12) / 1000, run = (from: number, n: number, k: number) => { for (let i = 0; i < n; i++) s = mark(s, (day + from + i) * 1000, 4, k); };
+  run(0, 600, 0); run(1500, 300, 0); run(1801, 299, 1); s = markStop(s); run(4000, 100, 2);
+  assert.deepEqual(s.map((x) => [x[0] - day, x[1] - day, x[4], x[5] ?? 0]), [[0, 599, 0, 0], [1500, 1799, 0, 0], [1801, 2099, 1, 1], [4000, 4099, 2, 0]]);
+  const area: any = { type: 'Polygon', coordinates: [[[-47, -21], [-46.996, -21], [-46.996, -21.004], [-47, -21.004], [-47, -21]]] };
+  const strokes: any = [[[10, 10], [10, 300], [30, 300], [30, 10]], [[50, 10], [50, 300]], [[70, 10], [70, 200]], [[90, 10], [90, 60]]], pintura = writeLines({ strokes, old: '' });
+  const d: any = { sheets: [{ por: 'a', pintura }], times: [{ folha: 'a', trechos: s.map((x) => [x[0], x[1], x[2], 4, x[4], ...(x[5] ? [1] : [])]), minutos: 20 }], fixed: [], troubles: [] }, r = build(d, area, 50, () => '');
+  assert.equal(r.trips.length, 3);
+  assert.ok(Math.abs(r.trips.reduce((n, t) => n + t.m, 0) + r.plainM - r.m) < 1e-6 && Math.abs(r.m - (290 + 20 + 290 + 290 + 190 + 50)) < 0.5 && r.plainM === 50, String(r.m));
+  assert.deepEqual(r.holes.map((h) => [h.a - day, h.b - day, h.kind]), [[599, 1500, 'falha'], [2099, 4000, 'parada']]);
+  assert.equal(Math.round(r.acc), 4);
+  // apagar o segundo risco: as horas dos outros continuam no lugar
+  const fix = without({ id: 'x', largura: 10, contorno: area }, d, ['a|1']);
+  assert.deepEqual([fix.p_folhas.length, fix.p_folhas[0].fora], [1, [1]]);
+  const after = build({ ...d, sheets: [{ por: 'a', pintura: fix.p_folhas[0].pintura }], fixed: [{ por: 'a', fora: [1], em: '', quem: '' }] }, area, 40, () => '');
+  assert.ok(Math.abs(after.m - (r.m - 290)) < 0.5 && after.plainM === 50);
+  const twice = without({ id: 'x', largura: 10, contorno: area }, { sheets: [{ por: 'a', pintura: fix.p_folhas[0].pintura }], fixed: [{ por: 'a', fora: [1], em: '', quem: '' }] }, ['a|1']);
+  assert.deepEqual(twice.p_folhas[0].fora, [1, 2]);
+  assert.ok(Math.abs(cut([[0, 0], [0, 100]], [1, 3])[0].at(-1)![1] - 25) < 1e-9);
 });

@@ -94,8 +94,10 @@ function android({ ref, session, user }) {
       const q = r.request(), u = new URL(q.url()), say = (v) => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify(v) });
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
       if (u.pathname.endsWith('/rpc/meu_perfil')) return say({ ...user, ...over });
-      if (/rpc\/(ordem_minha|rotina_marcar|ordem_produtos_usados)$/.test(u.pathname)) { (db.calls ??= []).push({ at: u.pathname.split('/').pop(), ...q.postDataJSON() }); return say('246400'); }
-      if (u.pathname.endsWith('/rpc/lista_apoio')) return say({ produtos: [{ id: 'pp', nome: 'Glifosato', unidade: 'L' }], implementos: [] });
+      if (/rpc\/(ordem_minha|rotina_marcar|ordem_produtos_usados|ocorrencia_abrir|ocorrencia_fechar|servico_trocar_maquina)$/.test(u.pathname)) { (db.calls ??= []).push({ at: u.pathname.split('/').pop(), ...q.postDataJSON() }); return say('246400'); }
+      if (u.pathname.endsWith('/rpc/lista_apoio')) return say({ produtos: [{ id: 'pp', nome: 'Glifosato', unidade: 'L' }], implementos: [], maquinas: [{ id: 'm1', nome: 'Trator azul' }, { id: 'm2', nome: 'Trator verde' }] });
+      if (u.pathname.endsWith('/ocorrencias')) return say((db.calls ?? []).filter((c) => c.at === 'ocorrencia_abrir').map((c) => ({ id: c.p_id, motivo: c.p.motivo, gravidade: c.p.motivo === 'acidente' ? 'acidente' : 'simples', texto: null, parado: c.p.parado, servico: c.p.servico, ordem: null, maquina: c.p.maquina, maquina_nome: 'Trator azul', campo: 't1', local: null, pessoa: id, pessoa_nome: 'João', inicio_em: c.p.em, fim_em: db.calls.find((x) => x.at === 'ocorrencia_fechar' && x.p_id === c.p_id)?.p_em ?? null, fim_por: null, conferida_em: null, conferida_por: null, notas: [] })));
+      if (u.pathname.endsWith('/rpc/telefones_da_chefia')) return say([{ nome: 'Ana Prado', funcao: 'ADM', telefone: '19900000000' }]);
       if (u.pathname.endsWith('/ordens')) return say(ordens);
       if (u.pathname.endsWith('/rotinas')) return say(rotinas);
       if (u.pathname.endsWith('/auth/v1/user')) return say(session.user);
@@ -127,7 +129,7 @@ function android({ ref, session, user }) {
     await p.locator('.ask-alerts button', { hasText: 'Permitir' }).click();
     check('abre a permissão do Android', (await p.evaluate(() => window.__log.battery)) === 1);
     // a tela do operador: menu, folha e o talhão no mapa
-    check('menu do operador', (await p.locator('.op-nav button').allInnerTexts()).map((x) => x.trim()).filter(Boolean).join() === 'Mapa,Serviços,Iniciar,Conta');
+    check('menu do operador', (await p.locator('.op-nav button').allInnerTexts()).map((x) => x.trim()).filter(Boolean).join() === 'Mapa,Ocorrência,Iniciar,Conta');
     await p.locator('.op-nav button', { hasText: 'Mapa' }).click();
     check('o mapa fica limpo, sem folha', !(await p.locator('.folha').count()));
     check('ícone mostra quantas missões', (await p.locator('.tasks').innerText()).trim() === '1');
@@ -305,7 +307,40 @@ function android({ ref, session, user }) {
     const used = db.calls.find((c) => c.at === 'ordem_produtos_usados');
     check('serviço com produto pede a quantidade antes de encerrar', used?.p_id === od && used.p_produtos[0].quantidade === 12.5 && db.said?.at(-1).p_terminou === true, JSON.stringify(used));
   };
-  try { await Promise.all([dark(), offline(), asleep(), plain(), yesterday(), list()]); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
+  /** Botão vermelho: três toques, a pintura pausa sem perder nada, e continua da mesma folha. */
+  const trouble = async () => {
+    const { p, db, walk, start, net, bar } = await phone(), shot = async (n) => { if (process.env.FOTOS) { await sleep(300); await p.screenshot({ path: path.join(process.env.FOTOS, `${n}.png`) }); } };
+    await p.evaluate(() => document.querySelector('.ask-alerts button:last-child')?.click());
+    await start();
+    await walk(4000);
+    await net('off');
+    await p.locator('.op-bad').click();
+    await shot('oc-motivos');
+    check('ocorrência: tocar sem querer não envia nada', /O que houve\?/.test(await p.locator('dialog[open]').innerText()) && !db.calls?.length);
+    await p.locator('.motives button', { hasText: 'Pneu furado' }).click();
+    await p.locator('dialog[open] button.primary', { hasText: 'Sim, parei' }).click();
+    await p.locator('.oc-bar').waitFor();
+    check('ocorrência aberta fica à vista, e a pintura para', /Pneu furado/.test(await p.locator('.oc-bar').innerText()) && (await p.evaluate(() => window.__gps(0, 0))) === 0);
+    await shot('oc-aberta');
+    await net('ok');
+    await sleep(2500);
+    const a = db.calls?.find((c) => c.at === 'ocorrencia_abrir'), size = db.total, sheets = Object.keys(db.sheets).length;
+    check('sem sinal: chega depois, com a hora certa e o serviço', a?.p.motivo === 'pneu' && a.p.parado === true && a.p.servico === sv && Date.now() - Date.parse(a.p.em) > 2000 && db.said?.at(-1).p_motivo === 'Pneu furado', JSON.stringify(a));
+    await p.locator('.oc-bar').click();
+    await p.locator('dialog[open] button', { hasText: 'Continuar com outro trator' }).click();
+    await p.locator('dialog[open] button', { hasText: 'Trator verde' }).click();
+    await p.waitForSelector('.op-going');
+    await walk(3500);
+    await sleep(1500);
+    check('voltou: continua a mesma folha, sem perder um metro', db.total > size + 20 && Object.keys(db.sheets).length === sheets, `${size} para ${db.total} m, ${Object.keys(db.sheets).length} folhas`);
+    check('trocou de trator e encerrou a ocorrência', db.calls.some((c) => c.at === 'servico_trocar_maquina' && c.p_maquina === 'm2') && db.calls.some((c) => c.at === 'ocorrencia_fechar' && c.p_id === a.p_id && /Trator verde/.test(c.p_nota)) && !(await p.locator('.oc-bar').count()), JSON.stringify(db.calls.map((c) => c.at)));
+    await p.locator('.op-bad').click();
+    await p.locator('.motives button', { hasText: 'Acidente' }).click();
+    const calls = await p.locator('.calls a').evaluateAll((l) => l.map((x) => x.getAttribute('href')));
+    check('acidente: um toque liga para 192, 193 e a chefia', calls.join() === 'tel:192,tel:193,tel:19900000000', calls.join());
+    await shot('oc-acidente');
+  };
+  try { await Promise.all([dark(), offline(), asleep(), plain(), yesterday(), list(), trouble()]); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
   await browser.close();
   server.close();
   console.log(bad ? `campo: ${bad} de ${n} falharam` : `campo: ${n} verificações, tudo certo`);

@@ -4,7 +4,7 @@ import { Modal } from './Access';
 import { cloud } from './cloud';
 
 /** Versão do texto, gravada junto com o aceite. Mudar não pede aceite de novo. */
-const EDITION = '2026-12-25';
+const EDITION = '2026-12-30';
 
 function Text() {
   return (
@@ -27,7 +27,9 @@ function Text() {
         <li><b>Mapas:</b> talhões, culturas, safras, observações e trajetos.</li>
         <li><b>Análises de solo:</b> o laudo em PDF que o administrador enviar, com os nomes e o endereço escritos nele, só ele abre. Os resultados aparecem para a empresa na ficha do talhão. O arquivo é lido no próprio aparelho.</li>
         <li><b>Ordens de serviço e estoque:</b> nome e cargo dos funcionários da fazenda, salário, máquinas, produtos, horários e serviços feitos, quando a empresa cadastrar. O salário só o administrador vê. Quem cadastra um funcionário deve avisar a ele que o serviço fica registrado.</li>
-        <li><b>TV da fazenda:</b> a tela que o administrador ligar mostra, sem login, os mapas e o que ele escolher, inclusive o nome de quem fez cada mudança. Ele desliga a TV quando quiser.</li>
+        <li><b>TV da fazenda:</b> a tela que o administrador ligar mostra, sem login, os mapas e o que ele escolher, e a velocidade do serviço em andamento. O nome de quem trabalha, o salário e o custo não aparecem. A foto da pessoa só aparece se ela autorizar por escrito e se a empresa ligar a opção. Ele desliga a TV quando quiser.</li>
+        <li><b>Telefone e ocorrências:</b> o telefone das pessoas, quando informado, para ligar em caso de acidente, e o aviso de máquina quebrada, chuva ou acidente, com a hora, o lugar e quem avisou.</li>
+        <li><b>Relatório enviado ao suporte:</b> quando o Escritório manda, o desenho, os horários e o recado do serviço vão para nós, só para ajudar a resolver o problema.</li>
         <li><b>Registro de atividades:</b> entradas no sistema, criações, alterações e exclusões, com nome, data e hora. O administrador da empresa e o nosso suporte podem consultar.</li>
         <li><b>Uso e aparelhos:</b> data do último uso, versão do sistema e em quais aparelhos a conta está aberta. Você vê e encerra os seus em Minha conta.</li>
         <li><b>Relatório de erro:</b> quando o sistema falha, a mensagem técnica, a versão e o modelo do aparelho vão para o suporte, sem dados da fazenda. Saem em 30 dias.</li>
@@ -39,7 +41,7 @@ function Text() {
       <ul>
         <li>Sua posição é usada no aparelho, para mostrar a bolinha azul e guiar pelo trajeto. Ela não é enviada para nós nem mostrada a outras pessoas, fora as exceções abaixo.</li>
         <li>A exceção é a ferramenta <b>Gravar trajeto</b>, usada só por quem edita os mapas. O caminho percorrido é gravado, inclusive com a tela apagada, e uma notificação avisa durante a gravação. Ao salvar, ele vira o trajeto da empresa.</li>
-        <li>A outra exceção é o <b>Acompanhamento de serviço</b>, quando a empresa usa. Do Iniciar ao Parar, inclusive com a tela apagada, a posição de quem executa vai para o servidor e o administrador e o Escritório veem onde a pessoa está. Fora do serviço, não. Guardamos o desenho do que foi feito no talhão, sem os horários, e a posição do momento, que some ao parar. Se o operador aceitar receber aviso de serviço novo, guardamos o endereço de aviso do celular dele, que é apagado ao sair da conta. A empresa deve avisar os funcionários.</li>
+        <li>A outra exceção é o <b>Acompanhamento de serviço</b>, quando a empresa usa. Do Iniciar ao Parar, inclusive com a tela apagada, a posição de quem executa vai para o servidor e o administrador e o Escritório veem onde a pessoa está. Fora do serviço, não. Guardamos o desenho do que foi feito no talhão, e a posição do momento, que some ao parar. Guardamos também a hora, a precisão e a velocidade de cada trecho, em lugar separado, que só o administrador e o Escritório leem. Elas servem para o relatório do serviço, e não para dar nota à pessoa. Se o operador aceitar receber aviso de serviço novo, guardamos o endereço de aviso do celular dele, que é apagado ao sair da conta. A empresa deve avisar os funcionários.</li>
         <li>Você pode retirar a permissão de localização nas configurações do celular.</li>
       </ul>
       <h3>Com quem os dados passam</h3>

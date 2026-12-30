@@ -316,6 +316,97 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
         await p.context().close();
       }
     },
+    ocorrencias: async () => {
+      const ago = (h) => new Date(Date.now() - h * 36e5).toISOString(), o = (k, x) => ({ id: uid(300 + k), motivo: 'pneu', gravidade: 'simples', texto: null, parado: true, servico: null, ordem: uid(20), maquina: uid(91), maquina_nome: 'Trator azul', campo: 't1', local: null, pessoa: id, pessoa_nome: 'João Reis', inicio_em: ago(1.33), fim_em: null, fim_por: null, conferida_em: null, conferida_por: null, notas: [], ...x });
+      const extra = { route: (at) => (at === 'ocorrencias' ? [o(0), o(1, { motivo: 'quebrou', gravidade: 'seria', maquina_nome: 'Trator verde', inicio_em: ago(5), fim_em: ago(3) }), o(2, { motivo: 'chuva', maquina_nome: '', inicio_em: ago(9), fim_em: ago(7), conferida_em: ago(7) })] : undefined) };
+      const p = await open('editor', { extra });
+      check('ocorrência aberta aparece no mapa', /Trator azul, pneu furado/.test(await text(p, '.oc-alert')) && /talhão CA20, há 1h/.test(await text(p, '.oc-alert')), await text(p, '.oc-alert'));
+      await p.locator('.oc-alert').click();
+      const body = await text(p, 'dialog[open]');
+      check('página de ocorrências: agora, conferir e horas perdidas', /Agora: 1/.test(body) && /Máquina para conferir/.test(body) && /Por motivo/.test(body) && /Por máquina/.test(body), body.slice(0, 700));
+      await p.foto('ocorrencias');
+      await p.locator('.oc-list.yellow button', { hasText: 'Conferida' }).click();
+      await p.locator('dialog[open] textarea').fill('Trocou a embreagem');
+      await p.locator('dialog[open] button.primary', { hasText: 'Está certa' }).click();
+      await sleep(500);
+      check('conferir manda a observação', p.db.calls.some((c) => c.at === 'rpc/ocorrencia_conferir' && c.body.p_nota === 'Trocou a embreagem'));
+    },
+    relatorio: async () => {
+      const d0 = Date.UTC(2026, 10, 6, 11) / 1000, trechos = [[d0, d0 + 2940, 2900, 4, 0], [d0 + 7000, d0 + 8080, 1000, 4, 0, 1], [d0 + 9200, d0 + 14000, 4600, 5, 0]];
+      const route = (at) => (at === 'servicos_tempos' ? [{ folha: id, trechos, minutos: 108 }] : at === 'pinturas_originais' ? [] : at === 'ocorrencias' ? [] : at === 'rpc/relatorio_emitir' ? { codigo: 'ABCD-EFGH-JKLM', conteudo: 'x', gerado_em: now } : at === 'rpc/relatorio_selar' ? true : undefined), p = await open('editor', { extra: { route } });
+      await menu(p, 'Histórico de OS');
+      await p.locator('.blue-folders button', { hasText: 'CA20' }).click();
+      await p.locator('.fs-grid tbody tr', { hasText: '246212' }).click();
+      await p.locator('.fs-side button', { hasText: 'Relatório do serviço' }).click();
+      await p.locator('.rep-sheets .work-plan').nth(1).waitFor();
+      const body = await text(p, 'dialog[open]');
+      check('relatório: duas folhas, números e o que não gravou', /Mapa pintado/.test(body) && /O caminho do trator/.test(body) && /Tempo andando ?1h48/.test(body) && /Sem gravar: 1h08/.test(body) && /Parado: 19 min/.test(body) && /Precisão média/.test(body), body.slice(0, 900));
+      await p.foto('relatorio');
+      const down = p.waitForEvent('download').catch(() => null); await p.locator('dialog[open] button', { hasText: 'Baixar PDF' }).click(); const f = await down; if (!f) return check('relatório: PDF', false, (await text(p, 'dialog[open]')).slice(-900)); const bytes = fs.readFileSync(await f.path());
+      check('relatório: PDF com as duas folhas', bytes.length > 20000 && (bytes.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length === 2, String(bytes.length));
+      if (FOTOS) fs.writeFileSync(path.join(FOTOS, 'relatorio.pdf'), bytes);
+      await p.locator('dialog[open] label', { hasText: 'Só o mapa pintado' }).click();
+      const again = p.waitForEvent('download').catch(() => null); await p.locator('dialog[open] button', { hasText: 'Baixar PDF' }).click(); const g = fs.readFileSync(await (await again).path());
+      check('relatório: só a folha 1 não leva o caminho', (g.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length === 1);
+      await p.locator('dialog[open] button', { hasText: 'Mandar para o suporte' }).click();
+      await p.locator('dialog[open] textarea').fill('Faixa sem pintar');
+      await p.locator('dialog[open] button', { hasText: 'Enviar' }).click();
+      await sleep(400);
+      check('relatório: vai para o suporte com o recado', p.db.calls.some((c) => c.at === 'rpc/relato_mandar' && c.body.p_texto === 'Faixa sem pintar'));
+      await p.locator('dialog[open] button', { hasText: 'Apagar um risco errado' }).click();
+      await p.locator('.rep-pick g[style] path').first().dispatchEvent('click');
+      await p.foto('relatorio-risco');
+      await p.locator('dialog[open] button', { hasText: 'Apagar o risco' }).click();
+      await p.locator('dialog[open] button.danger', { hasText: 'Apagar' }).click();
+      await sleep(400);
+      const c = p.db.calls.find((x) => x.at === 'rpc/pintura_corrigir')?.body;
+      check('risco errado: sai da pintura, com o original marcado', c?.p_folhas?.[0]?.fora?.[0] === 0 && c.p_feito === 0, JSON.stringify(c)?.slice(0, 200));
+    },
+    tv: async () => {
+      const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block' }), p = await ctx.newPage(), st = { mode: 'ok', bad: [], foto: 'f1', calls: [] };
+      p.on('pageerror', (e) => check('TV sem erro na página', false, e.message));
+      const face = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', job = services[2];
+      await p.routeWebSocket(/realtime/, (w) => w.close());
+      await p.route(/arcgis|esri|versao\.json/i, (r) => r.abort());
+      await p.route(/supabase\.co/, (r) => {
+        const q = r.request(), at = new URL(q.url()).pathname.replace(/.*\/v1\//, ''), head = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+        if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: head });
+        const say = (v) => r.fulfill({ status: 200, headers: { ...head, 'content-type': 'application/json' }, body: JSON.stringify(v) });
+        st.calls.push(at);
+        if (at === 'rpc/tv_pedir') return say({ segredo: `s${st.calls.length}`, codigo: 'ABC234' });
+        if (at === 'rpc/tv_soltar') { st.mode = 'espera'; return say(null); }
+        if (at === 'rpc/tv_dados') return say(st.mode === 'parada' ? { estado: 'parada', empresa: 'Fazenda Teste', motivo: 'encerrada', dia: '10/12/2026' } : st.mode === 'espera' ? { estado: 'espera' } : { estado: 'ok', versao: `v${st.mode}`, empresa: 'Fazenda Teste', ajustes: { cenas: ['agenda', 'mapa'], fundo: 'branco', tempo: 20, fotos: true }, itens: items().map((i) => ({ k: `${i.kind}:${i.id}`, d: i.data })), solo: [] });
+        if (at === 'rpc/tv_servicos') return say({ estado: 'ok', versao: `x${st.foto}`, ritmo: { [job.id]: { v: 5.2, media: 4.6, m: 2900, min: 49, ha: 3 } }, servicos: [{ id: job.id, campo: 't1', safra: 's1', nome: 'Limpeza', tipo: 'pulverizacao', cultura: null, largura: 16, status: 'andando', feito: 60, contorno: box(0, 0), agora: true, foto: st.foto, pintura: [paint(W, H, 16, 0.6)] }] });
+        if (at === 'rpc/tv_foto') return say(face);
+        if (at === 'rpc/tv_semana') { const day = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10), m = new Date(`${day}T12:00Z`); m.setUTCDate(m.getUTCDate() - ((m.getUTCDay() + 6) % 7)); return say({ estado: 'ok', versao: `w${st.bad.length}`, segunda: m.toISOString().slice(0, 10), ocorrencias: st.bad, rotinas: [], toneis: [], estoque: [], ordens: [{ id: 'o1', campo: 't1', local: null, dia: day, nome: 'Limpeza', prioridade: 1, feita: false, bracal: false, area: 8, andando: true, conferir: false, situacao: 'andando' }, { id: 'o2', campo: 't2', local: null, dia: day, nome: 'Trincha', prioridade: 2, feita: false, bracal: false, area: 8, andando: false, conferir: false, situacao: 'parado' }] }); }
+        return say([]);
+      });
+      const snap = async (n) => { if (FOTOS) { await sleep(1200); await p.screenshot({ path: path.join(FOTOS, `${n}.png`) }); } };
+      await p.goto(`${url}?tv`);
+      await p.locator('.tv-pace').waitFor({ timeout: 20000 });
+      const live = await text(p, '.tv-show aside');
+      check('TV: velocidade, média, distância e tempo, sem nome', /5,2 ?km\/h/.test(live) && /4,6/.test(live) && /2,9 ?km/.test(live) && /49 ?min/.test(live) && !/João|R\$/.test(await text(p, '.tv')), live);
+      await p.locator('.tv-face').waitFor();
+      await snap('tv-vivo');
+      st.foto = null;
+      await p.waitForFunction(() => !document.querySelector('.tv-face'), null, { timeout: 15000 });
+      check('TV: tirou a autorização, a foto some', true);
+      st.bad = [{ id: 'b1', motivo: 'pneu', gravidade: 'simples', maquina: 'Trator azul', onde: 'Talhão CA20', campo: 't1', desde: new Date(Date.now() - 80 * 6e4).toISOString() }];
+      await p.locator('.tv-trouble').waitFor({ timeout: 40000 });
+      check('TV: ocorrência com faixa vermelha e tela própria', /Trator azul, pneu furado, há 1h20/.test(await text(p, 'footer.tv-bad')) && /Pneu furado/.test(await text(p, '.tv-trouble')), await text(p, 'footer'));
+      await snap('tv-ocorrencia');
+      await p.reload();
+      await p.locator('.tv-today').waitFor({ timeout: 70000 });
+      check('TV: agora na fazenda em cima da semana', /60%|59%|6\d%/.test(await text(p, '.tv-today')) && /parado/i.test(await text(p, '.tv-today')), await text(p, '.tv-today'));
+      await snap('tv-agenda');
+      st.mode = 'parada';
+      await p.locator('.tv-code').waitFor({ timeout: 15000 });
+      check('TV pausada diz o motivo', /encerrada em 10\/12\/2026/.test(await text(p, '.tv-code')));
+      await snap('tv-pausada');
+      await p.keyboard.press('Enter'); await p.keyboard.press('Enter');
+      await p.locator('strong', { hasText: 'ABC 234' }).waitFor();
+      check('TV pausada: código novo só com o controle', st.calls.includes('rpc/tv_soltar'));
+    },
     clara: async () => {
       const p = await open('editor'), lum = (q) => p.evaluate((q) => { const c = getComputedStyle(document.querySelector(q)).backgroundColor.match(/\d+/g).map(Number); return (c[0] + c[1] + c[2]) / 3; }, q);
       check('escura: barras escuras', (await lum('header')) < 80 && (await lum('.tools')) < 80);
@@ -331,7 +422,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
     },
   };
   // seis telas de cada vez: com todas juntas a máquina atrasa, e o teste acusa o que não é erro
-  const queue = Object.entries(tests).filter(([k]) => !SO || SO.split(',').includes(k)), next = async () => { for (let t; (t = queue.shift());) await t[1]().catch((e) => check(t[0], false, e.message.split('\n').slice(0, 4).join(' '))); };
+  const queue = Object.entries(tests).filter(([k]) => !SO || SO.split(',').includes(k)), next = async () => { for (let t; (t = queue.shift());) await t[1]().catch((e) => check(t[0], false, e.message.split('\n').slice(0, 9).join(' ').slice(0, 700))); };
   await Promise.all(Array.from({ length: 6 }, next));
   await browser.close();
   server.close();
