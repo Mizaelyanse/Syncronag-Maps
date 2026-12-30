@@ -84,7 +84,7 @@ export function ContractForm({ company, name, card, sizes, old, renew, parts, on
   const pick = (s: 'lavoura' | 'pecuaria', v: string, set: (v: string) => void) => <label>{s === 'lavoura' ? 'Porte da lavoura' : 'Porte da pecuária'}<select value={v} onChange={(e) => set(e.target.value)}><option value="">Escolha</option>{sizes.filter((x) => x.setor === s).map((x) => <option key={x.codigo} value={x.codigo}>{x.nome}{x.ate ? `, até ${x.ate.toLocaleString('pt-BR')} ${s === 'lavoura' ? 'ha' : 'cabeças'}` : ''}</option>)}</select></label>;
   return <Modal wide title={renew ? `Renovar ${name}` : old ? `Mudar o contrato de ${name}` : `Contrato de ${name}`} onClose={busy ? undefined : onClose}>
     <form className="sheet" onSubmit={(e) => { e.preventDefault(); act(async () => {
-      if (value === null) throw new Error('Informe o valor combinado. Exemplo: 7.990,00.');
+      if (value === null) throw new Error('Informe o valor combinado. Exemplo: 1.000,00.');
       await rpc('contrato_salvar', { p_empresa: company, p: { id, setor, porte, plano, tabela: list, valor: value, desconto_motivo: needsWhy ? why : '', forma, inicio, assinado_em: signed || null, horas: horas.trim() ? +horas : auto, bloqueia: block, parcelas: plan.map(({ vence, valor: v }) => ({ vence, valor: v })) } }); onClose();
     }); }}>
       <label>Setor<select value={setor} onChange={(e) => setSetor(e.target.value as Setor)}>{Object.entries(SETOR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
@@ -93,7 +93,7 @@ export function ContractForm({ company, name, card, sizes, old, renew, parts, on
       <label>Começa em<input type="date" required value={inicio} onChange={(e) => { if (e.target.value) { setInicio(e.target.value); setDates({}); } }} /></label>
       <label>Vale até<input readOnly value={br(plusMonths(inicio, plano === 'anual' ? 12 : 6))} /></label>
       <label>Valor de tabela<input readOnly value={list === null ? 'Sem preço na tabela' : cash(list)} /></label>
-      <label>Valor combinado<input inputMode="decimal" value={valor} placeholder={list === null ? '7.990,00' : reais(list)} onChange={(e) => setValor(e.target.value)} /></label>
+      <label>Valor combinado<input inputMode="decimal" value={valor} placeholder={list === null ? '1.000,00' : reais(list)} onChange={(e) => setValor(e.target.value)} /></label>
       {needsWhy && <label className="full">Motivo do desconto<input required value={why} maxLength={200} placeholder="Um dos 3 primeiros clientes" onChange={(e) => setWhy(e.target.value)} /></label>}
       <label>Forma de pagamento<select value={forma} onChange={(e) => setForma(e.target.value as Pay)}>{Object.entries(PAY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
       <label>Parcelas<select value={times} onChange={(e) => { setTimes(+e.target.value); setDates({}); }}>{[1, 2, 3, 4, 6, 12].filter((n) => n > lastPaid).map((n) => <option key={n} value={n}>{n === 1 ? 'À vista' : `${n} vezes`}</option>)}</select></label>
@@ -132,6 +132,6 @@ function PayDialog({ part: p, way, onDone, onClose }: { part: Part; way: Pay; on
     <label>Forma<select value={forma} onChange={(e) => setForma(e.target.value as Pay)}>{Object.entries(PAY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
     <label>Número da nota fiscal (se já tiver)<input value={nota} maxLength={60} onChange={(e) => setNota(e.target.value)} /></label>
     {error && <p className="warn" role="alert">{error}</p>}
-    <div className="row"><button className="primary" disabled={busy || !day} onClick={() => act(async () => { const v = emReais(valor); if (!Number.isFinite(v) || v < 0) throw new Error('Valor inválido. Exemplo: 3.995,00.'); await rpc('parcela_pagar', { p_id: p.id, p_em: day, p_valor: v, p_forma: forma, p_nota: nota }); onClose(); })}>Registrar</button><button disabled={busy} onClick={onClose}>Cancelar</button></div>
+    <div className="row"><button className="primary" disabled={busy || !day} onClick={() => act(async () => { const v = emReais(valor); if (!Number.isFinite(v) || v < 0) throw new Error('Valor inválido. Exemplo: 500,00.'); await rpc('parcela_pagar', { p_id: p.id, p_em: day, p_valor: v, p_forma: forma, p_nota: nota }); onClose(); })}>Registrar</button><button disabled={busy} onClick={onClose}>Cancelar</button></div>
   </Modal>;
 }
