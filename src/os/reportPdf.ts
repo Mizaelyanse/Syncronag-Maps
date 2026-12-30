@@ -14,6 +14,12 @@ const HEAD = ['Data', 'OS', 'Talhão ou lugar', 'Serviço', 'Funcionário', 'Má
 const row = (r: Report, o: Order) => [dates(o), o.numero, r.placeOf(o), o.tipo, teamOf(o).join(', '), gear(o), span(hours(o)), o.hor_inicial === null ? '' : `${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)}`, fuel(o) ? litres(fuel(o)) : '', o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}`).join('; '), o.observacao];
 export const reportFile = (r: Report, end: string) => `relatorio-os-${r.company}-${new Date().toLocaleDateString('sv')}.${end}`;
 
+/** Serviços que mudaram de dia, do que mais atrasa para o que menos, com os motivos. */
+export function delays(orders: Order[]): { name: string; n: number; why: string }[] {
+  const by = new Map<string, string[]>();
+  for (const o of orders) for (const m of o.mudancas ?? []) by.set(o.tipo, [...(by.get(o.tipo) ?? []), m.motivo ?? 'sem motivo']);
+  return [...by].map(([name, l]) => ({ name, n: l.length, why: [...new Set(l)].map((w) => ({ w, n: l.filter((x) => x === w).length })).sort((a, b) => b.n - a.n).map((x) => `${x.w} ${x.n}`).join(', ') })).sort((a, b) => b.n - a.n);
+}
 /** Pede a chave ao servidor, monta o PDF e grava a impressão digital do arquivo pronto. */
 export async function sealedReport(r: Report): Promise<{ bytes: Uint8Array; code: string }> {
   const { data, error } = await cloud!.rpc('relatorio_emitir', { p_ids: r.orders.map((o) => o.id), p_filtros: r.filters.join('. '), p_custos: r.costs });
@@ -80,6 +86,14 @@ export async function reportPdf(r: Report, seal: Seal): Promise<Uint8Array> {
     say('Resumo por talhão ou lugar', M, y, 12, true);
     autoTable(doc, { startY: y + 3, margin: { left: M, right: M, bottom: 16 }, theme: 'grid',  styles, headStyles: head, head: [['Talhão ou lugar', 'Ordens', 'Horas', 'Diesel', ...(r.costs ? ['Custo'] : [])].map(clean)],
       body: places.map((p) => [p.name, String(p.of.length), span(p.of.reduce((n, o) => n + hours(o), 0)), litres(p.of.reduce((n, o) => n + fuel(o), 0)), ...(r.costs ? [money(sumCosts(p.of).total)] : [])].map(clean)) });
+  }
+  // o que mais mudou de dia, e por quê
+  const late = delays(r.orders);
+  if (late.length) {
+    let y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
+    if (y > 258) { doc.addPage(); y = 18; }
+    say('O que mais atrasou, e por quê', M, y, 12, true);
+    autoTable(doc, { startY: y + 3, margin: { left: M, right: M, bottom: 16 }, theme: 'grid', styles, headStyles: head, head: [['Serviço', 'Mudanças de dia', 'Motivos']].map((l) => l.map(clean)), body: late.map((x) => [x.name, String(x.n), x.why].map(clean)) });
   }
   // como conferir, no fim do documento
   let end = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;

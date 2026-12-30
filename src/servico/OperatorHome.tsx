@@ -7,6 +7,7 @@ import { LevelTag } from '../os/Level';
 import { firsts, today, type Order } from '../os/store';
 import { Icon } from '../Icon';
 import { TaskOrder } from './TaskOrder';
+import { REASONS, SITUATION, situationOf, unanswered } from './situation';
 import { covers, handsOn, titleOf, pct, type Service, type Working } from './store';
 import { useDrag, useSheetTop } from '../phone/sheet';
 import './operator.css';
@@ -16,20 +17,24 @@ const When = ({ s }: { s: Service }) => <i className="when">{s.dia === today() ?
 /** A pasta com a ordem de serviço: trator, implemento, produtos e tudo que o Escritório preencheu. */
 const Folder = ({ s, onClick }: { s: Service; onClick: () => void }) => <button type="button" className="os-folder" aria-label={`Abrir a OS: ${titleOf(s)}`} onClick={onClick}><Icon name="file" />OS</button>;
 const dayName = (d: string) => { const now = today(), t = new Date(`${d}T12:00`), week = t.toLocaleDateString('pt-BR', { weekday: 'long' }), date = `${d.slice(8)}/${d.slice(5, 7)}`; return d < now ? 'Ficou para trás' : d === now ? `Hoje, ${week}` : `${week[0].toUpperCase()}${week.slice(1)}, ${date}`; };
-/** Braçal, já pedido para finalizar. */
-const over = (s: Service) => !!s.bracal && s.feito >= 100;
+/** Já disse que terminou: falta o Escritório conferir. */
+const over = (s: Service) => situationOf(s) === 'conferir';
 
 /** No celular o mapa abre limpo, e a lista vem pelo ícone. No computador ela fica ao lado. */
 const rest = () => (matchMedia(COMPACT).matches ? 'off' : 'mid');
 /** A tela de quem trabalha no campo: o mapa no meio, os serviços em uma folha que sobe e desce, e o menu embaixo. */
-export function OperatorHome({ on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onMark, onOut, onHerd, onAccount, onWhole, onRoute }: {
+export function OperatorHome({ on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onSay, onMark, onOut, onHerd, onAccount, onWhole, onRoute }: {
   /** Com o Acompanhamento ativo. */ on: boolean; list: Service[]; fields: Field[]; crops: Crop[]; working: Working | null; selected: string | null; me: string; /** Serviço aberto. */ task: string | null; /** Como se chama o lançamento de tonel. Vazio quando não há nenhum liberado. */ out: string;
   /** A ordem que mandou o serviço. */ orderOf: (s: Service) => Order | undefined; /** Abre o serviço, e leva o mapa até o talhão. */ onPick: (s: Service | null) => void; /** Braçal: começa, para, pede para finalizar ou desiste do pedido. */ onMark: (s: Service, what: 'inicio' | 'pausa' | 'fim' | 'desiste') => void;
-  onStart: (s: Service) => void; onStop: () => void; onOut: () => void; onHerd?: () => void; onAccount: () => void; /** Enquadra a fazenda. */ onWhole: () => void; /** Leva pelo trajeto da fazenda. Sem trajeto, abre o Google Maps. */ onRoute?: (campo: string) => void;
+  onStart: (s: Service) => void; onStop: () => void; /** Ao parar: terminou, ou continua depois, e por quê. */ onSay: (s: Service, done: boolean, why?: string | null) => void; onOut: () => void; onHerd?: () => void; onAccount: () => void; /** Enquadra a fazenda. */ onWhole: () => void; /** Leva pelo trajeto da fazenda. Sem trajeto, abre o Google Maps. */ onRoute?: (campo: string) => void;
 }) {
   const [size, setSize] = useState<'off' | 'mid' | 'high'>(rest), [shut, setShut] = useState<Record<string, boolean>>({}), [asking, setAsking] = useState<Service | null>(null), /** Pasta aberta. */ [reading, setReading] = useState<Service | null>(null);
   /** Trabalhando: a parte em que ele para. */
   const [open, setOpen] = useState(false);
+  /** Continua depois: por quê? `running` é o que está pintando agora. */
+  const [later, setLater] = useState<{ s: Service; running: boolean } | null>(null);
+  /** Perguntas do dia anterior que ele deixou para responder depois, só nesta abertura. */
+  const [skipped, setSkipped] = useState<string[]>([]);
   const running = working?.service.id;
   useEffect(() => { setOpen(false); setSize(rest()); }, [running]);
   useEffect(() => { if (task || (selected && list.filter((s) => s.campo === selected).length > 1)) setSize('mid'); }, [task, selected]);
@@ -55,7 +60,7 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
       <div className="op-one"><Folder s={s} onClick={() => setReading(s)} /><div><h2>{titleOf(s)}</h2><p>{where(s)}, <When s={s} /></p></div>{covers(s) && <strong>{pct(working.percent)}</strong>}</div>
       {bar}{line}
       {s.recado && <p className="op-note"><b>Recado para você</b>{s.recado}</p>}
-      <div className="op-acts"><button className="halt" onClick={() => { setOpen(false); onStop(); }}>Parar serviço</button></div>
+      <div className="op-acts two"><button className="done" onClick={() => { setOpen(false); onStop(); onSay(s, true); }}><Icon name="check" />Terminei</button><button className="halt" onClick={() => setLater({ s, running: true })}>Continuo depois</button></div>
       <div className="op-links"><button onClick={() => setOpen(false)}>Continuar trabalhando</button></div>
     </div> : <div {...drag(() => setOpen(true), () => {})}>
       {handle('Abrir o serviço', () => setOpen(true))}
@@ -76,11 +81,13 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
         {one.feito > 0 && covers(one) && <><i className="op-bar"><u style={{ width: `${one.feito}%` }} /></i><p className="op-with">{pct(one.feito)} feito</p></>}
         {one.devolvido && !over(one) && <p className="op-note sent-back"><b>O Escritório devolveu</b>{one.devolvido}</p>}
         {one.recado && <p className="op-note"><b>Recado para você</b>{one.recado}</p>}
-        {over(one) ? <div className="op-acts"><p className="op-state">Pedido enviado. Falta o Escritório conferir e fechar.</p><button onClick={() => onMark(one, 'desiste')}>Cancelar pedido</button></div>
-          : one.bracal && handsOn(one).length > 0 && <p className="op-say live" role="status">{mine(one) ? 'Você está fazendo este serviço. Quando terminar, toque em Finalizar.' : `${firsts(handsOn(one).map((x) => x.nome))} já começou.`}</p>}
+        {over(one) ? <div className="op-acts"><p className="op-state">Aguardando conferência. O Escritório confere e finaliza.</p><button onClick={() => (one.bracal ? onMark(one, 'desiste') : onSay(one, false))}>Ainda não terminei</button></div>
+          : one.bracal && handsOn(one).length > 0 && <p className="op-say live" role="status">{mine(one) ? 'Você está fazendo este serviço. Quando terminar, toque em Terminei.' : `${firsts(handsOn(one).map((x) => x.nome))} já começou.`}</p>}
+        {!over(one) && situationOf(one) === 'parado' && <p className="op-with">Parado{one.parou_motivo ? `: ${one.parou_motivo.toLowerCase()}` : ''}</p>}
         <div className="op-links">
           {at && (onRoute ? <button onClick={() => onRoute(one.campo)}>Como chegar</button> : <a href={`https://www.google.com/maps/dir/?api=1&destination=${at[1].toFixed(6)},${at[0].toFixed(6)}`} target="_blank" rel="noreferrer">Como chegar</a>)}
-          {one.bracal && !over(one) && (mine(one) ? <button onClick={() => onMark(one, 'pausa')}>Parar</button> : <button onClick={() => setAsking(one)}>Já terminei</button>)}
+          {one.bracal && !over(one) && (mine(one) ? <button onClick={() => setLater({ s: one, running: false })}>Continuo depois</button> : <button onClick={() => setAsking(one)}>Já terminei</button>)}
+          {!one.bracal && !over(one) && one.inicio_em && <button onClick={() => onSay(one, true)}>Já terminei</button>}
           <button className="back" onClick={back}>Voltar para a lista</button>
         </div>
         {!one.bracal && <p className="op-seen">Enquanto você trabalha, a administração vê onde você está. Ao parar, deixa de ver.</p>}
@@ -106,22 +113,24 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
               <Folder s={s} onClick={() => setReading(s)} />
               <button className="job" onClick={() => onPick(s)}>
                 <span className="what"><b>{titleOf(s)} <When s={s} /></b><span>{where(s)}{mates(s) && `, com ${mates(s)}`}</span>{s.devolvido && !over(s) ? <small className="returned">Devolvido pelo Escritório</small> : s.recado && <small>Tem recado</small>}</span>
-                {over(s) ? <em>Pedido enviado</em> : mine(s) ? <em>Fazendo</em> : s.feito > 0 && covers(s) ? <em>{pct(s.feito)}</em> : null}
+                {situationOf(s) === 'esperando' ? null : <em className="situa" style={{ color: SITUATION[situationOf(s)].color }}>{over(s) ? 'Aguardando conferência' : SITUATION[situationOf(s)].name}{!over(s) && !s.bracal && covers(s) && s.feito > 0 && `, ${pct(s.feito)}`}</em>}
                 {s.prioridade && <LevelTag n={s.prioridade} />}
               </button>
             </li>))}</ul>}
         </div>); })}</div>}
     </>;
   }
+  /** Ficou aberto de ontem, e ele não disse se terminou. */
+  const old = working ? undefined : list.find((s) => !skipped.includes(s.id) && unanswered(s, me, today()));
   const map = () => { if (working) setOpen(false); else close(); onWhole(); };
   const services = () => { if (working) return setOpen(true); onPick(null); setSize('high'); };
   /** Um botão só: leva ao próximo serviço, começa o que está aberto, e depois para ou finaliza. */
   const now = one && !over(one) ? one : null, came = useRef(0);
   const ball = working ? { icon: open ? 'close' : 'stop', label: open ? 'Fechar' : 'Parar', cls: open ? '' : ' stop', run: () => setOpen(!open) } as const
-    : now && mine(now) ? { icon: 'check', label: 'Finalizar', cls: ' go', run: () => setAsking(now) } as const
+    : now && mine(now) ? { icon: 'check', label: 'Terminei', cls: ' go', run: () => setAsking(now) } as const
     // dois toques seguidos no próximo serviço não podem começar sem querer
-    : now ? { icon: 'play', label: now.feito && !now.bracal ? 'Continuar' : 'Iniciar', cls: ' go start', run: () => { if (Date.now() - came.current < 600) return; if (now.bracal) onMark(now, 'inicio'); else onStart(now); } } as const
-    : next ? { icon: mine(next) ? 'check' : 'play', label: mine(next) ? 'Fazendo' : 'Próximo', cls: '', run: () => { came.current = Date.now(); onPick(next); } } as const
+    : now ? { icon: 'play', label: situationOf(now) === 'parado' ? 'Continuar' : 'Iniciar', cls: ' go start', run: () => { if (Date.now() - came.current < 600) return; if (now.bracal) onMark(now, 'inicio'); else onStart(now); } } as const
+    : next ? { icon: mine(next) ? 'check' : 'play', label: mine(next) ? 'Abrir' : 'Próximo', cls: '', run: () => { came.current = Date.now(); onPick(next); } } as const
     : { icon: 'play', label: 'Próximo', cls: '', run: () => setSize('mid') } as const;
   const inList = !!(working ? open : one || size === 'high');
   return (
@@ -137,12 +146,25 @@ export function OperatorHome({ on, list, fields, crops, working, selected, me, t
         <button className="op-me" onClick={onAccount}><Icon name="user" />Conta</button>
       </nav>
       {reading && <TaskOrder s={list.find((x) => x.id === reading.id) ?? reading} order={orderOf(reading)} where={where(reading)} crop={crops.find((c) => c.id === reading.cultura)?.name} onClose={() => setReading(null)} />}
+      {later && <Later title={`${titleOf(later.s)}, ${where(later.s).replace(/^Talhão/, 'talhão')}`} onPick={(why) => { setLater(null); setOpen(false); if (later.running) onStop(); else if (later.s.bracal) onMark(later.s, 'pausa'); onSay(later.s, false, why); }} onClose={() => setLater(null)} />}
+      {old && !asking && !later && !reading && (
+        <Modal title="Terminou?" onClose={() => setSkipped([...skipped, old.id])}>
+          <p>{dayAgo(old)} você começou <b>{titleOf(old)}, {where(old).replace(/^Talhão/, 'talhão')}</b>{covers(old) && !old.bracal && old.feito > 0 && `, com ${pct(old.feito)} feito`}.</p>
+          <div className="choices"><button className="primary" onClick={() => (old.bracal ? onMark(old, 'fim') : onSay(old, true))}>Sim, terminei</button><button onClick={() => setLater({ s: old, running: false })}>Não terminei</button></div>
+        </Modal>
+      )}
       {asking && (
-        <Modal title="Pedir para finalizar?" onClose={() => setAsking(null)}>
-          <p>{titleOf(asking)}, {asking.local ?? `talhão ${number(asking)}`}. O Escritório recebe o aviso, confere o serviço e fecha a ordem.</p>
+        <Modal title="Terminou?" onClose={() => setAsking(null)}>
+          <p>{titleOf(asking)}, {asking.local ?? `talhão ${number(asking)}`}. O Escritório recebe o aviso, confere o serviço e finaliza.</p>
           <div className="row"><button className="primary" onClick={() => { onMark(asking, 'fim'); setAsking(null); }}>Sim, terminei</button><button onClick={() => setAsking(null)}>Ainda não</button></div>
         </Modal>
       )}
     </div>
   );
+}
+
+const dayAgo = (s: Service) => { const d = new Date(Date.parse(s.mudou_em) - 3 * 36e5).toISOString().slice(0, 10), y = new Date(Date.parse(`${today()}T12:00`) - 864e5).toISOString().slice(0, 10); return d === y ? 'Ontem' : `No dia ${d.slice(8)}/${d.slice(5, 7)}`; };
+/** Por que fica para depois. Um toque só, e dá para não dizer. */
+function Later({ title, onPick, onClose }: { title: string; onPick: (why: string | null) => void; onClose: () => void }) {
+  return <Modal title="Por que não terminou?" onClose={onClose}><p>{title}. O serviço continua na sua lista, com o que já foi feito.</p><div className="choices reasons">{REASONS.map((x) => <button key={x} onClick={() => onPick(x)}>{x}</button>)}<button onClick={() => onPick(null)}>Outro motivo</button></div><div className="row"><button onClick={onClose}>Voltar</button></div></Modal>;
 }

@@ -260,6 +260,33 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
         await p.context().close();
       }
     },
+    conferir: async () => {
+      const day = (n) => new Date(Date.now() + n * 864e5 - 3 * 36e5).toISOString().slice(0, 10), base = orders.at(-1), mk = (k, tipo, campo, data, x = {}) => ({ ...base, id: uid(60 + k), numero: `2463${10 + k}`, tipo, campo, data, prioridade: (k % 3) + 1, ...x });
+      const list = [mk(0, 'Gradagem', 't1', day(-1)), mk(1, 'Pulverização', 't2', day(1), { mudancas: [{ de: day(-1), para: day(0), motivo: 'Chuva', por: 'M', em: 'a' }, { de: day(0), para: day(1), motivo: 'Quebrou', por: 'M', em: 'b' }, { de: day(0), para: day(1), motivo: 'Chuva', por: 'M', em: 'c' }] }), mk(2, 'Roçada', 't3', day(0))];
+      const work = [{ ...services[0], id: uid(80), campo: 't1', nome: 'Gradagem', status: 'parado', feito: 92, terminou_em: new Date(Date.now() - 36e5).toISOString(), terminou_por: 'João Reis', ordem: uid(60), fim_em: null }, { ...services[0], id: uid(81), campo: 't2', nome: 'Pulverização', status: 'parado', feito: 40, parou_motivo: 'Chuva', ordem: uid(61), fim_em: null }, { ...services[0], id: uid(82), campo: 't3', nome: 'Roçada', status: 'andando', feito: 12, ordem: uid(62), fim_em: null, mudou_em: now }];
+      const extra = { route: (at, q, u) => (at === 'ordens' ? [...list, ...orders.slice(0, 5)] : at === 'servicos' && !/contorno/.test(u.search) ? work : at === 'rpc/ordem_passar' ? '246310' : undefined) }, p = await open('editor', { extra });
+      await menu(p, 'Registro de OS');
+      const body = () => text(p, 'dialog[open]');
+      await p.locator('.os-asked.ready').waitFor();
+      check('conferir: quem terminou vem no alto, com os três caminhos', /1 serviço para conferir/.test(await body()) && (await p.locator('.os-asked.ready button').count()) === 3 && /João Reis terminou/.test(await body()), await text(p, '.os-asked.ready'));
+      const cells = await text(p, '.os-sheet tbody');
+      check('as mesmas palavras na tabela', /Aguardando conferência/.test(cells) && /Parado\s*40%, chuva, mudou de dia 3 vezes/.test(cells) && /Em andamento\s*12%/.test(cells), cells);
+      await p.foto('registro');
+      await p.locator('.os-asked.ready button', { hasText: 'Passar para outra data' }).click();
+      await p.locator('dialog[open] .chips button', { hasText: 'Quebrou' }).click();
+      await p.foto('passar');
+      await p.locator('dialog[open] button.primary', { hasText: /^Passar$/ }).click();
+      await sleep(600);
+      const sent = p.db.calls.find((c) => c.at === 'rpc/ordem_passar')?.body;
+      check('passar manda o dia e o motivo', sent?.p_dia === day(1) && sent.p_motivo === 'Quebrou' && sent.p_id === uid(60), JSON.stringify(sent));
+      await p.locator('.tabs button', { hasText: 'Cronograma' }).click();
+      check('a semana mostra de onde veio e para onde foi', /passou para/.test(await body()) || new Date().getDay() === 1, (await body()).slice(0, 600));
+      await p.foto('semana');
+      await p.locator('.week .job', { hasText: 'Pulverização' }).first().click();
+      await p.locator('.os-form').waitFor();
+      check('serviço começado: dá para corrigir, e a pintura continua', /já começou, com 40% feito/.test(await body()) && /Largura de trabalho/.test(await body()));
+      await p.foto('corrigir');
+    },
     clara: async () => {
       const p = await open('editor'), lum = (q) => p.evaluate((q) => { const c = getComputedStyle(document.querySelector(q)).backgroundColor.match(/\d+/g).map(Number); return (c[0] + c[1] + c[2]) / 3; }, q);
       check('escura: barras escuras', (await lum('header')) < 80 && (await lum('.tools')) < 80);

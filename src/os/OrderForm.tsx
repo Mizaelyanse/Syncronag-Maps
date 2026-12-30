@@ -9,7 +9,7 @@ import type { Data } from '../types';
 import { cloud } from '../cloud';
 import { tellOperators } from '../servico/alerts';
 import { KindArt } from '../servico/Kinds';
-import { HAND_COLOR, kindOf, useOperators, type Service } from '../servico/store';
+import { HAND_COLOR, kindOf, pct, remeasure, useOperators, type Service } from '../servico/store';
 import { plantingAt } from '../planting';
 import { Flags, useFuel } from './Fuel';
 import { LevelPick } from './Level';
@@ -57,7 +57,9 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
   const stock = (i: string) => (setup.items.find((x) => x.id === i)?.saldo ?? 0) + (back.get(i) ?? 0);
 
   // pintura do talhão, no fim da ordem
-  const group = SERVICES.find((g) => g.list.includes(v.tipo)), kind = hand ? (v.tipo ? 'outro' : undefined) : kindOfService(v.tipo), /** Com o Acompanhamento ativo, toda ordem aberta vai para o operador. Depois que ele começa, a pintura não muda mais. */ program = painting && stage === 'aberta' && !!kind && (!linked || linked.status === 'programado');
+  /** O operador já começou: troca-se a pessoa, a largura, o dia e o recado, e a pintura continua. Talhão e serviço não mudam. */
+  const begun = !!linked && !hand && linked.status !== 'programado' && linked.status !== 'feito';
+  const group = SERVICES.find((g) => g.list.includes(v.tipo)), kind = hand ? (v.tipo ? 'outro' : undefined) : kindOfService(v.tipo), /** Com o Acompanhamento ativo, toda ordem aberta vai para o operador. Depois que ele começa, a pintura não muda mais. */ program = painting && stage === 'aberta' && !!kind && (!linked || linked.status === 'programado' || begun);
   const list = useOperators(painting), operators = list ?? [], tool = tools.find((t) => t.id === v.implemento);
   const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   /** Com que usuário de operador este funcionário entra. Sem vínculo, vale o nome igual. */
@@ -116,14 +118,15 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
   function save(sending: boolean) {
     act(async () => {
       for (const c of crew) if (c.fresh) check((await cloud!.from('ordens_funcionarios').upsert({ id: newId(c.key), nome: c.fresh.nome, cargo: 'Operador', usuario: c.fresh.id }, { ignoreDuplicates: true })).error);
+      const wide = parseNum(largura), again = begun && linked && wide !== null && wide !== linked.largura && kind !== 'outro' ? await remeasure(linked, wide) : null;
       const ids = crew.map((c) => (c.fresh ? newId(c.key) : c.key));
-      const { data: numero, error } = await cloud!.rpc(program ? 'ordem_programar' : 'ordem_salvar', { p_id: id, p_editar: !!edit, ...(program && { p_servico: { id: paintId, tipo: kind, largura: parseNum(largura), operador: crew[0].operator!.id, equipe: hand ? crew.map((c) => c.operator!.id) : [], recado: paint.recado.trim() || null, cultura: kind === 'plantio' ? cultura : null }, p_enviar: sending }), p: {
+      const { data: numero, error } = await cloud!.rpc(program ? 'ordem_programar' : 'ordem_salvar', { p_id: id, p_editar: !!edit, ...(program && { p_servico: { id: paintId, tipo: kind, largura: parseNum(largura), operador: crew[0].operator!.id, equipe: hand ? crew.map((c) => c.operator!.id) : [], recado: paint.recado.trim() || null, cultura: kind === 'plantio' ? cultura : null, ...(again !== null && { feito: again }) }, p_enviar: sending }), p: {
         campo: v.campo, safra: data.seasonId, tipo: v.tipo, data: v.data, ...(stage === 'antiga' ? { inicio: v.inicio, fim: v.fim } : { etapa: stage }), ...(stage === 'fechada' && { data_final: v.final, horas: parseNum(v.horas) }), area: hand ? null : area, funcionario: ids[0], equipe: ids.slice(1), bracal: hand || null, prioridade: level, local: place?.name ?? null, maquina: (!hand && v.maquina) || null, implemento: (!hand && v.implemento) || null,
         hor_inicial: engine ? h1 : null, hor_final: engine && stage !== 'aberta' ? h2 : null, ...fuel.send,
         observacao: v.observacao.trim(), produtos: lines.map((l) => ({ item: l.item, quantidade: parseNum(l.total) })),
       } });
       check(error);
-      if (program && sending) tellOperators([paintId]);
+      if (program && sending) tellOperators([begun ? linked!.id : paintId]);
       await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program && sending ? ` e enviada para ${goesTo}` : ''}.`, program ? { sent: sending, numero, to: goesTo!, dia: v.data, folder: place } : undefined);
     });
   }
@@ -137,9 +140,9 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
       {stage === 'aberta' && <div className="os-style" role="group" aria-label="Tipo de serviço">{([[false, 'Mecanizado', 'Com máquina'], [true, 'Braçal', 'Sem máquina, uma ou mais pessoas']] as const).map(([h, name, hint]) => <button type="button" key={name} aria-pressed={hand === h} disabled={!!linked && linked.status !== 'programado'} onClick={() => { if (hand === h) return; setHand(h); set({ tipo: '', ...(v.campo === LOCAL && { campo: '' }) }); setTeam(v.funcionario ? [v.funcionario] : team); }}><KindArt kind="preparo" hand={h} color={h ? HAND_COLOR : kindOf('preparo').color} /><b>{name}</b><small>{hint}</small></button>)}</div>}
       <fieldset><legend>Serviço</legend>
         {outside ? <PlacePick value={v.local} folders={folders} ideas={[...spots, ...data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)]} onChange={(local) => set({ local })} />
-          : <label>Talhão<FieldSelect data={data} value={v.campo} label="Talhão" onChange={(campo) => set({ campo, area: haOf(campo) })} /></label>}
+          : <label>Talhão<FieldSelect data={data} value={v.campo} label="Talhão" onChange={(campo) => { if (!begun) set({ campo, area: haOf(campo) }); }} /></label>}
         {hand && stage === 'aberta' && <button type="button" className="os-link" onClick={() => set({ campo: outside ? '' : LOCAL })}>{outside ? 'É em um talhão' : 'Outro lugar, fora dos talhões'}</button>}
-        {hand ? <div className="os-wide"><span className="os-label">Serviço</span><div className="os-hand">{[...HAND, ...(v.tipo && !HAND.includes(v.tipo) ? [v.tipo] : [])].map((x) => <button type="button" key={x} aria-pressed={v.tipo === x} onClick={() => set({ tipo: x })}>{x}</button>)}</div></div> : <div className="os-wide"><span className="os-label">Serviço</span><div className="sv-kinds os-kinds">{SERVICES.map((g) => <button type="button" key={g.kind} aria-pressed={group === g} onClick={() => { if (group !== g) set({ tipo: g.list[0] }); }}><KindArt kind={g.kind} color={g.kind === 'outro' ? '#6b7280' : kindOf(g.kind).color} /><b>{g.name}</b></button>)}</div></div>}
+        {hand ? <div className="os-wide"><span className="os-label">Serviço</span><div className="os-hand">{[...HAND, ...(v.tipo && !HAND.includes(v.tipo) ? [v.tipo] : [])].map((x) => <button type="button" key={x} aria-pressed={v.tipo === x} onClick={() => set({ tipo: x })}>{x}</button>)}</div></div> : <div className="os-wide"><span className="os-label">Serviço</span><div className="sv-kinds os-kinds">{SERVICES.map((g) => <button type="button" key={g.kind} aria-pressed={group === g} disabled={begun && group !== g} onClick={() => { if (group !== g) set({ tipo: g.list[0] }); }}><KindArt kind={g.kind} color={g.kind === 'outro' ? '#6b7280' : kindOf(g.kind).color} /><b>{g.name}</b></button>)}</div></div>}
         {!hand && group && group.list.length > 1 && <label>Qual, exatamente<select {...text('tipo')}>{group.list.map((x) => <option key={x}>{x}</option>)}</select></label>}
         <label>{stage === 'antiga' ? 'Data' : 'Data de início'}<input type="date" max={stage === 'aberta' ? ahead(60) : today()} {...text('data')} /></label>
         {stage === 'fechada' && <label>Data final<input type="date" min={v.data} max={today()} {...text('final')} /></label>}
@@ -187,6 +190,7 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
       </fieldset> : v.tipo && <button type="button" className="os-link" onClick={() => setLines([{ item: '', total: '' }])}>Usou algum produto do estoque?</button>}
       <label>{v.tipo === 'Outro serviço' ? 'Qual é o serviço' : program ? 'Observação da ordem (opcional, o operador não vê)' : 'Observação (opcional)'}<textarea rows={2} maxLength={1000} {...text('observacao')} /></label>
       {linked && !program && stage === 'aberta' && <p className="os-note">{goesTo ?? 'O operador'} já começou este serviço. A correção vale para a ordem, e o que ele está fazendo não muda.</p>}
+      {begun && <p className="os-note">Este serviço já começou, com {pct(linked!.feito)} feito. Dá para trocar o operador, a largura, o dia e o recado. A pintura continua. O talhão e o tipo de serviço não mudam.</p>}
       {program && <fieldset className="os-paint on"><legend>No celular do operador</legend>
         <label className="os-wide">Recado para {goesTo ?? 'o operador'} ler antes de iniciar (opcional)<textarea id="recado" rows={3} maxLength={300} value={paint.recado} placeholder="Passe a trincha no meio, como combinamos hoje cedo." onChange={(e) => setPaint({ ...paint, recado: e.target.value })} /></label>
         {!hand && kind !== 'outro' && <label>Largura de trabalho (m)<input inputMode="decimal" maxLength={5} value={largura} onChange={(e) => setPaint({ ...paint, largura: e.target.value })} /></label>}
@@ -197,7 +201,7 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
       <Flags list={flagged} />
       {tried && wrong && <p className="warn" role="alert">{wrong}</p>}
       {error && <p className="warn" role="alert">{error}</p>}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : planning ? 'Guardar no cronograma' : program || (painting && !edit) ? `Enviar agora para ${goesTo ?? 'o operador'}` : edit ? 'Salvar correção' : 'Registrar ordem'}</button>{(program || (painting && !edit)) && !linked && <button type="button" disabled={busy} onClick={() => send(planning)}>{planning ? 'Enviar agora' : 'Guardar no cronograma'}</button>}<button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>{edit && <span className="solo-soft">Lançada para {br(edit.data)}</span>}</div>
+      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : planning ? 'Guardar no cronograma' : begun ? 'Salvar correção' : program || (painting && !edit) ? `Enviar agora para ${goesTo ?? 'o operador'}` : edit ? 'Salvar correção' : 'Registrar ordem'}</button>{(program || (painting && !edit)) && !linked && <button type="button" disabled={busy} onClick={() => send(planning)}>{planning ? 'Enviar agora' : 'Guardar no cronograma'}</button>}<button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>{edit && <span className="solo-soft">Lançada para {br(edit.data)}</span>}</div>
       {asking && <Confirm title="Gravar mesmo assim?" text={`Esta ordem ficará sinalizada na auditoria, com o seu nome e a hora. ${flagged.join(' ')} Se foi engano, volte e corrija.`} ok="Gravar e sinalizar" onYes={() => save(!planning)} onClose={() => setAsking(false)} />}
     </form>
   );

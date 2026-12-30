@@ -351,6 +351,9 @@ async function main() {
     check('serviço: todos veem a pintura, só ADM e Escritório veem a posição', (await ve(vis, 'servicos_pintura')) === 1 && (await ve(ed, 'servicos_posicao')) === 1 && (await ve(tec, 'servicos_posicao')) === 0 && (await ve(admB, 'servicos')) === 0);
     await anda(tec, 'parado');
     check('serviço: parar tira a posição', (await ve(adm, 'servicos_posicao')) === 0);
+    const diz = (t, sim, motivo = null) => rpc('servico_dizer', t, { p_id: sv, p_terminou: sim, p_motivo: motivo }), pe = async () => (await req(`/rest/v1/servicos?select=status,feito,terminou_em,parou_motivo,devolvido&id=eq.${sv}`, { t: ed })).j[0];
+    check('parado não é terminado: "continuo depois" guarda o motivo', (await diz(vis, true)).s >= 400 && (await diz(admB, true)).j === 'sumiu' && (await diz(tec, false, 'Chuva')).j === 'ok' && (await pe()).parou_motivo === 'Chuva' && (await pe()).terminou_em === null);
+    check('"terminei" espera conferência, e o Escritório devolve com a pintura', (await diz(tec, true)).j === 'ok' && !!(await pe()).terminou_em && (await rpc('servico_devolver', tec, { p_id: sv, p_motivo: 'x' })).s >= 400 && (await rpc('servico_devolver', ed, { p_id: sv, p_motivo: 'Falta a beira' })).s < 300 && (await pe()).terminou_em === null && (await pe()).feito === 10 && (await pe()).devolvido === 'Falta a beira', JSON.stringify(await pe()));
     // a pintura nunca some: cada celular na sua folha, serviço excluído volta, e a chave do aparelho entrega sem conta
     const folha = [1, 2, 3].map(() => crypto.randomUUID()), chave = randomBytes(32).toString('hex'), manda = (t, i, p) => rpc('servico_enviar', t, { p_id: sv, p_pintura: p, p_feito: 12, p_estado: 'andando', p_folha: folha[i] });
     const folhas = async () => (await req(`/rest/v1/servicos_pintura?select=pintura&servico=eq.${sv}`, { t: ed })).j.map((x) => x.pintura).sort().join();
@@ -410,6 +413,8 @@ async function main() {
   const os9 = crypto.randomUUID(), fecha = (t, p) => call(t, 'ordem_fechar', { p_id: os9, p }), dia = new Date().toISOString().slice(0, 10), ver = async () => (await req(`/rest/v1/ordens?select=aberta,horas,data_final&id=eq.${os9}`, { t: adm })).j[0];
   await lanca(ed, os9, { etapa: 'aberta', tipo: 'Gradagem', produtos: [], maquina: null, hor_inicial: null, hor_final: null });
   check('OS em duas etapas: abre sem horas', (await ver())?.aberta === true && (await ver()).horas === null, await ver());
+  const amanha = new Date(Date.now() + 864e5).toISOString().slice(0, 10), passa = (t, d, m = null) => call(t, 'ordem_passar', { p_id: os9, p_dia: d, p_motivo: m }), quando = async () => (await req(`/rest/v1/ordens?select=data,mudancas,numero&id=eq.${os9}`, { t: adm })).j[0], era = await quando();
+  check('OS passa de dia inteira, com o motivo', (await passa(tec, amanha)).s >= 400 && (await passa(edB, amanha)).s >= 400 && (await passa(ed, '2020-01-01')).s >= 400 && (await passa(ed, amanha, 'Chuva')).s < 300 && (await quando()).data === amanha && (await quando()).numero === era.numero && (await quando()).mudancas[0].motivo === 'Chuva' && (await quando()).mudancas[0].de === era.data, JSON.stringify(await quando()));
   check('OS em duas etapas: não fecha sem horas nem no futuro', /OS_HORAS/.test((await fecha(adm, { data_final: dia })).j.message) && /OS_FINAL/.test((await fecha(adm, { data_final: '2099-01-01', horas: 3 })).j.message));
   await fecha(ed, { data_final: dia, horas: 3 });
   check('OS em duas etapas: fecha com data e horas', (await ver()).aberta === false && +(await ver()).horas === 3 && (await ver()).data_final === dia, await ver());

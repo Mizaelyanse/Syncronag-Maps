@@ -15,10 +15,11 @@ import { pct } from './paint';
 export { pct };
 import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write as writePaint, type Paint } from './stroke';
 import { keepSafe, missed, nativeField, painted, readSafe, record, stayAwake } from './phone';
+import { SITUATION, situationOf } from './situation';
 import { BLUR, newRun, settle, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita' | 'outro';
-export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Escritório escreveu para o operador. */ recado?: string | null; /** Braçal: sem GPS e sem acompanhamento. A pessoa pede para finalizar, e o Escritório fecha. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; /** Braçal: quem disse que começou. Só vale em andamento. */ fazendo?: { id: string; nome: string }[] | null; /** Braçal: quem pediu para finalizar. */ pediu?: string | null; /** Braçal: por que o Escritório devolveu. */ devolvido?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string };
+export type Service = { id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Escritório escreveu para o operador. */ recado?: string | null; /** Braçal: sem GPS e sem acompanhamento. A pessoa pede para finalizar, e o Escritório fecha. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; /** Braçal: quem disse que começou. Só vale em andamento. */ fazendo?: { id: string; nome: string }[] | null; /** Braçal: quem pediu para finalizar. */ pediu?: string | null; /** Braçal: por que o Escritório devolveu. */ devolvido?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string; /** Quando a pessoa disse que terminou. Vazio em um parado: continua depois. */ terminou_em?: string | null; terminou_por?: string | null; /** Por que ficou para depois. */ parou_motivo?: string | null; /** Braçal: a primeira vez que alguém começou. */ comecou_em?: string | null; paradas?: { em: string; motivo: string | null; por: string }[] | null };
 export type Spot = { por: string; servico: string; nome: string; lng: number; lat: number; mudou_em: string };
 export const KINDS: { id: Kind; name: string; color: string; hint: string; width: number }[] = [
   { id: 'preparo', name: 'Preparo do solo', color: '#8a5a34', hint: 'Grade, arado, subsolador, calcário', width: 4 },
@@ -41,15 +42,13 @@ export const HAND_COLOR = '#7b5ea7';
 export const colorOf = (s: Service, crops: Crop[]) => (s.bracal ? HAND_COLOR : s.tipo === 'plantio' ? crops.find((c) => c.id === s.cultura)?.color : s.tipo === 'colheita' ? BARE : undefined) ?? kindOf(s.tipo).color;
 
 // o contorno é pesado e não muda: vem uma vez só, e apenas dos que vão ser pintados
-const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,nome,recado,bracal,prioridade,equipe,local,fazendo,pediu,devolvido,criado_em,inicio_em,fim_em,mudou_em';
-/** Minutos sem notícia de um celular que deveria estar enviando a cada 10 segundos. Até um minuto e meio é normal. */
-export const quietFor = (s: Pick<Service, 'status' | 'bracal' | 'mudou_em'>) => { const n = Date.now() - Date.parse(s.mudou_em); return s.status === 'andando' && !s.bracal && n > 9e4 ? Math.max(2, Math.round(n / 6e4)) : 0; };
-export const quietText = (n: number) => (n >= 60 ? `sem sinal há ${Math.floor(n / 60)} h` : `sem sinal há ${n} min`);
+const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,nome,recado,bracal,prioridade,equipe,local,fazendo,pediu,devolvido,terminou_em,terminou_por,parou_motivo,comecou_em,paradas,criado_em,inicio_em,fim_em,mudou_em';
+export { quietFor, quietText } from './quiet';
 export const isOpen = (s: Service) => s.status !== 'feito';
 const short = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 /** Em que dias foi feito. */
 export const daysOf = (s: Service) => { if (!s.inicio_em) return s.dia.split('-').reverse().join('/'); const a = short(s.inicio_em), b = short(s.fim_em ?? s.mudou_em); return a === b ? a : `${a} a ${b}`; };
-export const stateOf = (s: Service) => ({ programado: 'Programado', andando: 'Fazendo agora', parado: 'Em espera', feito: 'Encerrado' })[s.status];
+export const stateOf = (s: Service) => SITUATION[situationOf(s)].name;
 const FAIL: Record<string, string> = {
   SERVICO_OUTRO: 'Este serviço é de outro operador.', SERVICO_OPERADOR: 'Este operador não tem mais acesso. Escolha outro.', SERVICO_ACESSO: 'Só o administrador e o Escritório, com o plugin ativo, podem fazer isto.', SERVICO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SERVICO_LIMITE: 'Há serviços demais em aberto. Encerre ou exclua os antigos.',
 };
@@ -78,11 +77,12 @@ function makeKit({ contorno, largura }: Area) {
     return { percent: share(grid, full, all, reach), get shape() { return (shape ??= draw(all, mask, full)); } }; };
   return { grid, reach, paint };
 }
-const kitOf = (s: Area) => { let k = kits.get(s.id); if (!k) kits.set(s.id, (k = makeKit(s))); return k; };
+/** A largura pode ser corrigida no meio do serviço: o molde é refeito. */
+const kitOf = (s: Area) => { const id = `${s.id}|${s.largura}`; let k = kits.get(id); if (!k) kits.set(id, (k = makeKit(s))); return k; };
 const drawn = new Map<string, { key: string; out: ReturnType<ReturnType<typeof makeKit>['paint']> }>();
 /** Pintura vinda do servidor: só refaz quando mudou. */
 function paintOf(s: Area, texts: string[]) {
-  const key = texts.join(' '), old = drawn.get(s.id);
+  const key = `${s.largura}|${texts.join(' ')}`, old = drawn.get(s.id);
   if (old?.key === key) return old.out;
   const out = kitOf(s).paint(texts.map(readPaint));
   drawn.set(s.id, { key, out });
@@ -100,6 +100,13 @@ export async function fetchSketch(s: Service): Promise<Sketch> {
   const [a, p] = await Promise.all([s.contorno ? null : cloud!.from('servicos').select('contorno').eq('id', s.id).single(), cloud!.from('servicos_pintura').select('pintura').eq('servico', s.id)]);
   if (a?.error || p.error) throw new Error('Não consegui abrir o mapa. Verifique a internet e tente de novo.');
   return sketch({ id: s.id, largura: s.largura, contorno: s.contorno ?? (a!.data as { contorno: Polygon }).contorno }, (p.data as { pintura: string }[]).map((x) => x.pintura).filter(Boolean));
+}
+
+/** Quanto a pintura cobre com outra largura, para quando o Escritório corrige a largura de um serviço começado. */
+export async function remeasure(s: Service, largura: number): Promise<number> {
+  const [a, p] = await Promise.all([cloud!.from('servicos').select('contorno').eq('id', s.id).single(), cloud!.from('servicos_pintura').select('pintura').eq('servico', s.id)]);
+  if (a.error || p.error) throw new Error('Não consegui medir a pintura com a largura nova. Verifique a internet e tente de novo.');
+  return Math.floor(makeKit({ id: s.id, largura, contorno: (a.data as { contorno: Polygon }).contorno }).paint((p.data as { pintura: string }[]).map((x) => x.pintura).filter(Boolean).map(readPaint)).percent);
 }
 
 /** Vários de uma vez, para a pasta do talhão mostrar todos os mapas. */
@@ -211,8 +218,10 @@ export function useOperators(on: boolean) {
 /** O que o celular guarda enquanto a pessoa trabalha: sobrevive a fechar o app e a ficar sem internet. */
 type Saved = { service: Service; paint: string; run: Run; folha?: string; nativa?: string; /** Hora do último ponto que entrou. */ heard?: number };
 type Ending = { id: string; paint: string; /** Em qual folha está. Sem ela, é a de versões antigas. */ folha?: string; troca?: string[]; feito: number; estado: 'parado' | 'feito' | 'andando' | 'programado'; /** Braçal: não tem pintura. */ hand?: boolean; /** Braçal: quem fica fazendo depois do toque. */ by?: Service['fazendo'] };
-type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[]; /** O que esta pessoa já pintou nos serviços em aberto: continuar sem internet não pode começar do zero. */ mine: Record<string, string | Mine>; /** Só em versões até a 1.66. */ lack?: string[]; /** Quando foi guardado. */ at?: number };
+type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[]; /** O que esta pessoa já pintou nos serviços em aberto: continuar sem internet não pode começar do zero. */ mine: Record<string, string | Mine>; /** Só em versões até a 1.66. */ lack?: string[]; says?: Said[]; /** Quando foi guardado. */ at?: number };
 type Mine = { paint: string; folha?: string };
+/** "Terminei" ou "Continuo depois", que ainda não chegou ao servidor. */
+type Said = { id: string; done: boolean; why: string | null; em: string };
 const mineOf = (m: string | Mine | undefined): Mine | null => (typeof m === 'string' ? { paint: m } : m ?? null);
 const safeName = (userId: string) => `executando-${userId}`;
 
@@ -273,7 +282,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     saved.current.now = w ? { service: w.service, paint: tidy(w), run: w.run, folha: w.folha, nativa: w.nativa, heard: w.heard } : null;
     saved.current.at = Date.now();
     if (!key) return;
-    const any = !!(saved.current.now || saved.current.endings.length || Object.keys(saved.current.mine).length);
+    const any = !!(saved.current.now || saved.current.endings.length || saved.current.says?.length || Object.keys(saved.current.mine).length);
     if (any) write(key, saved.current); else drop(key);
     if (sure || Date.now() - safe.current > 9500) { safe.current = Date.now(); keepSafe(safeName(user!.id), any ? saved.current : null); }
   };
@@ -290,6 +299,13 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
         if (e.hand ? (x as Refused).code !== 'SERVICO_OUTRO' : !(await handOver(user!.id, e).then(() => true, () => false))) continue;
       }
       saved.current.endings = saved.current.endings.filter((x) => x !== e);
+      keep();
+    }
+    // depois da pintura: o servidor precisa saber o quanto foi feito antes de avisar o Escritório
+    for (const x of [...(saved.current.says ?? [])]) {
+      if (saved.current.endings.some((e) => e.id === x.id)) continue;
+      try { await call('servico_dizer', { p_id: x.id, p_terminou: x.done, p_motivo: x.why, p_em: x.em }); } catch (e) { if ((e as Refused).offline) return; }
+      saved.current.says = saved.current.says!.filter((y) => y !== x);
       keep();
     }
   };
@@ -322,7 +338,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     // antes de decidir se a pessoa foi embora, o que o GPS viu com a página dormindo
     if (live.current && nativeField()) await catchUp();
     const w = live.current;
-    if (!w) { if (saved.current.endings.length) flush().then(showMarks); return; }
+    if (!w) { if (saved.current.endings.length || saved.current.says?.length) flush().then(showMarks); return; }
     const next = tick(w.run, Date.now());
     if (!next) { const inside = w.run.phase === 'on'; end('parado'); onNotice(inside ? 'O serviço foi parado: o trator ficou 2 horas sem andar. Toque em continuar quando voltar.' : 'O serviço foi parado: você saiu do talhão. Toque em iniciar quando voltar.'); return; }
     w.run = next;
@@ -405,8 +421,18 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
   }
 
   /** O que a pessoa tocou no serviço braçal e o servidor ainda não sabe. */
-  const [marks, setMarks] = useState<Record<string, Pick<Service, 'status' | 'feito' | 'fazendo'>>>({});
-  const showMarks = () => setMarks(Object.fromEntries(saved.current.endings.filter((e) => e.hand).map((e) => [e.id, { status: e.estado, feito: e.feito, fazendo: e.by }])));
+  const [marks, setMarks] = useState<Record<string, Partial<Service>>>({});
+  const showMarks = () => setMarks({
+    ...Object.fromEntries((saved.current.says ?? []).map((x) => [x.id, x.done ? { status: 'parado' as const, terminou_em: x.em, devolvido: null } : { terminou_em: null, parou_motivo: x.why, paradas: [{ em: x.em, motivo: x.why, por: '' }] }])),
+    ...Object.fromEntries(saved.current.endings.filter((e) => e.hand).map((e) => [e.id, { status: e.estado, feito: e.feito, fazendo: e.by }])),
+  });
+  /** Ao parar: terminou, ou continua depois, e por quê. Sem internet fica guardado e vai depois da pintura. */
+  function say(s: Service, done: boolean, why: string | null = null) {
+    saved.current.says = [...(saved.current.says ?? []).filter((x) => x.id !== s.id), { id: s.id, done, why, em: new Date().toISOString() }];
+    keep();
+    showMarks();
+    flush().then(services.load).then(showMarks);
+  }
   /** Braçal: começa, para, pede para finalizar ou desiste do pedido. Sem GPS. Sem internet fica guardado e vai depois. */
   function mark(s: Service, what: 'inicio' | 'pausa' | 'fim' | 'desiste') {
     const on = s.status === 'andando' || s.feito >= 100 ? s.fazendo ?? [] : [], others = on.filter((e) => e.id !== user!.id);
@@ -432,7 +458,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
       if (s) {
         // até a 1.66, começar sem internet deixava a pintura do servidor para juntar depois: agora ela vira outra folha
         const fresh = new Map((s.lack ?? []).map((id) => [id, crypto.randomUUID()] as const));
-        saved.current = { now: null, endings: (s.endings ?? []).filter((e) => e.paint || e.hand).map((e) => (e.hand || e.folha ? e : { ...e, folha: fresh.get(e.id) })), mine: Object.fromEntries(Object.entries(s.mine ?? {}).map(([id, m]) => [id, { folha: fresh.get(id), ...mineOf(m)! }])) };
+        saved.current = { now: null, says: s.says, endings: (s.endings ?? []).filter((e) => e.paint || e.hand).map((e) => (e.hand || e.folha ? e : { ...e, folha: fresh.get(e.id) })), mine: Object.fromEntries(Object.entries(s.mine ?? {}).map(([id, m]) => [id, { folha: fresh.get(id), ...mineOf(m)! }])) };
         if (s.now) s.now.folha ??= fresh.get(s.now.service.id);
       }
       if (s?.now && !s.now.paint) s.now = null; // guardado por versão anterior; o servidor já tem
@@ -467,7 +493,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     document.addEventListener('visibilitychange', ask);
     return () => { on = false; document.removeEventListener('visibilitychange', ask); lock?.release(); };
   }, [running]);
-  return { view, start: (s: Service) => booting.current.then(() => begin(s)), stop: () => end('parado'), mark, marks };
+  return { view, /** Voltou a trabalhar: o que ele tinha dito antes deixa de valer. */ start: (s: Service) => { saved.current.says = (saved.current.says ?? []).filter((x) => x.id !== s.id); showMarks(); return booting.current.then(() => begin(s)); }, stop: () => end('parado'), mark, say, marks };
 }
 
 /** No plantio o caminho tem a cor da cultura, que já é a do talhão: um tom diferente, para aparecer. */

@@ -12,7 +12,7 @@ export function Manage({ s, services, number }: { s: Service; services: Services
   const { busy, error, act } = useAction(services.load), order = services.orderOf?.(s);
   const end = (done: boolean) => act(() => call('servico_encerrar', { p_id: s.id, p_feito: done }));
   return <>
-    {order?.aberta && services.closeOrder ? <button className="primary" disabled={busy} onClick={() => services.closeOrder!(order)}>Fechar OS</button> : isOpen(s) ? <button disabled={busy} onClick={() => setAsking('end')}>Encerrar</button> : <button disabled={busy} onClick={() => end(false)}>Reabrir</button>}
+    {order?.aberta && services.closeOrder ? <button className="primary" disabled={busy} onClick={() => services.closeOrder!(order)}>Finalizar</button> : isOpen(s) ? <button disabled={busy} onClick={() => setAsking('end')}>Encerrar</button> : <button disabled={busy} onClick={() => end(false)}>Reabrir</button>}
     <button className="danger" disabled={busy} onClick={() => setAsking('drop')}>Excluir</button>
     {error && <p className="warn" role="alert">{error}</p>}
     {asking === 'end' && <Confirm title={`Encerrar ${titleOf(s).toLowerCase()} do talhão ${number}?`} text={`Sai da lista do operador${covers(s) ? `, com ${pct(s.feito)} feito` : ''}. A pintura fica guardada no talhão, em Serviços, e dá para reabrir.`} ok="Encerrar" onYes={() => end(true)} onClose={() => setAsking(null)} />}
@@ -21,7 +21,7 @@ export function Manage({ s, services, number }: { s: Service; services: Services
 }
 
 /** A ordem que mandou o serviço, em uma linha. */
-const summary = (o?: Order) => (o ? <><br />{[`OS ${o.numero}`, o.funcionario_nome, [o.maquina_nome, o.implemento_nome].filter(Boolean).join(' com '), o.aberta ? 'falta fechar' : `${span(hours(o))}${o.data_final ? ` em ${days(o.data, o.data_final)}` : ''}`].filter(Boolean).join(', ')}</> : null);
+const summary = (o?: Order) => (o ? <><br />{[`OS ${o.numero}`, o.funcionario_nome, [o.maquina_nome, o.implemento_nome].filter(Boolean).join(' com '), o.aberta ? 'falta finalizar' : `${span(hours(o))}${o.data_final ? ` em ${days(o.data, o.data_final)}` : ''}`].filter(Boolean).join(', ')}</> : null);
 
 /** Os serviços em aberto do talhão tocado, com os controles à mão. */
 export function OpenWork({ list, services, crops, working, number }: { list: Service[]; services: Services; crops: Crop[]; working: Working | null; number: string }) {

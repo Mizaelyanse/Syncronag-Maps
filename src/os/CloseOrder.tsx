@@ -13,13 +13,15 @@ type Props = { order: Order; /** Como se chama o talhão. */ field: string; /** 
 /** Segunda etapa da ordem: o administrador confere o que foi feito e põe só a data e o horímetro finais. */
 export function CloseOrder({ user, ...p }: Props & { user: User }) {
   const { setup, failed } = useSetup(user);
-  return <Modal title={`Fechar a OS ${p.order.numero}`} onClose={p.onClose}>{setup ? <Body {...p} setup={setup} /> : failed ? <><p className="warn">Não consegui carregar. Verifique a internet.</p><div className="row"><button onClick={p.onClose}>Voltar</button></div></> : <p>Carregando.</p>}</Modal>;
+  return <Modal title={`Finalizar a OS ${p.order.numero}`} onClose={p.onClose}>{setup ? <Body {...p} setup={setup} /> : failed ? <><p className="warn">Não consegui carregar. Verifique a internet.</p><div className="row"><button onClick={p.onClose}>Voltar</button></div></> : <p>Carregando.</p>}</Modal>;
 }
 
 function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup: Setup }) {
   // o operador pode ter começado antes do dia programado
   const began = work?.inicio_em ? new Date(Date.parse(work.inicio_em) - 3 * 36e5).toISOString().slice(0, 10) : '';
-  const [end, setEnd] = useState(work?.bracal && began ? began : today()), [meter, setMeter] = useState(''), [worked, setWorked] = useState(''), [tried, setTried] = useState(false);
+  // conta no dia em que o operador disse que terminou, e não no dia em que foi conferido
+  const ended = work?.terminou_em ? new Date(Date.parse(work.terminou_em) - 3 * 36e5).toISOString().slice(0, 10) : '';
+  const [end, setEnd] = useState(ended || (work?.bracal && began ? began : today())), [meter, setMeter] = useState(''), [worked, setWorked] = useState(''), [tried, setTried] = useState(false);
   const { busy, error, act } = useAction(async () => {});
   // feito antes do dia sem tocar em iniciar: vale a data em que terminou
   const start = began ? (began < o.data ? began : o.data) : end && end < o.data ? end : o.data;
@@ -33,14 +35,14 @@ function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup
     if (wrong) return;
     act(async () => {
       check((await cloud!.rpc('ordem_fechar', { p_id: o.id, p: { data_final: end, hor_final: byMeter ? last : null, horas: byMeter ? null : run, ...fuel.send } })).error);
-      await onDone(`OS ${o.numero} fechada.`);
+      await onDone(`OS ${o.numero} finalizada.`);
     });
   }
   return (
     <form className="os-close" onSubmit={send} noValidate>
-      {work && quietFor(work) > 0 && <p className="warn">O celular do operador está {quietText(quietFor(work))}. Pode fechar: a pintura que faltar entra sozinha quando o sinal voltar.</p>}
+      {work && quietFor(work) > 0 && <p className="warn">O celular do operador está {quietText(quietFor(work))}. Pode finalizar: a pintura que faltar entra sozinha quando o sinal voltar.</p>}
       <p>{field}, {o.tipo.toLowerCase()}, com {teamOf(o).join(', ')}. {began && !work?.bracal ? `Começou em ${br(start)}.` : `Programada para ${br(o.data)}.`}</p>
-      {work && <p className="os-work"><KindArt kind={work.tipo} hand={work.bracal} color={work.bracal ? HAND_COLOR : kindOf(work.tipo).color} /><span>{work.bracal ? (work.feito >= 100 ? `${work.pediu ?? 'O operador'} pediu para finalizar em ${br(began)}. Confira e feche.` : `${handsOn(work).length ? `${firsts(handsOn(work).map((x) => x.nome))} ${handsOn(work).length > 1 ? 'ainda estão' : 'ainda está'} fazendo.` : 'Ninguém pediu para finalizar ainda.'} Fechar tira o serviço do cronograma deles.`) : work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `${covers(work) ? `Pintura ${pct(work.feito)} feita.` : 'O operador executou.'} ${work.status === 'andando' ? 'O operador ainda está trabalhando: fechar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
+      {work && <p className="os-work"><KindArt kind={work.tipo} hand={work.bracal} color={work.bracal ? HAND_COLOR : kindOf(work.tipo).color} /><span>{work.bracal ? (work.feito >= 100 ? `${work.pediu ?? 'O operador'} terminou em ${br(ended || began)}. Confira e finalize.` : `${handsOn(work).length ? `${firsts(handsOn(work).map((x) => x.nome))} ${handsOn(work).length > 1 ? 'ainda estão' : 'ainda está'} fazendo.` : 'Ninguém disse que terminou ainda.'} Finalizar tira o serviço do cronograma deles.`) : work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `${covers(work) ? `Pintura ${pct(work.feito)} feita.` : 'O operador executou.'} ${work.status === 'andando' ? 'O operador ainda está trabalhando: finalizar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
       <label>Data final<input type="date" min={began ? start : undefined} max={today()} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       {byMeter ? <label>Horímetro final<input inputMode="decimal" maxLength={10} value={meter} placeholder={`Começou em ${num(o.hor_inicial!, 1)}`} onChange={(e) => setMeter(e.target.value)} /></label>
         : <label>Horas trabalhadas{o.equipe?.length ? ' (de cada pessoa)' : ''}<input inputMode="decimal" maxLength={8} value={worked} onChange={(e) => setWorked(e.target.value)} /></label>}
@@ -50,7 +52,7 @@ function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup
       <Flags list={run !== null ? fuel.flagged : []} />
       {tried && wrong && <p className="warn" role="alert">{wrong}</p>}
       {error && <p className="warn" role="alert">{error}</p>}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Fechando' : 'Fechar OS'}</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
+      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Finalizando' : 'Finalizar'}</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
     </form>
   );
 }

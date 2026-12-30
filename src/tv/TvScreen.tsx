@@ -283,7 +283,7 @@ function Clock() {
 function LiveScene({ s, f, crops }: { s: LiveService; f: Field; crops: Data['crops'] }) {
   const color = colorOf(s as unknown as Service, crops), n = s.pintura?.length ? percentOf(s, s.pintura) : s.feito, ha = hectares(f.geometry), crop = s.tipo === 'plantio' && crops.find((c) => c.id === s.cultura)?.name;
   return <div className="tv-live">
-    <p className="tv-now"><i />Fazendo agora</p>
+    <p className="tv-now"><i />Em andamento</p>
     <div className="tv-job"><KindArt kind={s.tipo} color={color} /><div><h2>Talhão {f.number}</h2><p>{titleOf(s)}{crop && `, ${crop}`}</p></div></div>
     {covers(s) && <><b className="tv-pct">{share(n)}</b><span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>
     <p>{formatHa((ha * n) / 100)} de {formatHa(ha)}</p></>}
@@ -295,7 +295,7 @@ const ROWS = 6;
 function AllLive({ list: live, fields, crops }: { list: LiveService[]; fields: Field[]; crops: Data['crops'] }) {
   const place = (s: LiveService) => fields.findIndex((f) => f.id === s.campo), list = [...live].sort((a, b) => place(a) - place(b));
   return <div className={`tv-live tv-all${list.length > 4 ? ' many' : ''}`}>
-    <p className="tv-now"><i />Fazendo agora</p>
+    <p className="tv-now"><i />Em andamento</p>
     <h2>{list.length} {list.length === 1 ? 'serviço' : 'serviços'}</h2>
     <ul>{list.slice(0, ROWS).map((s) => { const color = colorOf(s as unknown as Service, crops), n = s.pintura?.length ? percentOf(s, s.pintura) : s.feito; return <li key={s.id}>
       <KindArt kind={s.tipo} color={color} /><div><b>Talhão {fields.find((f) => f.id === s.campo)?.number}</b><p>{titleOf(s)}</p>{covers(s) && <span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>}</div>{covers(s) && <strong>{share(n)}</strong>}</li>; })}</ul>

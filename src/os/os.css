@@ -78,3 +78,10 @@ section:has(.os-sheet) + h2 { margin-top: 30px; }
 
 .os-search { display: flex; gap: 10px; margin-bottom: 16px; } .os-search input { flex: 1; font-size: 16px; padding: 11px 14px; } .os-found { margin-bottom: 18px; } .os-found li + li { border-top: 1px solid var(--line); } .os-found button { display: block; width: 100%; padding: 10px 4px; border: 0; border-radius: 0; background: none; text-align: left; } .os-found button:hover { background: var(--raise); } .os-found b, .os-found span { display: block; } .os-found span { color: var(--soft); }
 .op-account .where span { display: block; } .op-account .where small { display: block; color: var(--soft); } .where-list { max-height: 60dvh; overflow: auto; } .where-list h3 { margin-top: 12px; }
+
+/* as cinco situações, com a mesma cor em toda tela */
+:is(.os-sheet, .week, .os-rows, .fs, .op-days) .state::before, .os-sheet .state::before { display: inline-block !important; background: var(--sit, #8b8178); } .state { --sit: #8b8178; } .state.andando { --sit: #2f8fe0; } .state.parado { --sit: #f08a1a; } .state.conferir { --sit: #9a6bd0; } .state.feito { --sit: #3fa634; }
+.state:is(.andando, .parado, .conferir, .feito, .esperando) { color: inherit !important; font-weight: 600; }
+.job-box { display: grid; gap: 3px; } .job-box .job { width: 100%; } .job-box .pass { padding: 4px 8px; border: 0; background: none; color: var(--link); font-size: 13px; text-align: left; } .job-gone { padding: 7px 9px; border: 1px dashed var(--line); border-radius: 8px; color: var(--soft); font-size: 13px; } .job-gone small { display: block; }
+.week .job.feito { opacity: .6; }
+.os-sheet td.do { white-space: nowrap; } .os-sheet td.do > :is(.close-os, .row-acts) { vertical-align: middle; } .os-sheet td.do .row-acts { flex-wrap: nowrap; margin-left: 7px; } .os-rows .acts { display: flex; flex-wrap: wrap; gap: 7px; }
