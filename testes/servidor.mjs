@@ -332,6 +332,38 @@ async function main() {
     check('zerar o da chefia: o ajudante pede ao Desenvolvedor', /Zerar o código/.test(chefe.j.pedido ?? ''), chefe);
     await fn(adm, { acao: 'excluir_usuario', id: novo }); await sql(`delete from auth.users where id = '${novo}'; select 1`);
   }
+  // ficha do cliente, contrato em etapas, atendimentos e aviso em grupo
+  {
+    const aju = await signIn('syncronag', 'zzaju', senha), hoje = (n = 0) => new Date(Date.now() - 3 * 36e5 + n * 864e5).toISOString().slice(0, 10), novo = () => crypto.randomUUID(), le = async (t, x) => { const y = await req(`/rest/v1/${x}`, { t }); return Array.isArray(y.j) ? y.j.length : 0; }, etapa = async () => (await sql(`select etapa, ativa from public.empresas where codigo = '${B}'`))[0], anda = (d) => sql(`select public.contratos_andar('${d}')`);
+    const privadas = ['clientes', 'clientes_contatos', 'contratos', 'parcelas', 'atendimentos', 'suporte_tarefas', 'clientes_arquivos', 'portes', 'uso_dias'];
+    check('ficha: suporte salva, cliente não', (await rpc('cliente_salvar', aju, { p_empresa: B, p: { veio_por: 'Indicação' } })).s < 300 && (await rpc('cliente_salvar', admB, { p_empresa: B, p: {} })).s >= 400 && (await rpc('cliente_contatos', aju, { p_empresa: B, p: [{ tipo: 'dono', nome: 'Rui' }] })).s < 300);
+    const c1 = novo(), dados = (id_, x = {}) => ({ p_empresa: B, p: { id: id_, setor: 'completo', porte: 'pequeno', plano: 'anual', tabela: 100, valor: 100, forma: 'pix', inicio: hoje(-365), assinado_em: hoje(-365), horas: 2, bloqueia: true, parcelas: [{ vence: hoje(-365), valor: 100 }], ...x } });
+    check('contrato: só quem vê valores', (await rpc('contrato_salvar', aju, dados(c1))).s >= 400 && (await rpc('contrato_salvar', admB, dados(c1))).s >= 400 && (await rpc('contrato_salvar', sup, dados(c1))).s < 300);
+    const parte = (await req(`/rest/v1/parcelas?select=id&contrato=eq.${c1}`, { t: sup })).j[0].id, paga = { p_id: parte, p_em: hoje(-365), p_valor: 100, p_forma: 'pix', p_nota: '' };
+    check('pagamento: uma vez só', (await rpc('parcela_pagar', sup, paga)).j === true && (await rpc('parcela_pagar', sup, paga)).j === false && (await rpc('parcela_pagar', aju, paga)).s >= 400);
+    check('o cliente não lê nada da ficha', (await Promise.all([admB, edB].flatMap((t) => privadas.map((x) => le(t, `${x}?select=*`))))).every((n) => n === 0) && (await le(sup, 'contratos?select=id')) > 0 && (await rpc('clientes_painel', admB)).s >= 400 && (await rpc('minha_etapa', admB)).j === null);
+    const painel = (await rpc('clientes_painel', aju)).j.find((x) => x.empresa === B);
+    check('ajudante: painel sem valores', painel?.plano === 'anual' && !('valor' in painel) && (await le(aju, 'contratos?select=id')) === 0 && (await rpc('dados_do_cliente', aju, { p_empresa: B })).s >= 400);
+    await sql(`update public.contratos set inicio = '2026-01-05', vale_ate = '2027-01-04' where id = '${c1}'; update public.parcelas set vence = '2026-01-05' where contrato = '${c1}'; select 1`);
+    await anda('2027-01-10'); const e1 = await etapa(); await anda('2027-01-11'); const e2 = await etapa(), eu = (await rpc('meu_perfil', admB)).j;
+    check('só consulta: a chefia vê o prazo, o servidor não deixa lançar', e1.etapa === 'tolerancia' && e2.etapa === 'consulta' && eu.parada === 'consulta' && eu.planoAte === '2027-01-04' && /SO_CONSULTA/.test(JSON.stringify((await req('/rest/v1/ordens_funcionarios', { t: edB, method: 'POST', body: { nome: 'Nao Entra', cargo: 'x' } })).j)), [e1, e2]);
+    await anda('2027-01-26'); const e3 = await etapa(), parada = (await rpc('minha_etapa', admB)).j;
+    check('bloqueada pelo contrato: não entra, e a tela sabe', e3.etapa === 'bloqueado' && e3.ativa === false && (await rpc('meu_perfil', admB)).j === null && parada?.etapa === 'bloqueado' && parada.chefia === true, [e3, parada]);
+    check('segurar: ajudante até 3 dias, com motivo', (await rpc('contrato_segurar', aju, { p_empresa: B, p_dias: 5, p_motivo: 'x' })).s >= 400 && (await rpc('contrato_segurar', aju, { p_empresa: B, p_dias: 2, p_motivo: '' })).s >= 400 && (await rpc('contrato_segurar', aju, { p_empresa: B, p_dias: 2, p_motivo: 'mandou o pix' })).s < 300);
+    await sql(`delete from public.contratos where empresa = '${B}'; select public.contrato_andar('${B}')`);
+    check('sem contrato: volta, e nunca bloqueia', (await etapa()).etapa === '' && (await etapa()).ativa === true && (await rpc('meu_perfil', admB)).j !== null);
+    const at = { id: novo(), empresa: B, como: 'ligacao', minutos: 25, assunto: 'Dividir talhão', conta: true };
+    check('atendimento: registra uma vez, corrige com motivo, cliente não', (await rpc('atendimento_salvar', aju, { p: at })).s < 300 && (await rpc('atendimento_salvar', aju, { p: at })).s < 300 && (await le(aju, `atendimentos?select=id&empresa=eq.${B}`)) === 1 && (await rpc('atendimento_salvar', aju, { p: { ...at, minutos: 30 } })).s >= 400 && (await rpc('atendimento_salvar', aju, { p: { ...at, minutos: 30, motivo: 'era mais' } })).s < 300 && (await rpc('atendimento_salvar', admB, { p: at })).s >= 400);
+    const grupo = { acao: 'aviso_grupo', empresas: [B], titulo: 'Grupo zz', texto: 'x', para: 'TODOS', categoria: 'pagamento' }, g1 = await fn(aju, grupo), g2 = await fn(sup, grupo), vai = async (t) => le(t, 'avisos?select=id&titulo=eq.Grupo%20zz');
+    check('aviso em grupo: ajudante pede, só os escolhidos recebem, pagamento só para a chefia', /Aviso em grupo/.test(g1.j.pedido ?? '') && g2.j.quantos === 1 && (await vai(admB)) === 1 && (await vai(adm)) === 0 && (await vai(edB)) === 0, [g1, g2]);
+    const g3 = await fn(sup, { ...grupo, categoria: 'geral', titulo: 'Amanha zz', sai_em: new Date(Date.now() + 864e5).toISOString() });
+    check('aviso com data espera, e dá para apagar', g3.s === 200 && (await le(admB, 'avisos?select=id&titulo=eq.Amanha%20zz')) === 0 && (await rpc('avisos_apagar', aju, { p_grupo: g2.j.grupo })).s >= 400 && (await rpc('avisos_apagar', sup, { p_grupo: g2.j.grupo })).j === 1 && (await vai(admB)) === 0);
+    const doc = { acao: 'criar_empresa', nome: 'Zz Documento', pessoas: [{ funcao: 'ADM', nome: 'Um', login: 'um', senha: S }], setor: 'pecuaria', jeito: 'lista', ciente: true, proprietario: 'Um', telefone: '19900000000', email: 'a@b.co', cidade: 'x' };
+    check('CNPJ errado e cadastro incompleto são barrados', /inválido/.test((await fn(sup, { ...doc, cnpj: '11.111.111/1111-11' })).j.erro) && /precisa de CNPJ/.test((await fn(sup, doc)).j.erro) && /Confirme/.test((await fn(sup, { ...doc, cnpj: '529.982.247-25', ciente: false })).j.erro));
+    const p1 = await fn(sup, { ...doc, cnpj: '529.982.247-25' }), p2 = await fn(sup, { ...doc, nome: 'Zz Documento Dois', cnpj: '52998224725' });
+    check('cliente só da Pecuária nasce com as chaves certas, e CNPJ não repete', p1.s === 200 && /já é do cliente/.test(p2.j.erro) && (await sql(`select string_agg(plugin, ',' order by plugin) p from public.plugins where empresa = 'zz-documento' and status = 'ativo'`))[0].p === 'estoque,ordens,pecuaria,toneis' && (await sql(`select setor, jeito from public.empresas where codigo = 'zz-documento'`))[0].jeito === 'lista', [p1, p2]);
+    await sql(`delete from auth.users where id in (select id from public.perfis where empresa = 'zz-documento'); delete from public.auditoria where empresa = 'zz-documento'; delete from public.plugins where empresa = 'zz-documento'; delete from public.empresas where codigo = 'zz-documento'; select 1`);
+  }
   check('ADM cria operador', (await fn(adm, { acao: 'criar_usuario', nome: 'Novo', login: 'novo', senha: S, funcao: 'OPERADOR' })).s === 200);
   await visitors(sup, adm, ed, A, B);
   check('o novo operador entra', !!(await signIn(A, 'novo', S)));

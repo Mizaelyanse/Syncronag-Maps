@@ -4,25 +4,26 @@ import { hasPlugin } from '../pluginCatalog';
 import { canEdit } from '../roles';
 import type { User } from '../session';
 
+import { cached, withKept, type Kept } from './outbox';
 export * from './heads';
 import type { Animal, Lot } from './heads';
 
 export type Turn = { id: string; curral: string; de: string | null; para: string; quantidade: number };
 export type Herd = ReturnType<typeof useHerd>;
 /** Animais e lotes da empresa, ao vivo. O operador recebe só se o Escritório o liberou. */
-export function useHerd(user: User | null) {
+export function useHerd(user: User | null, /** Lançado neste celular e ainda não enviado. */ queue: Kept[]) {
   const able = !!user && !!cloud && hasPlugin(user, 'pecuaria'), boss = able && (user!.papel === 'ADM' || user!.papel === 'EDITOR'), worker = able && (user!.funcao === 'OPERADOR' || user!.funcao === 'TECNICO');
   const [crew, setCrew] = useState(false), [animals, setAnimals] = useState<Animal[]>([]), [lots, setLots] = useState<Lot[]>([]), [ready, setReady] = useState(false), /** Entrou, mas não está liberado. */ [denied, setDenied] = useState(false), on = boss || (worker && crew), wait = useRef(0), loadRef = useRef<() => void>(() => {}), seen = useRef(''), [turn, setTurn] = useState<Turn | null>(null), /** Um giro acabou de acontecer, aqui ou em outro aparelho. */ showTurn = useCallback((t: Turn) => { if (seen.current !== t.id) { seen.current = t.id; setTurn(t); } }, []);
   const load = useCallback(async () => {
     if (!able) return;
     // sinal fraco: tenta de novo logo, em vez de esperar os dois minutos
     const again = () => { clearTimeout(wait.current); wait.current = window.setTimeout(() => loadRef.current(), 5000); };
-    if (worker) { const { data, error } = await cloud!.from('pecuaria_equipe').select('usuario').eq('usuario', user!.id); if (error) return again(); setCrew(data.length > 0); setDenied(!data.length); if (!data.length) return; }
+    if (worker) { const data = await cached<unknown[]>('equipe', () => cloud!.from('pecuaria_equipe').select('usuario').eq('usuario', user!.id)); if (!data) return again(); setCrew(data.length > 0); setDenied(!data.length); if (!data.length) return; }
     else if (!boss) return;
-    const [a, l] = await Promise.all([every<Animal>((from, to) => cloud!.from('animais').select('id,curral,area,lote,numero,nome,especie,raca,sexo,nascimento,mae,peso,saude,prenhe,parto_previsto,leite,carencia_ate,carne_ate,observacao,situacao,baixa_em').eq('situacao', 'ativo').order('id').range(from, to)), cloud!.from('lotes').select('id,curral,area,nome,especie,cabecas,fora,carencia_ate,carne_ate,ativo').order('nome')]);
+    const [a, l] = await Promise.all([cached<Animal[]>('animais', async () => ({ error: null, data: await every<Animal>((from, to) => cloud!.from('animais').select('id,curral,area,lote,numero,nome,especie,raca,sexo,nascimento,mae,peso,saude,prenhe,parto_previsto,leite,carencia_ate,carne_ate,observacao,situacao,baixa_em').eq('situacao', 'ativo').order('id').range(from, to)) })), cached<Lot[]>('lotes', () => cloud!.from('lotes').select('id,curral,area,nome,especie,cabecas,fora,carencia_ate,carne_ate,ativo').order('nome'))]);
     if (a) setAnimals(a.sort((x, y) => x.numero.localeCompare(y.numero, 'pt-BR', { numeric: true })));
-    if (l.data) setLots(l.data as Lot[]);
-    if (a && l.data) setReady(true); else again();
+    if (l) setLots(l);
+    if (a && l) setReady(true); else again();
   }, [able, boss, worker, user?.id]);
   loadRef.current = load;
   useEffect(() => {
@@ -37,7 +38,9 @@ export function useHerd(user: User | null) {
     document.addEventListener('visibilitychange', wake);
     return () => { cloud!.removeChannel(live); clearTimeout(wait.current); clearInterval(tick); document.removeEventListener('visibilitychange', wake); };
   }, [able, boss, worker, load]);
-  return useMemo(() => ({ /** Plugin ativo para quem edita ou assiste, ou operador liberado. */ on, able, ready, denied, animals, lots, load, turn, showTurn, /** Cadastra e corrige. */ manage: boss && canEdit(user!), /** Lança o dia a dia. */ launch: (boss && canEdit(user!)) || (worker && crew), /** Vê dinheiro. */ money: boss }), [on, able, ready, denied, animals, lots, load, turn, showTurn, boss, worker, crew, user]);
+  const shown = useMemo(() => withKept(animals, lots, queue), [animals, lots, queue]);
+  useEffect(() => { const f = () => { loadRef.current(); }; addEventListener('syncronag:curral-chegou', f); return () => removeEventListener('syncronag:curral-chegou', f); }, []);
+  return useMemo(() => ({ /** Plugin ativo para quem edita ou assiste, ou operador liberado. */ on, able, ready, denied, animals: shown.animals, lots: shown.lots, load, turn, showTurn, /** Cadastra e corrige. */ manage: boss && canEdit(user!), /** Lança o dia a dia. */ launch: (boss && canEdit(user!)) || (worker && crew), /** Vê dinheiro. */ money: boss }), [on, able, ready, denied, shown, load, turn, showTurn, boss, worker, crew, user]);
 }
 
 export const herdFail = (e: { message: string } | null) => {

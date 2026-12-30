@@ -24,6 +24,12 @@ export function NewFarmDialog({ onCreate, onClose }: { onCreate: (name: string, 
   );
 }
 
+/** Curral novo, na Pecuária: basta o nome. */
+export function NewPen({ onCreate, onClose }: { onCreate: (name: string) => void; onClose: () => void }) {
+  const [name, setName] = useState('');
+  return <Modal title="Novo curral" onClose={onClose}><form onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; onClose(); onCreate(name.trim()); }}><label>Nome do curral ou retiro<input autoFocus required maxLength={60} value={name} placeholder="Retiro do leite" onChange={(e) => setName(e.target.value)} /></label><p className="solo-soft">Não precisa desenhar. O mapa dele fica para depois, se quiser.</p><div className="row"><button className="primary">Criar curral</button><button type="button" onClick={onClose}>Cancelar</button></div></form></Modal>;
+}
+
 /** Painel do lado quando o mapa aberto é de curral. */
 export function PenPanel({ herd, id, places, tanks, map, canDraw, onTurn, onPlace, onOpen }: { herd: Herd; id: string; places: Place[]; /** Silos e tonéis deste curral. */ tanks?: ReactNode; map: ReactNode; canDraw: boolean; onTurn: () => void; onPlace: (p: Place) => void; onOpen: (tab: HerdTab) => void }) {
   const n = countHeads(id, herd.animals, herd.lots), here = herd.animals.filter((a) => a.curral === id), sick = here.filter((a) => a.saude !== 'saudavel').length, stop = here.filter((a) => held(a)).length + herd.lots.filter((l) => l.curral === id && l.ativo && held(l)).reduce((k, l) => k + l.cabecas, 0), carry = here.filter((a) => a.prenhe).length, areas = places.filter(holdsAnimals), others = places.filter((p) => !holdsAnimals(p));

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Modal, useAction } from '../Access';
-import { cloud } from '../cloud';
 import { holdsAnimals, placeTitle } from '../placeTypes';
 import type { Place } from '../types';
+import { launch } from './outbox';
 import { animalTitle, countHeads, groupsAt, heads, herdFail, type Animal, type Group, type Herd, type Turn } from './store';
 
 const NOWHERE = 'sem-lugar', keyOf = (g: Group) => g.lot?.id ?? 'soltos';
@@ -20,14 +20,15 @@ export function TurnDialog({ herd, pen, places, from: first, who, onDone, onClos
     if (wrong) return;
     act(async () => {
       const de = from === NOWHERE ? null : from;
-      herdFail((await cloud!.rpc('pecuaria_girar', { p_id: id, p_curral: pen, p_de: de, p_para: to, p_animais: groups.flatMap((g) => of(g).ids), p_cabecas: Object.fromEntries(groups.filter((g) => g.lot && of(g).loose).map((g) => [g.lot!.id, of(g).loose])) })).error);
-      onClose(); onDone({ id, curral: pen, de, para: to, quantidade: total }, `${total === 1 ? '1 animal foi' : `${total} animais foram`} para ${name(to)}.`);
+      const r = await launch({ id, name: 'pecuaria_girar', text: `Giro, ${heads(total)} para ${name(to)}`, args: { p_curral: pen, p_de: de, p_para: to, p_animais: groups.flatMap((g) => of(g).ids), p_cabecas: Object.fromEntries(groups.filter((g) => g.lot && of(g).loose).map((g) => [g.lot!.id, of(g).loose])) } });
+      herdFail(r.error);
+      onClose(); onDone({ id, curral: pen, de, para: to, quantidade: total }, r.kept ? 'Giro guardado neste celular. Vai sozinho quando o sinal voltar.' : `${total === 1 ? '1 animal foi' : `${total} animais foram`} para ${name(to)}.`);
     });
   }
   const pickArea = (label: string, value: string, list: [string, string, string][], set: (v: string) => void) => <><span className="os-label">{label}</span><div className="herd-pick" role="group" aria-label={label}>{list.map(([k, t, hint]) => <button type="button" key={k} aria-pressed={value === k} onClick={() => set(k)}>{t}<small>{hint}</small></button>)}</div></>;
   return (
     <Modal title="Girar animais" onClose={busy ? undefined : onClose}>
-      {areas.length < 2 ? <><p>Para girar, o curral precisa de pelo menos duas áreas desenhadas no mapa.</p><div className="row"><button onClick={onClose}>Fechar</button></div></> : !from ? <><p>Nenhum animal neste curral ainda. Cadastre os animais ou um lote antes.</p><div className="row"><button onClick={onClose}>Fechar</button></div></> :
+      {areas.length < 2 ? <><p>Para girar, o curral precisa de pelo menos dois lugares. O Escritório cria só com o nome, ou desenha no mapa.</p><div className="row"><button onClick={onClose}>Fechar</button></div></> : !from ? <><p>Nenhum animal neste curral ainda. Cadastre os animais ou um lote antes.</p><div className="row"><button onClick={onClose}>Fechar</button></div></> :
         <form className="tank-form herd-form turn" noValidate onSubmit={(e) => { e.preventDefault(); send(); }}>
           {pickArea('De onde saem', from, [...starts.map((a): [string, string, string] => [a.id, placeTitle(a), heads(n.area.get(a.id)!)]), ...(lost > 0 ? [[NOWHERE, 'Sem lugar', heads(lost)] as [string, string, string]] : [])], (v) => { setFrom(v); setPicked({}); if (v === to) setTo(''); })}
           {pickArea('Para onde vão', to, areas.filter((a) => a.id !== from).map((a) => [a.id, placeTitle(a), a.cabe ? `${n.area.get(a.id) ?? 0} de ${a.cabe}` : heads(n.area.get(a.id) ?? 0)]), setTo)}

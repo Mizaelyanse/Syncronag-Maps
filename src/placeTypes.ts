@@ -1,6 +1,6 @@
 import type { Feature, Polygon } from 'geojson';
 import { forestCutter, isForest } from './forest';
-import type { Field, Place } from './types';
+import type { Field, Place, Spot } from './types';
 import { labelPoint } from './geo';
 import { inRing } from './route';
 
@@ -67,6 +67,8 @@ const STRENGTH: Record<Texture, number> = { waves: 0.62, trees: 0.55, leaves: 0.
 export const placeType = (id: string) => PLACE_TYPES.find((t) => t.id === id) ?? PLACE_TYPES[PLACE_TYPES.length - 1];
 export const isArea = (p: Place) => p.geometry.type === 'Polygon';
 export const placeTitle = (p: Place) => p.name || placeType(p.type).name;
+/** O lugar só de nome entra nas listas do curral como uma área sem desenho. No mapa, ele não existe. */
+export const spotPlace = (s: Spot): Place => ({ ...s, phone: '', notes: '', geometry: { type: 'Polygon', coordinates: [] } });
 export const placeCenter = (p: Place) => (p.geometry.type === 'Polygon' ? labelPoint(p.geometry) : p.geometry.coordinates);
 
 const lighter = (hex: string) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.72 + 255 * 0.28).toString(16).padStart(2, '0')).join('')}`;

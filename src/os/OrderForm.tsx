@@ -9,7 +9,7 @@ import type { Data } from '../types';
 import { cloud } from '../cloud';
 import { tellOperators } from '../servico/alerts';
 import { KindArt } from '../servico/Kinds';
-import { HAND_COLOR, kindOf, pct, remeasure, useOperators, type Service } from '../servico/store';
+import { HAND_COLOR, kindOf, pct, remeasure, useHerdOnly, herdOnlyText, useOperators, type Service } from '../servico/store';
 import { plantingAt } from '../planting';
 import { Flags, useFuel } from './Fuel';
 import { LevelPick } from './Level';
@@ -69,6 +69,7 @@ export function OrderForm({ lista = false, data, setup, field, edit, day, spots,
   const newIds = useRef(new Map<string, string>()), newId = (k: string) => { const m = newIds.current; if (!m.has(k)) m.set(k, crypto.randomUUID()); return m.get(k)!; };
   /** Quem vai fazer. No mecanizado é um só. */
   const crew = (hand ? team : v.funcionario ? [v.funcionario] : []).map((key) => { const fresh = others.find((o) => `novo:${o.id}` === key), w = workers.find((x) => x.id === key); return { key, fresh, nome: fresh?.nome ?? w?.nome ?? '', operator: fresh ?? operatorOf(w) }; });
+  const herdOnly = useHerdOnly(painting), far = crew.filter((c) => c.operator && herdOnly.includes(c.operator.id)).map((c) => c.nome);
   const goesTo = crew.length ? firsts(crew.map((c) => c.nome)) : lista ? 'quem puder' : undefined, blocked = crew.find((c) => !c.operator);
   const [paint, setPaint] = useState<{ largura: string | null; cultura: string | null; recado: string }>({ recado: linked?.recado ?? '', largura: linked ? typed(linked.largura) : null, cultura: linked?.cultura ?? null });
   const width = tool?.largura ?? machine?.largura ?? null, largura = hand ? '3' : paint.largura ?? typed(width ?? (kind ? kindOf(kind).width : null)), cultura = paint.cultura ?? (v.campo ? plantingAt(data, v.campo, data.seasonId).cropId : '') ?? '';
@@ -167,6 +168,7 @@ export function OrderForm({ lista = false, data, setup, field, edit, day, spots,
         </>}
         {stage === 'aberta' && engine && !lista && <label>Horímetro inicial<input inputMode="decimal" maxLength={10} {...text('h1')} /></label>}
         {stage === 'fechada' && !lista && !(engine && h1 !== null) && <label>Horas trabalhadas<input inputMode="decimal" maxLength={8} {...text('horas')} /></label>}
+        {stage === 'aberta' && !outside && far.length > 0 && <p className="warn os-wide" role="alert">{herdOnlyText(far)}</p>}
         <button type="button" className="os-link" onClick={onRegister}>Não achou? Cadastrar</button>
       </fieldset>
       {engine && stage !== 'aberta' && <fieldset><legend>Horímetro e diesel</legend>

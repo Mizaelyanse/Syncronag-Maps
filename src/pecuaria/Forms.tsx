@@ -1,3 +1,4 @@
+import { cached, launch } from './outbox';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Modal, useAction } from '../Access';
 import { cloud } from '../cloud';
@@ -13,7 +14,7 @@ export const goalName = (g: Goal) => ('animal' in g ? `${kindName(g.animal)} ${a
 /** Um registro novo na ficha do animal ou do lote. */
 export function EventForm({ kind, goal, manage, onSaved, onClose }: { kind: EventKind; goal: Goal; /** O Escritório escolhe a data. */ manage: boolean; onSaved: (text: string) => Promise<void>; onClose: () => void }) {
   const lot = 'lot' in goal ? goal.lot : null, meat = 'animal' in goal ? goal.animal.carne_ate : goal.lot.carne_ate, drug = kind === 'medicacao' || kind === 'vacina', [id] = useState(() => crypto.randomUUID()), [v, setV] = useState<Record<string, string>>({ data: farmDay(), saude: 'saudavel', motivo: 'vendido', prenhe: 'sim' }), [item, setItem] = useState(''), [list, setList] = useState<Medicine[] | null>(null), [tried, setTried] = useState(false), { busy, error, act } = useAction(async () => {});
-  useEffect(() => { if (drug) cloud!.rpc('medicacoes').then(({ data }) => setList((data as Medicine[] | null) ?? [])); }, [drug]);
+  useEffect(() => { if (drug) cached<Medicine[]>('remedios', () => cloud!.rpc('medicacoes')).then((l) => setList(l ?? [])); }, [drug]);
   const put = (k: string) => (e: { target: { value: string } }) => setV((o) => ({ ...o, [k]: e.target.value })), n = (k: string) => (v[k]?.trim() ? parseNum(v[k]) : null), chosen = list?.find((m) => m.id === item), q = n('quantidade');
   const wrong = drug && !chosen && !v.texto?.trim() ? (list?.length ? 'Escolha a medicação, ou escreva o que foi aplicado.' : 'Escreva o que foi aplicado.') : drug && chosen && !((q ?? 0) > 0) ? 'Informe quanto foi usado.' : chosen && q! > chosen.saldo ? `O estoque tem ${chosen.saldo.toLocaleString('pt-BR')} ${chosen.unidade}.` : ['carencia', 'carne'].some((k) => v[k]?.trim() && !Number.isInteger(n(k) ?? NaN)) ? 'A carência é em dias inteiros.' : drug && v.proxima && v.proxima <= v.data ? 'A próxima dose precisa ser depois desta.' : kind === 'peso' && !((q ?? 0) > 0) ? 'Informe o peso.' : kind === 'receita' && !v.veterinario?.trim() ? 'Informe o veterinário.' : (kind === 'receita' || kind === 'nota') && !v.texto?.trim() ? 'Escreva o que foi.' : kind === 'baixa' && lot && !((q ?? 0) >= 1 && Number.isInteger(q)) ? 'Informe quantas cabeças.' : kind === 'baixa' && lot && q! > lot.cabecas ? `O lote tem ${lot.cabecas} cabeças sem cadastro.` : v.venda?.trim() && n('venda') === null ? 'Confira o valor.' : '';
   function save(e: FormEvent) {
@@ -21,8 +22,10 @@ export function EventForm({ kind, goal, manage, onSaved, onClose }: { kind: Even
     if (wrong) return;
     act(async () => {
       const p = { tipo: kind, data: v.data, texto: v.texto?.trim() ?? '', ...('animal' in goal ? { animal: goal.animal.id } : { lote: goal.lot.id }), ...(drug && { item: chosen?.id ?? null, quantidade: chosen ? q : null, carencia: n('carencia'), carne: n('carne'), proxima: v.proxima || null }), ...(kind === 'peso' && { quantidade: q }), ...(kind === 'saude' && { saude: v.saude }), ...(kind === 'receita' && { veterinario: v.veterinario, crmv: v.crmv ?? '', ate: v.ate || null }), ...(kind === 'prenhez' && { prenhe: v.prenhe === 'sim', proxima: v.prenhe === 'sim' ? v.proxima || null : null }), ...(kind === 'baixa' && { motivo: v.motivo, quantidade: lot ? q : null, venda: v.motivo === 'vendido' ? n('venda') : null }) };
-      herdFail((await cloud!.rpc('pecuaria_evento', { p_id: id, p })).error);
-      await onSaved(`${EVENTS[kind]}: registro salvo.`); onClose();
+      // receita, prenhez, parto e baixa são do Escritório, com sinal
+      const field = kind === 'medicacao' || kind === 'vacina' || kind === 'peso' || kind === 'saude' || kind === 'nota', r = field ? await launch({ id, name: 'pecuaria_evento', text: `${kind === 'medicacao' ? 'Remédio' : EVENTS[kind]}, ${'animal' in goal ? goal.animal.numero : goal.lot.nome}`, args: { p } }) : { error: (await cloud!.rpc('pecuaria_evento', { p_id: id, p })).error, kept: false };
+      herdFail(r.error);
+      onSaved(r.kept ? `${EVENTS[kind]}: guardado neste celular. Vai sozinho quando o sinal voltar.` : `${EVENTS[kind]}: registro salvo.`).catch(() => {}); onClose();
     });
   }
   const field = (k: string, label: ReactNode, more: object = {}) => <label>{label}<input id={`ev-${k}`} value={v[k] ?? ''} onChange={put(k)} autoComplete="off" {...more} /></label>;
@@ -56,7 +59,7 @@ export function EventForm({ kind, goal, manage, onSaved, onClose }: { kind: Even
 const Species_ = ({ value, onChange }: { value: Species; onChange: (s: Species) => void }) => <label>Animal<select id="herd-kind" value={value} onChange={(e) => onChange(e.target.value as Species)}>{SPECIES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>;
 const Where = ({ pens, pen, onPen, areas, area, onArea, off }: { pens: Pen[]; pen: string; onPen: (v: string) => void; areas: Place[]; area: string; onArea: (v: string) => void; /** Está em um lote: fica onde o lote está. */ off?: boolean }) => <>
   {pens.length > 1 && <label>Curral<select id="herd-pen" value={pen} onChange={(e) => onPen(e.target.value)}>{pens.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
-  {!off && <label>Lugar no mapa<select id="herd-area" value={area} onChange={(e) => onArea(e.target.value)}><option value="">Sem lugar definido</option>{areas.filter((a) => a.farmId === pen).map((a) => <option key={a.id} value={a.id}>{placeTitle(a)}</option>)}</select></label>}
+  {!off && <label>Lugar<select id="herd-area" value={area} onChange={(e) => onArea(e.target.value)}><option value="">Sem lugar definido</option>{areas.filter((a) => a.farmId === pen).map((a) => <option key={a.id} value={a.id}>{placeTitle(a)}</option>)}</select></label>}
 </>;
 
 export function AnimalForm({ animal, pens, here, areas, herd, onSaved, onMade, onClose }: { /** Terminou um cadastro novo: mostra o QR Code. */ onMade?: (a: Animal) => void; animal?: Animal; pens: Pen[]; here: string; /** Áreas em que ficam animais. */ areas: Place[]; herd: Herd; onSaved: (text: string) => Promise<void>; onClose: () => void }) {

@@ -6,7 +6,7 @@ export type CropTotal = { id: string; name: string; color: string; ha: number; n
 const share = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : '0%');
 
 /** Os números que o dono pergunta: quanto há de cada cultura e em que fase está. */
-export function Summary({ farm, season, legend, fields, plantingOf, onClose }: { farm: string; season: string; legend: CropTotal[]; fields: Field[]; plantingOf: (f: Field) => Planting; onClose: () => void }) {
+export function Summary({ farm, season, legend, fields, plantingOf, herd, onClose }: { /** A chefia vê os dois setores juntos. */ herd?: { heads: number; sick: number; held: number; pens: number }; farm: string; season: string; legend: CropTotal[]; fields: Field[]; plantingOf: (f: Field) => Planting; onClose: () => void }) {
   const crops = legend.filter((c) => c.n), total = crops.reduce((s, c) => s + c.ha, 0);
   const planted = crops.filter((c) => c.id !== 'none'), bare = total - planted.reduce((s, c) => s + c.ha, 0);
   const most = Math.max(...crops.map((c) => c.ha), 1);
@@ -27,6 +27,7 @@ export function Summary({ farm, season, legend, fields, plantingOf, onClose }: {
         <div><dt>Culturas</dt><dd>{planted.length}</dd></div>
         <div><dt>Sem cultura</dt><dd>{formatHa(bare)}</dd></div>
       </dl>
+      {herd && <><h3>Pecuária</h3><dl className="tiles"><div><dt>Animais</dt><dd>{herd.heads.toLocaleString('pt-BR')}</dd></div><div><dt>{herd.pens === 1 ? 'Curral' : 'Currais'}</dt><dd>{herd.pens}</dd></div><div><dt>Em cuidado</dt><dd>{herd.sick}</dd></div><div><dt>Leite em carência</dt><dd>{herd.held}</dd></div></dl><h3>Lavoura</h3></>}
       {!fields.length ? <p className="empty">Nenhum talhão desenhado ainda.</p> : <>
         <h3>Área por cultura</h3>
         <ul className="bars">
