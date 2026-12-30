@@ -15,6 +15,11 @@ import { OrderView } from './OrderView';
 import { ReportDialog } from './ReportDialog';
 import { OrderForm, type Kept } from './OrderForm';
 import { OrderTable, type PastActs } from './OrderTable';
+import { Accounts, ImportAccounts } from '../contas/Accounts';
+import { useAccounts } from '../contas/store';
+import { NoteCard } from '../anota/NotesPage';
+import type { Notes } from '../anota/store';
+import { isMobile } from '../native';
 import { Schedule } from './Schedule';
 import { tellOperators } from '../servico/alerts';
 import { MeetingView } from '../lista/Meeting';
@@ -26,24 +31,25 @@ import { Page } from './Page';
 import { BlueFolder } from './PlacePick';
 import { Registers } from './Registers';
 import { Stock } from './Stock';
-import { canCare, jobName, monday, firsts, isDraft, folderOf, placeFolders, teamOf, type Folder, today, check, hours, span, useSetup, type Order } from './store';
+import { canCare, money, jobName, monday, firsts, isDraft, folderOf, placeFolders, teamOf, type Folder, today, check, hours, span, useSetup, type Order } from './store';
 import { type Service, type Services } from '../servico/store';
 import { plain } from '../find';
-import { FolderSheet } from '../pasta/FolderSheet';
+import { FolderSheet, type Row } from '../pasta/FolderSheet';
 import { plantingAt } from '../planting';
 import './os.css';
 
 const times = (n: number) => `${n} ${n === 1 ? 'ordem' : 'ordens'}`;
 
 /** As pastas do talhão, como no computador: cada assunto no seu lugar, sem despejar tudo na ficha. */
-export function FieldFolders({ soil, orders, work, onSoil, onOrders, onWork }: { /** Vazio esconde a pasta. */ soil?: SoilRow[]; orders?: Order[]; /** Quantos serviços do campo e quando foi o último. */ work?: { n: number; last: string }; onWork: () => void; onSoil: () => void; onOrders: () => void }) {
+export function FieldFolders({ soil, orders, work, notes, onSoil, onOrders, onWork, onNotes }: { /** Anotações do visitante. `write`: é ele mesmo. */ notes?: { n: number; write: boolean }; onNotes: () => void; /** Vazio esconde a pasta. */ soil?: SoilRow[]; orders?: Order[]; /** Quantos serviços do campo e quando foi o último. */ work?: { n: number; last: string }; onWork: () => void; onSoil: () => void; onOrders: () => void }) {
   const dates = soil ? [...new Set(soil.map((r) => r.data))].sort() : [];
-  if (!soil && !orders && !work) return null;
+  if (!soil && !orders && !work && !notes) return null;
   return (
     <section className="field-folders">
       {soil && <button className="folder" onClick={onSoil} disabled={!dates.length}><Icon name="soil" /><b>Análise de solo</b><span>{dates.length ? `${dates.length} ${dates.length === 1 ? 'análise' : 'análises'}` : 'Nenhuma'}</span>{dates.length > 0 && <small>Última em {br(dates.at(-1)!)}</small>}</button>}
       {orders && <button className="folder" onClick={onOrders}><Icon name="tool" /><b>Ordens de serviço</b><span>{orders.length ? times(orders.length) : 'Nenhuma'}</span>{orders.length > 0 && <small>Última em {br(orders[0].data)}</small>}</button>}
       {work && <button className="folder" onClick={onWork} disabled={!work.n}><Icon name="eye" /><b>Serviços</b><span>{work.n ? `${work.n} ${work.n === 1 ? 'serviço' : 'serviços'}` : 'Nenhum'}</span>{work.n > 0 && <small>Último em {work.last}</small>}</button>}
+      {notes && <button className="folder" onClick={onNotes} disabled={!notes.n && !notes.write}><Icon name="note" /><b>Anotações</b><span>{notes.n ? `${notes.n} ${notes.n === 1 ? 'anotação' : 'anotações'}` : notes.write ? 'Escrever' : 'Nenhuma'}</span></button>}
     </section>
   );
 }
@@ -82,7 +88,7 @@ function AskRemoval({ order: o, place, onDone, onClose }: { order: Order; place:
 }
 
 /** Histórico das ordens já fechadas: uma pasta por talhão, com busca por data. Só consulta. */
-export function OrdersPage({ data, user, orders, every, reload, costs = false, field: first, services, soil = NO_SOIL, onSoil, onSee, onNote, onBack }: { data: Data; user: User; /** Análises, para a pasta do talhão. */ soil?: SoilRow[]; onSoil?: (campo: string) => void; onNote: (text: string) => void; /** Só as da safra aberta, para os custos. */ orders: Order[]; /** De todas as safras. */ every: Order[]; reload: () => Promise<void>; /** Já abre nos custos. */ costs?: boolean; field?: string; services: Services; /** Mostra no mapa o que foi pintado. */ onSee: (s: Service) => Promise<void>; onBack: () => void }) {
+export function OrdersPage({ data, user, orders, every, reload, costs = false, field: first, services, soil = NO_SOIL, notes, onSoil, onSee, onNote, onBack }: { data: Data; user: User; /** As que os visitantes escreveram. */ notes?: Notes; /** Análises, para a pasta do talhão. */ soil?: SoilRow[]; onSoil?: (campo: string) => void; onNote: (text: string) => void; /** Só as da safra aberta, para os custos. */ orders: Order[]; /** De todas as safras. */ every: Order[]; reload: () => Promise<void>; /** Já abre nos custos. */ costs?: boolean; field?: string; services: Services; /** Mostra no mapa o que foi pintado. */ onSee: (s: Service) => Promise<void>; onBack: () => void }) {
   const [field, setField] = useState(first), [find, setFind] = useState('');
   const adm = user.papel === 'ADM', [tab, setTab] = useState<'list' | 'costs' | 'fleet'>(costs ? 'costs' : 'list'), { busy, error, act } = useAction(reload), [asking, setAsking] = useState<Order | null>(null), [ok, setOk] = useState<Order | null>(null);
   const closed = every.filter((o) => !o.aberta), workOf = (o: Order) => services.list.find((s) => s.ordem === o.id), f = data.fields.find((x) => x.id === field), known = new Set(data.fields.map((x) => x.id)), places = placeFolders(every);
@@ -98,15 +104,24 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
     {ok && <Confirm title={`Apagar a OS ${ok.numero}?`} text={`${ok.tipo}, ${full(ok)}, ${br(ok.data)}. ${ok.exclusao?.nome} pediu: ${ok.exclusao?.motivo}. Ela sai do histórico, o que descontou volta para o estoque, e não dá para desfazer. O registro fica na auditoria.`} ok="Autorizar e apagar" onYes={() => answer(ok, true)} onClose={() => setOk(null)} />}
   </>;
   const pick = (id?: string) => setField(id);
+  /** Escritório e chefia lançam e veem as contas. */
+  const books = user.papel === 'ADM' || user.papel === 'EDITOR', accounts = useAccounts(books), [importing, setImporting] = useState(false);
+  const barn = field?.startsWith(BARN) ? data.farms.find((x) => x.id === field.slice(BARN.length)) : undefined;
   if (field) {
     const mine = (o: Order) => (field === GONE ? !known.has(o.campo) && !o.local : folderOf(o) === field), own = every.filter(mine), works = services.list.filter((s) => own.some((o) => o.id === s.ordem) || (!s.local && (field === GONE ? !known.has(s.campo) : s.campo === field)));
+    const bills = accounts.list.filter((a) => (barn ? a.fazenda === barn.id : !!f && a.campo === f.id)), wrote = f && notes ? notes.list.filter((n) => n.campo === f.id) : [], title = barn ? (data.farms.length > 1 ? `Fazenda ${barn.name}` : 'Fazenda') : '', place = { campo: f?.id ?? null, fazenda: barn?.id ?? null };
+    const firms = [...new Set(accounts.list.map((a) => a.quem).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const more: Row[] = [...(books ? bills.map((a): Row => ({ key: a.id, date: a.data, sort: 'conta', what: a.descricao, who: a.quem, os: '', gear: '', hours: 0, fuel: 0, detail: [a.nota && `Nota ${a.nota}`, !adm && money(a.valor)].filter(Boolean).join(', '), cost: adm ? a.valor : null })) : []),
+      ...wrote.map((n): Row => ({ key: n.id, date: new Date(Date.parse(n.criado_em) - 3 * 36e5).toISOString().slice(0, 10), sort: 'nota', what: 'Anotação', who: n.por_nome, os: '', gear: '', hours: 0, fuel: 0, detail: n.texto || (n.files.length ? 'Fotos ou PDF' : ''), cost: null, extra: <NoteCard note={n} canKeep={user.papel === 'EDITOR'} onDone={notes!.load} /> }))];
     const crop = f && data.crops.find((c) => c.id === plantingAt(data, f.id, data.seasonId).cropId)?.name;
     return (
       <Page icon="file" title="Pasta" back={first ? 'Voltar' : 'Pastas'} onBack={() => (first ? onBack() : pick())}>
         {error && <p className="warn" role="alert">{error}</p>}
-        <FolderSheet key={field} name={f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : places.find((x) => x.id === field)?.name ?? (field === GONE ? 'Talhões excluídos' : 'Pasta vazia')} about={[crop, f && formatHa(hectares(f.geometry))].filter(Boolean).join(', ')}
-          orders={own} works={works} soil={f ? soil.filter((r) => r.campo === f.id) : NO_SOIL} crops={data.crops} user={user} costs={adm} acts={acts} placeOf={(o) => (o.local ? o.local : `Talhão ${nameOf(o)}`)} actions={own.some((o) => !o.aberta) ? <button onClick={() => setReporting(true)}>Exportar relatório</button> : undefined} onSoil={f && onSoil ? () => onSoil(f.id) : undefined} />
+        <FolderSheet key={field} first={barn && books ? 'contas' : undefined} more={more} area={f ? hectares(f.geometry) : undefined} extraTabs={[...(books && (f || barn) ? [{ id: 'contas', name: 'Contas', n: bills.length, body: (small: boolean) => <Accounts list={bills} place={place} firms={firms} small={small} onSaved={accounts.load} onNote={onNote} /> }] : []), ...(f && notes ? [{ id: 'anotacoes', name: 'Anotações', n: wrote.length, body: wrote.length ? <div className="fs-notes note-list">{wrote.map((n) => <NoteCard key={n.id} note={n} canKeep={user.papel === 'EDITOR'} onDone={notes.load} />)}</div> : <p className="empty">Nenhuma anotação. Quem escreve é o visitante, no botão do meio do celular dele.</p> }] : [])]}
+          name={barn ? title : f ? `Talhão ${f.number}${f.name ? `, ${f.name}` : ''}` : places.find((x) => x.id === field)?.name ?? (field === GONE ? 'Talhões excluídos' : 'Pasta vazia')} about={[crop, f && formatHa(hectares(f.geometry))].filter(Boolean).join(', ')}
+          orders={own} works={works} soil={f ? soil.filter((r) => r.campo === f.id) : NO_SOIL} crops={data.crops} user={user} costs={adm} acts={acts} placeOf={(o) => (o.local ? o.local : `Talhão ${nameOf(o)}`)} actions={<>{own.some((o) => !o.aberta) && <button onClick={() => setReporting(true)}>Exportar relatório</button>}{books && (f || barn) && !isMobile && <button onClick={() => setImporting(true)}><Icon name="down" />Importar do Excel</button>}</>} onSoil={f && onSoil ? () => onSoil(f.id) : undefined} />
         {windows}
+        {importing && <ImportAccounts place={place} name={barn ? title.toLowerCase() : `talhão ${f?.number}`} known={bills} onSaved={accounts.load} onNote={onNote} onClose={() => setImporting(false)} />}
       </Page>
     );
   }
@@ -127,7 +142,8 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
       {asked.length > 0 && <section className="os-asked"><h2>{asked.length === 1 ? '1 exclusão para autorizar' : `${asked.length} exclusões para autorizar`}</h2><ul>{asked.map((o) => <li key={o.id}><p><b>OS {o.numero}, {o.tipo}, {full(o)}</b>{br(o.data)}, {teamOf(o).join(', ')}, {span(hours(o))}</p><p>{o.exclusao!.nome} pediu: {o.exclusao!.motivo}</p><div className="row"><button className="danger" disabled={busy} onClick={() => setOk(o)}>Autorizar</button><button disabled={busy} onClick={() => answer(o, false)}>Recusar</button></div></li>)}</ul></section>}
       <div className="os-search"><input id="os-search" type="search" value={find} maxLength={60} aria-label="Buscar" placeholder="Talhão, número da OS, pessoa, serviço ou data" onChange={(e) => setFind(e.target.value)} />{report}</div>
       {found.length > 0 && <section className="os-found"><h3>{times(found.length)}</h3><ul>{found.slice(0, 40).map((o) => <li key={o.id}><button onClick={() => (o.aberta ? pick(known.has(o.campo) || o.local ? folderOf(o) : GONE) : setSeen(o))}><b>{o.tipo}, {full(o)}</b><span>OS {o.numero}, {br(o.data)}, {teamOf(o).join(', ')}{o.aberta && ', em aberto'}</span></button></li>)}</ul>{found.length > 40 && <p className="solo-soft">Mostrando 40. Escreva mais alguma coisa para achar.</p>}</section>}
-      {farms.map(({ farm, list }) => { const l = list.filter((x) => fits(x.number)); return l.length > 0 && <section key={farm.id}>{farms.length > 1 && <h3>{farm.name}</h3>}<div className="blue-folders">{l.map((x) => folder(x.id, x.number, every.filter((o) => o.campo === x.id && !o.local), extra(x.id)))}</div></section>; })}
+      {farms.map(({ farm, list }) => { const l = list.filter((x) => fits(x.number)); return l.length > 0 && <section key={farm.id}>{farms.length > 1 && <h3>{farm.name}</h3>}<div className="blue-folders">{l.map((x) => folder(x.id, x.number, every.filter((o) => o.campo === x.id && !o.local), extra(x.id) || books))}</div></section>; })}
+      {books && data.farms.filter((x) => x.tipo !== 'curral' && !x.arquivada && (!words.length || has(`fazenda ${x.name}`))).length > 0 && <section><h3>Contas da fazenda inteira</h3><div className="blue-folders">{data.farms.filter((x) => x.tipo !== 'curral' && !x.arquivada && (!words.length || has(`fazenda ${x.name}`))).map((x) => { const n = accounts.list.filter((a) => a.fazenda === x.id).length; return <button key={x.id} onClick={() => pick(BARN + x.id)}><BlueFolder /><b>{data.farms.filter((y) => y.tipo !== 'curral').length > 1 ? x.name : 'Fazenda'}</b><small>{n ? `${n} ${n === 1 ? 'conta' : 'contas'}` : 'Abrir'}</small></button>; })}</div></section>}
       {places.filter((x) => !words.length || has(x.name)).length > 0 && <section><h3>Outros lugares</h3><div className="blue-folders">{places.filter((x) => !words.length || has(x.name)).map((x) => <button key={x.id} onClick={() => pick(x.id)}><BlueFolder /><b>{x.name}</b><small>{label(x.n + x.open, x.open)}</small></button>)}</div></section>}
       {kept.filter((x) => fits(x.number)).length > 0 && <section><h3>Arquivados</h3><div className="blue-folders">{kept.filter((x) => fits(x.number)).map((x) => folder(x.id, x.number, every.filter((o) => o.campo === x.id && !o.local), extra(x.id)))}</div></section>}
       {lost.length > 0 && !words.length && <section><div className="blue-folders">{folder(GONE, 'Talhões excluídos', lost)}</div></section>}
@@ -137,7 +153,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
     </Page>
   );
 }
-const GONE = 'excluidos', NO_SOIL: SoilRow[] = [];
+const BARN = 'fazenda:', GONE = 'excluidos', NO_SOIL: SoilRow[] = [];
 
 /** O Escritório conferiu e ainda falta alguma coisa: volta para o cronograma de quem fez. */
 function GiveBack({ order: o, onSend, onClose }: { order: Order; onSend: (why: string) => Promise<void>; onClose: () => void }) {

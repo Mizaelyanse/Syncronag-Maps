@@ -407,6 +407,74 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       await p.locator('strong', { hasText: 'ABC 234' }).waitFor();
       check('TV pausada: código novo só com o controle', st.calls.includes('rpc/tv_soltar'));
     },
+    contas: async () => {
+      const N = uid(600), bills = [['2026-10-09', 'Energia da bomba', 'Escritório', '5521', 312.4], ['2026-11-14', 'Conserto do pulverizador', 'Oficina Central', '887', 680], ['2026-09-05', 'Análise de solo', 'Laboratório', '', 180]].map(([data, descricao, quem, nota, valor], k) => ({ id: uid(610 + k), campo: 't1', fazenda: null, data, descricao, quem, nota, valor, por_nome: 'Marcos Lima' }));
+      const px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      const note = { id: N, campo: 't1', texto: 'Ferrugem no café, mais forte perto da mata.', por: uid(601), por_nome: 'Paulo Reis', criado_em: '2026-12-29T13:15:00Z', mudou_em: now, guardada_em: null, guardada_por: null };
+      const route = (at, q) => (at === 'contas' ? bills : at === 'anotacoes' ? [note] : at === 'anotacoes_arquivos' ? (/dados/.test(q.url()) ? { dados: px } : [{ id: uid(602), anotacao: N, tipo: 'foto', ordem: 0, nome: 'a', paginas: null }, { id: uid(603), anotacao: N, tipo: 'pdf', ordem: 9, nome: 'Recomendação CA20.pdf', paginas: 2 }]) : at === 'rpc/anotacoes_prazos' ? [{ id: N, some_em: new Date(Date.now() + 20 * 36e5).toISOString() }] : undefined);
+      const p = await open('editor', { extra: { route } });
+      await menu(p, 'Histórico de OS');
+      check('pasta Fazenda para as contas da fazenda inteira', /Contas da fazenda inteira/.test(await text(p, '.solo-page')));
+      await p.locator('.blue-folders button', { hasText: 'CA20' }).click();
+      check('contas e anotações entram em Tudo', /Energia da bomba/.test(await text(p, '.fs-grid')) && /Anotação/.test(await text(p, '.fs-grid')));
+      await p.locator('.fs-tabs button', { hasText: 'Contas' }).click();
+      check('contas com total', /1\.172,40/.test(await text(p, '.accounts tfoot')), await text(p, '.accounts'));
+      const row = p.locator('.accounts tr.new');
+      await row.getByLabel('Data').fill('15/02/2027'); await row.getByLabel('O que foi').fill('Óleo diesel'); await row.getByLabel('Valor').fill('250,00');
+      await row.getByRole('button', { name: 'Lançar' }).click();
+      check('conta de diesel avisa antes', /Isto é diesel ou produto/.test(await text(p, 'dialog[open]')) && !p.db.calls.some((c) => c.at === 'rpc/contas_salvar'));
+      await p.locator('dialog[open] .choices .primary').click();
+      await row.getByLabel('O que foi').fill('Frete do adubo');
+      await p.foto('contas');
+      await row.getByLabel('Valor').press('Enter'); await sleep(400);
+      const one = p.db.calls.find((c) => c.at === 'rpc/contas_salvar')?.body.p[0];
+      check('conta digitada na linha, com Enter', one?.valor === 250 && one.data === '2027-02-15' && one.campo === 't1' && one.descricao === 'Frete do adubo', JSON.stringify(one));
+      await p.locator('.fs-do button', { hasText: 'Importar do Excel' }).click();
+      await p.fill('#paste', ['Data\tDescrição\tFornecedor\tNF\tValor', ...Array.from({ length: 30 }, (_, i) => `${String((i % 28) + 1).padStart(2, '0')}/12/2026\tEnergia ${i}\tCPFL\t${5000 + i}\tR$ 1.000,${String(i).padStart(2, '0')}`), '09/10/2026\tEnergia da bomba\tEscritório\t5521\t312,40', '01/12/2026\tSem valor\tX\t1\t'].join('\n'));
+      const im = await text(p, 'dialog.wide');
+      check('Excel: 30 linhas certas, a repetida e a incompleta de fora', /30 contas, R\$ ?30\.004,35/.test(im) && /Já está lançada/.test(im) && /1 linha não entra/.test(im) && /Falta valor/.test(im), im.slice(-600));
+      await p.foto('importar');
+      await p.locator('dialog.wide button.primary', { hasText: 'Salvar 30 contas' }).click(); await sleep(400);
+      check('Excel: salva todas de uma vez', p.db.calls.filter((c) => c.at === 'rpc/contas_salvar').at(-1)?.body.p.length === 30);
+      await p.locator('.fs-tabs button', { hasText: 'Anotações' }).click();
+      await p.locator('.note-photo img').waitFor();
+      const c = await text(p, '.note-card');
+      check('anotação do visitante: texto, foto, PDF e quando some', /Paulo Reis/.test(c) && /Recomendação CA20\.pdf/.test(c) && /2 páginas/.test(c) && /Some em/.test(c), c);
+      await p.foto('anotacao-escritorio');
+      await p.locator('.note-card button', { hasText: 'Guardar' }).click(); await sleep(300);
+      check('Escritório guarda', p.db.calls.some((x) => x.at === 'rpc/anotacao_guardar' && x.body.p_id === N));
+      const a = await open('adm', { extra: { route } });
+      await menu(a, 'Ordens de serviço');
+      await a.locator('.blue-folders button', { hasText: 'CA20' }).click();
+      check('por hectare no alto da pasta', /por hectare/.test(await text(a, '.fs-head')), await text(a, '.fs-head'));
+      await a.locator('.fs-tabs button', { hasText: 'Custos' }).click();
+      check('custos somam ordens, contas e análises', /Contas/.test(await text(a, '.fs-costs')) && /992,40/.test(await text(a, '.fs-costs')) && /Análises/.test(await text(a, '.fs-costs')) && /Por hectare/.test(await text(a, '.fs-costs')), await text(a, '.fs-costs'));
+      await a.foto('custos-mes');
+      await a.locator('.fs-tabs button', { hasText: 'Anotações' }).click();
+      check('chefia lê, mas não guarda', (await a.locator('.note-card').count()) === 1 && !(await a.locator('.note-card button', { hasText: 'Guardar' }).count()));
+    },
+    anotacao: async () => {
+      const p = await open('visitante', { phone: true, extra: { route: (at, q) => (/anotacao_(salvar|arquivo)/.test(at) ? (at.endsWith('salvar') ? q.postDataJSON().p_id : null) : undefined) } });
+      await p.context().setOffline(true);
+      await p.locator('.op-go').click();
+      await p.locator('.note-form select').selectOption('t1');
+      await p.fill('#note-text', 'Ferrugem no café');
+      const jpg = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const g = c.getContext('2d'); g.fillStyle = '#4a8a3a'; g.fillRect(0, 0, 1600, 1200); g.fillStyle = '#8a4a1a'; g.arc(800, 600, 90, 0, 7); g.fill(); return c.toDataURL('image/jpeg').split(',')[1]; });
+      await p.locator('.note-form input[type=file]').first().setInputFiles(Array.from({ length: 7 }, (_, i) => ({ name: `f${i}.jpg`, mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') })));
+      await p.locator('.note-photos img').nth(5).waitFor();
+      check('visitante: cabem 6 fotos', /Fotos, 6 de 6/.test(await text(p, '.note-form')) && /Cabem 6 fotos/.test(await text(p, '.note-form')));
+      check('visitante: diz quando some', /Some em \d\d\/\d\d, às \d/.test(await text(p, '.note-until')), await text(p, '.note-until'));
+      await p.foto('anotacao-visitante');
+      await p.locator('.note-send').click(); await sleep(700);
+      check('sem sinal: fica guardada e avisa', /1 anotação esperando sinal/.test(await text(p, '.visit')) && !p.db.calls.some((c) => /anotacao/.test(c.at)), await text(p, '.visit'));
+      await p.foto('visitante-mapa');
+      await p.context().setOffline(false);
+      for (let i = 0; i < 40 && p.db.calls.filter((c) => /anotacao_arquivo/.test(c.at)).length < 6; i++) await sleep(250);
+      const sent = p.db.calls.filter((c) => /anotacao_/.test(c.at));
+      check('voltou o sinal: vão o texto e as 6 fotos, uma vez cada', sent[0]?.at === 'rpc/anotacao_salvar' && sent[0].body.p_texto === 'Ferrugem no café' && new Set(sent.slice(1).map((c) => c.body.p_id)).size === 6 && sent.filter((c) => /arquivo/.test(c.at)).length === 6 && sent[1].body.p_dados.length < 500000, sent.map((c) => c.at).join());
+      await sleep(600);
+      check('depois de enviar, nada fica esperando', !/esperando/.test(await text(p, '.visit')));
+    },
     toneis: async () => {
       const hoje = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10), T = uid(500), F = uid(501), G = uid(502);
       const tank = { id: T, nome: 'Tanque de leite', tipo: 'leite', capacidade: 5000, origem: 'manual', ref: null, entrou: 6000, saiu: 3476.5, minimo: null, liberados: [], entram: [], cultura: null, criado_em: now, centro: 'f1' };

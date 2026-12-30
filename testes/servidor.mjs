@@ -585,6 +585,28 @@ async function main() {
   check('TV: agenda só sai se foi marcada', nada.estado === 'ok' && !nada.ordens.length && !nada.toneis.length && tudo.estado === 'ok' && tudo.ordens.length + tudo.toneis.length > 0);
   check('TV: agenda sem nome, sem custo e sem quem lançou', !/funcionario|por_nome|operador|equipe|custo|liberados|entram|preco/.test(JSON.stringify(tudo)));
   check('TV: chave errada não vê a agenda, e sem mudança não vem de novo', (await agendaTv('x'.repeat(40))).estado === 'desligado' && (await agendaTv(ask.segredo, tudo.versao)).estado === 'igual');
+  // ficha da empresa, descarte, leite, contas e anotação do visitante
+  {
+    const F = crypto.randomUUID(), L = crypto.randomUUID(), mov = [1, 2, 3].map(() => crypto.randomUUID()), dia = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10), le = async (t, x) => { const r = await req(`/rest/v1/${x}`, { t }); return Array.isArray(r.j) ? r.j.length : -1; };
+    const firma = (t, x = {}) => rpc('empresa_salvar', t, { p_id: F, p: { nome: 'Zz Laticínio', tipo: 'laticinio', documento: '11.222.333/0001-81', ...x } });
+    check('empresa: só com CNPJ certo, e só o Escritório', (await firma(ed, { documento: '11.222.333/0001-80' })).s >= 400 && (await firma(tec)).s >= 400 && (await firma(ed)).s < 300 && (await le(tec, 'armazens_fichas?select=armazem')) === 0 && (await le(admB, 'armazens_fichas?select=armazem')) === 0 && (await le(adm, 'armazens_fichas?select=armazem')) === 1);
+    await req('/rest/v1/toneis', { t: ed, method: 'POST', body: { id: L, nome: 'Zz tanque', tipo: 'leite', capacidade: 9000, origem: 'manual' } });
+    await rpc('tonel_mover', ed, { p_id: mov[0], p_tonel: L, p_tipo: 'entrada', p_quilos: 5150, p_data: dia, p_origem: 'Ordenha' });
+    await rpc('tonel_mover', ed, { p_id: mov[1], p_tonel: L, p_tipo: 'saida', p_quilos: 2039.4, p_data: dia, p_armazem: F });
+    check('leite: preço só do Escritório', (await rpc('tonel_vender', tec, { p_id: mov[1], p_preco: 2.3 })).s >= 400 && (await rpc('tonel_vender', ed, { p_id: mov[1], p_preco: 2.3 })).s < 300 && (await le(tec, 'tonel_vendas?select=movimento')) === 0);
+    const joga = (t, m) => rpc('tonel_descartar', t, { p_id: mov[2], p_tonel: L, p_quilos: 824, p_data: dia, p_motivo: m, p_observacao: '' });
+    check('descarte: com motivo, e nunca por quem não foi liberado', (await joga(tec, 'Azedou')).s >= 400 && (await joga(ed, '')).s >= 400 && (await joga(ed, 'Azedou')).s < 300);
+    const perdas = (await rpc('perdas', adm, { p_ano: +dia.slice(0, 4) })).j;
+    check('perdas: 800 litros no preço de venda', perdas.linhas?.some((x) => +x.qtd === 800 && +x.valor === 1840) && (await rpc('perdas', tec, { p_ano: 2026 })).s >= 400, perdas);
+    const conta = (t, x = {}) => rpc('contas_salvar', t, { p: [{ id: crypto.randomUUID(), campo: null, fazenda: null, data: dia, descricao: 'Zz energia', valor: 312.4, ...x }] }), talhao = (await req('/rest/v1/maps_items?select=id&kind=eq.fields&deleted=eq.false&limit=1', { t: ed })).j[0].id;
+    check('conta: Escritório lança, operador e outra empresa não leem', (await conta(ed)).s >= 400 && (await conta(ed, { campo: talhao })).j === 1 && (await conta(tec, { campo: talhao })).s >= 400 && (await le(tec, 'contas?select=id')) === 0 && (await le(admB, 'contas?select=id')) === 0 && (await le(adm, 'contas?select=id')) === 1);
+    const N = crypto.randomUUID(), anota = (t) => rpc('anotacao_salvar', t, { p_id: N, p_campo: talhao, p_texto: 'Ferrugem' }), arq = (t, i) => rpc('anotacao_arquivo', t, { p_id: crypto.randomUUID(), p_anotacao: N, p_tipo: 'foto', p_ordem: i, p_nome: 'a', p_paginas: null, p_dados: 'data:image/jpeg;base64,AAAA' });
+    const nota = await anota(vis);
+    check('anotação: só o visitante escreve', nota.j === N && (await anota(tec)).s >= 400 && (await arq(tec, 0)).s >= 400 && (await arq(vis, 0)).s < 300, nota);
+    check('anotação: Escritório e chefia leem, operador e outra empresa não', (await le(ed, 'anotacoes?select=id')) === 1 && (await le(adm, 'anotacoes_arquivos?select=id')) === 1 && (await le(tec, 'anotacoes?select=id')) === 0 && (await le(admB, 'anotacoes_arquivos?select=id')) === 0);
+    check('anotação: guardar é do Escritório', (await rpc('anotacao_guardar', adm, { p_id: N })).s >= 400 && (await rpc('anotacao_guardar', ed, { p_id: N })).s < 300 && !!(await req('/rest/v1/anotacoes?select=guardada_em', { t: ed })).j[0]?.guardada_em);
+    await req(`/rest/v1/toneis?id=eq.${L}`, { t: ed, method: 'DELETE' });
+  }
   await tv('tv_desligar', { p_id: tela }, admB);
   check('TV: outra empresa não desliga', (await look(ask.segredo)).estado === 'ok');
   // cada plugin funciona sem os outros, em qualquer ordem

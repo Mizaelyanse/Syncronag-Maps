@@ -121,8 +121,8 @@ const ROLES = {
     visitante: async () => {
       const p = await open('visitante');
       await p.locator('.opbar.visit').waitFor();
-      check('visitante: só o mapa', !(await p.locator('.op-nav, .op-go, .folha, .tasks, .bell:visible').count()));
-      check('visitante: prazo e saída', /Visita liberada até/.test(await text(p, '.visit')) && (await p.locator('.visit button', { hasText: 'Sair' }).isVisible()));
+      check('visitante: só o mapa e a anotação', !(await p.locator('.folha, .tasks, .bell:visible').count()) && (await p.locator('.op-nav button').count()) === 5 && (await p.locator('.op-go[aria-label="Escrever anotação"]').isVisible()));
+      check('visitante: prazo e saída', /Visita liberada até/.test(await text(p, '.visit')) && (await p.locator('.op-nav button', { hasText: 'Sair' }).isVisible()));
       await p.click('.find');
       await p.keyboard.type('1');
       check('visitante: lupa acha o talhão', (await p.locator('#search-list li').count()) > 0);
