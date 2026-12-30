@@ -4,7 +4,7 @@ import { cloud } from '../cloud';
 import type { User } from '../session';
 import { br, num } from '../solo/store';
 import { KindArt } from '../servico/Kinds';
-import { covers, HAND_COLOR, handsOn, kindOf, pct, type Service } from '../servico/store';
+import { covers, HAND_COLOR, handsOn, kindOf, pct, quietFor, quietText, type Service } from '../servico/store';
 import { Flags, useFuel } from './Fuel';
 import { check, days, firsts, parseNum, span, teamOf, today, useSetup, type Order, type Setup } from './store';
 
@@ -38,6 +38,7 @@ function Body({ order: o, field, work, setup, onDone, onClose }: Props & { setup
   }
   return (
     <form className="os-close" onSubmit={send} noValidate>
+      {work && quietFor(work) > 0 && <p className="warn">O celular do operador está {quietText(quietFor(work))}. Pode fechar: a pintura que faltar entra sozinha quando o sinal voltar.</p>}
       <p>{field}, {o.tipo.toLowerCase()}, com {teamOf(o).join(', ')}. {began && !work?.bracal ? `Começou em ${br(start)}.` : `Programada para ${br(o.data)}.`}</p>
       {work && <p className="os-work"><KindArt kind={work.tipo} hand={work.bracal} color={work.bracal ? HAND_COLOR : kindOf(work.tipo).color} /><span>{work.bracal ? (work.feito >= 100 ? `${work.pediu ?? 'O operador'} pediu para finalizar em ${br(began)}. Confira e feche.` : `${handsOn(work).length ? `${firsts(handsOn(work).map((x) => x.nome))} ${handsOn(work).length > 1 ? 'ainda estão' : 'ainda está'} fazendo.` : 'Ninguém pediu para finalizar ainda.'} Fechar tira o serviço do cronograma deles.`) : work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `${covers(work) ? `Pintura ${pct(work.feito)} feita.` : 'O operador executou.'} ${work.status === 'andando' ? 'O operador ainda está trabalhando: fechar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
       <label>Data final<input type="date" min={began ? start : undefined} max={today()} value={end} onChange={(e) => setEnd(e.target.value)} /></label>

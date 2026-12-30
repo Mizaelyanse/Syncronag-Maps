@@ -1,4 +1,5 @@
 import { leaveAlerts } from './servico/alerts';
+import { deliverLeft } from './servico/store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from './cloud';
 import { isApp, VERSION } from './native';
@@ -65,6 +66,13 @@ export function useSession() {
   const [waiting, setWaiting] = useState(false);
   const now = useRef(user);
   const used = useRef(0);
+  // pintura de quem saiu da conta sem sinal: segue assim que houver internet, com ou sem alguém na conta
+  useEffect(() => {
+    const go = () => { deliverLeft(now.current?.id); };
+    const t = setTimeout(go, 3000), every = setInterval(go, 5 * 60e3);
+    addEventListener('online', go);
+    return () => { clearTimeout(t); clearInterval(every); removeEventListener('online', go); };
+  }, [user?.id]);
 
   const set = (u: User | null) => {
     now.current = u;

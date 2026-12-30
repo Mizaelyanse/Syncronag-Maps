@@ -1,6 +1,7 @@
+import { useEffect, useState } from 'react';
 import { formatHa, hectares } from '../geo';
 import { KindArt } from '../servico/Kinds';
-import { colorOf, covers, doneIn, handsOn, titleOf, type Service, type Services } from '../servico/store';
+import { colorOf, covers, doneIn, handsOn, titleOf, type Service, type Services, quietFor, quietText } from '../servico/store';
 import { firsts, money, sumCosts, type Order } from '../os/store';
 import { upcoming } from '../tv/api';
 import type { Crop, Data, Field, Planting } from '../types';
@@ -12,13 +13,18 @@ export const DOING: Record<Service['tipo'], string> = { preparo: 'preparando', p
 const busyAt = (s: Service, number = '?', many = false) => (covers(s) ? `${many ? 'estão' : 'está'} ${DOING[s.tipo]} o talhão ${number}` : `${many ? 'estão' : 'está'} no talhão ${number}: ${titleOf(s).toLowerCase()}`);
 /** Quem está neste serviço agora, pelo primeiro nome. */
 export const whoIn = (s: Service, services: Services) => services.crew.filter((c) => c.servico === s.id && Date.now() - Date.parse(c.mudou_em) < 3e5).map((c) => c.nome.split(' ')[0]).join(' e ');
+/** Quem está e há quanto tempo o celular não fala: "João, sem sinal há 4 min". */
+export const signalOf = (s: Service, services: Services) => { const n = quietFor(s), who = services.crew.filter((c) => c.servico === s.id).map((c) => c.nome.split(' ')[0]).join(' e '); return [who, n ? quietText(n) : who ? '' : 'sem sinal do celular'].filter(Boolean).join(', '); };
+/** Os minutos sem sinal andam mesmo quando nada chega. */
+export const useMinute = (on: boolean) => { const [, tick] = useState(0); useEffect(() => { if (!on) return; const t = setInterval(() => tick((n) => n + 1), 30000); return () => clearInterval(t); }, [on]); };
 
 /** Painel de quem só assiste: o que está sendo feito, os silos e os números da safra. */
 export function Panel({ live, on, onWhole, data, fields, tanks, working, services, orders, plantingOf, onField, onCosts, onOrders }: { /** Só as máquinas ligadas, mais nada. */ live: boolean; /** Máquina escolhida no ao vivo. */ on?: string; onWhole: () => void; data: Data; fields: Field[]; /** O Escritório cria. Aqui é só para olhar. */ tanks: { list: Tank[]; stock: Stocked[] }; working: Service[]; services: Services; /** Só as da safra. Vazio sem o plugin. */ orders?: Order[]; plantingOf: (f: Field) => Planting; /** Vê esta máquina ao vivo. */ onField: (service: string) => void; onCosts: () => void; onOrders: () => void }) {
+  useMinute(working.length > 0);
   const number = (s: Service) => data.fields.find((f) => f.id === s.campo)?.number ?? '?', total = fields.reduce((n, f) => n + hectares(f.geometry), 0), here = new Set(fields.map((f) => f.id));
   const waiting = services.list.filter((s) => here.has(s.campo) && s.safra === data.seasonId && (s.status === 'programado' || s.status === 'parado')).length, open = orders?.filter((o) => o.aberta && here.has(o.campo)).length ?? 0, spent = orders ? sumCosts(orders.filter((o) => here.has(o.campo))).total : 0, next = upcoming(fields, plantingOf).slice(0, 3);
   const doing = working.length > 0 && <section aria-label="Fazendo agora"><h2><i className="beat" />Fazendo agora</h2>
-        <ul className="doing">{working.map((s) => <li key={s.id}><button aria-pressed={live ? on === s.id : undefined} onClick={() => onField(s.id)}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><span><b>Talhão {number(s)}</b><small>{[whoIn(s, services) || 'sem sinal do celular', titleOf(s).toLowerCase()].filter(Boolean).join(', ')}</small>{covers(s) && <i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i>}</span><strong>{doneIn(s, s.feito)}</strong></button></li>)}</ul></section>;
+        <ul className="doing">{working.map((s) => <li key={s.id}><button aria-pressed={live ? on === s.id : undefined} onClick={() => onField(s.id)}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><span><b>Talhão {number(s)}</b><small>{[signalOf(s, services), titleOf(s).toLowerCase()].filter(Boolean).join(', ')}</small>{covers(s) && <i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i>}</span><strong>{doneIn(s, s.feito)}</strong></button></li>)}</ul></section>;
   const hands = services.list.filter((s) => handsOn(s).length > 0 && (!!s.local || here.has(s.campo)));
   const asked = orders?.filter((o) => !o.aberta && o.exclusao && !o.exclusao.recusou).length ?? 0;
   if (live) return (
@@ -49,11 +55,13 @@ export function Panel({ live, on, onWhole, data, fields, tanks, working, service
 
 /** Fica sobre o mapa durante todo o ao vivo: trocar de máquina, ver todas ou sair. */
 export function LiveBar({ list, on, data, services, leave, onPick, onExit }: { /** No celular, quem não tem a folha do ao vivo precisa do botão de sair aqui. */ leave?: boolean; list: Service[]; on: string | null; data: Data; services: Services; onPick: (id: string | null) => void; onExit: () => void }) {
+  useMinute(list.length > 0);
   return (
     <div className={`live-bar${leave ? ' leave' : ''}`} role="toolbar" aria-label="Ao vivo">
       <div>
         {list.length ? <button aria-pressed={!on} onClick={() => onPick(null)}><i className="beat" />{list.length > 1 ? `Todas (${list.length})` : 'Ao vivo'}</button> : <span>Nenhuma máquina ligada</span>}
-        {list.length > 1 && list.map((s) => <button key={s.id} aria-pressed={on === s.id} onClick={() => onPick(s.id)}>{[data.fields.find((f) => f.id === s.campo)?.number, whoIn(s, services)].filter(Boolean).join(', ')}</button>)}
+        {list.length > 1 && list.map((s) => <button key={s.id} aria-pressed={on === s.id} onClick={() => onPick(s.id)}>{[data.fields.find((f) => f.id === s.campo)?.number, signalOf(s, services)].filter(Boolean).join(', ')}</button>)}
+        {list.length === 1 && quietFor(list[0]) > 0 && <span role="status">{signalOf(list[0], services)}</span>}
       </div>
       <button className="primary" onClick={onExit}>Sair do ao vivo</button>
     </div>

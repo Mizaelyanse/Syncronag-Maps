@@ -6,6 +6,8 @@ import { throughApp } from './appHttp';
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_KEY as string | undefined;
 
+/** Para o lado Android, que fala direto com o servidor quando a página dorme. */
+export const SERVER = { url: URL ?? '', apikey: KEY ?? '' };
 export const cloud = URL && KEY ? createClient(URL, KEY, { global: { fetch: throughApp } }) : null;
 
 /** O servidor devolve no máximo mil linhas por vez: busca página por página. `null` quando a internet falha no meio. */

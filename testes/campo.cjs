@@ -23,7 +23,7 @@ const meters = (text) => {
 function android({ ref, session, user }) {
   if (!localStorage.getItem('syncronag-maps:user')) { localStorage.setItem('syncronag-maps:user', JSON.stringify(user)); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(session)); }
   localStorage.setItem('syncronag-maps:avisos-depois', String(Date.now() + 9e9));
-  let hidden = false, n = 0;
+  let hidden = false, n = 0, rec = null, ear = null;
   const held = [], watch = new Map(), real = window.fetch.bind(window), log = (window.__log = { held: 0, app: 0, awake: null, battery: 0 });
   Object.defineProperty(Document.prototype, 'visibilityState', { get: () => (hidden ? 'hidden' : 'visible') });
   window.__net = sessionStorage.getItem('net') || 'ok';
@@ -36,10 +36,22 @@ function android({ ref, session, user }) {
   window.androidBridge = { postMessage() {} };
   const m = (name, rtype = 'promise') => ({ name, rtype });
   window.Capacitor = {
-    PluginHeaders: [{ name: 'BackgroundGeolocation', methods: [m('addWatcher', 'callback'), m('removeWatcher')] }, { name: 'CapacitorHttp', methods: [m('request')] }, { name: 'Campo', methods: [m('acordado'), m('bateria'), m('liberarBateria')] }],
-    nativeCallback: (_, __, o, cb) => { watch.set(String(++n), cb); return String(n); },
+    PluginHeaders: [{ name: 'BackgroundGeolocation', methods: [m('addWatcher', 'callback'), m('removeWatcher')] }, { name: 'CapacitorHttp', methods: [m('request')] }, { name: 'Campo', methods: [m('acordado'), m('bateria'), m('liberarBateria'), m('pronto'), m('resolver'), m('gravar'), m('pararGravacao'), m('pintou'), m('pontos'), m('guardar'), m('guardado'), m('addListener', 'callback'), m('removeListener')] }],
+    nativeCallback: (p, name, o, cb) => { if (p === 'Campo') { if (name === 'addListener') ear = cb; else ear = null; return String(++n); } watch.set(String(++n), cb); return String(n); },
     nativePromise: async (p, name, o) => {
       if (name === 'removeWatcher') watch.delete(o.id);
+      if (p === 'Campo') {
+        // o arquivo do Android sobrevive a recarregar a página
+        const file = (k, v) => (v === undefined ? sessionStorage.getItem('arq:' + k) : sessionStorage.setItem('arq:' + k, v));
+        if (name === 'pronto') return { exata: true, gps: true, avisos: true, bateria: true, economia: !!window.__economia, ligado: !!rec };
+        if (name === 'resolver') { log.fixed = o.item; window.__economia = false; }
+        if (name === 'gravar') { if (window.__semGravador) throw Object.assign(new Error('gravador')); rec = o; log.job = o; if (!o.continua) file('pontos', '[]'); }
+        if (name === 'pararGravacao') rec = null;
+        if (name === 'pintou') log.painted = o.ate;
+        if (name === 'pontos') return { pontos: JSON.parse(file('pontos') ?? '[]').filter((x) => x[0] > o.desde) };
+        if (name === 'guardar') file(o.nome, o.texto ?? '');
+        if (name === 'guardado') return { texto: file(o.nome) || undefined };
+      }
       if (name === 'acordado') log.awake = o.ligar;
       if (name === 'bateria') return { livre: false };
       if (name === 'liberarBateria') log.battery++;
@@ -51,7 +63,14 @@ function android({ ref, session, user }) {
       return { status: r.status, headers, url: o.url, data: open(t) };
     },
   };
-  window.__gps = (longitude, latitude) => { for (const cb of watch.values()) cb({ longitude, latitude, accuracy: 5, time: Date.now() }); return watch.size; };
+  window.__gps = (longitude, latitude) => {
+    if (rec) {
+      const f = { longitude, latitude, accuracy: 5, time: Date.now() }, l = JSON.parse(sessionStorage.getItem('arq:pontos') ?? '[]');
+      l.push([f.time, longitude, latitude, 5]); sessionStorage.setItem('arq:pontos', JSON.stringify(l));
+      if (ear && !window.__asleep) ear(f); // dormindo de verdade, nem o aviso do ponto chega à página
+      return 1;
+    }
+    for (const cb of watch.values()) cb({ longitude, latitude, accuracy: 5, time: Date.now() }); return watch.size; };
   window.__screen = (on) => { hidden = !on; document.dispatchEvent(new Event('visibilitychange')); if (on) held.splice(0).forEach((f) => f()); };
 }
 
@@ -67,7 +86,7 @@ function android({ ref, session, user }) {
 
   /** Um operador com o seu próprio servidor de mentira. */
   const phone = async () => {
-    const db = { got: [], paint: '', job: { ...job } }, ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, locale: 'pt-BR', serviceWorkers: 'block' }), p = await ctx.newPage();
+    const db = { got: [], sheets: {}, key: [], job: { ...job }, get total() { return Object.values(this.sheets).reduce((n, t) => n + meters(t), 0); } }, ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, locale: 'pt-BR', serviceWorkers: 'block' }), p = await ctx.newPage();
     p.setDefaultTimeout(15000);
     p.on('pageerror', (e) => check('sem erro na página', false, e.message));
     await p.routeWebSocket(/realtime/, (w) => w.close());
@@ -76,9 +95,11 @@ function android({ ref, session, user }) {
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
       if (u.pathname.endsWith('/rpc/meu_perfil')) return say(user);
       if (u.pathname.endsWith('/auth/v1/user')) return say(session.user);
-      if (u.pathname.endsWith('/rpc/servico_enviar')) { const b = q.postDataJSON(); db.got.push({ ...b, at: Date.now() }); db.paint = b.p_pintura; db.job = { ...db.job, status: b.p_estado, feito: b.p_feito, inicio_em: now }; return say('ok'); }
+      if (u.pathname.endsWith('/rpc/servico_enviar')) { const b = q.postDataJSON(); db.got.push({ ...b, at: Date.now() }); db.sheets[b.p_folha ?? id] = b.p_pintura; for (const t of b.p_troca ?? []) delete db.sheets[t]; db.job = { ...db.job, status: b.p_estado, feito: b.p_feito, inicio_em: now }; return say('ok'); }
       if (u.pathname.endsWith('/servicos')) return say([/contorno/.test(u.search) ? { id: sv, contorno: area } : db.job]);
-      if (u.pathname.endsWith('/servicos_pintura')) return say(db.paint ? [{ servico: sv, por: id, pintura: db.paint }] : []);
+      if (u.pathname.endsWith('/servicos_pintura')) return say(Object.entries(db.sheets).map(([por, pintura]) => ({ servico: sv, por, pintura })));
+      if (u.pathname.endsWith('/rpc/servico_chave')) { db.key.push(q.postDataJSON().p_chave); return say(null); }
+      if (u.pathname.endsWith('/rpc/servico_entregar')) { const b = q.postDataJSON(); db.handed = b; db.sheets[b.p_folha] = b.p_pintura; return say('ok'); }
       if (u.pathname.endsWith('/maps_items')) return say(rows);
       return say([]);
     });
@@ -154,13 +175,13 @@ function android({ ref, session, user }) {
     check('aplicativo fechado no meio: volta trabalhando', (await pct()) > before * 0.6, `${before} para ${await pct()}`);
     await walk(2000);
     await halt();
-    const n0 = db.got.length, size = meters(db.paint);
+    const n0 = db.got.length, size = db.total;
     await net('ok');
     await sleep(2500);
-    check('internet voltou: parado, com tudo o que pintou', db.got.length > n0 && db.got.at(-1).p_estado === 'parado' && meters(db.paint) > size + 40, `${size} para ${meters(db.paint)} m`);
+    check('internet voltou: parado, com tudo o que pintou', db.got.length > n0 && db.got.at(-1).p_estado === 'parado' && db.total > size + 40, `${size} para ${db.total} m`);
     // celular trocado, sem internet na hora de iniciar: não pode apagar o que já estava feito
-    const full = meters(db.paint);
-    await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes('executando')) localStorage.removeItem(k); });
+    const full = db.total;
+    await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes('executando')) localStorage.removeItem(k); for (const k of Object.keys(sessionStorage)) if (k.startsWith('arq:')) sessionStorage.removeItem(k); });
     await net('off');
     await p.reload();
     await p.waitForSelector('.go.start');
@@ -169,7 +190,7 @@ function android({ ref, session, user }) {
     await net('ok');
     await walk(1500);
     await sleep(1500);
-    check('a pintura que estava no servidor não se perde', meters(db.paint) > full + 20, `${full} para ${meters(db.paint)} m`);
+    check('a pintura que estava no servidor não se perde', db.total > full + 20 && Object.keys(db.sheets).length === 2, `${full} para ${db.total} m, ${Object.keys(db.sheets).length} folhas`);
     // sinal lento: um "andando" atrasado não pode chegar depois do "parou"
     await net('slow');
     await walk(10500);
@@ -177,7 +198,53 @@ function android({ ref, session, user }) {
     await sleep(9500);
     check('sinal lento: termina parado', db.got.at(-1).p_estado === 'parado', JSON.stringify(db.got.slice(-3).map((g) => g.p_estado)));
   };
-  try { await Promise.all([dark(), offline()]); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
+  /** A página dorme de verdade: nem relógio, nem ponto. O Android guarda, e ela pinta tudo ao acordar. */
+  const asleep = async () => {
+    const { p, db, walk, start, net, halt } = await phone();
+    await p.evaluate(() => { window.__economia = true; });
+    await p.locator('.go.start').first().click();
+    check('avisa da economia de bateria antes de iniciar', /economia de bateria/.test(await p.locator('dialog[open]').innerText()));
+    await p.locator('dialog[open] button', { hasText: 'Arrumar' }).click();
+    await p.locator('dialog[open] .primary', { hasText: 'Iniciar' }).click();
+    await p.waitForSelector('.op-going');
+    const job = await p.evaluate(() => window.__log.job);
+    check('o Android recebe o que precisa para pintar sozinho', job.chave.length === 64 && job.servico === sv && job.mx > 1e5 && job.leste > job.oeste && job.sul < job.norte && /^https/.test(job.url), JSON.stringify(job).slice(0, 200));
+    await walk(4000);
+    await p.evaluate(() => { window.__asleep = true; window.__screen(false); });
+    const before = db.total;
+    db.sheets[job.folha] = 'L|AgAAAAA=|'; // o que o Android mandou enquanto isso
+    await walk(12000);
+    await p.evaluate(() => { window.__asleep = false; window.__screen(true); });
+    // o vaivém do teste pula de linha, e cada pulo espera 10 segundos: só acordado, daria no máximo 230 m
+    await walk(8500);
+    await sleep(1500);
+    check('acordou: pinta tudo o que o Android guardou', db.total > before + 260, `${before} para ${db.total} m`);
+    check('a folha do Android sai quando a página já cobriu', !(job.folha in db.sheets), Object.keys(db.sheets).join());
+    check('a chave do aparelho foi registrada', db.key.length === 1 && db.key[0] === job.chave);
+    check('diz ao Android até onde pintou', (await p.evaluate(() => window.__log.painted)) > 0);
+    // sai da conta sem internet, com pintura por enviar: ela segue pela chave, com ninguém na conta
+    await net('off');
+    await walk(3000);
+    await halt();
+    const had = db.total;
+    await p.evaluate((ref) => { localStorage.removeItem('syncronag-maps:user'); localStorage.removeItem(`sb-${ref}-auth-token`); localStorage.setItem('syncronag-maps:user', 'null'); }, REF);
+    await net('ok');
+    await p.reload();
+    await sleep(5000);
+    check('fora da conta: a pintura chega pela chave do aparelho', db.handed?.p_chave === job.chave && db.total > had + 20, `${had} para ${db.total} m`);
+    check('entregue: nada fica no celular', await p.evaluate(() => !Object.keys(localStorage).some((k) => /executando|entrega/.test(k))));
+  };
+  /** O serviço do Android não ligou: vai pelo caminho de antes. */
+  const plain = async () => {
+    const { p, db, walk, start, halt } = await phone();
+    await p.evaluate(() => { window.__semGravador = true; });
+    await start();
+    await walk(5000);
+    await halt();
+    await sleep(1500);
+    check('sem o serviço do Android, grava como antes', db.total > 60 && db.got.at(-1).p_estado === 'parado', `${db.total} m`);
+  };
+  try { await Promise.all([dark(), offline(), asleep(), plain()]); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
   await browser.close();
   server.close();
   console.log(bad ? `campo: ${bad} de ${n} falharam` : `campo: ${n} verificações, tudo certo`);

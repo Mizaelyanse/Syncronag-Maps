@@ -7,7 +7,7 @@ import { Page } from '../os/Page';
 import { today } from '../os/store';
 import { Manage } from './FieldWork';
 import { KindArt } from './Kinds';
-import { covers, handsOn, pct, call, colorOf, isOpen, KINDS, kindOf, stateOf, useOperators, type Kind, type Operator, type Service, type Services } from './store';
+import { covers, handsOn, pct, call, colorOf, isOpen, quietFor, quietText, KINDS, kindOf, stateOf, useOperators, type Kind, type Operator, type Service, type Services } from './store';
 
 const br = (d: string) => d.split('-').reverse().join('/');
 
@@ -33,7 +33,7 @@ export function ServicesPage({ data, fields, services, planning, onOrder, onShow
               <KindArt kind={s.tipo} color={colorOf(s, data.crops)} />
               <div>
                 <b>{s.local ?? `Talhão ${number(s)}`}{s.nome && `, ${s.nome.toLowerCase()}`}{s.tipo === 'plantio' && `, ${data.crops.find((c) => c.id === s.cultura)?.name.toLowerCase() ?? 'cultura excluída'}`}</b>
-                <span>{quiet ? 'Sem sinal do celular há alguns minutos' : stateOf(s)}{people.length > 0 && `: ${people.join(', ')}`}{s.status === 'programado' && ` para ${br(s.dia)}`}{s.status !== 'andando' && s.operador && `, ${operators.find((o) => o.id === s.operador)?.nome ?? 'operador sem acesso'}`}{s.ordem && ', com ordem de serviço'}{s.status === 'parado' && `, desde ${when(s.mudou_em)}`}</span>
+                <span>{quiet ? `Fazendo agora, ${quietFor(s) ? quietText(quietFor(s)) : 'sem sinal do celular'}` : stateOf(s)}{people.length > 0 && `: ${people.join(', ')}`}{s.status === 'programado' && ` para ${br(s.dia)}`}{s.status !== 'andando' && s.operador && `, ${operators.find((o) => o.id === s.operador)?.nome ?? 'operador sem acesso'}`}{s.ordem && ', com ordem de serviço'}{s.status === 'parado' && `, desde ${when(s.mudou_em)}`}</span>
                 {s.status !== 'programado' && covers(s) && <div className="sv-bar"><i><u style={{ width: `${s.feito}%`, background: colorOf(s, data.crops) }} /></i><b>{pct(s.feito)}</b></div>}
                 <div className="row">{!s.local && <button onClick={() => onShow(s)}>Ver no mapa</button>}<Manage s={s} services={services} number={number(s)} /></div>
               </div>

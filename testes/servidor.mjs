@@ -344,6 +344,18 @@ async function main() {
     check('serviço: todos veem a pintura, só ADM e Escritório veem a posição', (await ve(vis, 'servicos_pintura')) === 1 && (await ve(ed, 'servicos_posicao')) === 1 && (await ve(tec, 'servicos_posicao')) === 0 && (await ve(admB, 'servicos')) === 0);
     await anda(tec, 'parado');
     check('serviço: parar tira a posição', (await ve(adm, 'servicos_posicao')) === 0);
+    // a pintura nunca some: cada celular na sua folha, serviço excluído volta, e a chave do aparelho entrega sem conta
+    const folha = [1, 2, 3].map(() => crypto.randomUUID()), chave = randomBytes(32).toString('hex'), manda = (t, i, p) => rpc('servico_enviar', t, { p_id: sv, p_pintura: p, p_feito: 12, p_estado: 'andando', p_folha: folha[i] });
+    const folhas = async () => (await req(`/rest/v1/servicos_pintura?select=pintura&servico=eq.${sv}`, { t: ed })).j.map((x) => x.pintura).sort().join();
+    check('pintura: outra folha soma, sem trocar a que havia', (await manda(tec, 0, 'L|AgAA|')).j === 'ok' && (await folhas()) === 'AQID,L|AgAA|', await folhas());
+    check('pintura: ninguém escreve na folha do outro', (await manda(adm, 0, 'L|XXXX|')).s < 300 && (await folhas()) === 'AQID,L|AgAA|');
+    check('pintura: o nome de quem pintou só o servidor lê', (await req('/rest/v1/servicos_pintura?select=nome', { t: vis })).s >= 400);
+    check('chave do aparelho: visitante não registra', (await rpc('servico_chave', vis, { p_chave: chave })).s >= 400 && (await rpc('servico_chave', tec, { p_chave: chave })).s < 300);
+    const entrega = (k, p, i = 1) => rpc('servico_entregar', KEY, { p_chave: k, p_id: sv, p_folha: folha[i], p_pintura: p, p_estado: 'andando' });
+    check('chave do aparelho: entrega sem ninguém na conta', (await entrega(chave, 'L|BgAA|')).j === 'ok' && (await folhas()).includes('L|BgAA|'));
+    check('chave do aparelho: outra chave não entrega, e ninguém lê as chaves', (await entrega('f'.repeat(64), 'L|AAAA|')).s >= 400 && (await req('/rest/v1/entregas?select=*', { t: adm })).s >= 400 && (await req('/rest/v1/servicos_apagados?select=*', { t: adm })).s >= 400);
+    await rpc('servico_excluir', adm, { p_id: sv });
+    check('excluído com o celular sem sinal: a pintura volta inteira', (await manda(tec, 2, 'L|CgAA|')).j === 'feito' && (await folhas()) === 'AQID,L|AgAA|,L|BgAA|,L|CgAA|', await folhas());
     await rpc('servico_excluir', adm, { p_id: sv });
   }
 

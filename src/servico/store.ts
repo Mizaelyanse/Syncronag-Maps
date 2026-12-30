@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Feature, Polygon, Position } from 'geojson';
-import { cloud } from '../cloud';
+import { cloud, SERVER } from '../cloud';
 import { report } from '../errors';
 import { isApp } from '../native';
 import { hasPlugin } from '../pluginCatalog';
-import { watch } from '../recorder';
+import type { Fix } from '../recorder';
 import type { Level, Order } from '../os/store';
 import { canEdit } from '../roles';
 import type { User } from '../session';
-import { read, servicesKey, workingKey, write, drop } from '../storage';
+import { handKey, read, servicesKey, workingKey, write, drop } from '../storage';
 import type { Crop } from '../types';
 import { closed, makeGrid, reachOf } from './paint';
 import { pct } from './paint';
 export { pct };
 import { brush, cover, extend, readPaint, share, slackOf, straighten, toLocal, write as writePaint, type Paint } from './stroke';
-import { stayAwake } from './phone';
+import { keepSafe, missed, nativeField, painted, readSafe, record, stayAwake } from './phone';
 import { BLUR, newRun, settle, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita' | 'outro';
@@ -42,6 +42,9 @@ export const colorOf = (s: Service, crops: Crop[]) => (s.bracal ? HAND_COLOR : s
 
 // o contorno é pesado e não muda: vem uma vez só, e apenas dos que vão ser pintados
 const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,nome,recado,bracal,prioridade,equipe,local,fazendo,pediu,devolvido,criado_em,inicio_em,fim_em,mudou_em';
+/** Minutos sem notícia de um celular que deveria estar enviando a cada 10 segundos. Até um minuto e meio é normal. */
+export const quietFor = (s: Pick<Service, 'status' | 'bracal' | 'mudou_em'>) => { const n = Date.now() - Date.parse(s.mudou_em); return s.status === 'andando' && !s.bracal && n > 9e4 ? Math.max(2, Math.round(n / 6e4)) : 0; };
+export const quietText = (n: number) => (n >= 60 ? `sem sinal há ${Math.floor(n / 60)} h` : `sem sinal há ${n} min`);
 export const isOpen = (s: Service) => s.status !== 'feito';
 const short = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 /** Em que dias foi feito. */
@@ -194,9 +197,49 @@ export function useOperators(on: boolean) {
 }
 
 /** O que o celular guarda enquanto a pessoa trabalha: sobrevive a fechar o app e a ficar sem internet. */
-type Saved = { service: Service; paint: string; run: Run };
-type Ending = { id: string; paint: string; feito: number; estado: 'parado' | 'feito' | 'andando' | 'programado'; /** Braçal: não tem pintura. */ hand?: boolean; /** Braçal: quem fica fazendo depois do toque. */ by?: Service['fazendo'] };
-type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[]; /** O que esta pessoa já pintou nos serviços em aberto: continuar sem internet não pode começar do zero. */ mine: Record<string, string>; /** Serviços em que o servidor já tinha pintura desta pessoa e este celular não. Junta antes de enviar, para não apagar. */ lack?: string[] };
+type Saved = { service: Service; paint: string; run: Run; folha?: string; nativa?: string; /** Hora do último ponto que entrou. */ heard?: number };
+type Ending = { id: string; paint: string; /** Em qual folha está. Sem ela, é a de versões antigas. */ folha?: string; troca?: string[]; feito: number; estado: 'parado' | 'feito' | 'andando' | 'programado'; /** Braçal: não tem pintura. */ hand?: boolean; /** Braçal: quem fica fazendo depois do toque. */ by?: Service['fazendo'] };
+type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[]; /** O que esta pessoa já pintou nos serviços em aberto: continuar sem internet não pode começar do zero. */ mine: Record<string, string | Mine>; /** Só em versões até a 1.66. */ lack?: string[]; /** Quando foi guardado. */ at?: number };
+type Mine = { paint: string; folha?: string };
+const mineOf = (m: string | Mine | undefined): Mine | null => (typeof m === 'string' ? { paint: m } : m ?? null);
+const safeName = (userId: string) => `executando-${userId}`;
+
+/** O aparelho cria a chave, e o servidor guarda só o resumo dela. */
+function handOf(userId: string): { k: string; ok?: boolean } {
+  const old = read(handKey(userId));
+  if (old?.k) return old;
+  const made = { k: [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('') };
+  write(handKey(userId), made);
+  return made;
+}
+async function registerHand(userId: string) {
+  const h = handOf(userId);
+  if (h.ok) return;
+  try { await call('servico_chave', { p_chave: h.k }); write(handKey(userId), { ...h, ok: true }); } catch { /* tenta no próximo envio */ }
+}
+const handOver = (userId: string, e: Pick<Ending, 'id' | 'paint' | 'folha' | 'feito'>) => call('servico_entregar', { p_chave: handOf(userId).k, p_id: e.id, p_folha: e.folha ?? userId, p_pintura: e.paint, p_estado: 'parado', p_feito: Math.floor(e.feito) });
+
+/** Pintura que ficou de quem saiu da conta ou foi bloqueado: vai pela chave do aparelho, com qualquer pessoa ou ninguém na conta. */
+export async function deliverLeft(current?: string) {
+  if (!cloud) return;
+  const prefix = workingKey('');
+  for (const key of Object.keys(localStorage).filter((k) => k.startsWith(prefix))) {
+    const userId = key.slice(prefix.length);
+    if (userId === current || !read(handKey(userId))?.ok) continue;
+    const disk = read(key) as Store | null, safe = (await readSafe(safeName(userId))) as Store | null, s = (safe?.at ?? 0) > (disk?.at ?? 0) ? safe : disk;
+    if (!s) continue;
+    const todo: Ending[] = [...(s.endings ?? []).filter((e) => !e.hand && e.paint), ...(s.now?.paint ? [{ id: s.now.service.id, paint: s.now.paint, folha: s.now.folha, feito: 0, estado: 'parado' as const }] : [])];
+    try { for (const e of todo) await handOver(userId, e); } catch { continue; }
+    drop(key);
+    drop(handKey(userId));
+    keepSafe(safeName(userId), null);
+  }
+}
+/** Metros pintados que o servidor ainda não confirmou. */
+export function unsentMeters(userId: string): number {
+  const s = read(workingKey(userId)) as Store | null, long = (t: string) => readPaint(t).strokes.reduce((n, l) => n + l.slice(1).reduce((m, p, i) => m + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0), 0);
+  return s ? Math.round((s.endings ?? []).filter((e) => !e.hand && e.paint).reduce((n, e) => n + long(e.paint), 0)) : 0;
+}
 export type Working = { service: Service; phase: Phase; percent: number; shape: Position[][][]; /** Sem posição boa nos últimos segundos. */ blind: boolean; /** Faz tempo que nada chega ao servidor. */ late: boolean };
 
 /** Executa um serviço: pinta pelo GPS, mesmo com o celular no bolso, e manda como está a cada 10 segundos. */
@@ -204,37 +247,35 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
   const key = user ? workingKey(user.id) : '';
   const [view, setView] = useState<Working | null>(null);
   const saved = useRef<Store>({ now: null, endings: [], mine: {} });
-  const live = useRef<{ service: Service; paint: Paint; run: Run; /** Última posição boa. */ seen: number; /** Último envio que chegou. */ sent: number } | null>(null);
+  const live = useRef<{ service: Service; paint: Paint; run: Run; folha: string; nativa: string; /** Hora do último ponto que entrou. */ heard: number; /** Quando ele entrou, no relógio. */ got: number; /** A página dormiu, e o Android enviou por ela. */ slept: boolean; /** Última posição boa. */ seen: number; /** Último envio que chegou. */ sent: number } | null>(null);
   const halt = useRef<(() => void) | null>(null), turn = useRef(0), others = useRef(services.paint);
   others.current = services.paint;
   const line = useRef<Promise<unknown>>(Promise.resolve()), sending = useRef(false), last = useRef(0);
   /** Um envio de cada vez: um "andando" atrasado não pode chegar depois do "parou". */
   const inTurn = (job: () => Promise<void>) => { const p = line.current.then(job); line.current = p.catch(() => {}); return line.current; };
   const tidy = (w: { service: Service; paint: Paint }) => { const slack = slackOf(kitOf(w.service).reach) / 2; w.paint.strokes = w.paint.strokes.map((s, i, all) => (i < all.length - 1 ? straighten(s, slack) : s.length > 40 ? [...straighten(s.slice(0, -12), slack), ...s.slice(-12)] : s)); return writePaint(w.paint); };
-  const keep = () => { const w = live.current; saved.current.now = w ? { service: w.service, paint: tidy(w), run: w.run } : null; if (key) (saved.current.now || saved.current.endings.length || Object.keys(saved.current.mine).length ? write(key, saved.current) : drop(key)); };
+  const safe = useRef(0);
+  /** `sure`: vai também para o arquivo do Android, que não espera. Durante o serviço, a cada 10 segundos. */
+  const keep = (sure = true) => {
+    const w = live.current;
+    saved.current.now = w ? { service: w.service, paint: tidy(w), run: w.run, folha: w.folha, nativa: w.nativa, heard: w.heard } : null;
+    saved.current.at = Date.now();
+    if (!key) return;
+    const any = !!(saved.current.now || saved.current.endings.length || Object.keys(saved.current.mine).length);
+    if (any) write(key, saved.current); else drop(key);
+    if (sure || Date.now() - safe.current > 9500) { safe.current = Date.now(); keepSafe(safeName(user!.id), any ? saved.current : null); }
+  };
   /** Com o que os colegas já fizeram no mesmo talhão. */
-  const whole = () => { const w = live.current!; return kitOf(w.service).paint([w.paint, ...Object.entries(others.current[w.service.id] ?? {}).filter(([por]) => por !== user!.id).map(([, t]) => readPaint(t))]); };
+  const whole = () => { const w = live.current!; return kitOf(w.service).paint([w.paint, ...Object.entries(others.current[w.service.id] ?? {}).filter(([por]) => por !== w.folha).map(([, t]) => readPaint(t))]); };
   /** Com a tela apagada não há o que desenhar, e desenhar gasta bateria. */
   const show = () => { const w = live.current; if (!w) return setView(null); if (document.visibilityState === 'hidden') return; setView({ service: w.service, phase: w.run.phase, ...whole(), blind: Date.now() - w.seen > 15000, late: Date.now() - w.sent > 45000 }); };
 
-  const join = async (id: string) => {
-    const { data, error } = await cloud!.from('servicos_pintura').select('pintura').eq('servico', id).eq('por', user!.id).maybeSingle().retry(false);
-    if (error) throw error;
-    const old = readPaint((data as { pintura: string } | null)?.pintura ?? ''), add = (p: Paint): Paint => ({ strokes: [...old.strokes, ...p.strokes], old: p.old || old.old }), text = (t: string) => writePaint(add(readPaint(t)));
-    const w = live.current, now = saved.current;
-    if (w?.service.id === id) w.paint = add(w.paint);
-    now.endings = now.endings.map((e) => (e.id === id && !e.hand ? { ...e, paint: text(e.paint) } : e));
-    if (now.mine[id]) now.mine[id] = text(now.mine[id]);
-    now.lack = now.lack?.filter((x) => x !== id);
-    keep();
-  };
   const flushNow = async () => {
-    try { for (const id of [...(saved.current.lack ?? [])]) await join(id); } catch { return; }
     for (const e of [...saved.current.endings]) {
-      try { await call('servico_enviar', { p_id: e.id, p_pintura: e.paint, p_feito: Math.floor(e.feito), p_estado: e.estado === 'programado' ? 'andando' : e.estado }); } catch (x) {
+      try { await call('servico_enviar', { p_id: e.id, p_pintura: e.paint, p_feito: Math.floor(e.feito), p_estado: e.estado === 'programado' ? 'andando' : e.estado, ...(e.folha && { p_folha: e.folha, p_troca: e.troca ?? null }) }); } catch (x) {
         if ((x as Refused).offline) return;
-        // recusado: não pode segurar os que vêm depois. Se passou para outro operador, não adianta insistir
-        if ((x as Refused).code !== 'SERVICO_OUTRO') continue;
+        // recusado: não pode segurar os que vêm depois. Braçal que passou para outro não tem o que entregar; pintura vai pela chave do aparelho
+        if (e.hand ? (x as Refused).code !== 'SERVICO_OUTRO' : !(await handOver(user!.id, e).then(() => true, () => false))) continue;
       }
       saved.current.endings = saved.current.endings.filter((x) => x !== e);
       keep();
@@ -247,28 +288,47 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     await inTurn(async () => {
       await flushNow();
       const w = live.current;
-      if (!w || saved.current.lack?.includes(w.service.id)) return;
+      if (!w) return;
+      if (nativeField()) await catchUp();
+      const until = w.heard;
       try {
-        const r = await call('servico_enviar', { p_id: w.service.id, p_pintura: tidy(w), p_feito: Math.floor(whole().percent), p_estado: w.run.phase === 'fora' ? 'parado' : 'andando', p_lng: w.run.last?.p[0] ?? null, p_lat: w.run.last?.p[1] ?? null });
+        const r = await call('servico_enviar', { p_id: w.service.id, p_pintura: tidy(w), p_feito: Math.floor(whole().percent), p_estado: w.run.phase === 'fora' ? 'parado' : 'andando', p_lng: w.run.last?.p[0] ?? null, p_lat: w.run.last?.p[1] ?? null, p_folha: w.folha, p_troca: w.slept ? [w.nativa] : null });
+        painted(until);
+        registerHand(user!.id);
         if (live.current !== w) return;
         w.sent = Date.now();
-        if (r === 'feito' || r === 'sumiu') { end(null); onNotice(r === 'feito' ? 'Este serviço foi encerrado pela administração.' : 'Este serviço foi cancelado.'); }
-      } catch (x) { if (live.current === w && (x as Refused).code === 'SERVICO_OUTRO') { end(null); onNotice('Este serviço passou para outro operador.'); } }
+        // a pintura já chegou: só não há mais o que fazer neste serviço
+        if (r === 'feito' || r === 'sumiu' || r === 'outro') { end(null); onNotice(r === 'feito' ? 'Este serviço foi encerrado pela administração. O que você pintou está guardado.' : r === 'outro' ? 'Este serviço passou para outro operador. O que você pintou está guardado.' : 'Este serviço foi cancelado.'); }
+      } catch { /* sem sinal ou recusado: fica aqui e tenta de novo */ }
     });
     sending.current = false;
     show();
   }, [key]);
   /** A cada 10 segundos. Com a tela apagada o Android atrasa os relógios da página, então o GPS também puxa. */
-  const beat = () => {
+  const beat = async () => {
     last.current = Date.now();
+    // antes de decidir se a pessoa foi embora, o que o GPS viu com a página dormindo
+    if (live.current && nativeField()) await catchUp();
     const w = live.current;
     if (!w) { if (saved.current.endings.length) flush().then(showMarks); return; }
     const next = tick(w.run, Date.now());
     if (!next) { const inside = w.run.phase === 'on'; end('parado'); onNotice(inside ? 'O serviço foi parado: o trator ficou 2 horas sem andar. Toque em continuar quando voltar.' : 'O serviço foi parado: você saiu do talhão. Toque em iniciar quando voltar.'); return; }
     w.run = next;
-    keep();
+    keep(false);
     send();
   };
+
+  const take = useRef<(f: Fix) => boolean | undefined>(() => undefined), catching = useRef<Promise<void> | null>(null);
+  /** Pinta o que o Android recebeu enquanto a página dormia. */
+  const catchUp = () => (catching.current ??= (async () => {
+    const w = live.current;
+    // com os pontos chegando não falta nada, e o arquivo do dia inteiro é grande para ler à toa
+    if (!w?.heard || Date.now() - w.got < 3500) return;
+    const list = await missed(w.heard).catch(() => []);
+    if (live.current !== w || !list.length) return;
+    if (list.length > 4) w.slept = true;
+    for (const f of list) take.current(f);
+  })().finally(() => { catching.current = null; }));
 
   /** `null` só desliga: o servidor já sabe. */
   function end(estado: Ending['estado'] | null) {
@@ -281,8 +341,8 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
       for (const [a, b] of r.held ?? []) extend(w.paint, toLocal(grid, a), toLocal(grid, b));
       w.run = r.run;
     }
-    if (w) saved.current.mine[w.service.id] = tidy(w);
-    if (w && estado) saved.current.endings.push({ id: w.service.id, paint: tidy(w), feito: whole().percent, estado });
+    if (w) saved.current.mine[w.service.id] = { paint: tidy(w), folha: w.folha };
+    if (w && estado) saved.current.endings.push({ id: w.service.id, paint: tidy(w), folha: w.folha, ...(w.slept && { troca: [w.nativa] }), feito: whole().percent, estado });
     live.current = null;
     keep();
     setView(null);
@@ -292,32 +352,42 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
   async function begin(service: Service, from?: Saved) {
     halt.current?.();
     const me = ++turn.current, { grid } = kitOf(service);
-    // continua do que já fez: o que está no celular vale mais que o do servidor, porque pode não ter sido enviado
-    // vale a que cobre mais: a mais nova pode ter o texto menor, porque os trechos retos são simplificados
-    const known = [from?.paint, saved.current.mine[service.id], others.current[service.id]?.[user!.id]].filter((t): t is string => !!t).map((t) => { const p = readPaint(t); return { p, n: kitOf(service).paint([p]).percent, long: t.length }; }).sort((a, b) => b.n - a.n || b.long - a.long)[0];
-    // sem nenhuma à mão, começa já e junta a do servidor antes de enviar: o botão não pode esperar a internet
-    if (!known && service.status !== 'programado' && !saved.current.lack?.includes(service.id)) saved.current.lack = [...(saved.current.lack ?? []), service.id];
-    live.current = { service, paint: known?.p ?? { strokes: [], old: '' }, run: from?.run ?? newRun(Date.now()), seen: Date.now(), sent: Date.now() };
+    // continua a folha deste celular. Sem ela, começa outra: o que já está no servidor fica como está, e aparece junto
+    const known = [from ? { paint: from.paint, folha: from.folha } : null, mineOf(saved.current.mine[service.id])].filter((m): m is Mine => !!m?.paint).map((m) => { const p = readPaint(m.paint); return { m, p, n: kitOf(service).paint([p]).percent, long: m.paint.length }; }).sort((a, b) => b.n - a.n || b.long - a.long)[0];
+    live.current = { service, paint: known?.p ?? { strokes: [], old: '' }, folha: known ? known.m.folha ?? user!.id : crypto.randomUUID(), nativa: from?.nativa ?? crypto.randomUUID(), heard: from?.heard ?? from?.run.last?.time ?? 0, slept: !!from, got: 0, run: from?.run ?? newRun(Date.now()), seen: Date.now(), sent: Date.now() };
     keep();
     show();
     let drawn = 0, kept = Date.now();
-    const stop = await watch((f) => {
+    take.current = (f) => {
       const w = live.current;
-      if (me !== turn.current || !w) return;
+      if (me !== turn.current || !w || f.time <= w.heard) return;
+      w.heard = f.time;
+      w.got = Date.now();
       const before = w.run.phase, r = step(w.run, { p: [+f.longitude.toFixed(7), +f.latitude.toFixed(7)] as Position, accuracy: f.accuracy, time: f.time }, service.contorno, covers(service) ? undefined : 80);
       w.run = r.run;
       if (f.accuracy <= BLUR) w.seen = Date.now();
       for (const [a, b] of r.held ?? []) extend(w.paint, toLocal(grid, a), toLocal(grid, b));
       if (r.from) extend(w.paint, toLocal(grid, r.from), toLocal(grid, r.run.last!.p));
-      if (before !== w.run.phase) { keep(); send(); }
+      return before !== w.run.phase;
+    };
+    const ring = service.contorno.coordinates[0], xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+    const stop = await record({
+      servico: service.id, folha: live.current.nativa, titulo: titleOf(service), chave: handOf(user!.id).k, ...SERVER, oeste: grid.west, norte: grid.north, mx: grid.mx, my: grid.my,
+      leste: Math.max(...xs), sul: Math.min(...ys), tolerancia: slackOf(kitOf(service).reach) / 2, folga: covers(service) ? 15 : 80, continua: !!from,
+    }, async (f) => {
+      const w = live.current;
+      if (me !== turn.current || !w) return;
+      // faltou um pedaço: a página estava dormindo, e o Android guardou. Entra na ordem, e este ponto vem junto
+      if (nativeField() && w.heard && f.time - w.heard > 4000) { await catchUp(); if (live.current !== w) return; }
+      if (take.current(f)) { keep(); send(); }
       else if (Date.now() - drawn > 1000) { drawn = Date.now(); show(); }
       if (Date.now() - last.current > 9500) beat();
-      else if (Date.now() - kept > 3000) { kept = Date.now(); keep(); } // se o aplicativo for fechado, perde no máximo isto
-    }, (denied) => {
-      if (me !== turn.current || !denied) return;
-      end(null);
+      else if (Date.now() - kept > 3000) { kept = Date.now(); keep(false); } // se o aplicativo for fechado, perde no máximo isto
+    }, () => {
+      if (me !== turn.current) return;
+      end(live.current?.paint.strokes.length ? 'parado' : null);
       onNotice('Ligue a localização do celular e permita o acesso preciso para executar o serviço.');
-    }, titleOf(service), 'Serviço em andamento. Pode guardar o celular.', 0).catch(() => null);
+    }).catch(() => null);
     if (me !== turn.current) stop?.(); else halt.current = stop;
     send();
   }
@@ -337,28 +407,42 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     flush().then(services.load).then(showMarks);
   }
 
+  const booting = useRef<Promise<void>>(Promise.resolve());
   // continua de onde estava se o app fechou no meio
   useEffect(() => {
     if (!key) return;
-    const s = read(key) as Store | null;
-    if (s) saved.current = { now: null, endings: (s.endings ?? []).filter((e) => e.paint || e.hand), mine: s.mine ?? {}, lack: s.lack ?? [] };
-    if (s?.now && !s.now.paint) s.now = null; // guardado por versão anterior; o servidor já tem
-    if (s?.now) {
-      if (tick(s.now.run, Date.now() - 1) && Date.now() - (s.now.run.last?.time ?? s.now.run.since) < 2 * 36e5) begin(s.now.service, s.now);
-      else { live.current = { service: s.now.service, paint: readPaint(s.now.paint), run: s.now.run, seen: 0, sent: 0 }; end('parado'); }
-    } else flush();
-    showMarks();
-    // o que já foi encerrado não precisa ficar no celular
-    for (const id of Object.keys(saved.current.mine)) if (!services.list.some((x) => x.id === id && isOpen(x)) && services.list.length) delete saved.current.mine[id];
+    let gone = false;
+    const wake0 = async () => {
+      const disk = read(key) as Store | null, file = (await readSafe(safeName(user!.id))) as Store | null;
+      if (gone || live.current) return;
+      // o arquivo do Android pode ser mais novo: o celular que desligou no meio não gravou o da página
+      const s = (file?.at ?? 0) > (disk?.at ?? 0) ? file : disk;
+      if (s) {
+        // até a 1.66, começar sem internet deixava a pintura do servidor para juntar depois: agora ela vira outra folha
+        const fresh = new Map((s.lack ?? []).map((id) => [id, crypto.randomUUID()] as const));
+        saved.current = { now: null, endings: (s.endings ?? []).filter((e) => e.paint || e.hand).map((e) => (e.hand || e.folha ? e : { ...e, folha: fresh.get(e.id) })), mine: Object.fromEntries(Object.entries(s.mine ?? {}).map(([id, m]) => [id, { folha: fresh.get(id), ...mineOf(m)! }])) };
+        if (s.now) s.now.folha ??= fresh.get(s.now.service.id);
+      }
+      if (s?.now && !s.now.paint) s.now = null; // guardado por versão anterior; o servidor já tem
+      if (s?.now) {
+        const alive = nativeField() && (await missed(s.now.heard ?? s.now.run.last?.time ?? 0).catch(() => [])).at(-1)?.time || 0;
+        if (Date.now() - Math.max(alive, s.now.run.last?.time ?? s.now.run.since) < 2 * 36e5) begin(s.now.service, s.now);
+        else { live.current = { service: s.now.service, paint: readPaint(s.now.paint), run: s.now.run, folha: s.now.folha ?? user!.id, nativa: s.now.nativa ?? crypto.randomUUID(), heard: s.now.heard ?? 0, slept: true, got: 0, seen: 0, sent: 0 }; end('parado'); }
+      } else flush();
+      showMarks();
+      // o que já foi encerrado não precisa ficar no celular
+      for (const id of Object.keys(saved.current.mine)) if (!services.list.some((x) => x.id === id && isOpen(x)) && services.list.length) delete saved.current.mine[id];
+    };
+    booting.current = wake0();
     const every = setInterval(beat, 10000);
     const look = setInterval(() => { if (live.current) show(); }, 5000);
     // saindo do aplicativo: guarda na hora, porque ele pode ser fechado em seguida
     const leave = () => { if (live.current) keep(); };
-    const wake = () => { if (document.visibilityState === 'hidden') return leave(); show(); send(); };
+    const wake = async () => { if (document.visibilityState === 'hidden') return leave(); if (live.current && nativeField()) await catchUp(); show(); send(); };
     addEventListener('pagehide', leave);
     addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
-    return () => { clearInterval(every); clearInterval(look); removeEventListener('pagehide', leave); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); turn.current++; halt.current?.(); halt.current = null; };
+    return () => { gone = true; clearInterval(every); clearInterval(look); removeEventListener('pagehide', leave); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); turn.current++; halt.current?.(); halt.current = null; };
   }, [key]);
   const running = !!view;
   useEffect(() => { if (!running) return; stayAwake(true); return () => stayAwake(false); }, [running]);
@@ -371,7 +455,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     document.addEventListener('visibilitychange', ask);
     return () => { on = false; document.removeEventListener('visibilitychange', ask); lock?.release(); };
   }, [running]);
-  return { view, start: (s: Service) => begin(s), stop: () => end('parado'), mark, marks };
+  return { view, start: (s: Service) => booting.current.then(() => begin(s)), stop: () => end('parado'), mark, marks };
 }
 
 /** No plantio o caminho tem a cor da cultura, que já é a do talhão: um tom diferente, para aparecer. */

@@ -559,3 +559,5 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; backgrou
 .login a.link { display: block; text-align: center; text-decoration: none; }
 .place-line { flex: none; } .picker li button:hover .place-line, .picker li button:focus-visible .place-line { color: var(--accent); } .list.spots .place-line { color: var(--soft); } .place-title .place-line { color: var(--accent); }
 .plugins p small { display: block; margin-top: 5px; color: var(--soft); font-size: 13px; line-height: 1.35; }
+
+.field-ready { list-style: none; margin: 4px 0 12px; padding: 0; } .field-ready li { display: flex; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); } .field-ready div { flex: 1; } .field-ready b { display: block; } .field-ready span { font-size: 14px; color: var(--soft); }

@@ -9,6 +9,8 @@ export const ordersKey = (userId: string) => `syncronag-maps:os:${userId}`;
 /** Serviços do campo: a lista, para abrir sem internet, e o que está sendo feito agora. */
 export const servicesKey = (userId: string) => `syncronag-maps:servicos:${userId}`;
 export const workingKey = (userId: string) => `syncronag-maps:executando:${userId}`;
+/** Chave com que este aparelho entrega a pintura mesmo fora da conta. */
+export const handKey = (userId: string) => `syncronag-maps:entrega:${userId}`;
 
 export const read = (key: string): any => {
   try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; }
@@ -21,5 +23,5 @@ export const drop = (key: string) => { try { localStorage.removeItem(key); } cat
 /** Sair da conta ou ser bloqueado não pode levar a pintura que o servidor ainda não confirmou: ela espera aqui até a mesma pessoa entrar de novo. */
 export const dropWork = (userId: string) => {
   const w = read(workingKey(userId));
-  if (!w?.now && !w?.endings?.length) drop(workingKey(userId));
+  if (!w?.now && !w?.endings?.length) { drop(workingKey(userId)); drop(handKey(userId)); }
 };
