@@ -56,14 +56,14 @@ const today = () => new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
 export const trialText = (c: { teste_ate?: string | null }) => { if (!c.teste_ate) return ''; const n = Math.round((Date.parse(c.teste_ate) - Date.parse(today())) / 864e5), d = c.teste_ate.split('-').reverse().join('/'); return n < 0 ? `Teste terminou em ${d}` : n === 0 ? 'Teste termina hoje' : `Em teste até ${d}, ${n === 1 ? 'falta 1 dia' : `faltam ${n} dias`}`; };
 
 /** Prazo de teste: ao vencer, a empresa bloqueia sozinha e nada é apagado. */
-export function Trial({ company: c, reload }: { company: { codigo: string; ativa: boolean; teste_ate?: string | null }; reload: () => Promise<void> }) {
+export function Trial({ dev, company: c, reload }: { dev: boolean; company: { codigo: string; ativa: boolean; teste_ate?: string | null }; reload: () => Promise<void> }) {
   const { busy, error, act } = useAction(reload);
   const put = (dias: number | null) => act(() => access({ acao: 'definir_teste', empresa: c.codigo, dias }));
   return (
     <section className="trial">
       <h3>Prazo de teste</h3>
       <p>{c.teste_ate ? `${trialText(c)}.` : 'Esta empresa é cliente, sem prazo.'} {c.teste_ate ? 'Ao vencer, ela bloqueia sozinha, e tudo que foi cadastrado fica guardado.' : 'Para dar um teste, escolha quantos dias.'}</p>
-      <div className="row">{[7, 15, 30].map((n) => <button key={n} disabled={busy} onClick={() => put(n)}>{c.teste_ate ? `Mais ${n} dias` : `Testar por ${n} dias`}</button>)}{c.teste_ate && <button className="primary" disabled={busy} onClick={() => put(null)}>Virou cliente</button>}</div>
+      <div className="row">{(dev ? [7, 15, 30] : [7, 15]).map((n) => <button key={n} disabled={busy} onClick={() => put(n)}>{c.teste_ate ? `Mais ${n} dias` : `Testar por ${n} dias`}</button>)}{c.teste_ate && <button className="primary" disabled={busy} onClick={() => put(null)}>Virou cliente</button>}</div>
       {error && <p className="warn" role="alert">{error}</p>}
     </section>
   );

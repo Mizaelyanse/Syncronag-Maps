@@ -204,6 +204,13 @@ export function useServices(user: User | null) {
 }
 export type Services = ReturnType<typeof useServices> & { /** A ordem que mandou este serviço. */ orderOf?: (s: Service) => Order | undefined; /** Fecha a ordem, e a pintura junto. */ closeOrder?: (o: Order) => void; /** Abre o relatório do serviço. */ report?: (s: Service) => void; ready?: boolean };
 export type Operator = { id: string; nome: string };
+/** Quem é só da Pecuária não recebe mapa: a tela avisa antes de mandar um talhão. */
+export function useHerdOnly(on: boolean): string[] {
+  const [list, setList] = useState<string[]>([]);
+  useEffect(() => { if (on && cloud) cloud.rpc('pessoas_setor').then(({ data }) => { if (data) setList((data as { id: string; setor: string }[]).filter((p) => p.setor === 'pecuaria').map((p) => p.id)); }); }, [on]);
+  return list;
+}
+export const herdOnlyText = (names: string[]) => `${names.join(' e ')} ${names.length === 1 ? 'é só da Pecuária e não recebe' : 'são só da Pecuária e não recebem'} o mapa dos talhões. Escolha outra pessoa, ou mude o setor em Usuários da empresa.`;
 /** Quem pode receber serviço. Só ADM e Escritório recebem a lista. */
 export function useOperators(on: boolean) {
   /** Nulo enquanto não chegou: sem a lista, nada pode ser dado como enviado. */

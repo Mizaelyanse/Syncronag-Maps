@@ -3,6 +3,7 @@ import { cloud } from '../cloud';
 import { herdFail, TURNS, type Milking } from '../pecuaria/store';
 import { Pick, type Option } from './Pick';
 import { DENSITY, type Tank, type TankKind } from './tanks';
+import { cached, launch } from '../pecuaria/outbox';
 import { tankFail } from './useTanks';
 
 /** De onde veio o que entrou no tonel: talhão, empresa cadastrada ou, no leite, quem foi ordenhado. */
@@ -16,7 +17,7 @@ export function useOrigins(tank: string, on: boolean, version = 0): Origin[] | n
   useEffect(() => {
     if (!on) return;
     let live = true, t = 0;
-    const load = async () => { const { data, error } = await cloud!.rpc('tonel_origens', { p_tonel: tank }); if (!live) return; if (error) { t = window.setTimeout(load, 4000); return; } setList(data as Origin[]); };
+    const load = async () => { const data = await cached<Origin[]>(`origens:${tank}`, () => cloud!.rpc('tonel_origens', { p_tonel: tank })); if (!live) return; if (!data) { t = window.setTimeout(load, 4000); return; } setList(data); };
     load();
     return () => { live = false; clearTimeout(t); };
   }, [tank, on, version]);
@@ -45,8 +46,9 @@ export function Source({ kind, list, value, onChange, onNew }: { kind: TankKind;
 }
 
 /** Grava a entrada. O leite de um lote ou de uma vaca é a própria ordenha: aparece igual na Pecuária. */
-export async function enter(t: Tank, from: From, list: Origin[] | null, x: { id: string; kg: number; day: string; note: string; price?: number | null; bill?: string }) {
+export async function enter(t: Tank, from: From, list: Origin[] | null, x: { id: string; kg: number; day: string; note: string; price?: number | null; bill?: string }): Promise<boolean> {
   const o = from.other ? undefined : list?.find((y) => y.id === from.id);
-  if (milked(o)) return herdFail((await cloud!.rpc('pecuaria_ordenha', { p_id: x.id, p_curral: o!.curral, p_lote: o!.tipo === 'lote' ? o!.id : null, p_animal: o!.tipo === 'vaca' ? o!.id : null, p_data: x.day, p_turno: from.turno, p_litros: x.kg / DENSITY.leite!, p_destino: 'tanque', p_tonel: t.id, p_separadas: from.apart })).error);
-  tankFail((await cloud!.rpc('tonel_mover', { p_id: x.id, p_tonel: t.id, p_tipo: 'entrada', p_quilos: x.kg, p_data: x.day, p_observacao: x.note, p_preco: x.price ?? null, p_nota: x.bill ?? '', p_campo: o?.tipo === 'talhao' ? o.id : null, p_armazem: o?.tipo === 'empresa' ? o.id : null, p_origem: from.other ? 'Outra origem' : o?.nome ?? '' })).error, t.tipo);
+  if (milked(o)) { const r = await launch({ id: x.id, name: 'pecuaria_ordenha', text: `Ordenha, ${o!.nome}`, args: { p_curral: o!.curral, p_lote: o!.tipo === 'lote' ? o!.id : null, p_animal: o!.tipo === 'vaca' ? o!.id : null, p_data: x.day, p_turno: from.turno, p_litros: x.kg / DENSITY.leite!, p_destino: 'tanque', p_tonel: t.id, p_separadas: from.apart } }); herdFail(r.error); return r.kept; }
+  const r = await launch({ id: x.id, name: 'tonel_mover', text: `Entrada em ${t.nome}`, args: { p_tonel: t.id, p_tipo: 'entrada', p_quilos: x.kg, p_data: x.day, p_observacao: x.note, p_preco: x.price ?? null, p_nota: x.bill ?? '', p_campo: o?.tipo === 'talhao' ? o.id : null, p_armazem: o?.tipo === 'empresa' ? o.id : null, p_origem: from.other ? 'Outra origem' : o?.nome ?? '' } });
+  tankFail(r.error, t.tipo); return r.kept;
 }

@@ -1,3 +1,4 @@
+import { isHalted } from './halted';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Data, Farm, Path } from './types';
 import { canEdit, type User } from './session';
@@ -101,7 +102,7 @@ export function useStore(user: User | null) {
 
   /** `tag` agrupa digitação contínua no mesmo campo em um único passo do desfazer. */
   const change = useCallback((fn: (d: Data) => Data, tag = '') => {
-    if (reader) return;
+    if (reader || isHalted()) return;
     const now = Date.now(), before = box.current.data, after = upgrade(fn(before)), step = stepOf(before, after, now);
     if (!step) return after === before ? undefined : show(after);
     const same = !!tag && tag === last.current.tag && now - last.current.at <= 1500 && past.current.length > 0;
@@ -118,7 +119,7 @@ export function useStore(user: User | null) {
   /** Volta uma ação e diz qual foi. O que outra pessoa mudou depois não é apagado. */
   const step = (from: typeof past, to: typeof past, redo: boolean): string => {
     const s = from.current[from.current.length - 1];
-    if (!s) return '';
+    if (!s || isHalted()) return '';
     from.current = from.current.slice(0, -1);
     last.current.tag = '';
     const d = undoStep(box.current.data, s);

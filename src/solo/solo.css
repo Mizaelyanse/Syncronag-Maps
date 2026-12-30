@@ -28,7 +28,7 @@
 
 dialog.solo-page { inset: 0; margin: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 0; border: 0; border-radius: 0; overflow: hidden; }
 dialog.solo-page[open] { display: flex; flex-direction: column; }
-.solo-page > header { flex: none; gap: 12px; } .solo-page > header button { display: inline-flex; align-items: center; gap: 5px; } .solo-page > header > svg { color: var(--accent); }
+.solo-page > header { flex: none; gap: 12px; } .solo-page > header button { display: inline-flex; align-items: center; gap: 5px; } .solo-page > header > svg { color: var(--accent-ink, var(--accent)); }
 .solo-page > header h1 { display: block; margin: 0; }
 .solo-body { flex: 1; overflow-y: auto; min-height: 0; } .solo-width { max-width: 1060px; margin: 0 auto; padding: 18px 18px 48px; }
 .solo-width section { padding: 20px 0 0; border: 0; } .solo-width h2 { font-size: 20px; }

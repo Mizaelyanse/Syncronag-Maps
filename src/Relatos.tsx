@@ -16,7 +16,7 @@ export function useRelatos() {
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, []);
   return { list, load };
 }
-export function Relatos({ list, names, me, reload }: { list: Relato[]; names: Record<string, string>; me: User; reload: () => Promise<void> }) {
+export function Relatos({ list, names, me, reload, onVisit }: { /** Vira um atendimento, com o assunto pronto. */ onVisit: (r: Relato) => void; list: Relato[]; names: Record<string, string>; me: User; reload: () => Promise<void> }) {
   const { busy, error, act } = useAction(reload), [open, setOpen] = useState<{ r: Relato; service: Service; data: WorkData & { area: Service['contorno'] } } | null>(null);
   if (!list.length) return null;
   const see = (r: Relato) => act(async () => {
@@ -29,7 +29,7 @@ export function Relatos({ list, names, me, reload }: { list: Relato[]; names: Re
     {error && <p className="warn" role="alert">{error}</p>}
     <ul>{list.map((r) => (
       <li key={r.id}><Icon name="file" /><div><span>{names[r.empresa] ?? r.empresa}</span><b>Relatório de serviço: {r.titulo}</b>{r.texto && <p>{r.texto}</p>}<span>{r.por_nome}, {when(r.em)}{r.visto_em && `. Visto em ${when(r.visto_em)}`}</span></div>
-        <div className="acts"><button className={r.visto_em ? '' : 'primary'} disabled={busy} onClick={() => see(r)}>Ver relatório</button>{!r.visto_em && <button disabled={busy} onClick={() => act(async () => { await cloud!.rpc('relato_visto', { p_id: r.id }); })}>Já vi</button>}</div></li>))}</ul>
+        <div className="acts"><button onClick={() => onVisit(r)}>Registrar atendimento</button><button className={r.visto_em ? '' : 'primary'} disabled={busy} onClick={() => see(r)}>Ver relatório</button>{!r.visto_em && <button disabled={busy} onClick={() => act(async () => { await cloud!.rpc('relato_visto', { p_id: r.id }); })}>Já vi</button>}</div></li>))}</ul>
     {open && <WorkReportView user={me} service={open.service} place={open.r.titulo.split(', ').slice(1).join(', ')} crops={[]} ready={open.data} onClose={() => setOpen(null)} />}
   </>;
 }

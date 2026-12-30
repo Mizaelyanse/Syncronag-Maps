@@ -10,6 +10,9 @@ export type Field = { id: string; farmId: string; number: string; name: string; 
 /** Local ou área especial da fazenda, do plugin Locais. `type` é um id de PLACE_TYPES. */
 export type Place = { id: string; farmId: string; type: string; name: string; phone: string; notes: string; /** Quantos animais cabem, nas áreas do curral. */ cabe?: number; geometry: Point | Polygon };
 
+/** Lugar do curral só com o nome, sem desenho: o giro de animais funciona igual. */
+export type Spot = { id: string; farmId: string; type: string; name: string; cabe?: number };
+
 /** O que foi plantado em um talhão em uma safra. A cor do mapa vem daqui. */
 export type Planting = {
   cropId?: string;
@@ -30,6 +33,7 @@ export type Data = {
   crops: Crop[];
   fields: Field[];
   places: Place[];
+  spots?: Spot[];
   /** chave: `${fieldId}|${seasonId}` */
   plantings: Record<string, Planting>;
   farmId: string;

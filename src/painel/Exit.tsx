@@ -1,3 +1,4 @@
+import { cached } from '../pecuaria/outbox';
 import { useEffect, useState } from 'react';
 import { cloud } from '../cloud';
 import { Pick, type Option } from './Pick';
@@ -18,9 +19,9 @@ export function useTargets(kind: TankKind, places: string[], version = 0): Optio
   useEffect(() => {
     let live = true, t = 0;
     const load = async () => {
-      const r = way === 'frota' ? await cloud!.rpc('frotas') : way === 'armazem' ? await cloud!.from('armazens').select('id,nome,cidade,ativo,tipo').eq('ativo', true).order('nome') : await cloud!.rpc('lugares_da_fazenda'), pens = way === 'lugar' ? await cloud!.rpc('pecuaria_destinos') : null;
+      const r = { data: await cached(`destinos:${way}`, () => (way === 'frota' ? cloud!.rpc('frotas') : way === 'armazem' ? cloud!.from('armazens').select('id,nome,cidade,ativo,tipo').eq('ativo', true).order('nome') : cloud!.rpc('lugares_da_fazenda'))) }, pens = way === 'lugar' ? { data: await cached('destinos:currais', () => cloud!.rpc('pecuaria_destinos')) } : null;
       if (!live) return;
-      if (r.error || pens?.error) { t = window.setTimeout(load, 4000); return; }
+      if (!r.data || (pens && !pens.data)) { t = window.setTimeout(load, 4000); return; }
       if (way === 'frota') return setList((r.data as Fleet[]).map((f) => ({ id: f.id, name: fleetName(f), hint: f.tipo, also: f.identificacao })));
       if (way === 'armazem') return setList([...(r.data as Depot[])].sort((a, b) => +(b.tipo === usual(kind)) - +(a.tipo === usual(kind))).map((d) => ({ id: d.id, name: d.nome, hint: d.cidade })));
       const herd = (pens!.data as { curral: string; lote: string | null; nome: string }[]).map((x): Option => ({ id: x.lote ?? x.curral, name: x.nome, hint: x.lote ? 'Lote' : 'Curral inteiro', pen: { curral: x.curral, lote: x.lote } })), known = new Set(herd.map((h) => h.name.toLowerCase()));

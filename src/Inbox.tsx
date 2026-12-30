@@ -17,7 +17,7 @@ export type Request = {
 const br = (d: string | null) => (d ? d.split('-').reverse().join('/') : '');
 const ICON: Record<Request['tipo'], IconName> = { plugin: 'plugin', excluir_perfil: 'user', excluir_empresa: 'file', selo: 'audit' };
 export const requestTitle = (r: Request) => ({
-  plugin: `Pediu o plugin ${PLUGINS.find((p) => p.id === r.plugin)?.name ?? r.plugin}`,
+  plugin: `Pediu ${PLUGINS.find((p) => p.id === r.plugin)?.name ?? r.plugin}`,
   excluir_perfil: `Pediu para excluir o perfil de ${r.perfil_nome}`,
   excluir_empresa: 'Pediu para excluir a empresa',
   selo: `Pediu auditoria com selo, de ${br(r.de)} a ${br(r.ate)}`,
@@ -91,7 +91,7 @@ export function Inbox({ list, extra, names, phones, reload, onOpen }: { list: Re
           ))}
         </ul>
         {!history && open.length > 3 && <button className="more" onClick={() => setAll(!all)}>{all ? 'Mostrar menos' : `Ver as ${open.length} notificações`}</button>}
-      </> : !(history ? extra.done : extra.open) && <p className="empty">{history ? 'Nenhum pedido respondido.' : 'Nenhum pedido aberto. Quando um cliente pedir um plugin, uma exclusão, uma auditoria ou um acesso novo, aparece aqui.'}</p>}
+      </> : !(history ? extra.done : extra.open) && <p className="empty">{history ? 'Nenhum pedido respondido.' : 'Nenhum pedido aberto. Quando um cliente pedir uma exclusão, uma auditoria ou um acesso novo, aparece aqui.'}</p>}
       {sending && <SendSeal seal={sending.seal} phone={sending.request.whatsapp || phones[sending.request.empresa] || ''} who={sending.request.por_nome} request={sending.request.id} onSent={reload} onClose={() => { setSending(null); reload(); }} />}
       {refusing && <Reason title="Recusar o pedido?" text={`${names[refusing.empresa] ?? refusing.empresa}: ${requestTitle(refusing).toLowerCase()}.`} label="Motivo, que o cliente vai receber" ok="Recusar pedido" required onClose={() => setRefusing(null)} onSend={async (resposta) => { await access({ acao: 'recusar_pedido', id: refusing.id, resposta }); await reload(); }} />}
       {confirming && <Confirm title={confirming.tipo === 'excluir_perfil' ? `Excluir ${confirming.perfil_nome}?` : `Excluir ${names[confirming.empresa]}?`} ok={label[confirming.tipo]}

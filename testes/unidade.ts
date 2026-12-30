@@ -1,4 +1,10 @@
 import './navegador';
+import { sectorsOf } from '../src/setor';
+import { keptIn, withKept } from '../src/pecuaria/outbox';
+import { applyItems as putItems, pending as toSend } from '../src/items';
+import { split } from '../src/suporte/Contract';
+import { emReais } from '../src/suporte/reais';
+import { fitSize, hoursOf, missing, nextStep, overSize, plusMonths, priceOf, type Card } from '../src/suporte/store';
 import { PLACE_TYPES } from '../src/placeTypes';
 import { PLACE_LINES } from '../src/placeLines';
 import { packId, perPage, SIZES, tagLink, tagModules, unpackId } from '../src/pecuaria/tag';
@@ -782,3 +788,20 @@ test('Excel: colar 30 linhas, com e sem título, em qualquer ordem', () => {
   assert.deepEqual(e.map((x) => [x.descricao, x.valor, x.again, x.warn]), [['Conserto do pulverizador', 680, true, false], ['Frete do adubo', 250, false, false]]);
   assert.deepEqual(['Óleo diesel S10', 'Compra de adubo', 'Frete do diesel', 'Energia', 'Arrendamento'].map(twice), [true, true, false, false, false]);
 });
+
+{
+  const sizes = [['p', 'lavoura', 500, 2, 100], ['m', 'lavoura', 1000, 3, 200], ['g', 'pecuaria', 150, 2, 60]].map(([codigo, setor, ate, horas_mes, mes], ordem) => ({ codigo, setor, nome: codigo, ordem, ate, maquinas: 5, pessoas: 15, horas_mes, mes })) as any[];
+  const card = (x: Partial<Card> = {}) => ({ contrato: true, limite: '2027-06-01', porte: 'p', area: 100, cabecas: 0, maquinas: 0, setor: 'lavoura', segura_ate: null, ...x }) as Card, firm = { cnpj: 'x', proprietario: 'x', telefone: 'x', email: 'x', cidade: 'x', teste_ate: null };
+  test('contrato: preço pelo porte, completo soma a metade do outro', () => { assert.equal(priceOf(sizes, 'p', 'anual'), 1000); assert.equal(priceOf(sizes, 'p', 'semestral'), 600); assert.equal(priceOf(sizes, 'p+g', 'anual'), 1300); assert.equal(hoursOf(sizes, 'p+g', 'anual'), 36); });
+  test('contrato: parcelas somam o valor até o centavo', () => { for (const [v, n] of [[100, 3], [7990, 2], [0.05, 4], [4794.01, 12]]) assert.equal(Math.round(split(v, n).reduce((a, b) => a + b, 0) * 100), Math.round(v * 100)); });
+  test('contrato: fim do mês não pula', () => { assert.equal(plusMonths('2027-08-31', 6), '2028-02-29'); assert.equal(plusMonths('2027-01-10', 12), '2028-01-10'); });
+  test('valor digitado de vários jeitos', () => { assert.deepEqual(['7.990,00', '7990', '7.990', 'R$ 3.995,50', '149,90', '149.90'].map(emReais), [7990, 7990, 7990, 3995.5, 149.9, 149.9]); assert.ok(Number.isNaN(emReais('abc'))); });
+  test('porte: folga de 10%, e máquina com gente juntas', () => { assert.equal(fitSize(sizes, 'lavoura', 530)?.codigo, 'p'); assert.equal(fitSize(sizes, 'lavoura', 560)?.codigo, 'm'); assert.equal(overSize(sizes, card({ area: 540 }), 5), ''); assert.match(overSize(sizes, card({ area: 700 }), 5), /700 ha/); assert.equal(overSize(sizes, card({ maquinas: 9 }), 5), ''); assert.match(overSize(sizes, card({ maquinas: 9 }), 20), /máquinas/); });
+  test('central: próximo passo', () => { const n = (c: Partial<Card>, f = {}, idle = 0) => nextStep(card(c), { ...firm, ...f }, undefined, idle, '2027-05-20').text; assert.equal(n({ limite: '2027-05-10' }), 'Ligar hoje'); assert.equal(n({}), 'Mandar renovação'); assert.equal(n({ limite: '2028-01-01' }, {}, 16), 'Perguntar se parou'); assert.equal(n({ contrato: false, limite: null }), 'Fazer o contrato'); assert.equal(n({ limite: '2028-01-01' }), ''); assert.deepEqual(missing({ ...firm, cnpj: '', teste_ate: '2027-01-01' }), []); });
+  const u = (x: object) => ({ id: 'a', papel: 'TECNICO', funcao: 'OPERADOR', plugins: ['pecuaria'], ...x }) as any;
+  test('setor: o que cada um vê', () => { assert.deepEqual(sectorsOf(u({ setor: 'completo', meuSetor: 'completo' })), ['lavoura', 'pecuaria']); assert.deepEqual(sectorsOf(u({ meuSetor: 'lavoura' })), ['lavoura']); assert.deepEqual(sectorsOf(u({ meuSetor: 'pecuaria' })), ['pecuaria']); assert.deepEqual(sectorsOf(u({ setor: 'pecuaria' })), ['pecuaria']); assert.deepEqual(sectorsOf(u({ plugins: [], meuSetor: 'pecuaria' })), ['lavoura']); assert.deepEqual(sectorsOf(u({}), true), ['lavoura']); });
+  const cow = (id: string, x = {}) => ({ id, lote: 'l1', carencia_ate: null, carne_ate: null, saude: 'saudavel', area: null, ...x }) as any, at = '2027-03-10T15:00:00Z', k = (name: string, args: object) => ({ id: 'x', name, args, em: at, text: '' }) as any;
+  test('sem sinal: o remédio de agora já segura o leite', () => { const r = withKept([cow('1'), cow('2')], [{ id: 'l1', carencia_ate: null, carne_ate: null } as any], [k('pecuaria_evento', { p: { tipo: 'medicacao', animal: '1', carencia: 3 } })]); assert.equal(r.animals[0].carencia_ate, '2027-03-13'); assert.equal(r.animals[1].carencia_ate, null); const l = withKept([cow('1')], [{ id: 'l1', carencia_ate: null, carne_ate: null } as any], [k('pecuaria_evento', { p: { tipo: 'medicacao', lote: 'l1', carencia: 2 } })]); assert.equal(l.lots[0].carencia_ate, '2027-03-12'); assert.equal(l.animals[0].carencia_ate, '2027-03-12'); });
+  test('sem sinal: o tanque soma o que falta enviar', () => { const q = [k('pecuaria_ordenha', { p_tonel: 't', p_litros: 100 }), k('tonel_mover', { p_tonel: 't', p_tipo: 'saida', p_quilos: 50 }), k('tonel_descartar', { p_tonel: 't', p_quilos: 3 }), k('tonel_mover', { p_tonel: 'z', p_tipo: 'entrada', p_quilos: 9 })]; assert.equal(Math.round(keptIn('t', q)), 50); });
+  test('lugar só com o nome vai e volta, e não aparece no mapa', () => { const d = { version: 1, farms: [{ id: 'f', name: 'F' }], seasons: [{ id: 's', name: 'S' }], crops: [], fields: [], places: [], plantings: {}, farmId: 'f', seasonId: 's' } as any, n = putItems(d, new Map([['spots:q', { id: 'q', farmId: 'f', type: 'piquete', name: 'P' }]])); assert.equal(n.spots?.length, 1); assert.equal(n.places.length, 0); assert.ok(toSend(n, {}, true).some((x) => x.key === 'spots:q')); assert.ok(!toSend(n, {}, false).some((x) => x.key === 'spots:q')); });
+}

@@ -65,10 +65,10 @@ const ROLES = {
   const tests = {
     editor: async () => {
       const p = await same('editor', PLUGINS, 'Escritório');
-      await p.locator('.more-grid button', { hasText: 'Plugins' }).click();
-      check('plugins avisa que é melhor no computador', /computador/.test(await text(p, 'dialog[open]')));
+      await p.locator('.more-grid button', { hasText: 'TV da fazenda' }).click();
+      check('TV avisa que é melhor no computador', /computador/.test(await text(p, 'dialog[open]')));
       await p.locator('dialog[open] button', { hasText: 'Abrir assim mesmo' }).click();
-      check('e deixa abrir assim mesmo', /Plugins/.test(await text(p, 'dialog[open]')));
+      check('e deixa abrir assim mesmo', /TV/.test(await text(p, 'dialog[open]')));
       await p.keyboard.press('Escape');
       await tab(p, 'Mapa');
       check('Escritório abre só com o mapa', !(await p.locator('.folha').count()));

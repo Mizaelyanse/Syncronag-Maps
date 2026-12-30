@@ -7,6 +7,7 @@ import { amountOf, DENSITY, takesIn, fillOf, fullness, tankLabel, tankOf, unitOf
 import { Target, targetArgs, targetProblem, useTargets } from './Exit';
 import { enter, fromProblem, noFrom, Source, useOrigins } from './Source';
 import { Reason, reasonProblem } from './Reason';
+import { launch } from '../pecuaria/outbox';
 import { tankFail } from './useTanks';
 import { Vessel } from './Vessel';
 
@@ -44,15 +45,18 @@ function Out({ me, tank: t, places, load }: { me: string; tank: Tank; places: st
     if (wrong) return;
     act(async () => {
       const day = new Date().toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
-      if (enters) await enter(t, from, origins, { id, kg: kg!, day, note: note.trim() });
-      else if (waste) tankFail((await cloud!.rpc('tonel_descartar', { p_id: id, p_tonel: t.id, p_quilos: kg, p_data: day, p_motivo: reason, p_observacao: note.trim() })).error);
-      else tankFail((await cloud!.rpc('tonel_mover', { p_id: id, p_tonel: t.id, p_tipo: way, p_quilos: kg, p_data: day, p_observacao: note.trim(), ...targetArgs(t.tipo, to, targets, note) })).error);
-      setDone(`${way}|` + (litres && d ? `${amount} litros` : amountOf(kg!, t.tipo)));
+      let kept = false;
+      if (enters) kept = await enter(t, from, origins, { id, kg: kg!, day, note: note.trim() });
+      else {
+        const r = await launch(waste ? { id, name: 'tonel_descartar', text: `Descarte de ${t.nome}`, args: { p_tonel: t.id, p_quilos: kg, p_data: day, p_motivo: reason, p_observacao: note.trim() } } : { id, name: 'tonel_mover', text: `Saída de ${t.nome}, ${amountOf(kg!, t.tipo)}`, args: { p_tonel: t.id, p_tipo: way, p_quilos: kg, p_data: day, p_observacao: note.trim(), ...targetArgs(t.tipo, to, targets, note) } });
+        tankFail(r.error); kept = r.kept;
+      }
+      setDone(`${way}|` + (litres && d ? `${amount} litros` : amountOf(kg!, t.tipo)) + (kept ? '|1' : ''));
       setId(crypto.randomUUID()); setAmount(''); setNote(''); setTo(''); setReason(''); setFrom({ ...noFrom(), turno: from.turno }); setTried(false);
     });
   }
   return <>
-    {done && <div className="os-sent" role="status"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" /><path d="M14 27l8 8 16-17" /></svg><div><b>{done.startsWith('entrada') ? 'Entrada registrada' : done.startsWith('descarte') ? 'Descarte registrado' : 'Saída registrada'}</b><p>{done.split('|')[1]} {done.startsWith('entrada') ? 'em' : 'de'} {t.nome}</p></div></div>}
+    {done && <div className="os-sent" role="status"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" /><path d="M14 27l8 8 16-17" /></svg><div><b>{done.startsWith('entrada') ? 'Entrada registrada' : done.startsWith('descarte') ? 'Descarte registrado' : 'Saída registrada'}</b><p>{done.split('|')[1]} {done.startsWith('entrada') ? 'em' : 'de'} {t.nome}{done.endsWith('|1') && '. Está guardado neste celular e vai sozinho quando o sinal voltar'}</p></div></div>}
     <div className="tank-top"><Vessel kind={t.tipo} color={tankOf(t.tipo).color} level={f.level} label={`${t.nome}, ${Math.floor(f.level * 100)}% cheio`} /><div><h2>{t.nome}</h2>{t.cultura && <p className="solo-soft">{tankLabel(t)}</p>}<p className="op-has-kg">Tem {amountOf(f.amount, t.tipo)}, {fullness(f.level)}{d && <span>cerca de {l(f.amount)}</span>}</p></div></div>
     <form className="tank-form op-out" onSubmit={send} noValidate>
       {canOut && <div className="tank-way in-out" role="group" aria-label="Entrada, saída ou descarte">{([...(canIn ? ['entrada'] : []), 'saida', 'descarte'] as (typeof pick)[]).map((k) => <button key={k} type="button" aria-pressed={way === k} onClick={() => { setPick(k); setTried(false); setDone(''); }}>{k === 'entrada' ? 'Entrada' : k === 'saida' ? 'Saída' : 'Descarte'}</button>)}</div>}
