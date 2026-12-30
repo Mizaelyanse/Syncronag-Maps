@@ -228,9 +228,11 @@ function android({ ref, session, user }) {
     await halt();
     const had = db.total;
     await p.evaluate((ref) => { localStorage.removeItem('syncronag-maps:user'); localStorage.removeItem(`sb-${ref}-auth-token`); localStorage.setItem('syncronag-maps:user', 'null'); }, REF);
-    await net('ok');
+    // a internet só volta com o aplicativo aberto de novo, já sem ninguém na conta
+    await p.evaluate(() => sessionStorage.setItem('net', 'ok'));
     await p.reload();
-    await sleep(5000);
+    for (let k = 0; k < 30 && !db.handed; k++) await sleep(500);
+    await sleep(1000);
     check('fora da conta: a pintura chega pela chave do aparelho', db.handed?.p_chave === job.chave && db.total > had + 20, `${had} para ${db.total} m`);
     check('entregue: nada fica no celular', await p.evaluate(() => !Object.keys(localStorage).some((k) => /executando|entrega/.test(k))));
   };
