@@ -33,7 +33,7 @@ export type Worker = { id: string; nome: string; cargo: string; ativo: boolean; 
 export type Wage = { funcionario: string; mensal: number; horas: number };
 export type Machine = { id: string; classe: 'maquina' | 'implemento'; tipo: string; nome: string; identificacao: string; consumo: number | null; horimetro: number | null; /** Largura de trabalho, em metros. */ largura: number | null; ativo: boolean };
 export type Item = { id: string; nome: string; categoria: string; unidade: string; minimo: number | null; saldo: number; custo: number; ativo: boolean };
-export type Move = { id: string; tipo: 'entrada' | 'saida' | 'ajuste'; quantidade: number; valor: number; data: string; ordem: string | null; observacao: string; por_nome: string };
+export type Move = { /** Descarte. */ motivo?: string | null; id: string; tipo: 'entrada' | 'saida' | 'ajuste'; quantidade: number; valor: number; data: string; ordem: string | null; observacao: string; por_nome: string };
 
 /** Os serviços da ordem, juntos pelo mesmo desenho do acompanhamento. "Outro" não tem pintura. */
 export const SERVICES: { kind: Kind | 'outro'; name: string; list: string[] }[] = [

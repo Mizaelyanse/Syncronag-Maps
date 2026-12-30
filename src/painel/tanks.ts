@@ -4,7 +4,7 @@ export type Tank = { id: string; nome: string; tipo: TankKind; capacidade: numbe
 /** Fazenda ou curral que pode ser dono de um tonel. */
 export type Center = { id: string; name: string; pen: boolean };
 export type Stocked = { id: string; nome: string; categoria: string; unidade: string; saldo: number };
-export type Move = { id: string; tonel: string; tipo: 'entrada' | 'saida'; quantidade: number; data: string; observacao: string; /** De onde veio. */ origem?: string; colheita: string | null; por_nome: string; criado_em: string; /** O operador lançou errado e pediu para excluir. */ exclusao?: { nome: string; em: string; recusou?: string } | null; /** Para qual máquina saiu. */ maquina?: string | null; maquina_nome?: string; /** Armazém, ou lugar da fazenda. */ destino?: string; fornecedor?: string; nota?: string; /** Só ADM e Escritório recebem. */ tonel_custos?: { preco: number | null; valor: number | null } | null };
+export type Move = { /** Descarte: sai do tonel e soma em Perdas. */ motivo?: string | null; /** Acerto de contagem. */ acerto?: boolean | null; armazem?: string | null; /** A ordenha que pôs o leite no tanque. */ ordenhas?: { id: string }[]; curral?: string | null; /** Leite vendido, por litro. Só ADM e Escritório recebem. */ tonel_vendas?: { preco: number; valor: number } | null; id: string; tonel: string; tipo: 'entrada' | 'saida'; quantidade: number; data: string; observacao: string; /** De onde veio. */ origem?: string; colheita: string | null; por_nome: string; criado_em: string; /** O operador lançou errado e pediu para excluir. */ exclusao?: { nome: string; em: string; recusou?: string } | null; /** Para qual máquina saiu. */ maquina?: string | null; maquina_nome?: string; /** Armazém, ou lugar da fazenda. */ destino?: string; fornecedor?: string; nota?: string; /** Só ADM e Escritório recebem. */ tonel_custos?: { preco: number | null; valor: number | null } | null };
 export type Fleet = { id: string; nome: string; identificacao: string; tipo: string };
 export const fleetName = (f: Fleet) => `${f.nome}${f.identificacao ? ` (${f.identificacao})` : ''}`;
 export const reais = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -41,6 +41,8 @@ export const unitOf = (k: TankKind) => (k === 'combustivel' ? 'litros' : 'kg');
 export const amountOf = (n: number, k: TankKind) => `${Math.round(n).toLocaleString('pt-BR')} ${unitOf(k)}`;
 /** Quilos por litro: o leite é guardado em quilos, e o operador pode digitar em litros. */
 export const DENSITY: Partial<Record<TankKind, number>> = { leite: 1.03 };
+/** Como a pessoa fala: o leite em litros, mesmo guardado em quilos. */
+export const sizeOf = (n: number, k: TankKind) => (DENSITY[k] ? `${Math.round(n / DENSITY[k]!).toLocaleString('pt-BR')} litros` : amountOf(n, k));
 
 /** Quanto está cheio, como aparece na tela. */
 export const fullness = (level: number) => `${Math.floor(level * 100 + 1e-6)}%`;

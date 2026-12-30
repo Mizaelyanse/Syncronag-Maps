@@ -2,6 +2,8 @@
 # Tudo o que precisa passar antes de publicar. As seis baterias rodam ao mesmo tempo.
 # SEM_SERVIDOR=1 pula a que cria empresas "zz-" no servidor de verdade.
 set -uo pipefail; cd "$(dirname "$0")/.."
+# duas baterias juntas apagam as empresas de teste uma da outra
+exec 9>/tmp/syncronag-testes.trava; flock -n 9 || { echo "testes: já há uma bateria rodando. Espere acabar. NÃO publicar"; exit 1; }
 export NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1
 # erro de escrita em um teste aparece já, e não no fim
 for F in testes/*.cjs testes/*.mjs; do node --check "$F" || { echo "testes: NÃO publicar"; exit 1; }; done

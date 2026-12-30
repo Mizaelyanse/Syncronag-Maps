@@ -47,6 +47,7 @@ import { clock, lost, lostBy, toCheck } from '../src/ocorrencia/store';
 import { average, mark, markStop, newPace, speed, walk, type Span } from '../src/servico/pace';
 import { build, cut, without } from '../src/servico/workReport';
 import { write as writeLines } from '../src/servico/stroke';
+import { lossBy, sizes } from '../src/painel/losses';
 import type { Data } from '../src/types';
 
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
@@ -756,4 +757,10 @@ test('relatório: a soma dos trechos é a distância da folha 1, e parar não é
   const twice = without({ id: 'x', largura: 10, contorno: area }, { sheets: [{ por: 'a', pintura: fix.p_folhas[0].pintura }], fixed: [{ por: 'a', fora: [1], em: '', quem: '' }] }, ['a|1']);
   assert.deepEqual(twice.p_folhas[0].fora, [1, 2]);
   assert.ok(Math.abs(cut([[0, 0], [0, 100]], [1, 3])[0].at(-1)![1] - 25) < 1e-9);
+});
+
+test('perdas: a soma do ano é a dos lançamentos, sem preço aparece, e o antigo fica fora', () => {
+  const x = (o: any): any => ({ id: '1', fonte: 'leite', lugar: 'Tanque', data: '2026-12-01', motivo: 'Azedou', observacao: '', por_nome: '', qtd: 500, unidade: 'L', valor: null, antiga: false, ...o }), l = [x({}), x({ motivo: 'Laticínio recusou', qtd: 800, valor: 1840 }), x({ fonte: 'beneficiamento', lugar: 'Silo', qtd: 1100, unidade: 'kg', valor: 2310 }), x({ antiga: true, qtd: 9999, valor: 5 })];
+  assert.deepEqual(lossBy(l, (y) => y.fonte).map((s) => [s.name, s.valor, sizes(s.qtd), sizes(s.sem)]), [['beneficiamento', 2310, '1.100 kg', ''], ['leite', 1840, '1.300 L', '500 L']]);
+  assert.equal(lossBy(l, () => 'tudo')[0].valor, 4150);
 });

@@ -6,6 +6,7 @@ import { hasPlugin } from '../pluginCatalog';
 import type { User } from '../session';
 import { br, num } from '../solo/store';
 import { Page } from './Page';
+import { Reason, reasonProblem } from '../painel/Reason';
 import { amount } from './Registers';
 import { CATEGORIES, check, FUEL, MEDICINE, money, today, typed, UNITS, useSetup, type Item, type Move } from './store';
 
@@ -14,7 +15,7 @@ const low = (i: Item) => i.ativo && (i.saldo <= 0 || (i.minimo !== null && i.sal
 /** Estoque: o saldo só muda por entrada, ajuste ou ordem de serviço, e cada mudança fica no histórico. */
 export function Stock({ user, orders, back, onBack }: { user: User; orders: Map<string, string>; back: string; onBack: () => void }) {
   const { setup, failed, load } = useSetup(user);
-  const [open, setOpen] = useState<{ what: 'item' | 'entrada' | 'ajuste' | 'historico'; item?: Item } | null>(null);
+  const [open, setOpen] = useState<{ what: 'item' | 'entrada' | 'ajuste' | 'descarte' | 'historico'; item?: Item } | null>(null);
   const [removing, setRemoving] = useState<Item | null>(null);
   const { busy, error, act } = useAction(load);
   const items = setup?.items ?? [], groups = CATEGORIES.map((c) => ({ c, list: items.filter((i) => i.categoria === c) })).filter((g) => g.list.length), total = items.reduce((s, i) => s + i.saldo * i.custo, 0), few = items.filter(low);
@@ -28,9 +29,10 @@ export function Stock({ user, orders, back, onBack }: { user: User; orders: Map<
       {setup && !items.length && <p className="solo-soft">Nenhum produto ainda. A pulverização só pode ser lançada com o produto cadastrado aqui.</p>}
       {groups.map((g) => <section key={g.c}><h3>{g.c}</h3><ul className="solo-list">{g.list.map((i) => (
         <li key={i.id} className={i.ativo ? '' : 'os-off'}><div><b>{i.nome}{!i.ativo && ' (desativado)'}</b><span>{num(i.saldo)} {i.unidade} em estoque{i.custo > 0 && `, custo médio ${money(i.custo)} por ${i.unidade}`}{i.minimo !== null && `, mínimo ${num(i.minimo)}`}</span></div>
-          <div className="acts"><button disabled={busy} onClick={() => setOpen({ what: 'entrada', item: i })}>Entrada</button><More of={i.nome} disabled={busy} items={[{ label: 'Ajustar', run: () => setOpen({ what: 'ajuste', item: i }) }, { label: 'Histórico', run: () => setOpen({ what: 'historico', item: i }) }, { label: 'Editar', run: () => setOpen({ what: 'item', item: i }) }]} /></div></li>))}</ul></section>)}
+          <div className="acts"><button disabled={busy} onClick={() => setOpen({ what: 'entrada', item: i })}>Entrada</button><More of={i.nome} disabled={busy} items={[{ label: 'Descarte: venceu, vazou', run: () => setOpen({ what: 'descarte', item: i }) }, { label: 'Ajustar', run: () => setOpen({ what: 'ajuste', item: i }) }, { label: 'Histórico', run: () => setOpen({ what: 'historico', item: i }) }, { label: 'Editar', run: () => setOpen({ what: 'item', item: i }) }]} /></div></li>))}</ul></section>)}
       {open?.what === 'item' && <ItemForm cattle={hasPlugin(user, 'pecuaria')} item={open.item} reload={load} onClose={() => setOpen(null)} onOff={open.item && (() => { const i = open.item!; setOpen(null); act(async () => check((await cloud!.from('estoque_itens').update({ ativo: !i.ativo }).eq('id', i.id)).error)); })} onRemove={open.item && (() => { setRemoving(open.item!); setOpen(null); })} />}
       {(open?.what === 'entrada' || open?.what === 'ajuste') && <MoveForm kind={open.what} item={open.item!} reload={load} onClose={() => setOpen(null)} />}
+      {open?.what === 'descarte' && <WasteForm item={open.item!} reload={load} onClose={() => setOpen(null)} />}
       {open?.what === 'historico' && <History item={open.item!} orders={orders} reload={load} onClose={() => setOpen(null)} />}
       {removing && <Confirm title={`Excluir ${removing.nome}?`} text="O saldo e as entradas dele também saem, e isso fica sinalizado na auditoria. O que já foi usado em uma ordem não pode ser excluído, só desativado." ok="Excluir produto" onYes={() => act(async () => check((await cloud!.from('estoque_itens').delete().eq('id', removing.id)).error))} onClose={() => setRemoving(null)} />}
     </Page>
@@ -87,9 +89,33 @@ function MoveForm({ kind, item, reload, onClose }: { kind: 'entrada' | 'ajuste';
           <label>Data<input type="date" name="data" max={today()} defaultValue={today()} required /></label>
         </> : <label>Quanto tem de verdade, contado ({item.unidade})<input name="quantidade" inputMode="decimal" maxLength={12} required /></label>}
         {!entry && <p>Diminuir o saldo à mão fica sinalizado na auditoria, com o seu nome.</p>}
-        <label>{entry ? 'Nota ou fornecedor (opcional)' : 'Motivo'}<input name="observacao" maxLength={200} required={!entry} placeholder={entry ? '' : 'Contagem, perda, vencido'} /></label>
+        <label>{entry ? 'Nota ou fornecedor (opcional)' : 'Motivo'}<input name="observacao" maxLength={200} required={!entry} placeholder={entry ? '' : 'Contagem'} /></label>
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className="primary" disabled={busy}>Salvar</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Veneno, adubo ou outro produto que se perdeu. Sai do estoque e soma em Perdas. */
+function WasteForm({ item, reload, onClose }: { item: Item; reload: () => Promise<void>; onClose: () => void }) {
+  const { busy, error, act } = useAction(reload), [id] = useState(() => crypto.randomUUID()), [why, setWhy] = useState(''), [tried, setTried] = useState(false);
+  return (
+    <Modal title={`Descarte de ${item.nome}`} onClose={busy ? undefined : onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); setTried(true); const v = values(e), bad = reasonProblem(why, v.observacao); if (bad) return; act(async () => {
+        const q = amount(v.quantidade, 'a quantidade');
+        if (!q) throw new Error('Informe a quantidade.');
+        if (q > item.saldo) throw new Error(`Só tem ${num(item.saldo)} ${item.unidade}.`);
+        check((await cloud!.rpc('estoque_descartar', { p_id: id, p_item: item.id, p_quantidade: q, p_data: v.data, p_motivo: why, p_observacao: v.observacao.trim() })).error);
+        onClose();
+      }); }}>
+        <p>O estoque tem {num(item.saldo)} {item.unidade}.</p>
+        <div className="two"><label>Quantidade ({item.unidade})<input name="quantidade" inputMode="decimal" maxLength={12} required /></label><label>Data<input type="date" name="data" max={today()} defaultValue={today()} required /></label></div>
+        <Reason kind="estoque" value={why} onChange={setWhy} />
+        <label>Observação{why === 'Outro' ? '' : ' (opcional)'}<input name="observacao" maxLength={200} required={why === 'Outro'} /></label>
+        {tried && !why && <p className="warn" role="alert">Escolha o motivo do descarte.</p>}
+        {error && <p className="warn" role="alert">{error}</p>}
+        <div className="row"><button className="primary" disabled={busy}>Registrar descarte</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
       </form>
     </Modal>
   );
@@ -99,13 +125,13 @@ const NAME = { entrada: 'Entrada', saida: 'Saída', ajuste: 'Ajuste' };
 function History({ item, orders, reload, onClose }: { item: Item; orders: Map<string, string>; reload: () => Promise<void>; onClose: () => void }) {
   const [list, setList] = useState<Move[] | null>(null);
   const [undoing, setUndoing] = useState<Move | null>(null);
-  const load = async () => { const { data, error } = await cloud!.from('estoque_movimentos').select('id,tipo,quantidade,valor,data,ordem,observacao,por_nome').eq('item', item.id).order('criado_em', { ascending: false }).limit(200); check(error); setList(data as Move[]); };
+  const load = async () => { const { data, error } = await cloud!.from('estoque_movimentos').select('id,tipo,quantidade,valor,data,ordem,observacao,por_nome,motivo').eq('item', item.id).order('criado_em', { ascending: false }).limit(200); check(error); setList(data as Move[]); };
   const { busy, error, act } = useAction(async () => { await load(); await reload(); });
   useEffect(() => { act(async () => {}); }, []);
   return (
     <Modal title={`Histórico de ${item.nome}`} onClose={onClose}>
       {!list ? !error && <p>Carregando.</p> : !list.length ? <p>Nenhum movimento.</p> : <ul className="os-list os-moves">{list.map((m) => (
-        <li key={m.id}><div><b>{NAME[m.tipo]}: {m.quantidade > 0 ? '+' : ''}{num(m.quantidade)} {item.unidade}</b><span>{[br(m.data), m.ordem && `OS ${orders.get(m.ordem) ?? ''}`, m.tipo === 'entrada' && `${money(m.valor)} por ${item.unidade}`, m.observacao, m.por_nome].filter(Boolean).join(', ')}</span></div>
+        <li key={m.id}><div><b>{m.motivo ? 'Descarte' : NAME[m.tipo]}: {m.quantidade > 0 ? '+' : ''}{num(m.quantidade)} {item.unidade}</b><span>{[br(m.data), m.ordem && `OS ${orders.get(m.ordem) ?? ''}`, m.tipo === 'entrada' && `${money(m.valor)} por ${item.unidade}`, m.motivo, m.observacao, m.por_nome].filter(Boolean).join(', ')}</span></div>
           {m.tipo === 'entrada' && <div className="acts"><button className="danger" disabled={busy} onClick={() => setUndoing(m)}>Desfazer</button></div>}</li>))}</ul>}
       {error && <p className="warn" role="alert">{error}</p>}
       <div className="row"><button onClick={onClose}>Fechar</button></div>

@@ -19,7 +19,7 @@ export type HerdTank = { id: string; nome: string; tipo: 'leite' | 'beneficiamen
 export type Medicine = { id: string; nome: string; unidade: string; saldo: number };
 export type Pen = { id: string; name: string };
 type Share = { racao: number | null; remedio: number | null; kg: number };
-export type Costs = Record<'racao' | 'racao_kg' | 'sem_preco' | 'remedio' | 'diesel' | 'vendas' | 'tanque' | 'descarte', number> & { lotes: (Share & { lote: string | null })[]; animais: (Share & { animal: string; litros: number | null })[] };
+export type Costs = Record<'racao' | 'racao_kg' | 'sem_preco' | 'remedio' | 'diesel' | 'vendas' | 'tanque' | 'descarte', number> & { /** Leite que saiu para o laticínio. */ vendido?: { litros: number; valor: number; sem_preco: number }; lotes: (Share & { lote: string | null })[]; animais: (Share & { animal: string; litros: number | null })[] };
 
 /** O dia na fazenda: o aparelho pode estar em outro fuso, mas o servidor confere por este. */
 export const farmDay = (add = 0) => new Date(Date.now() + add * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
