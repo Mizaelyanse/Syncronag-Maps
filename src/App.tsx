@@ -31,6 +31,7 @@ import { FieldFolders, OrdersPage, RegisterPage, SoilFolder } from './os/Folders
 import { today } from './os/store';
 import { KindArt } from './servico/Kinds';
 import { CloseOrder } from './os/CloseOrder';
+import { WorkReportView } from './servico/WorkReport';
 import { AskAlerts, useArrival } from './servico/alerts';
 import { AskBattery, useFieldReady, newsSeen, notify } from './servico/phone';
 import type { Hit } from './find';
@@ -94,7 +95,7 @@ import { isData, useStore } from './store';
 import { NO_CROP, NO_CROP_COLOR, uid, type Data, type Field, type Path, type Place, type Planting, type Tool } from './types';
 
 type Dialog = { title: string; label?: string; value?: string; text?: ReactNode; ok: string; run: (value: string) => void; alt?: { label: string; run: () => void }; /** Chave para não mostrar de novo. */ mute?: string };
-type Toast = { text: string; undo?: boolean; /** Acabou de desfazer: oferece voltar atrás e ver as outras. */ redo?: boolean };
+type Toast = { text: string; /** Serviço finalizado: o relatório já está pronto. */ report?: string; undo?: boolean; /** Acabou de desfazer: oferece voltar atrás e ver as outras. */ redo?: boolean };
 
 const nextNumber = (fields: Field[]) => String(fields.reduce((m, f) => Math.max(m, parseInt(f.number) || 0), 0) + 1);
 const byNumber = (a: Field, b: Field) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true });
@@ -713,7 +714,9 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
   /** Talhão da colheita que acabou de ser fechada. */
   /** Ordem que está sendo fechada. */
   const [closing, setClosing] = useState<Order | null>(null);
-  const linked = useMemo<Services>(() => ({ ...services, orderOf: (s) => (s.ordem ? orders.list.find((o) => o.id === s.ordem) : undefined), closeOrder: canCare(user) ? setClosing : undefined }), [services, orders.list, user]);
+  /** O relatório aberto, em cima de qualquer tela. */
+  const [reporting, setReporting] = useState<Service | null>(null);
+  const linked = useMemo<Services>(() => ({ ...services, orderOf: (s) => (s.ordem ? orders.list.find((o) => o.id === s.ordem) : undefined), closeOrder: canCare(user) ? setClosing : undefined, report: setReporting }), [services, orders.list, user]);
   const seasonOrders = useMemo(() => orders.list.filter((o) => seasonOf(data, o) === data.seasonId), [orders.list, data.seasons, data.seasonId]);
   const recorded = useMemo(() => new Set([...soil.rows, ...orders.list].map((x) => seasonOf(data, x))), [soil.rows, orders.list, data.seasons]);
   /** Vazio mostra as ordens de todos os talhões. */
@@ -1099,6 +1102,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
         {toast && (
           <div className={operator ? 'toast high' : 'toast'} role="status">
             <p>{toast.text}</p>
+            {toast.report && services.list.some((s) => s.id === toast.report) && <button onClick={() => { setReporting(services.list.find((s) => s.id === toast.report)!); setToast(null); }}>Ver o relatório</button>}
             {toast.undo && free && <button onClick={() => undo()}>Desfazer</button>}
             {toast.redo && free && store.canRedo && <button onClick={redo}>Refazer</button>}
             {toast.redo && free && store.canUndo && <button onClick={() => { setToast(null); setStepList(true); }}>Ver as últimas</button>}
@@ -1118,7 +1122,7 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {operator && services.on && !working && !goal && !past && <AskAlerts />}
       {operator && services.on && !working && !goal && !past && !panel && <AskBattery />}
       {operator && panel === 'saida' && <OperatorTanks me={user!.id} places={data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)} list={tanks.list} load={tanks.load} onBack={() => setPanel(null)} />}
-      {operator && !goal && !past && !rec && <OperatorHome kit={kit} trouble={trouble} orderOf={(s) => linked.orderOf?.(s)} on={services.on} me={user!.id} task={task} list={chores} fields={data.fields} crops={data.crops} working={working} selected={selectedId} out={tanks.list.length ? (canEnter(tanks.list, user!.id) ? 'Entrada e saída' : 'Saída') : ''}
+      {operator && !goal && !past && !rec && <OperatorHome onReport={setReporting} kit={kit} trouble={trouble} orderOf={(s) => linked.orderOf?.(s)} on={services.on} me={user!.id} task={task} list={chores} fields={data.fields} crops={data.crops} working={working} selected={selectedId} out={tanks.list.length ? (canEnter(tanks.list, user!.id) ? 'Entrada e saída' : 'Saída') : ''}
         onPick={(s) => pickChore(s, true)} onMark={work.mark} onStart={(s) => gate.ask(() => { pickChore(s, true); work.start(s); })} onStop={work.stop} onSay={work.say} onOut={() => setPanel('saida')} onHerd={herd.on && pens.length > 0 && !working ? () => openHerd('trato') : undefined} onAccount={() => setPanel('operador')}
         onWhole={() => { setSheet(false); setTimeout(() => map.current?.fit(fields, route, places), 260); }} onRoute={canNavigate ? navigateTo : undefined} />}
       {handy && !operator && !drawing && !goal && !rec && !past && !other && <PhoneHome nav={visitor || sheet ? undefined : phoneNav} onHerd={herd.on && pens.length > 0 && !isPen && !panel && !close ? () => openHerd(sick ? 'saude' : 'animais') : undefined} sick={sick}>
@@ -1244,7 +1248,8 @@ function MapApp({ user, onSignOut, onPassword, onAccount, onLogin }: MapAppProps
       {edits && hasPlugin(user, 'tv') && panel === 'tv' && <TvDialog user={user!} data={{ ...data, farms: fieldFarms, farmId: isPen ? fieldFarms[0]?.id ?? data.farmId : data.farmId }} code={new URLSearchParams(location.search).get('ligartv') ?? undefined} onClose={() => { setPanel(null); if (LINK_TV) window.history.replaceState(null, '', location.pathname); }} />}
       {soil.on && !edits && panel === 'solo-ver' && soilField && <SoilFolder season={season.name} rows={soilRows} campo={soilField} title={`Talhão ${data.fields.find((f) => f.id === soilField)?.number ?? ''}`} onBack={() => setPanel(null)} />}
       {gate.dialog}
-      {closing && user && <CloseOrder user={user} order={closing} field={closing.local ?? `Talhão ${data.fields.find((f) => f.id === closing.campo)?.number ?? 'excluído'}`} work={services.list.find((s) => s.ordem === closing.id)} onClose={() => setClosing(null)} onDone={async (text) => { setClosing(null); setToast({ text }); await Promise.all([orders.reload(), services.load()]); }} />}
+      {reporting && user && <WorkReportView key={reporting.id} user={user} service={services.list.find((s) => s.id === reporting.id) ?? reporting} order={linked.orderOf?.(reporting)} place={reporting.local ?? `Talhão ${data.fields.find((f) => f.id === reporting.campo)?.number ?? 'excluído'}`} crops={data.crops} onChanged={canCare(user) || edits ? services.load : undefined} onSee={operator ? undefined : (s) => { setReporting(null); setPanel(null); recallWork(s).catch(() => setToast({ text: 'Não consegui abrir. Verifique a internet e tente de novo.' })); }} onClose={() => setReporting(null)} />}
+      {closing && user && <CloseOrder user={user} order={closing} field={closing.local ?? `Talhão ${data.fields.find((f) => f.id === closing.campo)?.number ?? 'excluído'}`} work={services.list.find((s) => s.ordem === closing.id)} onClose={() => setClosing(null)} onDone={async (text) => { const w = services.list.find((s) => s.ordem === closing.id); setClosing(null); setToast({ text, report: w && !w.bracal && !w.local && w.inicio_em ? w.id : undefined }); await Promise.all([orders.reload(), services.load()]); }} />}
       {user && orders.on && (panel === 'os' || panel === 'os-custos') && <OrdersPage key={panel} costs={panel === 'os-custos'} data={data} user={user} orders={seasonOrders} every={orders.list} reload={orders.reload} field={orderField} services={linked} soil={soil.on ? soil.rows : undefined} onSoil={(id) => { setSoilField(id); setPanel(edits ? 'solo' : 'solo-ver'); }} onSee={recallWork} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
       {user && orders.on && canCare(user) && panel === 'os-registro' && <RegisterPage spots={tanks.list.map((t) => t.nome)} data={data} user={user} every={orders.list} reload={orders.reload} season={season.name} services={linked} routines={routines} onHistory={handy ? () => { setOrderField(undefined); setPanel('os'); } : undefined} onNote={(text) => setToast({ text })} onBack={() => setPanel(null)} />}
       {user && registers && panel === 'os-cadastros' && <Registers user={user} back="Mapa" onBack={() => setPanel(null)} />}

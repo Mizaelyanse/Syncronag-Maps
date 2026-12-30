@@ -1,22 +1,26 @@
 import { cloud } from '../cloud';
 import type { SoilRow } from '../solo/store';
 import type { Service } from '../servico/store';
+import type { Motive } from '../ocorrencia/store';
 import type { Stocked, Tank } from '../painel/tanks';
 import type { Effective } from '../planting';
 import { STATUS, type Data, type Field, type Planting } from '../types';
 
 export const SCENES = [['agenda', 'Agenda da semana'], ['mapa', 'Fazenda completa'], ['talhoes', 'Passeio pelos talhões, quando ninguém está trabalhando'], ['resumo', 'Resumo da semana e alertas'], ['toneis', 'Silos e tonéis'], ['safra', 'Andamento da safra'], ['solo', 'Análise de solo'], ['novidades', 'Notícias do agro na faixa de baixo']] as const;
 export type SceneId = (typeof SCENES)[number][0];
-export type Settings = { fazenda: string; safra: string; cenas: SceneId[]; fundo: 'satelite' | 'branco'; tempo: number; /** Pintura ao vivo. TV ligada antes de existir também mostra. */ servicos: boolean };
-export type LiveService = Pick<Service, 'id' | 'campo' | 'safra' | 'nome' | 'tipo' | 'cultura' | 'largura' | 'status' | 'feito' | 'contorno'> & { agora: boolean; pintura: string[] | null };
-export type LiveReply = { estado: 'igual' | 'desligado' } | { estado: 'ok'; versao: string; servicos: LiveService[] };
+export type Settings = { fazenda: string; safra: string; cenas: SceneId[]; fundo: 'satelite' | 'branco'; tempo: number; /** Pintura ao vivo. TV ligada antes de existir também mostra. */ servicos: boolean; /** Só de quem autorizou. Desligada até o Escritório ligar. */ fotos?: boolean };
+export type LiveService = Pick<Service, 'id' | 'campo' | 'safra' | 'nome' | 'tipo' | 'cultura' | 'largura' | 'status' | 'feito' | 'contorno'> & { agora: boolean; pintura: string[] | null; /** Muda quando a foto muda. A imagem vem à parte. */ foto?: string | null };
+/** Velocidade agora e média, metros e minutos andando, e há quantos segundos o celular falou. */
+export type Rhythm = { v: number | null; media: number | null; m: number | null; min: number | null; ha: number };
+export type Trouble = { id: string; motivo: Motive; gravidade: string; maquina: string | null; onde: string | null; campo: string | null; desde: string };
+export type LiveReply = { estado: 'desligado' } | { estado: 'igual'; ritmo?: Record<string, Rhythm> } | { estado: 'ok'; versao: string; servicos: LiveService[]; ritmo?: Record<string, Rhythm> };
 /** Uma ordem ou serviço na agenda. Sem o nome de quem faz. */
 export type Task = { id: string; campo: string; local: string | null; dia: string; nome: string; prioridade: number | null; feita: boolean; bracal: boolean; area: number | null; andando: boolean | null; conferir: boolean | null; numero?: string | null; /** Dia de onde a ordem veio, quando mudou. */ veio_de?: string | null; por_dia?: boolean; situacao?: 'esperando' | 'andando' | 'parado' | 'conferir' | 'feito' };
-export type Week = { segunda: string; jeito?: string | null; rotinas?: { id: string; nome: string; local: string | null; campo: string | null; feita: boolean }[]; ordens: Task[]; toneis: Tank[]; estoque: Stocked[] };
+export type Week = { ocorrencias?: Trouble[]; segunda: string; jeito?: string | null; rotinas?: { id: string; nome: string; local: string | null; campo: string | null; feita: boolean }[]; ordens: Task[]; toneis: Tank[]; estoque: Stocked[] };
 export type WeekReply = { estado: 'igual' | 'desligado' } | ({ estado: 'ok'; versao: string } & Week);
 export type News = { titulo: string; fonte: string; data: string };
 export type Screen = { versao: string; empresa: string; ajustes: Partial<Settings>; itens: { k: string; d: any }[]; solo: SoilRow[]; };
-export type Reply = { estado: 'espera' | 'fim' | 'parada' | 'igual' } | ({ estado: 'ok' } & Screen);
+export type Reply = { estado: 'espera' | 'fim' | 'igual' } | { estado: 'parada'; empresa?: string; motivo?: 'encerrada' | 'bloqueada' | 'sem_tv'; dia?: string | null } | ({ estado: 'ok' } & Screen);
 
 /** O que a TV guarda no navegador dela. Quem tem o segredo só lê o que o administrador escolheu mostrar. */
 export const TV_KEY = 'syncronag-maps:tv';

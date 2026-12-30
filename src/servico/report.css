@@ -1,0 +1,18 @@
+@media (min-width: 761px) { dialog.wide:has(.rep-sheets, .rep-pick) { width: min(1180px, calc(100vw - 40px)); max-width: none; max-height: calc(100vh - 24px); } }
+/* Relatório do serviço: duas folhas lado a lado no computador, uma embaixo da outra no celular. */
+.work-plan { display: block; width: 100%; height: auto; max-height: 46vh; }
+.rep-sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; margin: 6px 0 12px; }
+.rep-sheets > section { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
+.rep-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); } .rep-sheets h3 { margin: 0; font-size: 16px; } .rep-sheets small { color: var(--soft); }
+.rep-two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(150px, 1fr); gap: 14px; align-items: start; }
+.rep-facts { margin: 0; padding: 0; } .rep-facts > div { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 14px; } .rep-facts dt { color: var(--soft); } .rep-facts dd { margin: 0; font-weight: 600; text-align: right; }
+.rep-notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: 14px; } .rep-notes li { padding: 6px 0; border-top: 1px solid var(--line); }
+.rep-state { display: inline-block; margin: 12px 0 0; padding: 4px 16px; border: 1px solid var(--line); border-radius: 6px; font-weight: 600; } .rep-state.ok { border-color: #4b9a3f; color: #4b9a3f; }
+.rep-trips { margin: 0 0 10px; padding: 0; list-style: none; font-size: 14px; } .rep-trips li { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-variant-numeric: tabular-nums; } .rep-trips i { flex: none; width: 16px; height: 4px; border-radius: 2px; } .rep-trips span { margin-left: auto; color: var(--soft); }
+.rep-hole { margin-top: 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; } .rep-hole b, .rep-hole span, .rep-hole small { display: block; } .rep-hole.falha { border-color: #c0301c; } .rep-hole.falha b { color: #e0503c; }
+.rep-key { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 13px; color: var(--soft); } .rep-key i { width: 26px; border-top: 3px dashed currentColor; }
+.rep-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin: 0 0 12px; padding: 0; border: 0; } .rep-choice legend { padding: 0; font-weight: 600; }   .rep-choice .check { margin: 0; }
+.rep-choice small { flex-basis: 100%; color: var(--soft); }
+.rep-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; } .rep-pick { max-width: 720px; margin: 0 auto; } .rep-pick .work-plan { max-height: 58vh; }
+@media (max-width: 640px) { .rep-two { grid-template-columns: 1fr; } .rep-row button { flex: 1 1 100%; } }
+.photo-field { display: grid; grid-template-columns: 76px 1fr; gap: 6px 14px; align-items: center; margin: 14px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; } .photo-field > img, .photo-field > .blank { grid-row: span 2; width: 76px; height: 76px; border-radius: 50%; object-fit: cover; } .photo-field > .blank { display: grid; place-items: center; background: var(--raise); color: var(--soft); } .photo-field .row { margin: 0; flex-wrap: wrap; } .photo-field .check, .photo-field small { grid-column: 1 / -1; }

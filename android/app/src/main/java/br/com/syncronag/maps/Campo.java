@@ -182,7 +182,8 @@ public class Campo extends Plugin {
     /** A página entregou a pintura até esta hora: o Android não precisa mandar o mesmo. */
     @PluginMethod
     public void pintou(PluginCall call) {
-        Double ate = call.getDouble("ate", 0.0);
+        Double ate = call.getDouble("ate", 0.0), metros = call.getDouble("metros", 0.0), ms = call.getDouble("ms", 0.0);
+        Gravador.ritmo(metros == null ? 0 : metros, ms == null ? 0 : ms.longValue());
         Gravador.pintou(ate == null ? 0 : ate.longValue());
         call.resolve();
     }

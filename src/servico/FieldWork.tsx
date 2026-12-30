@@ -47,6 +47,7 @@ export function PastWork({ list, services, crops, title, season, number, onSee, 
             <ul>{of.map((s) => (
               <li key={s.id}>
                 <button disabled={busy || s.status === 'programado'} onClick={() => act(() => onSee(s))}><span>{daysOf(s)}<br /><small>{s.nome && `${s.nome}, `}{s.nome ? stateOf(s).toLowerCase() : stateOf(s)}{s.tipo === 'plantio' && `, ${crops.find((c) => c.id === s.cultura)?.name ?? 'cultura excluída'}`}{summary(services.orderOf?.(s))}</small></span><b>{s.status === 'programado' ? '' : doneIn(s, s.feito)}</b></button>
+                {services.report && !s.bracal && !s.local && s.status !== 'programado' && <button onClick={() => services.report!(s)}>Relatório</button>}
                 {services.manage && <Manage s={s} services={services} number={number} />}
               </li>
             ))}</ul>

@@ -6,7 +6,7 @@ import { br, num } from '../solo/store';
 import { covers, titleOf, type Service } from './store';
 
 /** A ordem como o operador precisa ver: tudo que o Escritório preencheu para o trabalho. Preço e custo não entram. */
-export function TaskOrder({ s, order: o, where, crop, onClose }: { s: Service; /** Vazio quando o serviço foi programado sem ordem, ou ela ainda não chegou. */ order?: Order; where: string; crop?: string; onClose: () => void }) {
+export function TaskOrder({ s, order: o, where, crop, onReport, onClose }: { s: Service; /** Vazio quando o serviço foi programado sem ordem, ou ela ainda não chegou. */ order?: Order; where: string; crop?: string; /** Já tem pintura: o relatório do próprio serviço. */ onReport?: () => void; onClose: () => void }) {
   const team = o ? teamOf(o) : (s.equipe ?? []).map((e) => e.nome), note = o?.observacao.trim(), used = o?.ordens_produtos ?? [], week = new Date(`${s.dia}T12:00`).toLocaleDateString('pt-BR', { weekday: 'long' });
   const rows: [string, ReactNode][] = [
     ['Tarefa', titleOf(s)], ['Onde', where], ['Dia', <i key="d" className="when">{br(s.dia)}, {week}</i>], ['Prioridade', s.prioridade && <LevelTag n={s.prioridade} name />], [team.length > 1 ? 'Equipe' : 'Quem faz', team.join(', ')],
@@ -19,7 +19,7 @@ export function TaskOrder({ s, order: o, where, crop, onClose }: { s: Service; /
   return (
     <Modal title={o ? `OS ${o.numero}` : 'Detalhes da tarefa'} onClose={onClose}>
       <dl className="task-os">{rows.map(([k, v]) => (v ? <div key={k}><dt>{k}</dt><dd>{v}</dd></div> : null))}</dl>
-      <div className="row"><button className="primary" onClick={onClose}>Fechar</button></div>
+      <div className="row">{onReport && <button onClick={onReport}>Ver o relatório</button>}<button className="primary" onClick={onClose}>Fechar</button></div>
     </Modal>
   );
 }

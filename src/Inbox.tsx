@@ -1,3 +1,4 @@
+import { TvsOf } from './TvsOf';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { cloud } from './cloud';
 import { access } from './session';
@@ -95,7 +96,7 @@ export function Inbox({ list, extra, names, phones, reload, onOpen }: { list: Re
       {refusing && <Reason title="Recusar o pedido?" text={`${names[refusing.empresa] ?? refusing.empresa}: ${requestTitle(refusing).toLowerCase()}.`} label="Motivo, que o cliente vai receber" ok="Recusar pedido" required onClose={() => setRefusing(null)} onSend={async (resposta) => { await access({ acao: 'recusar_pedido', id: refusing.id, resposta }); await reload(); }} />}
       {confirming && <Confirm title={confirming.tipo === 'excluir_perfil' ? `Excluir ${confirming.perfil_nome}?` : `Excluir ${names[confirming.empresa]}?`} ok={label[confirming.tipo]}
         text={confirming.tipo === 'excluir_perfil' ? 'A pessoa perde o acesso agora, e os dados dela saem do sistema em 30 dias. Até lá você pode desfazer na pasta da empresa.' : 'Todos os usuários perdem o acesso agora. Mapas, usuários e auditoria saem do sistema em 30 dias. Até lá você pode restaurar a empresa.'}
-        onYes={() => accept(confirming)} onClose={() => setConfirming(null)} />}
+        onYes={() => accept(confirming)} onClose={() => setConfirming(null)}>{confirming.tipo === 'excluir_empresa' && <TvsOf company={confirming.empresa} />}</Confirm>}
     </section>
   );
 }

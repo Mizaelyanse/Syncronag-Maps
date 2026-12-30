@@ -1,3 +1,5 @@
+import { TvsOf } from './TvsOf';
+import { Relatos, useRelatos } from './Relatos';
 import { Brand } from './Brand';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { cloud, every } from './cloud';
@@ -59,6 +61,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   /** Pedido que está virando empresa. */
   const [lead, setLead] = useState<Lead | null>(null);
   const { phones, load: loadPhones } = usePhones();
+  const relatos = useRelatos(), unread = relatos.list.filter((r) => !r.visto_em);
   const { state: satKey, load: loadKey } = useSatelliteKey();
 
   const loadAll = useCallback(async () => {
@@ -71,7 +74,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   }, []);
   const reload = useCallback(async () => { await Promise.all([loadAll(), loadRequests(), loadRecoveries(), loadLeads()]); }, []);
   const lost = recoveries.filter((r) => r.status === 'aberto'), fresh = leads.filter((l) => l.status === 'aberto');
-  const openCount = (requests?.filter((r) => r.status === 'aberto').length ?? 0) + lost.length + fresh.length, bellCount = openCount + threats.list.length + (keyDue(satKey) ? 1 : 0);
+  const openCount = (requests?.filter((r) => r.status === 'aberto').length ?? 0) + lost.length + fresh.length, bellCount = openCount + unread.length + threats.list.length + (keyDue(satKey) ? 1 : 0);
   // um pedido novo costuma mudar plugins e perfis
   useEffect(() => { loadAll(); }, [openCount]);
   useEffect(() => { document.title = openCount ? `(${openCount}) Syncronag Maps` : 'Syncronag Maps'; return () => { document.title = 'Syncronag Maps'; }; }, [openCount]);
@@ -122,7 +125,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
               <li key={label}><button onClick={() => { if (f) { setFilter(f); setQuery(''); } document.querySelector(f ? '.lookup' : '.inbox:not(.threats)')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}><b>{n}</b><span>{label}</span></button></li>
             ))}
           </ul>
-          {requests && <Inbox phones={Object.fromEntries(all.map((c) => [c.codigo, c.telefone ?? '']))} extra={{ open: lost.length + fresh.length, done: recoveries.length - lost.length + leads.length - fresh.length, show: (history) => <><Leads list={history ? leads.filter((l) => l.status !== 'aberto') : fresh} reload={reload} onCreate={(l) => go('new', l)} /><Recoveries list={history ? recoveries.filter((r) => r.status !== 'aberto') : lost} companies={all.filter((c) => !c.excluida)} profiles={profiles} entryName={(codigo) => { const c = all.find((x) => x.codigo === codigo); return c ? entryName(c) : codigo; }} reload={reload} onOpen={(codigo) => go({ codigo })} /></> }} list={requests} names={names} reload={reload} onOpen={(codigo) => go({ codigo })} />}
+          {requests && <Inbox phones={Object.fromEntries(all.map((c) => [c.codigo, c.telefone ?? '']))} extra={{ open: lost.length + fresh.length + unread.length, done: recoveries.length - lost.length + leads.length - fresh.length + relatos.list.length - unread.length, show: (history) => <><Relatos me={me} names={names} list={history ? relatos.list.filter((r) => r.visto_em) : unread} reload={relatos.load} /><Leads list={history ? leads.filter((l) => l.status !== 'aberto') : fresh} reload={reload} onCreate={(l) => go('new', l)} /><Recoveries list={history ? recoveries.filter((r) => r.status !== 'aberto') : lost} companies={all.filter((c) => !c.excluida)} profiles={profiles} entryName={(codigo) => { const c = all.find((x) => x.codigo === codigo); return c ? entryName(c) : codigo; }} reload={reload} onOpen={(codigo) => go({ codigo })} /></> }} list={requests} names={names} reload={reload} onOpen={(codigo) => go({ codigo })} />}
           <section aria-label="Empresas">
             <div className="bar"><h2>Empresas</h2><button className="primary" onClick={() => go('new')}>Nova empresa</button></div>
             <div className="lookup">
@@ -237,6 +240,7 @@ function Folder({ me, company: c, profiles, plugins, requests, used, bill, reloa
       <Modal title={`Excluir ${c.nome}?`} onClose={() => setRemoving(false)}>
         <form onSubmit={(e) => { e.preventDefault(); act(() => access({ acao: 'excluir_empresa', empresa: c.codigo })); setRemoving(false); }}>
           <p>Todos os usuários perdem o acesso agora. Mapas, usuários e auditoria saem do sistema em 30 dias. Até lá você pode restaurar.</p>
+          <TvsOf company={c.codigo} />
           <label>Digite o nome da empresa para confirmar<input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus /></label>
           <div className="row"><button className="danger" disabled={busy || code(typed) !== code(c.nome)}>Excluir empresa</button><button type="button" onClick={() => setRemoving(false)}>Cancelar</button></div>
         </form>

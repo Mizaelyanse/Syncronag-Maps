@@ -16,15 +16,17 @@ import { plantingAt } from '../planting';
 import { NO_CROP_COLOR, type Data, type Field, type Path, type Planting } from '../types';
 import { KindArt } from '../servico/Kinds';
 import { colorOf, covers, titleOf, pct as share, percentOf, workOf, type Service } from '../servico/store';
-import { call, defaults, pickNews, progress, TV_KEY, upcoming, type LiveReply, type LiveService, type Key, type News, type Reply, type Screen, type Week, type WeekReply } from './api';
+import { call, defaults, pickNews, progress, TV_KEY, upcoming, type LiveReply, type LiveService, type Key, type News, type Reply, type Rhythm, type Screen, type Trouble, type Week, type WeekReply } from './api';
 import { AgendaScene, alertsOf, ListScene, TanksScene, weekList, WeekScene } from './Week';
+import { MotiveArt } from '../ocorrencia/Operator';
+import { clock, motiveName } from '../ocorrencia/store';
 import './tv.css';
 
 const COPY = 'syncronag-maps:tv-dados';
 const TOUR = 8;
 const TONE = { bad: '#d9472b', low: '#e8962e', good: '#74b341' };
 /** Telas que cobrem o mapa inteiro. */
-const WIDE: string[] = ['safra', 'agenda', 'resumo', 'toneis'];
+const WIDE: string[] = ['ocorrencias', 'safra', 'agenda', 'resumo', 'toneis'];
 const NONE_PAINTED: Feature[] = [];
 const NONE: Path = [], nothing = () => {};
 const webgl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
@@ -34,7 +36,7 @@ const date = (v?: string) => v?.split('-').reverse().join('/');
 /** Conversa com o servidor: pede o código, espera a aprovação e depois pergunta o que mudou. */
 function useTv() {
   const [key, setKey] = useState<Key | null>(() => read(TV_KEY));
-  const [state, setState] = useState<'espera' | 'ok' | 'parada'>(() => (read(COPY) ? 'ok' : 'espera'));
+  const [state, setState] = useState<'espera' | 'ok' | 'parada'>(() => (read(COPY) ? 'ok' : 'espera')), [why, setWhy] = useState<Extract<Reply, { estado: 'parada' }> | null>(null), again = useRef<() => void>(() => {});
   const [screen, setScreen] = useState<Screen | null>(() => read(COPY));
   const [offline, setOffline] = useState<Date | null>(null);
   useEffect(() => {
@@ -48,7 +50,7 @@ function useTv() {
         if (!live) return;
         setOffline(null);
         if (r.estado === 'fim') { forget(); wait = 500; } else if (r.estado === 'espera') { setState('espera'); wait = ++polls < 100 ? 3000 : 8000; }
-        else if (r.estado === 'parada') { setState('parada'); wait = 60000; } else {
+        else if (r.estado === 'parada') { setState('parada'); setWhy(r); wait = 60000; } else {
           setState('ok');
           if (r.estado === 'ok') { version = r.versao; setScreen(r); write(COPY, r); }
         }
@@ -56,14 +58,16 @@ function useTv() {
       if (live) timer = window.setTimeout(turn, wait);
     };
     turn();
+    // solta a ligação antiga e pede um código novo, sem mexer em nada da empresa
+    again.current = () => { clearTimeout(timer); const old = mine; if (old) call('tv_soltar', { p_segredo: old.segredo }).catch(() => {}); forget(); turn(); };
     return () => { live = false; clearTimeout(timer); };
   }, []);
-  return { key, state, screen, offline };
+  return { key, state, screen, offline, why, again: () => again.current() };
 }
 
 /** A pintura dos serviços, perguntada a cada 10 segundos. Só o que mudou vem de novo. */
 function useLive(key: Key | null, on: boolean) {
-  const [list, setList] = useState<LiveService[]>([]);
+  const [list, setList] = useState<LiveService[]>([]), [pace, setPace] = useState<Record<string, Rhythm>>({}), [faces, setFaces] = useState<Record<string, string>>({}), asked = useRef<Record<string, string>>({});
   useEffect(() => {
     if (!key || !on) { setList([]); return; }
     let live = true, timer = 0, version = '';
@@ -74,8 +78,15 @@ function useLive(key: Key | null, on: boolean) {
         const r = await call<LiveReply>('tv_servicos', { p_segredo: key.segredo, p_versao: version, p_tem: [...areas.keys()] });
         if (!live) return;
         if (r.estado === 'desligado') { version = ''; setList([]); wait = 60000; }
-        else if (r.estado === 'ok') {
+        else setPace(r.ritmo ?? {});
+        if (r.estado === 'ok') {
           version = r.versao;
+          // a foto vem à parte, uma vez só. Tirou a autorização: some
+          for (const s of r.servicos) if ((s.foto ?? '') !== (asked.current[s.id] ?? '')) {
+            asked.current[s.id] = s.foto ?? '';
+            setFaces((f) => { const { [s.id]: _, ...rest } = f; return rest; });
+            if (s.foto) call<string | null>('tv_foto', { p_segredo: key.segredo, p_servico: s.id }).then((img) => { if (live && img && asked.current[s.id] === s.foto) setFaces((f) => ({ ...f, [s.id]: img })); }, () => { asked.current[s.id] = ''; });
+          }
           for (const s of r.servicos) if (s.contorno) areas.set(s.id, s.contorno);
           setList(r.servicos.map((s) => ({ ...s, contorno: areas.get(s.id)! })));
           for (const id of areas.keys()) if (!r.servicos.some((s) => s.id === id && s.status !== 'feito')) areas.delete(id);
@@ -86,10 +97,10 @@ function useLive(key: Key | null, on: boolean) {
     turn();
     return () => { live = false; clearTimeout(timer); };
   }, [key?.segredo, on]);
-  return list;
+  return { list, pace, faces };
 }
 
-/** Agenda, resumo e tonéis: uma pergunta por minuto, e só o que mudou vem de novo. */
+/** Agenda, resumo, tonéis e ocorrências: duas perguntas por minuto, e só o que mudou vem de novo. */
 function useWeek(key: Key | null, on: boolean) {
   const [week, setWeek] = useState<Week | null>(null);
   useEffect(() => {
@@ -101,7 +112,7 @@ function useWeek(key: Key | null, on: boolean) {
         if (!live) return;
         if (r.estado === 'ok') { version = r.versao; setWeek(r); } else if (r.estado === 'desligado') { version = ''; setWeek(null); }
       } catch { /* sem internet: fica a última */ }
-      if (live) timer = window.setTimeout(turn, 60000);
+      if (live) timer = window.setTimeout(turn, 30000);
     };
     turn();
     return () => { live = false; clearTimeout(timer); };
@@ -135,7 +146,7 @@ function useFull() {
 }
 
 export function TvScreen() {
-  const { key, state, screen, offline } = useTv();
+  const { key, state, screen, offline, why, again } = useTv(), [sure, setSure] = useState(false);
   const wide = useFull();
   useAlwaysOn();
   if (state === 'ok' && screen) return <Show screen={screen} tvKey={key} offline={offline} />;
@@ -144,7 +155,11 @@ export function TvScreen() {
     <div className="tv tv-code">
       <Brand />
       <h1>TV da fazenda</h1>
-      {state === 'parada' ? <p>Esta TV está pausada. Fale com o administrador da empresa.</p> : key ? <>
+      {state === 'parada' ? <>
+        <p><b>Esta TV está pausada.</b></p>
+        <p>{why?.empresa && `${why.empresa}: `}{why?.motivo === 'encerrada' ? `a empresa foi encerrada${why.dia ? ` em ${why.dia}` : ''}.` : why?.motivo === 'bloqueada' ? 'o acesso da empresa está bloqueado. Fale com o suporte.' : why?.motivo === 'sem_tv' ? 'a empresa não está mais com a TV da fazenda ativa.' : 'fale com o administrador da empresa.'}</p>
+        {sure ? <><p>Ligar em outra empresa? Vai aparecer um código novo aqui.</p><div className="tv-choice"><button autoFocus onClick={() => { setSure(false); again(); }}>Sim, quero um código novo</button><button onClick={() => setSure(false)}>Voltar</button></div></> : <button className="primary" autoFocus onClick={() => setSure(true)}>Ligar em outra empresa</button>}
+      </> : key ? <>
         <p>No Syncronag Maps, entre com o acesso do Escritório, abra o menu, <b>TV da fazenda</b>, e digite:</p>
         <strong aria-label={`Código ${key.codigo}`}>{key.codigo.slice(0, 3)} {key.codigo.slice(3)}</strong>
         <div className="tv-qr" dangerouslySetInnerHTML={{ __html: qr(link!).outerHTML }} />
@@ -155,7 +170,7 @@ export function TvScreen() {
   );
 }
 
-type Scene = { id: 'mapa' | 'safra' | 'solo' | 'agenda' | 'resumo' | 'toneis' } | { id: 'talhao'; field: Field } | { id: 'servico'; service: string; field: Field };
+type Scene = { id: 'ocorrencias' | 'mapa' | 'safra' | 'solo' | 'agenda' | 'resumo' | 'toneis' } | { id: 'talhao'; field: Field } | { id: 'servico'; service: string; field: Field };
 
 function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; offline: Date | null }) {
   const map = useRef<MapHandle>(null);
@@ -176,19 +191,22 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
   const soilRows = useMemo(() => screen.solo.filter((x) => seasonOf(data, x) === data.seasonId), [data]);
   const soil = useMemo(() => new Map(fields.map((f) => [f.id, latest(soilRows, f.id)] as const).filter(([, l]) => l)), [fields, soilRows]);
 
-  const live = useLive(tvKey, set.servicos !== false);
+  const { list: live, pace, faces } = useLive(tvKey, set.servicos !== false);
   const busy = useMemo(() => live.filter((s) => s.agora && s.contorno && s.safra === data.seasonId && fields.some((f) => f.id === s.campo)), [live, fields, data.seasonId]), busyKey = busy.map((s) => s.id).join();
 
-  const chosen = set.cenas.join(), week = useWeek(tvKey, /agenda|resumo|toneis/.test(chosen)), tasks = useMemo(() => (week ? weekList(week, data) : []), [week, data]), hasWeek = tasks.length > 0 || !!week?.rotinas?.length, hasTanks = !!week?.toneis.length;
+  const week = useWeek(tvKey, true), troubles = week?.ocorrencias ?? [], tasks = useMemo(() => (week ? weekList(week, data) : []), [week, data]), hasWeek = tasks.length > 0 || !!week?.rotinas?.length, hasTanks = !!week?.toneis.length;
   const [at, setAt] = useState({ i: 0, round: 0 });
   /** Agenda, fazenda inteira e cada talhão ao vivo. Depois, o resto. */
   const scenes = useMemo<Scene[]>(() => {
     const on = (id: string) => set.cenas.includes(id as any), start = (at.round * TOUR) % Math.max(fields.length, 1), one = (id: 'mapa' | 'safra' | 'solo' | 'agenda' | 'resumo' | 'toneis', yes = true): Scene[] => (on(id) && yes ? [{ id }] : []);
     const tour = fields.length > TOUR ? [...fields, ...fields].slice(start, start + TOUR) : fields;
     const now = busy.map((s) => ({ id: 'servico', service: s.id, field: fields.find((f) => f.id === s.campo)! }) as const);
-    const list: Scene[] = [...one('agenda', hasWeek), ...one('mapa'), ...now, ...(on('talhoes') && webgl && !now.length ? tour.map((field) => ({ id: 'talhao', field }) as const) : []), ...one('resumo', hasWeek), ...one('toneis', hasTanks), ...one('safra', fields.length > 0), ...one('solo', soil.size > 0)];
+    const list: Scene[] = [...(troubles.length ? [{ id: 'ocorrencias' } as const] : []), ...one('agenda', hasWeek), ...one('mapa'), ...now, ...(on('talhoes') && webgl && !now.length ? tour.map((field) => ({ id: 'talhao', field }) as const) : []), ...one('resumo', hasWeek), ...one('toneis', hasTanks), ...one('safra', fields.length > 0), ...one('solo', soil.size > 0)];
     return list.length ? list : [{ id: 'mapa' }];
-  }, [fields, soil, at.round, screen, busyKey, hasWeek, hasTanks]);
+  }, [fields, soil, at.round, screen, busyKey, hasWeek, hasTanks, troubles.length > 0]);
+  // ocorrência nova aparece na hora, com a tela própria
+  const seenBad = useRef<string[]>([]), badKey = troubles.map((o) => o.id).join();
+  useEffect(() => { const ids = badKey ? badKey.split(',') : [], fresh = ids.some((x) => !seenBad.current.includes(x)); seenBad.current = ids; if (fresh) setAt((a) => ({ ...a, i: 0 })); }, [badKey]);
   // serviço que começa aparece na hora, já com o zoom nele
   const known = useRef<string[]>([]);
   useEffect(() => {
@@ -232,21 +250,23 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
           onSelect={nothing} onPoints={nothing} onPicked={nothing} onErase={nothing} onPosition={nothing} onNotice={nothing} /> : <p className="tv-nomap">Esta TV não consegue mostrar o mapa. Use um computador ou uma TV Box.</p>}
       </main>
       <aside key={name}>
-        {scene.id === 'mapa' && busy.length > 0 && <AllLive list={busy} fields={fields} crops={data.crops} />}
+        {scene.id === 'mapa' && busy.length > 0 && <AllLive list={busy} fields={fields} crops={data.crops} pace={pace} faces={faces} />}
         {scene.id === 'mapa' && !busy.length && <>
           <h2>{formatHa(total)}</h2><p>em {fields.length} {fields.length === 1 ? 'talhão' : 'talhões'}</p>
           <ul className="tv-bars">{crops.slice(0, 8).map((c) => <li key={c.id}><b>{c.name}</b><span>{formatHa(c.ha)}</span><i><u style={{ width: `${(c.ha / crops[0].ha) * 100}%`, background: c.color }} /></i></li>)}</ul>
         </>}
         {scene.id === 'talhao' && <OneField f={scene.field} p={plantingOf(scene.field)} crop={cropOf(scene.field)} soil={set.cenas.includes('solo') ? soil.get(scene.field.id) ?? null : null} />}
-        {scene.id === 'servico' && live.some((s) => s.id === scene.service) && <LiveScene s={live.find((s) => s.id === scene.service)!} f={scene.field} crops={data.crops} />}
+        {scene.id === 'servico' && live.some((s) => s.id === scene.service) && <LiveScene s={live.find((s) => s.id === scene.service)!} f={scene.field} crops={data.crops} pace={pace[scene.service]} face={faces[scene.service]} />}
         {scene.id === 'solo' && <SoilScene list={fields.map((f) => ({ f, l: soil.get(f.id) }))} />}
       </aside>
-      {scene.id === 'agenda' && week && (week.jeito === 'lista' ? <ListScene week={week} list={tasks} /> : <AgendaScene monday={week.segunda} list={tasks} />)}
+      {scene.id === 'agenda' && week && (week.jeito === 'lista' ? <ListScene week={week} list={tasks} /> : <AgendaScene monday={week.segunda} list={tasks} now={tasks.filter((r) => r.state === 'andando' || r.state === 'parado')} done={Object.fromEntries(live.filter((s) => s.agora).map((s) => [`${s.campo}|${titleOf(s)}`, s.pintura?.length ? percentOf(s, s.pintura) : s.feito]))} />)}
+      {scene.id === 'ocorrencias' && <TroubleScene list={troubles} />}
       {scene.id === 'resumo' && week && <WeekScene monday={week.segunda} list={tasks} alerts={alerts} />}
       {scene.id === 'toneis' && week && <TanksScene week={week} farms={data.farms} />}
       {scene.id === 'safra' && <SeasonScene name={season.name} p={progress(fields, plantingOf, area)} crops={crops.map((c) => ({ ...c, p: progress(fields.filter((f) => cropOf(f)?.id === c.id), plantingOf, area) }))} />}
-      <footer>
-        {offline ? <p className="tv-off">Sem internet desde {offline.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Mostrando os últimos dados.</p>
+      <footer className={troubles.length && !offline ? 'tv-bad' : ''}>
+        {troubles.length && !offline ? <p><b>{troubles.length > 1 ? `${troubles.length} ocorrências` : 'Ocorrência'}</b>{troubles.slice(0, 3).map((o) => <span key={o.id}>{troubleText(o)}{o.onde && <em>{o.onde}</em>}</span>)}</p>
+          : offline ? <p className="tv-off">Sem internet desde {offline.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Mostrando os últimos dados.</p>
           : ticker.length ? <div className="tv-run" key={ticker.join()} style={{ animationDuration: `${Math.max(24, ticker.join('').length * 0.16)}s` }}>{ticker.map((t, i) => <span key={i}>{t}</span>)}</div> : <p>{screen.empresa}, ao vivo pelo Syncronag Maps</p>}
       </footer>
       <div className="tv-dots" aria-hidden="true">{scenes.map((_, i) => <i key={i} className={i === at.i ? 'on' : ''} />)}</div>
@@ -280,25 +300,42 @@ function Clock() {
 }
 
 /** Um serviço acontecendo agora. Sem dizer quem é: a TV fica à vista de todos. */
-function LiveScene({ s, f, crops }: { s: LiveService; f: Field; crops: Data['crops'] }) {
+function LiveScene({ s, f, crops, pace: r, face }: { s: LiveService; f: Field; crops: Data['crops']; pace?: Rhythm; face?: string }) {
   const color = colorOf(s as unknown as Service, crops), n = s.pintura?.length ? percentOf(s, s.pintura) : s.feito, ha = hectares(f.geometry), crop = s.tipo === 'plantio' && crops.find((c) => c.id === s.cultura)?.name;
   return <div className="tv-live">
     <p className="tv-now"><i />Em andamento</p>
-    <div className="tv-job"><KindArt kind={s.tipo} color={color} /><div><h2>Talhão {f.number}</h2><p>{titleOf(s)}{crop && `, ${crop}`}</p></div></div>
+    <div className="tv-job">{face ? <img className="tv-face" src={face} alt="" style={{ borderColor: color }} /> : <KindArt kind={s.tipo} color={color} />}<div><h2>Talhão {f.number}</h2><p>{titleOf(s)}{crop && `, ${crop}`}</p></div></div>
     {covers(s) && <><b className="tv-pct">{share(n)}</b><span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>
     <p>{formatHa((ha * n) / 100)} de {formatHa(ha)}</p></>}
+    {r && r.m !== null && <PaceTiles r={r} />}
+    {!!r && r.ha > QUIET && <p className="tv-quiet">Sem sinal do celular há {Math.round(r.ha / 60)} min. O caminho chega quando o sinal voltar.</p>}
   </div>;
+}
+
+const QUIET = 120, dec = (v: number, d = 1) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+/** Medida do serviço, e não da pessoa. Parada não derruba a média. */
+function PaceTiles({ r }: { r: Rhythm }) {
+  const min = r.min ?? 0, still = r.ha > QUIET;
+  return <div className="tv-pace">{([[still ? '–' : dec(r.v ?? 0), 'km/h', 'agora'], [r.media ? dec(r.media) : '–', 'km/h', 'média'], [dec((r.m ?? 0) / 1000), 'km', 'percorridos'], [min < 60 ? String(min) : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`, min < 60 ? 'min' : '', 'trabalhando']] as const).map(([v, u, name]) => <div key={name}><b>{v}<small>{u}</small></b><span>{name}</span></div>)}</div>;
+}
+const ago = (iso: string) => clock(Math.max(1, Math.round((Date.now() - Date.parse(iso)) / 6e4)));
+const troubleText = (o: Trouble) => [o.maquina, motiveName(o.motivo).toLowerCase(), `há ${ago(o.desde)}`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
+/** Tela própria enquanto houver ocorrência aberta. Sem dizer de quem é. */
+function TroubleScene({ list }: { list: Trouble[] }) {
+  return <section className="tv-season tv-trouble"><h2>{list.length > 1 ? `${list.length} ocorrências agora` : 'Ocorrência agora'}</h2>
+    <ul>{list.slice(0, 5).map((o) => <li key={o.id}><MotiveArt id={o.motivo} size={64} /><div><b>{motiveName(o.motivo)}</b><span>{[o.maquina, o.onde].filter(Boolean).join(', ') || 'Fazenda'}</span></div><strong>{ago(o.desde)}<small>desde {new Date(o.desde).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small></strong></li>)}</ul>
+    {list.length > 5 && <p>E mais {list.length - 5}</p>}</section>;
 }
 
 const ROWS = 6;
 /** Todos os que estão trabalhando agora, juntos. Também sem dizer quem é. */
-function AllLive({ list: live, fields, crops }: { list: LiveService[]; fields: Field[]; crops: Data['crops'] }) {
+function AllLive({ list: live, fields, crops, pace, faces }: { list: LiveService[]; fields: Field[]; crops: Data['crops']; pace: Record<string, Rhythm>; faces: Record<string, string> }) {
   const place = (s: LiveService) => fields.findIndex((f) => f.id === s.campo), list = [...live].sort((a, b) => place(a) - place(b));
   return <div className={`tv-live tv-all${list.length > 4 ? ' many' : ''}`}>
     <p className="tv-now"><i />Em andamento</p>
     <h2>{list.length} {list.length === 1 ? 'serviço' : 'serviços'}</h2>
     <ul>{list.slice(0, ROWS).map((s) => { const color = colorOf(s as unknown as Service, crops), n = s.pintura?.length ? percentOf(s, s.pintura) : s.feito; return <li key={s.id}>
-      <KindArt kind={s.tipo} color={color} /><div><b>Talhão {fields.find((f) => f.id === s.campo)?.number}</b><p>{titleOf(s)}</p>{covers(s) && <span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>}</div>{covers(s) && <strong>{share(n)}</strong>}</li>; })}</ul>
+      {faces[s.id] ? <img className="tv-face" src={faces[s.id]} alt="" style={{ borderColor: color }} /> : <KindArt kind={s.tipo} color={color} />}<div><b>Talhão {fields.find((f) => f.id === s.campo)?.number}</b><p>{titleOf(s)}{pace[s.id] && pace[s.id].ha <= QUIET && !!pace[s.id].v && `, ${dec(pace[s.id].v!)} km/h`}</p>{covers(s) && <span className="tv-line"><u style={{ width: `${n}%`, background: color }} /></span>}</div>{covers(s) && <strong>{share(n)}</strong>}</li>; })}</ul>
     {list.length > ROWS && <p>E mais {list.length - ROWS} no mapa.</p>}
   </div>;
 }

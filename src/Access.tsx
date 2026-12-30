@@ -10,6 +10,7 @@ import { TermsDialog } from './Terms';
 import { spaced, until, VisitForm, visitLink } from './Visit';
 import { access, canEdit, code, ROLE, ROLE_HINT, signIn, type Role, type User } from './session';
 
+import { PhotoField } from './PhotoField';
 export type Profile = { id: string; empresa: string; login: string; nome: string; papel: User['papel']; funcao: Role; ativo: boolean; excluir_em: string | null; visto_em: string | null; versao: string | null; aplicativo: boolean | null; aceitou_em: string | null; vence_em: string | null; /** Só os números. Para o botão de acidente e para o suporte. */ telefone?: string | null };
 export const PROFILE_COLUMNS = 'id,empresa,login,nome,papel,funcao,ativo,excluir_em,visto_em,versao,aplicativo,aceitou_em,vence_em,telefone';
 /** Acessos recém-criados, para enviar às pessoas. */
@@ -230,6 +231,7 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
         <p>{ROLE[p.funcao]}{visit ? `, acesso até ${until(p.vence_em!)}` : `, usuário ${p.login}`}{!p.ativo && ', bloqueado'}. {useOf(p)}.</p>
         {manage && !own && !visit && <label className="person-role">Função<RoleSelect short value={p.funcao} options={[...(support ? ROLES_SUPPORT : ROLES_COMPANY).filter((x) => x !== 'VISITANTE'), ...(p.funcao === 'TECNICO' ? ['TECNICO'] : [])]} full={full} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} /></label>}
         {!visit && (manage || p.id === me.id) && <PhoneField id={p.id} value={p.telefone ?? ''} onSaved={reload} />}
+        {!support && !visit && (me.papel === 'ADM' || me.papel === 'EDITOR') && <PhotoField id={p.id} name={p.nome} company={company.nome} />}
         <div className="person-acts">
           {manage && <button disabled={busy} onClick={() => go(() => reset(p))}><Icon name="key" /><span>{visit ? 'Outro número' : 'Nova senha'}<small>{visit ? 'O número antigo deixa de valer.' : 'Para quem esqueceu. A antiga deixa de valer.'}</small></span></button>}
           {manage && <button disabled={busy} onClick={() => go(() => { const body = { acao: 'ativar_usuario', id: p.id, ativo: !p.ativo }; if (p.ativo) leave(p, body); else run(body); })}><Icon name="lock" /><span>{p.ativo ? 'Bloquear' : 'Desbloquear'}<small>{p.ativo ? 'Sai do sistema agora. Dá para voltar atrás.' : 'Volta a entrar com a mesma senha.'}</small></span></button>}
@@ -298,8 +300,8 @@ function HandOver({ name, list, people, onYes, onClose }: { name: string; list: 
   );
 }
 
-export function Confirm({ title, text, ok, onYes, onClose }: { title: string; text: string; ok: string; onYes: () => void; onClose: () => void }) {
-  return <Modal title={title} onClose={onClose}><p>{text}</p><div className="row"><button className="danger" onClick={() => { onClose(); onYes(); }}>{ok}</button><button onClick={onClose}>Cancelar</button></div></Modal>;
+export function Confirm({ title, text, ok, onYes, onClose, children }: { title: string; text: string; ok: string; onYes: () => void; onClose: () => void; children?: ReactNode }) {
+  return <Modal title={title} onClose={onClose}><p>{text}</p>{children}<div className="row"><button className="danger" onClick={() => { onClose(); onYes(); }}>{ok}</button><button onClick={onClose}>Cancelar</button></div></Modal>;
 }
 
 export function TeamDialog({ me, onClose }: { me: User; onClose: () => void }) {

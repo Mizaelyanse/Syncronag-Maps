@@ -11,7 +11,7 @@ export type FieldJob = { servico: string; folha: string; titulo: string; chave: 
 type Field = {
   acordado(o: { ligar: boolean }): Promise<void>; bateria(): Promise<{ livre: boolean }>; liberarBateria(): Promise<void>;
   pronto(): Promise<Ready>; resolver(o: { item: Item }): Promise<void>;
-  gravar(o: FieldJob): Promise<void>; pararGravacao(): Promise<void>; pintou(o: { ate: number }): Promise<void>; pontos(o: { desde: number }): Promise<{ pontos: [number, number, number, number][] }>;
+  gravar(o: FieldJob): Promise<void>; pararGravacao(): Promise<void>; pintou(o: { ate: number; metros?: number; ms?: number }): Promise<void>; pontos(o: { desde: number }): Promise<{ pontos: [number, number, number, number][] }>;
   guardar(o: { nome: string; texto?: string }): Promise<void>; guardado(o: { nome: string }): Promise<{ texto?: string }>;
   vigiar(o: { url?: string; apikey?: string; chave?: string }): Promise<void>; visto(o: { agora: string }): Promise<void>; avisar(o: { titulo: string; texto: string }): Promise<void>;
   addListener(event: 'ponto', fn: (f: Fix) => void): Promise<PluginListenerHandle>;
@@ -39,7 +39,7 @@ export async function record(job: FieldJob, onFix: (f: Fix) => void, onDenied: (
 }
 /** O que o Android recebeu depois desta hora. */
 export const missed = async (since: number): Promise<Fix[]> => (has() ? (await field.pontos({ desde: since })).pontos.map(([time, longitude, latitude, accuracy]) => ({ time, longitude, latitude, accuracy })) : []);
-export const painted = (until: number) => { if (has()) field.pintou({ ate: until }).catch(() => {}); };
+export const painted = (until: number, metros = 0, ms = 0) => { if (has()) field.pintou({ ate: until, metros, ms }).catch(() => {}); };
 export const nativeField = has;
 /** Aviso de serviço novo com o aplicativo fechado. Sem dados, desliga. */
 export const watchNews = (o?: { url: string; apikey: string; chave: string }) => { if (has()) field.vigiar(o ?? {}).catch(() => {}); };
