@@ -37,7 +37,10 @@ const newcomer = async (t, empresa, login, funcao = 'OPERADOR') => (await fn(t, 
 async function visitors(sup, adm, ed, A, B) {
   const make = (nome, horas = 72, t = adm) => fn(t, { acao: 'criar_usuario', empresa: A, nome, funcao: 'VISITANTE', horas });
   check('visitante: versão antiga é avisada', /Atualize/.test((await fn(adm, { acao: 'criar_usuario', nome: 'v', login: 'v', senha: S, funcao: 'VISITANTE' })).j.erro));
-  check('visitante: editor não cria', (await make('v', 24, ed)).s >= 400);
+  // regra nova da 2A: o Escritório também cuida do visitante
+  const doEd = await make('Do Escritorio', 24, ed);
+  check('visitante: o Escritório cria e exclui', doEd.s === 200 && (await fn(ed, { acao: 'excluir_usuario', id: doEd.j.id })).s === 200, doEd);
+  if (doEd.j.id) await sql(`delete from auth.users where id = '${doEd.j.id}'; select 1`);
   const v = (await make('Paulo', 24)).j, far = (await make('Paulo', 9999)).j; // nome repetido pode: quem identifica é o número
   check('visitante: recebe 8 números e prazo', /^\d{8}$/.test(v.numero) && Math.abs(Date.parse(v.vence_em) - Date.now() - 24 * 36e5) < 6e5, v);
   check('visitante: nunca passa de 72 horas', Date.parse(far.vence_em) - Date.now() <= 72 * 36e5 + 6e4);
@@ -67,7 +70,7 @@ async function visitors(sup, adm, ed, A, B) {
   check('segundo carlos recebe sugestão', /carlos\.silva/.test((await carlos(adm, 'Carlos Silva', 'CÁRLOS')).j.erro) && /carlos2/.test((await carlos(adm, 'Carlos', 'carlos')).j.erro));
   check('carlos em outra empresa pode', (await fn(sup, { acao: 'criar_usuario', empresa: B, nome: 'Carlos', login: 'carlos', senha: S, funcao: 'OPERADOR' })).s === 200);
   await sql(`insert into auth.users (id, email) select gen_random_uuid(), 'zz-op' || g || '@${A}.syncronag.app' from generate_series(1, 90) g; select 1`);
-  const fill = await sql(`do $x$ declare u record; n int := 0; begin for u in select id, row_number() over () k from auth.users where email like 'zz-op%@${A}.syncronag.app' loop begin insert into public.perfis (id, empresa, login, nome, papel, funcao) values (u.id, '${A}', 'zz-op' || u.k, 'Op', 'TECNICO', 'OPERADOR'); exception when others then n := n + 1; end; end loop; end $x$; select count(*)::int n from public.perfis where empresa = '${A}' and funcao in ('OPERADOR', 'TECNICO')`);
+  const fill = await sql(`do $x$ declare u record; n int := 0; begin for u in select id, row_number() over () k from auth.users where email like 'zz-op%@${A}.syncronag.app' loop begin insert into public.perfis (id, empresa, login, nome, papel, funcao) values (u.id, '${A}', 'zz-op' || u.k, 'Op', 'TECNICO', 'OPERADOR'); exception when others then n := n + 1; end; end loop; end $x$; select count(*)::int n from public.perfis where empresa = '${A}' and excluir_em is null and funcao in ('OPERADOR', 'TECNICO')`);
   check('operador: cabem 80, e nem um a mais', fill[0].n === 80 && /80 operadores/.test((await carlos(adm, 'Um', 'maisum')).j.erro), fill);
   await sql(`delete from auth.users where email like 'zz-op%@${A}.syncronag.app'; select 1`);
 }
@@ -297,7 +300,7 @@ async function main() {
     const le = async (t, x) => { const y = await req(`/rest/v1/${x}`, { t }); return Array.isArray(y.j) ? y.j.length : 0; };
     check('pessoas e auditoria: chefia e Escritório veem igual, operador e visitante nada', (await le(ed, 'perfis?select=id')) === (await le(adm, 'perfis?select=id')) && (await le(ed, 'perfis?select=id')) > 3 && (await le(ed, 'auditoria?select=id')) > 0 && (await le(tec, 'perfis?select=id')) === 0 && (await le(tec, 'auditoria?select=id')) === 0 && (await le(vis, 'auditoria?select=id')) === 0 && (await le(edB, `auditoria?select=id&empresa=eq.${A}`)) === 0);
     const dir = await fn(sup, { acao: 'criar_usuario', empresa: A, nome: 'Dono', login: 'dono', senha: S, funcao: 'DIRETOR' }), dt = await signIn(A, 'dono', S);
-    check('Diretoria: o suporte cria, e tem o mesmo poder da Coordenadoria', dir.s === 200 && (await rpc('meu_perfil', dt)).j?.papel === 'ADM' && (await le(dt, 'perfis?select=id')) === (await le(adm, 'perfis?select=id')) && (await fn(dt, { acao: 'trocar_senha', id: id('tecnico'), senha: S })).s === 200);
+    check('Diretoria: o suporte cria, e tem o mesmo poder da Coordenadoria', dir.s === 200 && (await rpc('meu_perfil', dt)).j?.papel === 'ADM' && (await le(dt, 'perfis?select=id')) === (await le(adm, 'perfis?select=id')) && (await fn(dt, { acao: 'liberar_acesso', id: id('tecnico') })).s === 200);
     check('duas funções: a chefia marca, e entra na lista de quem trabalha', (await rpc('pessoa_opera', tec, { p_pessoa: dir.j.id, p_sim: true })).s >= 400 && (await rpc('pessoa_opera', dt, { p_pessoa: dir.j.id, p_sim: true })).s < 300 && (await rpc('meu_perfil', dt)).j?.opera === true);
     await fn(sup, { acao: 'excluir_usuario', id: dir.j.id }); await sql(`delete from auth.users where id = '${dir.j.id}'; select 1`);
   }
