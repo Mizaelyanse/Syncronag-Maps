@@ -117,7 +117,8 @@ function android({ ref, session, user }) {
     /** Abre o serviço em andamento e para: continua depois, com o motivo, ou terminou. */
     const halt = async (done = false) => { await p.locator('.op-going').click(); if (done) return p.locator('.op-acts .done').click(); await p.locator('.halt').click(); await p.locator('.reasons button', { hasText: 'Chuva' }).click(); };
     let i = 0;
-    const walk = async (ms) => { const end = Date.now() + ms; while (Date.now() < end) { const l = Math.floor(i / 20), k = i % 20; await p.evaluate(([a, b]) => window.__gps(a, b), [X + 0.0008 + (l % 2 ? 19 - k : k) * 0.00006, Y - 0.0006 - l * 0.00018]); i++; await sleep(300); } };
+    /** Anda pelo tempo pedido, com o mesmo número de passos em qualquer máquina: cheia, ela só demora mais. */
+    const walk = async (ms) => { const end = Date.now() + ms, last = i + Math.floor(ms / 310); while (Date.now() < end || i < last) { const l = Math.floor(i / 20), k = i % 20; await p.evaluate(([a, b]) => window.__gps(a, b), [X + 0.0008 + (l % 2 ? 19 - k : k) * 0.00006, Y - 0.0006 - l * 0.00018]); i++; await sleep(300); } };
     const bar = async () => (await p.locator('.folha').innerText()).replace(/\s+/g, ' '), start = async () => { await p.locator('.go.start').first().click(); await p.waitForSelector('.op-going'); };
     const net = (v) => p.evaluate((x) => { window.__net = x; sessionStorage.setItem('net', x); if (x === 'ok') dispatchEvent(new Event('online')); }, v);
     return { p, db, walk, bar, start, net, halt };

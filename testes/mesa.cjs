@@ -485,6 +485,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       const route = (at, q, u) => (at === 'toneis' ? [tank] : at === 'armazens' ? firms : at === 'armazens_fichas' ? [{ armazem: F, documento: '11222333000181', ie: '', contato: 'Marcos', telefone: '19900000000', email: '', endereco: 'Rua A', observacao: '' }] : at === 'tonel_movimentos' && q.method() === 'GET' ? (u.search.includes('exclusao') ? [] : moves) : at === 'rpc/tonel_origens' ? [{ tipo: 'empresa', id: F, nome: 'Laticínio Bom Leite', dica: 'Laticínio' }] : at === 'rpc/perdas' ? { linhas: lines, leite_medio: 2.3 } : undefined);
       const p = await open('editor', { extra: { route } });
       await menu(p, 'Silos e tonéis');
+      await p.locator('.depots li').first().waitFor();
       check('empresa antiga avisa que falta o CNPJ', /Posto Velho.*Falta o CNPJ/.test(await text(p, '.depots')) && !/Bom Leite[^P]*Falta/.test(await text(p, '.depots')), await text(p, '.depots'));
       await p.locator('.depots button', { hasText: 'Cadastrar empresa' }).click();
       const field = (n) => p.locator(`.firm-form [name=${n}]`);
