@@ -41,6 +41,8 @@ import { alive, continueWith, mainFarm, oldOne, plantedIn, sameNumber, setArchiv
 import { SITUATION, situationOf, unanswered } from '../src/servico/situation';
 import { delays } from '../src/os/reportPdf';
 import { weekList } from '../src/tv/Week';
+import { everyDay, falls } from '../src/lista/store';
+import { meetingOf } from '../src/lista/Meeting';
 import type { Data } from '../src/types';
 
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
@@ -696,4 +698,17 @@ test('relatório: o que mais atrasa, e por quê', () => {
 test('TV: mostra a situação que veio do servidor, e atrasado fica ao lado', () => {
   const t = (x: any): any => ({ id: 'i', campo: 'local', local: 'sede', dia: '2026-12-28', nome: 'Roçada', prioridade: null, feita: false, bracal: true, area: null, andando: null, conferir: null, ...x }), l = weekList({ ordens: [t({ situacao: 'parado' }), t({ feita: true }), t({ situacao: 'conferir' }), t({ dia: '2026-12-30' })] } as any, { fields: [], farmId: 'f' } as any, '2026-12-29');
   assert.deepEqual(l.map((r) => [r.state, r.late]), [['parado', true], ['feito', false], ['conferir', false], ['esperando', false]]);
+});
+
+test('lista: rotina volta sozinha nos dias dela, e o que faltou não acumula', () => {
+  const r = (x: any = {}): any => ({ id: 'r', nome: 'Ovos', dias: [1, 2, 3, 4, 5], desde: '2026-12-01', ate: null, ativa: true, ...x });
+  assert.deepEqual([falls(r(), '2026-12-28'), falls(r(), '2026-12-27'), falls(r(), '2026-11-30'), falls(r({ ativa: false, ate: '2026-12-29' }), '2026-12-28'), falls(r({ ativa: false, ate: '2026-12-29' }), '2026-12-29')], [true, false, false, true, false]);
+  assert.deepEqual([[0, 1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6], [5, 1, 2, 3, 4], [3, 1]].map((dias) => everyDay({ dias })), ['todo dia', 'de segunda a sábado', 'de segunda a sexta', 'seg, qua']);
+});
+test('reunião de sexta: pedido, feito, o que ficou e o que apareceu', () => {
+  const o = (id: string, x: any = {}): any => ({ id, aberta: true, por_dia: true, tipo: 'Roçada', data: '2026-12-28', data_final: null, terminou_em: null, funcionario_nome: 'Ana', equipe: null, ...x });
+  const l = [o('feita', { aberta: false, data_final: '2026-12-30' }), o('terminou'), o('falta', { data: '2026-12-10' }), o('dele', { aberta_por_operador: true, data: '2026-12-29' }), o('velha', { aberta: false, data: '2026-12-10', data_final: '2026-12-12' }), o('futura', { data: '2027-01-10' })];
+  const m = meetingOf(l, (x) => (x.id === 'terminou' ? ({ terminou_em: '2026-12-29T15:00:00Z' } as any) : undefined), { list: [{ id: 'r', nome: 'Ovos', dias: [0, 1, 2, 3, 4, 5, 6], desde: '2026-12-01', ate: null, ativa: true } as any], marks: [{ rotina: 'r', dia: '2026-12-28', feita: true } as any] }, '2026-12-28', '2026-12-30');
+  assert.deepEqual([m.asked, m.done, m.left, m.own].map((x) => x.map((y) => y.id)), [['feita', 'terminou', 'falta'], ['feita', 'terminou'], ['falta'], ['dele']]);
+  assert.deepEqual(m.routines, [{ nome: 'Ovos', n: 1, of: 3, missed: ['2026-12-29'] }]);
 });

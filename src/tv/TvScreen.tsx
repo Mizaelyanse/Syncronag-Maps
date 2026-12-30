@@ -17,7 +17,7 @@ import { NO_CROP_COLOR, type Data, type Field, type Path, type Planting } from '
 import { KindArt } from '../servico/Kinds';
 import { colorOf, covers, titleOf, pct as share, percentOf, workOf, type Service } from '../servico/store';
 import { call, defaults, pickNews, progress, TV_KEY, upcoming, type LiveReply, type LiveService, type Key, type News, type Reply, type Screen, type Week, type WeekReply } from './api';
-import { AgendaScene, alertsOf, TanksScene, weekList, WeekScene } from './Week';
+import { AgendaScene, alertsOf, ListScene, TanksScene, weekList, WeekScene } from './Week';
 import './tv.css';
 
 const COPY = 'syncronag-maps:tv-dados';
@@ -179,7 +179,7 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
   const live = useLive(tvKey, set.servicos !== false);
   const busy = useMemo(() => live.filter((s) => s.agora && s.contorno && s.safra === data.seasonId && fields.some((f) => f.id === s.campo)), [live, fields, data.seasonId]), busyKey = busy.map((s) => s.id).join();
 
-  const chosen = set.cenas.join(), week = useWeek(tvKey, /agenda|resumo|toneis/.test(chosen)), tasks = useMemo(() => (week ? weekList(week, data) : []), [week, data]), hasWeek = tasks.length > 0, hasTanks = !!week?.toneis.length;
+  const chosen = set.cenas.join(), week = useWeek(tvKey, /agenda|resumo|toneis/.test(chosen)), tasks = useMemo(() => (week ? weekList(week, data) : []), [week, data]), hasWeek = tasks.length > 0 || !!week?.rotinas?.length, hasTanks = !!week?.toneis.length;
   const [at, setAt] = useState({ i: 0, round: 0 });
   /** Agenda, fazenda inteira e cada talhão ao vivo. Depois, o resto. */
   const scenes = useMemo<Scene[]>(() => {
@@ -241,7 +241,7 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
         {scene.id === 'servico' && live.some((s) => s.id === scene.service) && <LiveScene s={live.find((s) => s.id === scene.service)!} f={scene.field} crops={data.crops} />}
         {scene.id === 'solo' && <SoilScene list={fields.map((f) => ({ f, l: soil.get(f.id) }))} />}
       </aside>
-      {scene.id === 'agenda' && week && <AgendaScene monday={week.segunda} list={tasks} />}
+      {scene.id === 'agenda' && week && (week.jeito === 'lista' ? <ListScene week={week} list={tasks} /> : <AgendaScene monday={week.segunda} list={tasks} />)}
       {scene.id === 'resumo' && week && <WeekScene monday={week.segunda} list={tasks} alerts={alerts} />}
       {scene.id === 'toneis' && week && <TanksScene week={week} farms={data.farms} />}
       {scene.id === 'safra' && <SeasonScene name={season.name} p={progress(fields, plantingOf, area)} crops={crops.map((c) => ({ ...c, p: progress(fields.filter((f) => cropOf(f)?.id === c.id), plantingOf, area) }))} />}

@@ -218,9 +218,13 @@ export function useOperators(on: boolean) {
 /** O que o celular guarda enquanto a pessoa trabalha: sobrevive a fechar o app e a ficar sem internet. */
 type Saved = { service: Service; paint: string; run: Run; folha?: string; nativa?: string; /** Hora do último ponto que entrou. */ heard?: number };
 type Ending = { id: string; paint: string; /** Em qual folha está. Sem ela, é a de versões antigas. */ folha?: string; troca?: string[]; feito: number; estado: 'parado' | 'feito' | 'andando' | 'programado'; /** Braçal: não tem pintura. */ hand?: boolean; /** Braçal: quem fica fazendo depois do toque. */ by?: Service['fazendo'] };
-type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[]; /** O que esta pessoa já pintou nos serviços em aberto: continuar sem internet não pode começar do zero. */ mine: Record<string, string | Mine>; /** Só em versões até a 1.66. */ lack?: string[]; says?: Said[]; /** Quando foi guardado. */ at?: number };
+type Store = { now: Saved | null; /** Fins que ainda não chegaram ao servidor. */ endings: Ending[]; /** O que esta pessoa já pintou nos serviços em aberto: continuar sem internet não pode começar do zero. */ mine: Record<string, string | Mine>; /** Só em versões até a 1.66. */ lack?: string[]; says?: Said[]; opens?: Opened[]; calls?: Queued[]; /** Quando foi guardado. */ at?: number };
 type Mine = { paint: string; folha?: string };
 /** "Terminei" ou "Continuo depois", que ainda não chegou ao servidor. */
+/** OS que o operador abriu e o servidor ainda não tem. `s` é como ela aparece na lista até lá. */
+type Opened = { ordem: string; p: Record<string, unknown>; s: Service };
+/** Outro pedido curto, como marcar uma rotina. O mais novo com a mesma chave vale. */
+type Queued = { key: string; name: string; args: Record<string, unknown> };
 type Said = { id: string; done: boolean; why: string | null; em: string };
 const mineOf = (m: string | Mine | undefined): Mine | null => (typeof m === 'string' ? { paint: m } : m ?? null);
 const safeName = (userId: string) => `executando-${userId}`;
@@ -282,7 +286,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     saved.current.now = w ? { service: w.service, paint: tidy(w), run: w.run, folha: w.folha, nativa: w.nativa, heard: w.heard } : null;
     saved.current.at = Date.now();
     if (!key) return;
-    const any = !!(saved.current.now || saved.current.endings.length || saved.current.says?.length || Object.keys(saved.current.mine).length);
+    const any = !!(saved.current.now || saved.current.endings.length || saved.current.says?.length || saved.current.opens?.length || saved.current.calls?.length || Object.keys(saved.current.mine).length);
     if (any) write(key, saved.current); else drop(key);
     if (sure || Date.now() - safe.current > 9500) { safe.current = Date.now(); keepSafe(safeName(user!.id), any ? saved.current : null); }
   };
@@ -292,6 +296,12 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
   const show = () => { const w = live.current; if (!w) return setView(null); if (document.visibilityState === 'hidden') return; setView({ service: w.service, phase: w.run.phase, ...whole(), blind: Date.now() - w.seen > 15000, late: Date.now() - w.sent > 45000 }); };
 
   const flushNow = async () => {
+    // a ordem aberta sem sinal vai antes do que foi feito nela
+    for (const o of [...(saved.current.opens ?? [])]) {
+      try { await call('ordem_minha', { p_id: o.ordem, p: o.p }); } catch (e) { if ((e as Refused).offline) return; onNotice(`Não consegui abrir a OS "${titleOf(o.s)}". Fale com o Escritório.`); saved.current.endings = saved.current.endings.filter((x) => x.id !== o.s.id); }
+      saved.current.opens = saved.current.opens!.filter((x) => x !== o);
+      keep();
+    }
     for (const e of [...saved.current.endings]) {
       try { await call('servico_enviar', { p_id: e.id, p_pintura: e.paint, p_feito: Math.floor(e.feito), p_estado: e.estado === 'programado' ? 'andando' : e.estado, ...(e.folha && { p_folha: e.folha, p_troca: e.troca ?? null }) }); } catch (x) {
         if ((x as Refused).offline) return;
@@ -306,6 +316,11 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
       if (saved.current.endings.some((e) => e.id === x.id)) continue;
       try { await call('servico_dizer', { p_id: x.id, p_terminou: x.done, p_motivo: x.why, p_em: x.em }); } catch (e) { if ((e as Refused).offline) return; }
       saved.current.says = saved.current.says!.filter((y) => y !== x);
+      keep();
+    }
+    for (const x of [...(saved.current.calls ?? [])]) {
+      try { await call(x.name, x.args); } catch (e) { if ((e as Refused).offline) return; onNotice('Não consegui gravar uma marcação. Confira na lista.'); }
+      saved.current.calls = saved.current.calls!.filter((y) => y !== x);
       keep();
     }
   };
@@ -338,7 +353,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     // antes de decidir se a pessoa foi embora, o que o GPS viu com a página dormindo
     if (live.current && nativeField()) await catchUp();
     const w = live.current;
-    if (!w) { if (saved.current.endings.length || saved.current.says?.length) flush().then(showMarks); return; }
+    if (!w) { if (saved.current.endings.length || saved.current.says?.length || saved.current.opens?.length || saved.current.calls?.length) flush().then(services.load).then(showMarks); return; }
     const next = tick(w.run, Date.now());
     if (!next) { const inside = w.run.phase === 'on'; end('parado'); onNotice(inside ? 'O serviço foi parado: o trator ficou 2 horas sem andar. Toque em continuar quando voltar.' : 'O serviço foi parado: você saiu do talhão. Toque em iniciar quando voltar.'); return; }
     w.run = next;
@@ -422,13 +437,14 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
 
   /** O que a pessoa tocou no serviço braçal e o servidor ainda não sabe. */
   const [marks, setMarks] = useState<Record<string, Partial<Service>>>({});
-  const showMarks = () => setMarks({
+  const [fresh, setFresh] = useState<Service[]>([]), [queued, setQueued] = useState<Queued[]>([]);
+  const showMarks = () => { setFresh((saved.current.opens ?? []).map((o) => o.s)); setQueued([...(saved.current.calls ?? [])]); setMarks({
     ...Object.fromEntries((saved.current.says ?? []).map((x) => [x.id, x.done ? { status: 'parado' as const, terminou_em: x.em, devolvido: null } : { terminou_em: null, parou_motivo: x.why, paradas: [{ em: x.em, motivo: x.why, por: '' }] }])),
     ...Object.fromEntries(saved.current.endings.filter((e) => e.hand).map((e) => [e.id, { status: e.estado, feito: e.feito, fazendo: e.by }])),
-  });
+  }); };
   /** Ao parar: terminou, ou continua depois, e por quê. Sem internet fica guardado e vai depois da pintura. */
-  function say(s: Service, done: boolean, why: string | null = null) {
-    saved.current.says = [...(saved.current.says ?? []).filter((x) => x.id !== s.id), { id: s.id, done, why, em: new Date().toISOString() }];
+  function say(s: Service, done: boolean, why: string | null = null, at?: string) {
+    saved.current.says = [...(saved.current.says ?? []).filter((x) => x.id !== s.id), { id: s.id, done, why, em: at ?? new Date().toISOString() }];
     keep();
     showMarks();
     flush().then(services.load).then(showMarks);
@@ -445,6 +461,21 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     flush().then(services.load).then(showMarks);
   }
 
+  /** O operador abriu a própria OS. Aparece na hora, com ou sem sinal. */
+  function open(ordem: string, p: Record<string, unknown>, s: Service) {
+    saved.current.opens = [...(saved.current.opens ?? []), { ordem, p, s }];
+    keep();
+    showMarks();
+    return flush().then(services.load).then(showMarks);
+  }
+  /** Guarda e manda quando der. Pedido novo com a mesma chave troca o anterior. */
+  function later(key: string, name: string, args: Record<string, unknown>) {
+    saved.current.calls = [...(saved.current.calls ?? []).filter((x) => x.key !== key), { key, name, args }];
+    keep();
+    showMarks();
+    return flush().then(showMarks);
+  }
+
   const booting = useRef<Promise<void>>(Promise.resolve());
   // continua de onde estava se o app fechou no meio
   useEffect(() => {
@@ -458,7 +489,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
       if (s) {
         // até a 1.66, começar sem internet deixava a pintura do servidor para juntar depois: agora ela vira outra folha
         const fresh = new Map((s.lack ?? []).map((id) => [id, crypto.randomUUID()] as const));
-        saved.current = { now: null, says: s.says, endings: (s.endings ?? []).filter((e) => e.paint || e.hand).map((e) => (e.hand || e.folha ? e : { ...e, folha: fresh.get(e.id) })), mine: Object.fromEntries(Object.entries(s.mine ?? {}).map(([id, m]) => [id, { folha: fresh.get(id), ...mineOf(m)! }])) };
+        saved.current = { now: null, says: s.says, opens: s.opens, calls: s.calls, endings: (s.endings ?? []).filter((e) => e.paint || e.hand).map((e) => (e.hand || e.folha ? e : { ...e, folha: fresh.get(e.id) })), mine: Object.fromEntries(Object.entries(s.mine ?? {}).map(([id, m]) => [id, { folha: fresh.get(id), ...mineOf(m)! }])) };
         if (s.now) s.now.folha ??= fresh.get(s.now.service.id);
       }
       if (s?.now && !s.now.paint) s.now = null; // guardado por versão anterior; o servidor já tem
@@ -493,7 +524,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
     document.addEventListener('visibilitychange', ask);
     return () => { on = false; document.removeEventListener('visibilitychange', ask); lock?.release(); };
   }, [running]);
-  return { view, /** Voltou a trabalhar: o que ele tinha dito antes deixa de valer. */ start: (s: Service) => { saved.current.says = (saved.current.says ?? []).filter((x) => x.id !== s.id); showMarks(); return booting.current.then(() => begin(s)); }, stop: () => end('parado'), mark, say, marks };
+  return { view, /** Voltou a trabalhar: o que ele tinha dito antes deixa de valer. */ start: (s: Service) => { saved.current.says = (saved.current.says ?? []).filter((x) => x.id !== s.id); showMarks(); return booting.current.then(() => begin(s)); }, stop: () => end('parado'), mark, say, marks, open, later, fresh, queued };
 }
 
 /** No plantio o caminho tem a cor da cultura, que já é a do talhão: um tom diferente, para aparecer. */

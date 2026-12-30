@@ -206,6 +206,12 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
   });
   const hasEditor = profiles.some((p) => p.papel === 'EDITOR' && p.ativo);
   const run = (body: Record<string, unknown>) => act(() => access(body));
+  /** Tem serviço aberto: pergunta para quem passar antes de bloquear ou excluir. */
+  const [handing, setHanding] = useState<{ p: Profile; list: { nome: string; onde: string }[]; body: Record<string, unknown> } | null>(null);
+  const leave = (p: Profile, body: Record<string, unknown>) => act(async () => {
+    const { data } = await cloud!.rpc('servicos_da_pessoa', { p_pessoa: p.id });
+    if (Array.isArray(data) && data.length) setHanding({ p, list: data, body }); else await access(body);
+  });
 
   const manages = (p: Profile) => p.id !== me.id && (support || p.papel === 'TECNICO' || p.papel === 'EDITOR');
   /** A ficha da pessoa, com os botões escritos. */
@@ -224,7 +230,7 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
         {manage && !own && !visit && <label className="person-role">Função<RoleSelect short value={p.funcao} options={[...(support ? ROLES_SUPPORT : ROLES_COMPANY).filter((x) => x !== 'VISITANTE'), ...(p.funcao === 'TECNICO' ? ['TECNICO'] : [])]} full={full} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} /></label>}
         <div className="person-acts">
           {manage && <button disabled={busy} onClick={() => go(() => reset(p))}><Icon name="key" /><span>{visit ? 'Outro número' : 'Nova senha'}<small>{visit ? 'O número antigo deixa de valer.' : 'Para quem esqueceu. A antiga deixa de valer.'}</small></span></button>}
-          {manage && <button disabled={busy} onClick={() => go(() => run({ acao: 'ativar_usuario', id: p.id, ativo: !p.ativo }))}><Icon name="lock" /><span>{p.ativo ? 'Bloquear' : 'Desbloquear'}<small>{p.ativo ? 'Sai do sistema agora. Dá para voltar atrás.' : 'Volta a entrar com a mesma senha.'}</small></span></button>}
+          {manage && <button disabled={busy} onClick={() => go(() => { const body = { acao: 'ativar_usuario', id: p.id, ativo: !p.ativo }; if (p.ativo) leave(p, body); else run(body); })}><Icon name="lock" /><span>{p.ativo ? 'Bloquear' : 'Desbloquear'}<small>{p.ativo ? 'Sai do sistema agora. Dá para voltar atrás.' : 'Volta a entrar com a mesma senha.'}</small></span></button>}
           {(!support || manage) && <button className="danger" disabled={busy || (!manage && asked.includes(p.id))} onClick={() => go(() => setAsking(p))}><Icon name="close" /><span>{manage ? 'Excluir' : asked.includes(p.id) ? 'Exclusão pedida' : 'Pedir exclusão'}<small>{manage ? 'O histórico do que a pessoa fez continua.' : 'O pedido vai para o suporte.'}</small></span></button>}
         </div>
         <div className="row"><button onClick={() => setOpen(null)}>Fechar</button></div>
@@ -261,12 +267,26 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
       })}
       {error && <p className="warn" role="alert">{error}</p>}
       {shown && sheet(shown)}
+      {handing && <HandOver name={handing.p.nome} list={handing.list} people={profiles.filter((x) => x.id !== handing.p.id && x.ativo && !x.excluir_em && (x.funcao === 'OPERADOR' || x.funcao === 'TECNICO'))} onClose={() => setHanding(null)} onYes={(to) => { const h = handing; setHanding(null); act(async () => { if (to !== 'deixar') { const { error: e } = await cloud!.rpc('servicos_repassar', { p_de: h.p.id, p_para: to || null }); if (e) throw new Error('Não consegui passar os serviços. Tente de novo.'); } await access(h.body); }); }} />}
       {!support && <p className="hint">Outro administrador? Peça ao suporte.</p>}
       {ticket && <TicketDialog ticket={ticket} onAnother={() => { setTicket(null); setAdding(true); }} onClose={() => setTicket(null)} />}
       {asking && (support || asking.papel === 'EDITOR' || (asking.papel === 'TECNICO' && asking.id !== me.id)
-        ? <Confirm title={`Excluir ${asking.nome}?`} text={asking.funcao === 'VISITANTE' ? 'O acesso acaba agora, e o número deixa de valer.' : "A pessoa perde o acesso agora. O nome e o login saem do sistema em 30 dias, e até lá você pode desfazer. O histórico do que ela fez continua, sem o nome."} ok="Excluir perfil" onYes={() => run({ acao: 'excluir_usuario', id: asking.id })} onClose={() => setAsking(null)} />
+        ? <Confirm title={`Excluir ${asking.nome}?`} text={asking.funcao === 'VISITANTE' ? 'O acesso acaba agora, e o número deixa de valer.' : "A pessoa perde o acesso agora. O nome e o login saem do sistema em 30 dias, e até lá você pode desfazer. O histórico do que ela fez continua, sem o nome."} ok="Excluir perfil" onYes={() => leave(asking, { acao: 'excluir_usuario', id: asking.id })} onClose={() => setAsking(null)} />
         : <Reason title={`Pedir a exclusão de ${asking.nome}?`} text="O pedido vai para o suporte. Depois que ele confirmar, a pessoa perde o acesso e os dados dela saem do sistema em 30 dias." label="Motivo (opcional)" ok="Enviar pedido" onClose={() => setAsking(null)} onSend={async (motivo) => { await access({ acao: 'pedir_exclusao', tipo: 'perfil', id: asking.id, motivo }); await loadAsked(); }} />)}
     </div>
+  );
+}
+
+/** Bloqueou alguém com serviço aberto: para quem passar? */
+function HandOver({ name, list, people, onYes, onClose }: { name: string; list: { nome: string; onde: string }[]; people: Profile[]; onYes: (to: string) => void; onClose: () => void }) {
+  const [to, setTo] = useState(people[0]?.id ?? '');
+  return (
+    <Modal title={`${name} tem ${list.length === 1 ? 'um serviço aberto' : `${list.length} serviços abertos`}`} onClose={onClose}>
+      <ul className="hand-over">{list.slice(0, 6).map((x, i) => <li key={i}>{x.nome}, {x.onde}</li>)}{list.length > 6 && <li>e mais {list.length - 6}</li>}</ul>
+      <label>Passar para<select value={to} onChange={(e) => setTo(e.target.value)}>{people.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}<option value="">Quem puder (só na Lista de serviços)</option><option value="deixar">Deixar como está</option></select></label>
+      <p className="solo-soft">A pintura e o que já foi feito continuam.</p>
+      <div className="row"><button className="primary" onClick={() => onYes(to)}>Continuar</button><button onClick={onClose}>Cancelar</button></div>
+    </Modal>
   );
 }
 

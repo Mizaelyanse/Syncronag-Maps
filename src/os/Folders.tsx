@@ -17,13 +17,16 @@ import { OrderForm, type Kept } from './OrderForm';
 import { OrderTable, type PastActs } from './OrderTable';
 import { Schedule } from './Schedule';
 import { tellOperators } from '../servico/alerts';
+import { MeetingView } from '../lista/Meeting';
+import { RoutineForm, RoutineList } from '../lista/RoutineForm';
+import { isLista, type Routine, type Routines } from '../lista/store';
 import { PassDay } from './PassDay';
 import { situationOf } from '../servico/situation';
 import { Page } from './Page';
 import { BlueFolder } from './PlacePick';
 import { Registers } from './Registers';
 import { Stock } from './Stock';
-import { canCare, monday, firsts, isDraft, folderOf, placeFolders, teamOf, type Folder, today, check, hours, span, useSetup, type Order } from './store';
+import { canCare, jobName, monday, firsts, isDraft, folderOf, placeFolders, teamOf, type Folder, today, check, hours, span, useSetup, type Order } from './store';
 import { type Service, type Services } from '../servico/store';
 import { plain } from '../find';
 import { FolderSheet } from '../pasta/FolderSheet';
@@ -142,7 +145,7 @@ function GiveBack({ order: o, onSend, onClose }: { order: Order; onSend: (why: s
   return (
     <Modal title={`Devolver para ${firsts(teamOf(o))}?`} onClose={busy ? undefined : onClose}>
       <form className="tank-form" onSubmit={(e) => { e.preventDefault(); act(async () => { await onSend(why.trim()); onClose(); }); }}>
-        <p>{o.tipo}, {o.local ?? 'OS'} {o.local ? '' : o.numero}. O serviço volta para a lista dele, com o que já foi feito, e a ordem continua aberta.</p>
+        <p>{jobName(o)}, {o.local ?? 'OS'} {o.local ? '' : o.numero}. O serviço volta para a lista dele, com o que já foi feito, e a ordem continua aberta.</p>
         <label>O que falta (opcional)<textarea id="back-why" rows={2} maxLength={200} value={why} placeholder="Falta pregar a última tábua" onChange={(e) => setWhy(e.target.value)} /></label>
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className="primary" disabled={busy}>{busy ? 'Devolvendo' : 'Devolver'}</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
@@ -152,9 +155,9 @@ function GiveBack({ order: o, onSend, onClose }: { order: Order; onSend: (why: s
 }
 
 /** Registro de OS, do Escritório: abrir, enviar, acompanhar na tabela e fechar. Fechou, sai daqui e vai para o Histórico. */
-export function RegisterPage({ data, user, every, reload, season, services, spots, onNote, onHistory, onBack }: { data: Data; user: User; every: Order[]; reload: () => Promise<void>; season: string; services: Services; /** Silos e tonéis, para sugerir onde é o serviço. */ spots: string[]; onNote: (text: string) => void; /** No celular, o histórico fica ao lado. */ onHistory?: () => void; onBack: () => void }) {
+export function RegisterPage({ data, user, every, reload, season, services, routines, spots, onNote, onHistory, onBack }: { /** Só na Lista de serviços. */ routines: Routines; data: Data; user: User; every: Order[]; reload: () => Promise<void>; season: string; services: Services; /** Silos e tonéis, para sugerir onde é o serviço. */ spots: string[]; onNote: (text: string) => void; /** No celular, o histórico fica ao lado. */ onHistory?: () => void; onBack: () => void }) {
   const open = every.filter((o) => o.aberta), [form, setForm] = useState<{ edit?: Order; day?: string } | null>(null), [sent, setSent] = useState<{ title: string; text: string; numero?: string } | null>(null), [removing, setRemoving] = useState<Order | null>(null), [fixing, setFixing] = useState<string | null>(null), { busy, error, act } = useAction(reload);
-  const [tab, setTab] = useState<'table' | 'week'>('table'), [from, setFrom] = useState(() => monday(today())), workOf = (o: Order) => services.list.find((s) => s.ordem === o.id), drafts = open.filter((o) => isDraft(o) && !workOf(o));
+  const lista = isLista(user), [routine, setRoutine] = useState<Routine | 'new' | null>(null), [tab, setTab] = useState<'table' | 'week' | 'meet'>('table'), [from, setFrom] = useState(() => monday(today())), workOf = (o: Order) => services.list.find((s) => s.ordem === o.id), drafts = open.filter((o) => isDraft(o) && !workOf(o));
   const nameOf = placeIn(data), old = every.find((o) => !o.aberta && o.numero === fixing?.trim());
   const saved = async (text: string, k?: Kept) => {
     await Promise.all([reload(), services.load()]);
@@ -173,18 +176,20 @@ export function RegisterPage({ data, user, every, reload, season, services, spot
   });
   /** Os que os operadores disseram que acabaram. */
   const ready = open.map((o) => ({ o, s: workOf(o) })).filter((x): x is { o: Order; s: Service } => !!!!x.s && situationOf(x.s, x.o) === 'conferir'), [passing, setPassing] = useState<Order | null>(null), [back, setBack] = useState<{ o: Order; s: Service } | null>(null);
-  if (form) return <Editing data={data} user={user} edit={form.edit} day={form.day} spots={spots} folders={placeFolders(every)} season={season} orders={every} services={services} onCancel={() => setForm(null)} onSaved={saved} />;
+  if (form) return <Editing lista={form.edit ? !!form.edit.por_dia : lista} data={data} user={user} edit={form.edit} day={form.day} spots={spots} folders={placeFolders(every)} season={season} orders={every} services={services} onCancel={() => setForm(null)} onSaved={saved} />;
   return (
-    <Page icon="tool" title="Registro de OS" back="Mapa" onBack={onBack}>
+    <Page icon="tool" title={lista ? 'Lista de serviços' : 'Registro de OS'} back="Mapa" onBack={onBack}>
       {sent && <div className="os-sent" role="status"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" /><path d="M14 27l8 8 16-17" /></svg><div><b>{sent.title}</b><p>{sent.text}</p></div><button onClick={() => setSent(null)}>Entendi</button></div>}
-      <div className="solo-title">{services.on ? <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'table'} onClick={() => setTab('table')}>{onHistory ? 'Em aberto' : 'Ordens em aberto'}{open.length > 0 && ` (${open.length})`}</button><button role="tab" aria-selected={tab === 'week'} onClick={() => setTab('week')}>{onHistory ? 'Semana' : 'Cronograma da semana'}</button>{onHistory && <button role="tab" aria-selected={false} onClick={onHistory}>Histórico</button>}</div> : <h2>{open.length === 1 ? '1 ordem em aberto' : `${open.length} ordens em aberto`}</h2>}<button className="primary" onClick={() => { setSent(null); setForm({}); }}>Nova OS</button></div>
+      <div className="solo-title">{services.on ? <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'table'} onClick={() => setTab('table')}>{lista ? 'Lista' : onHistory ? 'Em aberto' : 'Ordens em aberto'}{open.length > 0 && ` (${open.length})`}</button>{lista ? <button role="tab" aria-selected={tab === 'meet'} onClick={() => setTab('meet')}>{onHistory ? 'Reunião' : 'Reunião de sexta'}</button> : <button role="tab" aria-selected={tab === 'week'} onClick={() => setTab('week')}>{onHistory ? 'Semana' : 'Cronograma da semana'}</button>}{onHistory && <button role="tab" aria-selected={false} onClick={onHistory}>Histórico</button>}</div> : <h2>{open.length === 1 ? '1 ordem em aberto' : `${open.length} ordens em aberto`}</h2>}<button className="primary" onClick={() => { setSent(null); setForm({}); }}>{lista ? 'Novo serviço' : 'Nova OS'}</button></div>
       {error && <p className="warn" role="alert">{error}</p>}
-      {ready.length > 0 && <section className="os-asked ready"><h2>{ready.length === 1 ? '1 serviço para conferir' : `${ready.length} serviços para conferir`}</h2><ul>{ready.map(({ o, s }) => <li key={o.id}><p><b>{o.tipo}, {o.local ?? `talhão ${nameOf(o)}`}</b>OS {o.numero}, {teamOf(o).join(', ')}</p><p>{s.terminou_por ?? s.pediu ?? 'O operador'} terminou{s.terminou_em && ` em ${new Date(s.terminou_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`}.</p><div className="row">{services.closeOrder && <button className="primary" disabled={busy} onClick={() => services.closeOrder!(o)}>Finalizar</button>}<button disabled={busy} onClick={() => setPassing(o)}>Passar para outra data</button><button disabled={busy} onClick={() => setBack({ o, s })}>Devolver ao operador</button></div></li>)}</ul></section>}
-      {services.on && tab === 'week' ? <Schedule orders={every} workOf={workOf} nameOf={nameOf} crops={data.crops} busy={busy} onDay={{ from, set: setFrom }} onAdd={(day) => { setSent(null); setForm({ day }); }} onOpen={(o) => setForm({ edit: o })} onPass={setPassing} onSend={send} /> : <>
+      {ready.length > 0 && <section className="os-asked ready"><h2>{ready.length === 1 ? '1 serviço para conferir' : `${ready.length} serviços para conferir`}</h2><ul>{ready.map(({ o, s }) => <li key={o.id}><p><b>{jobName(o)}, {o.local ?? `talhão ${nameOf(o)}`}</b>OS {o.numero}, {teamOf(o).join(', ')}</p><p>{s.terminou_por ?? s.pediu ?? 'O operador'} terminou{s.terminou_em && ` em ${new Date(s.terminou_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`}.</p><div className="row">{services.closeOrder && <button className="primary" disabled={busy} onClick={() => services.closeOrder!(o)}>Finalizar</button>}{!o.por_dia && <button disabled={busy} onClick={() => setPassing(o)}>Passar para outra data</button>}<button disabled={busy} onClick={() => setBack({ o, s })}>Devolver ao operador</button></div></li>)}</ul></section>}
+      {lista && tab === 'meet' ? <MeetingView orders={every} workOf={workOf} nameOf={nameOf} routines={routines} from={from > today() ? monday(today()) : from} onWeek={setFrom} /> : services.on && tab === 'week' && !lista ? <Schedule orders={every} workOf={workOf} nameOf={nameOf} crops={data.crops} busy={busy} onDay={{ from, set: setFrom }} onAdd={(day) => { setSent(null); setForm({ day }); }} onOpen={(o) => setForm({ edit: o })} onPass={setPassing} onSend={send} /> : <>
         {drafts.length > 0 && <div className="week-send"><p><b>{drafts.length === 1 ? '1 ordem guardada' : `${drafts.length} ordens guardadas`}, falta enviar</b><span>{firsts([...new Set(drafts.flatMap(teamOf))])}</span></p><button className="primary" disabled={busy} onClick={() => send(drafts)}>{busy ? 'Enviando' : 'Enviar tudo'}</button></div>}
-        {open.length > 0 ? <OrderTable list={open} workOf={workOf} nameOf={nameOf} fresh={sent?.numero} acts={{ busy, close: services.closeOrder, pass: setPassing, edit: (o) => setForm({ edit: o }), remove: setRemoving, send: services.on && services.ready ? (o) => (isDraft(o) ? send([o]) : setForm({ edit: o })) : undefined }} /> : <p className="empty">Nenhuma ordem em aberto. Toque em Nova OS{services.on ? ', ou monte a semana no Cronograma' : ''}. As finalizadas estão no Histórico de OS.</p>}
+        {open.length > 0 ? <OrderTable daily={lista} list={open} workOf={workOf} nameOf={nameOf} fresh={sent?.numero} acts={{ busy, close: services.closeOrder, pass: setPassing, edit: (o) => setForm({ edit: o }), remove: setRemoving, send: services.on && services.ready ? (o) => (isDraft(o) ? send([o]) : setForm({ edit: o })) : undefined }} /> : <p className="empty">Nenhuma ordem em aberto. Toque em {lista ? 'Novo serviço e escreva o que precisa ser feito' : `Nova OS${services.on ? ', ou monte a semana no Cronograma' : ''}`}. As finalizadas estão no Histórico de OS.</p>}
+        {lista && <RoutineList routines={routines} day={today()} onEdit={setRoutine} onNew={() => setRoutine('new')} />}
         {every.some((o) => !o.aberta) && (fixing === null ? <button className="os-link os-fix" onClick={() => setFixing('')}>Finalizou uma OS errada? Corrigir pelo número</button> : <div className="os-when os-fix"><label>Número da OS finalizada<input id="os-fix" inputMode="numeric" maxLength={12} autoFocus value={fixing} onChange={(e) => setFixing(e.target.value)} /></label>{old ? <><p>{old.tipo}, {old.local ?? `talhão ${nameOf(old)}`}, {br(old.data)}, {old.funcionario_nome}</p><button disabled={busy} onClick={() => setForm({ edit: old })}>Corrigir</button></> : fixing.trim().length > 5 && <p>Não encontrei uma OS finalizada com este número.</p>}<button onClick={() => setFixing(null)}>Cancelar</button></div>)}
       </>}
+      {routine && <RoutineForm edit={routine === 'new' ? undefined : routine} onSaved={async (text) => { setRoutine(null); await routines.reload(); onNote(text); }} onClose={() => setRoutine(null)} />}
       {passing && <PassDay order={passing} work={workOf(passing)} place={passing.local ?? `talhão ${nameOf(passing)}`} onDone={async (text) => { setPassing(null); await Promise.all([reload(), services.load()]); onNote(text); }} onClose={() => setPassing(null)} />}
       {back && <GiveBack order={back.o} onSend={async (why) => { check((await cloud!.rpc('servico_devolver', { p_id: back.s.id, p_motivo: why })).error); await services.load(); onNote('Serviço devolvido. Ele voltou para o cronograma do operador.'); }} onClose={() => setBack(null)} />}
       {removing && <Confirm title={`Excluir a OS ${removing.numero}?`} text="Ela sai da tabela e do celular do operador, e o que tinha descontado volta para o estoque. Não dá para desfazer. A exclusão fica sinalizada na auditoria, com o seu nome." ok="Excluir OS" onYes={() => act(async () => check((await cloud!.rpc('ordem_excluir', { p_id: removing.id })).error))} onClose={() => setRemoving(null)} />}
@@ -193,16 +198,16 @@ export function RegisterPage({ data, user, every, reload, season, services, spot
 }
 
 /** Tela de lançar ou corrigir, com os cadastros carregados na hora. */
-function Editing({ data, user, season, edit, day, spots, folders, orders, services, onSaved, onCancel }: { data: Data; user: User; season: string; edit?: Order; day?: string; spots: string[]; folders: Folder[]; orders: Order[]; services: Services; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
+function Editing({ lista, data, user, season, edit, day, spots, folders, orders, services, onSaved, onCancel }: { /** Por dia, sem hora. */ lista: boolean; data: Data; user: User; season: string; edit?: Order; day?: string; spots: string[]; folders: Folder[]; orders: Order[]; services: Services; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
   const { setup, failed, load } = useSetup(user);
   /** Cadastro aberto por cima: o que já foi digitado na ordem continua lá. */
   const [aside, setAside] = useState<'cadastros' | 'estoque' | null>(null);
   const back = () => { setAside(null); load(); };
   const here = useMemo(() => ({ ...data, fields: data.fields.filter((f) => f.id === edit?.campo || (!f.arquivado && isHere(data, f.id, data.seasonId))) }), [data, edit]);
   return (
-    <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : 'Registro de OS'} back="Voltar" onBack={onCancel}>
+    <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : lista ? 'Novo serviço' : 'Registro de OS'} back="Voltar" onBack={onCancel}>
       <p className="solo-soft">Fica na {/^safr/i.test(season) ? season : `safra ${season}`}.</p>
-      {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <OrderForm data={here} setup={setup} day={day} spots={spots} folders={folders} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={onCancel} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} />}
+      {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <OrderForm lista={lista} data={here} setup={setup} day={day} spots={spots} folders={folders} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={onCancel} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} />}
       {aside === 'cadastros' && <Registers user={user} back="Voltar à ordem" onBack={back} />}
       {aside === 'estoque' && <Stock user={user} orders={new Map(orders.map((o) => [o.id, o.numero]))} back="Voltar à ordem" onBack={back} />}
     </Page>

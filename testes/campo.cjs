@@ -85,7 +85,7 @@ function android({ ref, session, user }) {
   const sv = '22222222-2222-4222-8222-222222222222', job = { id: sv, campo: 't1', safra: 's1', tipo: 'pulverizacao', cultura: null, largura: 20, dia: now.slice(0, 10), status: 'programado', feito: 0, operador: id, ordem: null, nome: 'Pulverização', recado: null, bracal: null, prioridade: 1, equipe: null, local: null, pediu: null, devolvido: null, criado_em: now, inicio_em: null, fim_em: null, mudou_em: now };
 
   /** Um operador com o seu próprio servidor de mentira. */
-  const phone = async () => {
+  const phone = async (over = {}, ordens = [], rotinas = []) => {
     const db = { got: [], sheets: {}, key: [], job: { ...job }, get total() { return Object.values(this.sheets).reduce((n, t) => n + meters(t), 0); } }, ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, locale: 'pt-BR', serviceWorkers: 'block' }), p = await ctx.newPage();
     p.setDefaultTimeout(15000);
     p.on('pageerror', (e) => check('sem erro na página', false, e.message));
@@ -93,7 +93,11 @@ function android({ ref, session, user }) {
     await p.route(/supabase\.co/, async (r) => {
       const q = r.request(), u = new URL(q.url()), say = (v) => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify(v) });
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
-      if (u.pathname.endsWith('/rpc/meu_perfil')) return say(user);
+      if (u.pathname.endsWith('/rpc/meu_perfil')) return say({ ...user, ...over });
+      if (/rpc\/(ordem_minha|rotina_marcar|ordem_produtos_usados)$/.test(u.pathname)) { (db.calls ??= []).push({ at: u.pathname.split('/').pop(), ...q.postDataJSON() }); return say('246400'); }
+      if (u.pathname.endsWith('/rpc/lista_apoio')) return say({ produtos: [{ id: 'pp', nome: 'Glifosato', unidade: 'L' }], implementos: [] });
+      if (u.pathname.endsWith('/ordens')) return say(ordens);
+      if (u.pathname.endsWith('/rotinas')) return say(rotinas);
       if (u.pathname.endsWith('/auth/v1/user')) return say(session.user);
       if (u.pathname.endsWith('/rpc/servico_enviar')) { const b = q.postDataJSON(); db.got.push({ ...b, at: Date.now() }); db.sheets[b.p_folha ?? id] = b.p_pintura; for (const t of b.p_troca ?? []) delete db.sheets[t]; db.job = { ...db.job, status: b.p_estado, feito: b.p_feito, inicio_em: now }; return say('ok'); }
       if (u.pathname.endsWith('/servicos')) return say([/contorno/.test(u.search) ? { id: sv, contorno: area } : db.job]);
@@ -105,7 +109,7 @@ function android({ ref, session, user }) {
       return say([]);
     });
     await p.route(/arcgis|esri|versao\.json/i, (r) => r.abort());
-    await p.addInitScript(android, { ref: REF, session, user });
+    await p.addInitScript(android, { ref: REF, session, user: { ...user, ...over } });
     await p.goto(url);
     await p.waitForSelector('.go.start');
     /** Abre o serviço em andamento e para: continua depois, com o motivo, ou terminou. */
@@ -261,7 +265,47 @@ function android({ ref, session, user }) {
     await sleep(800);
     check('a resposta chega com o motivo, e não pergunta de novo', db.said?.[0].p_motivo === 'Faltou produto' && !(await p.locator('dialog[open]').count()));
   };
-  try { await Promise.all([dark(), offline(), asleep(), plain(), yesterday()]); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
+  /** Lista de serviços: um toque na rotina, abrir a própria OS sem sinal, e o produto no fim. */
+  const list = async () => {
+    const od = '33333333-3333-4333-8333-333333333333', shot = async (p, n) => { if (process.env.FOTOS) { await sleep(300); await p.screenshot({ path: path.join(process.env.FOTOS, `${n}.png`) }); } };
+    const { p, db, net } = await phone({ jeito: 'lista', plugins: ['servico', 'ordens'] }, [{ id: od, campo: 't1', safra: 's1', numero: '246399', tipo: 'Pulverização', data: now.slice(0, 10), inicio: '00:00', fim: '00:00', aberta: true, por_dia: true, funcionario: 'f', funcionario_nome: 'João', maquina_nome: '', implemento_nome: '', observacao: '', por_nome: 'M', ordens_produtos: [], ordens_custos: null }], [{ id: 'r1', nome: 'Recolher os ovos', campo: null, local: 'Granja', dias: [0, 1, 2, 3, 4, 5, 6], pessoas: null, prioridade: null, ativa: true, desde: '2026-01-01', ate: null }]);
+    db.job = { ...db.job, ordem: od, status: 'parado', feito: 90, inicio_em: now, mudou_em: now };
+    await p.reload();
+    await p.waitForSelector('.go.start');
+    await p.evaluate(() => document.querySelector('.ask-alerts button:last-child')?.click());
+    await p.locator('.op-links .back').click();
+    const sheet = async () => (await p.locator('.folha').innerText()).replace(/\s+/g, ' ');
+    check('lista: abrir OS, rotina e serviços separados', /Abrir OS/.test(await sheet()) && /Rotina de hoje/.test(await sheet()) && /Recolher os ovos/.test(await sheet()) && /Para você/.test(await sheet()), await sheet());
+    await shot(p, 'op-lista');
+    await net('off');
+    await p.locator('.op-routine button').click();
+    check('rotina: um toque em Feito, mesmo sem sinal', (await p.locator('.op-routine .done').count()) === 1);
+    await p.locator('.open-own').click();
+    const t0 = Date.now();
+    await p.locator('#open-where').selectOption('outro');
+    await p.locator('#open-local').fill('Curral de baixo');
+    await p.locator('#open-what').fill('Vaca atolada, tiramos com o trator');
+    await shot(p, 'op-abrir');
+    await p.locator('.open-os button.primary').click();
+    check('abrir OS é rápido', Date.now() - t0 < 30000);
+    await sleep(300);
+    check('aberta sem sinal já aparece na lista', /Vaca atolada/.test(await sheet()) && !db.calls?.length, await sheet());
+    await net('ok');
+    await sleep(2500);
+    const own = db.calls?.find((c) => c.at === 'ordem_minha');
+    check('com sinal, a OS e a rotina chegam', own?.p.oque === 'Vaca atolada, tiramos com o trator' && own.p.local === 'Curral de baixo' && own.p.feito === true && db.calls.some((c) => c.at === 'rotina_marcar' && c.p_feita === true), JSON.stringify(db.calls));
+    await p.locator('.op-days .job', { hasText: 'Pulverização' }).click();
+    await p.locator('.op-links button', { hasText: 'Já terminei' }).click();
+    await p.locator('dialog[open]', { hasText: 'Quanto de produto usou?' }).waitFor();
+    await shot(p, 'op-produto');
+    await p.locator('.used-lines select').selectOption('pp');
+    await p.locator('.used-lines input').fill('12,5');
+    await p.locator('dialog[open] button.primary').click();
+    await sleep(900);
+    const used = db.calls.find((c) => c.at === 'ordem_produtos_usados');
+    check('serviço com produto pede a quantidade antes de encerrar', used?.p_id === od && used.p_produtos[0].quantidade === 12.5 && db.said?.at(-1).p_terminou === true, JSON.stringify(used));
+  };
+  try { await Promise.all([dark(), offline(), asleep(), plain(), yesterday(), list()]); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
   await browser.close();
   server.close();
   console.log(bad ? `campo: ${bad} de ${n} falharam` : `campo: ${n} verificações, tudo certo`);

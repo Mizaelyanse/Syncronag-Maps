@@ -40,7 +40,7 @@ const paint = (w, h, step, upTo) => {
   const session = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated', aal: 'aal1', session_id: id })}.x`, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id, aud: 'authenticated', email: 'teste@zz', app_metadata: {}, user_metadata: {}, created_at: now } };
 
   const open = async (role, { phone = false, extra = {} } = {}) => {
-    const user = { id, empresa: 'zz-mesa', empresaNome: 'Fazenda Teste', login: role, trocarSenha: false, aceitarTermos: false, plugins: PLUGINS, ...ROLES[role] }, db = { items: items(), calls: [], ...extra };
+    const user = { id, empresa: 'zz-mesa', empresaNome: 'Fazenda Teste', login: role, trocarSenha: false, aceitarTermos: false, plugins: PLUGINS, ...ROLES[role], ...extra.user }, db = { items: items(), calls: [], ...extra };
     const ctx = await browser.newContext({ ...(phone ? { ...devices['Pixel 7'], deviceScaleFactor: FOTOS ? 2 : 1 } : { viewport: { width: 1366, height: 768 } }), locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block', acceptDownloads: true }), p = await ctx.newPage();
     p.setDefaultTimeout(12000);
     p.on('pageerror', (e) => check(`${role} sem erro na página`, false, e.message));
@@ -159,7 +159,7 @@ const paint = (w, h, step, upTo) => {
       await p.locator('.map-canvas canvas').first().waitFor();
       check('depois de recarregar, continua podendo desfazer', await p.locator('.tools button', { hasText: 'Desfazer' }).isEnabled());
       const b = await p.locator('.tools button', { hasText: 'Desfazer' }).boundingBox();
-      await p.mouse.move(b.x + 20, b.y + 10); await p.mouse.down(); await sleep(700); await p.mouse.up();
+      await p.mouse.move(b.x + 20, b.y + 10); await p.mouse.down(); await p.locator('.steps').waitFor({ timeout: 5000 }).catch(() => {}); await p.mouse.up();
       check('segurando, mostra as últimas', /1\. Cultura do talhão CA20/.test(await text(p, 'dialog[open]')));
       await p.foto('desfazer');
       await p.locator('.steps button').first().click();
@@ -287,6 +287,35 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       check('serviço começado: dá para corrigir, e a pintura continua', /já começou, com 40% feito/.test(await body()) && /Largura de trabalho/.test(await body()));
       await p.foto('corrigir');
     },
+    lista: async () => {
+      const day = (n) => new Date(Date.now() + n * 864e5 - 3 * 36e5).toISOString().slice(0, 10), base = { ...orders.at(-1), por_dia: true, bracal: true, maquina: null, maquina_nome: '', hor_inicial: null, hor_final: null, area: null, campo: 'local', tipo: 'Outro serviço', ordens_custos: null };
+      const mk = (k, observacao, local, x = {}) => ({ ...base, id: uid(200 + k), numero: `2465${10 + k}`, observacao, local, data: day(-1), prioridade: (k % 3) + 1, ...x });
+      const list = [mk(0, 'Roçar a sede', 'Sede', { equipe: [{ id: uid(93), nome: 'Carlos Melo' }] }), mk(1, 'Adubar o café', 'Horta', { funcionario: null, funcionario_nome: '' }), mk(2, 'Vaca atolada', 'Curral de baixo', { aberta_por_operador: true }), mk(3, 'Arrumar a cerca', 'Divisa', { aberta: false, data_final: day(0), conferida_por: 'Marcos' })];
+      const work = [{ ...services[0], id: uid(210), campo: 'local', local: 'Curral de baixo', nome: 'Vaca atolada', tipo: 'outro', bracal: true, status: 'parado', feito: 100, terminou_em: now, terminou_por: 'João Reis', ordem: uid(202), fim_em: null }];
+      const extra = { user: { jeito: 'lista' }, route: (at, q, u) => (at === 'ordens' ? list : at === 'servicos' && !/contorno/.test(u.search) ? work : at === 'rotinas' ? [{ id: 'r1', nome: 'Recolher os ovos', campo: null, local: 'Granja', dias: [0, 1, 2, 3, 4, 5, 6], pessoas: null, prioridade: null, ativa: true, desde: '2026-01-01', ate: null }] : at === 'rpc/servico_operadores' ? [{ id: uid(95), nome: 'João Reis' }, { id: uid(96), nome: 'Carlos Melo' }] : at === 'rpc/ordem_programar' ? '246599' : undefined) };
+      for (const role of ['editor', 'adm']) {
+        const p = await open(role, { extra }), body = () => text(p, 'dialog[open]');
+        await menu(p, 'Lista de serviços');
+        await p.locator('.os-asked.ready').waitFor();
+        check(`${role}: a Lista não cobra data nem hora`, /Roçar a sede/.test(await body()) && /Quem puder/.test(await body()) && /aberta pelo operador/.test(await body()) && /Recolher os ovos/.test(await body()) && !/Passar para outra data/.test(await body()) && !/atrasado/.test(await body()), (await body()).slice(0, 900));
+        if (role === 'editor') await p.foto('lista');
+        await p.locator('.tabs button', { hasText: 'Reunião' }).click();
+        check(`${role}: reunião de sexta em uma tela`, /Pedido: 3\. Feito: 1\./.test(await body()) && /Não foi feito/.test(await body()) && /Abertas pelos operadores/.test(await body()), (await text(p, '.meeting')).slice(0, 500));
+        if (role === 'editor') await p.foto('reuniao');
+        await p.locator('button.primary', { hasText: 'Novo serviço' }).click();
+        await p.locator('.os-form').waitFor();
+        check(`${role}: escrever um serviço sem data, para quem puder`, !(await p.locator('.os-form input[type=date]').count()) && /Quem puder/.test(await body()));
+        await p.locator('.os-form .os-link', { hasText: 'Outro lugar' }).click();
+        await p.locator('#os-local').fill('Sede');
+        await p.locator('.os-hand button', { hasText: 'Outro serviço' }).click();
+        await p.locator('.os-form textarea').first().fill('Trocar a lâmpada do galpão');
+        await p.locator('.os-form button.primary').click();
+        await sleep(700);
+        const sent = p.db.calls.find((c) => c.at === 'rpc/ordem_programar')?.body;
+        check(`${role}: vai para a lista por dia`, sent?.p.por_dia === true && sent.p.funcionario === null && sent.p_servico.operador === null && sent.p_enviar === true, JSON.stringify(sent));
+        await p.context().close();
+      }
+    },
     clara: async () => {
       const p = await open('editor'), lum = (q) => p.evaluate((q) => { const c = getComputedStyle(document.querySelector(q)).backgroundColor.match(/\d+/g).map(Number); return (c[0] + c[1] + c[2]) / 3; }, q);
       check('escura: barras escuras', (await lum('header')) < 80 && (await lum('.tools')) < 80);
@@ -301,7 +330,9 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       await p.foto('clara-pasta');
     },
   };
-  await Promise.all(Object.entries(tests).filter(([k]) => !SO || SO.split(',').includes(k)).map(([k, f]) => f().catch((e) => check(k, false, e.message.split('\n').slice(0, 4).join(' ')))));
+  // seis telas de cada vez: com todas juntas a máquina atrasa, e o teste acusa o que não é erro
+  const queue = Object.entries(tests).filter(([k]) => !SO || SO.split(',').includes(k)), next = async () => { for (let t; (t = queue.shift());) await t[1]().catch((e) => check(t[0], false, e.message.split('\n').slice(0, 4).join(' '))); };
+  await Promise.all(Array.from({ length: 6 }, next));
   await browser.close();
   server.close();
   console.log(bad ? `mesa: ${bad} de ${n} falharam` : `mesa: ${n} verificações, tudo certo`);

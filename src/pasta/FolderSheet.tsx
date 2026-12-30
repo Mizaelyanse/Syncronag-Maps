@@ -11,7 +11,7 @@ import type { User } from '../session';
 import { colorOf, covers, fetchSketch, fetchSketches, isOpen, pct, titleOf, type Service, type Sketch } from '../servico/store';
 import { WorkSketch } from '../os/OrderView';
 import { reportFile, sealedReport } from '../os/reportPdf';
-import { hours, money, span, stateOf, sumCosts, teamOf, type Order } from '../os/store';
+import { hours, jobName, money, span, stateOf, sumCosts, teamOf, type Order } from '../os/store';
 import type { PastActs } from '../os/OrderTable';
 import './pasta.css';
 
@@ -27,8 +27,8 @@ export function rowsOf(orders: Order[], works: Service[], soil: SoilRow[], costs
   const byOrder = new Map(works.filter((s) => s.ordem).map((s) => [s.ordem!, s]));
   return [
     ...orders.map((o): Row => ({
-      key: o.id, date: o.data, end: o.data_final && o.data_final !== o.data ? o.data_final : undefined, sort: 'ordem', what: o.tipo, who: teamOf(o).join(', '), os: o.numero, gear: o.bracal ? 'Braçal' : [o.maquina_nome, o.implemento_nome].filter(Boolean).join(', '),
-      hours: o.aberta ? 0 : hours(o), fuel: fuelOf(o), detail: [o.aberta && 'Em aberto', o.ordens_produtos.map((p) => `${p.nome}, ${num(p.quantidade)} ${p.unidade}`).join('; '), o.observacao].filter(Boolean).join('. '), cost: costs && o.ordens_custos ? sumCosts([o]).total : null, work: byOrder.get(o.id), order: o,
+      key: o.id, date: o.data, end: o.data_final && o.data_final !== o.data ? o.data_final : undefined, sort: 'ordem', what: jobName(o), who: teamOf(o).join(', '), os: o.numero, gear: o.bracal ? 'Braçal' : [o.maquina_nome, o.implemento_nome].filter(Boolean).join(', '),
+      hours: o.aberta ? 0 : hours(o), fuel: fuelOf(o), detail: [o.aberta && 'Em aberto', o.ordens_produtos.map((p) => `${p.nome}, ${num(p.quantidade)} ${p.unidade}`).join('; '), jobName(o) === o.tipo && o.observacao].filter(Boolean).join('. '), cost: costs && o.ordens_custos ? sumCosts([o]).total : null, work: byOrder.get(o.id), order: o,
     })),
     // pintado sem ordem, ou de uma ordem que já não existe
     ...works.filter((s) => s.inicio_em && !orders.some((o) => o.id === s.ordem)).map((s): Row => ({ key: s.id, date: day(s.inicio_em!), sort: 'servico', what: titleOf(s), who: '', os: '', gear: '', hours: 0, fuel: 0, detail: isOpen(s) ? 'Em aberto' : 'Sem ordem', cost: null, work: s })),

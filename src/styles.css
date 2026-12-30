@@ -576,3 +576,5 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; backgrou
 .older { display: grid; gap: 8px; margin: 4px 0 12px; padding: 12px; border: 1px solid var(--accent); border-radius: 8px; } .older p { color: var(--soft); }
 .road-form .road-width { display: flex; align-items: center; justify-content: space-between; gap: 14px; } .road-form .road-width input { width: 110px; text-align: right; } .road-form form { display: grid; gap: 12px; padding: 14px 16px; }
 .main-farm { align-self: center; padding: 0 12px; color: var(--soft); } .kept-list li { flex-wrap: wrap; }
+
+.choices button svg { width: 20px; height: 20px; margin-right: 8px; vertical-align: -4px; }

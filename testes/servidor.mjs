@@ -513,6 +513,20 @@ async function main() {
   check('cronograma: excluir tira do celular', (await recebeu()) === 0);
   await call(ed, 'colheita_excluir', { p_id: col });
   check('colheita: Escritório exclui', (await silo(adm)) === 0);
+  // Lista de serviços: por dia, e o operador abre a própria ordem
+  {
+    const jeito = (t, j) => call(t, 'definir_jeito', { p_empresa: A, p_jeito: j }), minha = (t, i, p) => call(t, 'ordem_minha', { p_id: i, p: { oque: 'Vaca atolada', local: 'Curral de baixo', safra: 's1', servico: crypto.randomUUID(), ...p } }), n1 = crypto.randomUUID(), le = async (i, c) => (await req(`/rest/v1/ordens?select=${c}&id=eq.${i}`, { t: adm })).j[0];
+    check('lista: no cronograma o operador não abre OS', (await minha(tec, n1, {})).s >= 400);
+    check('lista: só o suporte troca o jeito de trabalhar', (await jeito(adm, 'lista')).s >= 400 && (await jeito(ed, 'lista')).s >= 400 && (await jeito(sup, 'lista')).s < 300 && (await rpc('meu_perfil', tec)).j.jeito === 'lista');
+    const abriu = await minha(tec, n1, { feito: true });
+    check('lista: o operador abre a própria OS, já feita, e só uma vez', abriu.s < 300 && (await minha(tec, n1, { feito: true })).j === abriu.j && (await minha(vis, crypto.randomUUID(), {})).s >= 400 && (await minha(edB, crypto.randomUUID(), {})).s >= 400 && (await le(n1, 'aberta_por_operador,por_dia')).aberta_por_operador === true);
+    check('lista: finaliza sem cobrar hora', (await call(tec, 'ordem_fechar', { p_id: n1, p: {} })).s >= 400 && (await call(ed, 'ordem_fechar', { p_id: n1, p: {} })).s < 300 && (await le(n1, 'aberta,horas,conferida_por')).aberta === false && (await le(n1, 'horas')).horas === null);
+    const rot = crypto.randomUUID(), hoje = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
+    check('lista: rotina em um toque, e outra empresa não vê', (await call(tec, 'rotina_salvar', { p_id: rot, p: { nome: 'Ovos' } })).s >= 400 && (await call(ed, 'rotina_salvar', { p_id: rot, p: { nome: 'Ovos' } })).s < 300 && (await call(tec, 'rotina_marcar', { p_rotina: rot, p_dia: hoje, p_feita: true })).s < 300 && (await req('/rest/v1/rotinas_feitas?select=feita', { t: tec })).j.length === 1 && (await req('/rest/v1/rotinas?select=id', { t: edB })).j.length === 0 && (await req('/rest/v1/rotinas?select=id', { t: vis })).j.length === 0 && (await req('/rest/v1/ordens_dias?select=dia', { t: ed })).s >= 400);
+    check('lista: apoio sem preço nem saldo', !/saldo|custo/.test(JSON.stringify((await call(tec, 'lista_apoio', {})).j)));
+    await jeito(sup, 'cronograma');
+    await call(ed, 'ordem_pedir_exclusao', { p_id: n1, p_motivo: 'teste' }); await call(adm, 'ordem_decidir_exclusao', { p_id: n1, p_sim: true });
+  }
   check('OS: a tabela antiga está fechada', (await req('/rest/v1/solo_tratos', { t: adm, method: 'POST', body: { campo: 'zz-solo', tipo: 'Gradagem', data: '2026-02-01' } })).s >= 400);
   await req(`/rest/v1/solo_laudos?id=eq.${laudo}`, { t: tec, method: 'DELETE' });
   check('solo: operador não exclui', (await list(adm, 'solo_laudos')) === 1);

@@ -20,7 +20,7 @@ export function weekList(week: Week, data: Data, now = today()): Row[] {
     if (!o.local && (!f || f.farmId !== data.farmId)) return [];
     // servidor de antes da 1.69 não manda a palavra pronta
     const state: Situation = o.situacao ?? (o.feita ? 'feito' : o.andando ? 'andando' : o.conferir ? 'conferir' : 'esperando');
-    return [{ ...o, where: o.local ? o.local[0].toUpperCase() + o.local.slice(1) : `Talhão ${f!.number}`, state, late: state !== 'feito' && state !== 'conferir' && o.dia < now }];
+    return [{ ...o, where: o.local ? o.local[0].toUpperCase() + o.local.slice(1) : `Talhão ${f!.number}`, state, late: !o.por_dia && state !== 'feito' && state !== 'conferir' && o.dia < now }];
   });
 }
 const LEVEL: Record<number, string> = { 1: '#d93a2b', 2: '#f0b429', 3: '#2f9e55' };
@@ -41,6 +41,21 @@ export function AgendaScene({ monday, list }: { monday: string; list: Row[] }) {
           <ul>{of.slice(0, of.length > CARDS ? CARDS - 1 : CARDS).map((r) => <li key={r.id} className={r.state} style={{ borderColor: (r.prioridade && LEVEL[r.prioridade]) || '#6a5d53' }}><b>{r.nome}</b><span>{r.where}{r.numero && <small>OS {r.numero}</small>}</span><em style={{ color: SITUATION[r.state].color }}>{SITUATION[r.state].name}</em>{r.late && <em className="late">Atrasado</em>}</li>)}</ul>
           {of.length > CARDS && <p>E mais {of.length - CARDS + 1}</p>}{!of.length && <p>Livre</p>}
         </div>; })}</div>
+    </section>
+  );
+}
+
+/** Na Lista de serviços não há semana: falta fazer, fazendo e feito hoje. */
+export function ListScene({ week, list }: { week: Week; list: Row[] }) {
+  const now = today(), routines = (week.rotinas ?? []).map((r) => ({ id: r.id, nome: r.nome, where: r.local ?? 'Rotina', state: (r.feita ? 'feito' : 'esperando') as Situation, prioridade: null as number | null, numero: null as string | null }));
+  const all = [...list.map((r) => ({ id: r.id, nome: r.nome, where: r.where, state: r.state, prioridade: r.prioridade, numero: r.numero ?? null, dia: r.dia })), ...routines.map((r) => ({ ...r, dia: now }))];
+  const cols: [string, typeof all][] = [['Falta fazer', all.filter((r) => r.state === 'esperando' || r.state === 'parado').sort((a, b) => (a.prioridade ?? 9) - (b.prioridade ?? 9))], ['Fazendo', all.filter((r) => r.state === 'andando')], ['Feito hoje', all.filter((r) => r.state === 'conferir' || (r.state === 'feito' && r.dia === now))]], MAX = 7;
+  return (
+    <section className="tv-season tv-agenda tv-list">
+      <h2>Serviços de hoje</h2>
+      <div className="tv-days">{cols.map(([name, of]) => <div key={name} className={name === 'Fazendo' ? 'today' : ''}><h3>{name}<span>{of.length}</span></h3>
+        <ul>{of.slice(0, of.length > MAX ? MAX - 1 : MAX).map((r) => <li key={r.id} className={r.state} style={{ borderColor: (r.prioridade && LEVEL[r.prioridade]) || SITUATION[r.state].color }}><b>{r.nome}</b><span>{r.where}{r.numero && <small>OS {r.numero}</small>}</span>{(r.state === 'parado' || r.state === 'conferir') && <em style={{ color: SITUATION[r.state].color }}>{SITUATION[r.state].name}</em>}</li>)}</ul>
+        {of.length > MAX && <p>E mais {of.length - MAX + 1}</p>}{!of.length && <p>{name === 'Fazendo' ? 'Ninguém agora' : name === 'Feito hoje' ? 'Nada ainda' : 'Tudo feito'}</p>}</div>)}</div>
     </section>
   );
 }

@@ -85,3 +85,8 @@ section:has(.os-sheet) + h2 { margin-top: 30px; }
 .job-box { display: grid; gap: 3px; } .job-box .job { width: 100%; } .job-box .pass { padding: 4px 8px; border: 0; background: none; color: var(--link); font-size: 13px; text-align: left; } .job-gone { padding: 7px 9px; border: 1px dashed var(--line); border-radius: 8px; color: var(--soft); font-size: 13px; } .job-gone small { display: block; }
 .week .job.feito { opacity: .6; }
 .os-sheet td.do { white-space: nowrap; } .os-sheet td.do > :is(.close-os, .row-acts) { vertical-align: middle; } .os-sheet td.do .row-acts { flex-wrap: nowrap; margin-left: 7px; } .os-rows .acts { display: flex; flex-wrap: wrap; gap: 7px; }
+
+.used-lines { display: grid; gap: 9px; } .used-lines > div { display: grid; grid-template-columns: 1fr 130px auto; gap: 9px; align-items: end; } .open-os .chips { margin: -2px 0 4px; }
+.routines { margin-top: 26px; } .routines li { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); } .routines li > div { flex: 1; } .routines b, .routines span { display: block; } .routines span, .routines em { color: var(--soft); font-style: normal; } .routines em.ok { color: #3fa634; font-weight: 600; }
+.meeting-sum { margin: 14px 0; font-size: 18px; } .meeting-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 22px; } .meeting-cols li { padding: 9px 0; border-top: 1px solid var(--line); } .meeting-cols b, .meeting-cols span { display: block; } .meeting-cols span { color: var(--soft); } .meeting-cols h3 { margin-bottom: 7px; }
+.hand-over { margin: 6px 0 12px; } .hand-over li { padding: 5px 0; border-top: 1px solid var(--line); } .work-way { display: grid; gap: 10px; margin-bottom: 20px; }

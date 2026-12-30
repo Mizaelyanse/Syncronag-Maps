@@ -22,20 +22,20 @@ const label = (m: Machine) => `${m.nome}${m.identificacao ? ` (${m.identificacao
 
 /** Abre uma ordem, só com o começo. Ao corrigir uma já fechada, mostra também o fim. O servidor dá o número, baixa o estoque e calcula o custo. */
 export type Kept = { /** Foi para o celular, ou ficou no cronograma. */ sent: boolean; numero: string; to: string; dia: string; /** Pasta do lugar, fora dos talhões. */ folder?: { name: string; fresh: boolean } };
-export function OrderForm({ data, setup, field, edit, day, spots, folders, painting, linked, onRegister, onStock, onSaved, onCancel }: { /** Dia tocado no cronograma. */ day?: string; /** Nomes de silos e tonéis, para sugerir o lugar. */ spots: string[]; /** Pastas de lugares que já existem. */ folders: Folder[]; data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
+export function OrderForm({ lista = false, data, setup, field, edit, day, spots, folders, painting, linked, onRegister, onStock, onSaved, onCancel }: { /** Da Lista de serviços: por dia, sem data nem hora, e dá para deixar para quem puder. */ lista?: boolean; /** Dia tocado no cronograma. */ day?: string; /** Nomes de silos e tonéis, para sugerir o lugar. */ spots: string[]; /** Pastas de lugares que já existem. */ folders: Folder[]; data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
   const [id] = useState(() => edit?.id ?? crypto.randomUUID());
   const [paintId] = useState(() => crypto.randomUUID());
   const haOf = (c: string) => { const f = data.fields.find((x) => x.id === c); return f ? typed(+hectares(f.geometry).toFixed(1)) : ''; };
   const [v, setV] = useState(() => {
     const campo = edit?.campo ?? field ?? '';
     return {
-      campo, tipo: edit?.tipo ?? '', data: edit?.data ?? day ?? '', inicio: edit?.inicio.slice(0, 5) ?? '', fim: edit?.fim.slice(0, 5) ?? '', area: edit ? typed(edit.area) : haOf(campo),
+      campo, tipo: edit?.tipo ?? '', data: edit?.data ?? day ?? (lista ? today() : ''), inicio: edit?.inicio.slice(0, 5) ?? '', fim: edit?.fim.slice(0, 5) ?? '', area: edit ? typed(edit.area) : haOf(campo),
       funcionario: edit?.funcionario ?? '', maquina: edit?.maquina ?? '', implemento: edit?.implemento ?? '', h1: typed(edit?.hor_inicial), h2: edit?.aberta ? '' : typed(edit?.hor_final), final: edit?.data_final ?? '', horas: typed(edit?.horas),
       observacao: edit?.observacao ?? '', local: edit?.local ?? '',
     };
   });
   /** Braçal: sem máquina, com quantas pessoas precisar. */
-  const [hand, setHand] = useState(!!edit?.bracal), [level, setLevel] = useState<Level | null>(edit ? edit.prioridade ?? null : 2), [team, setTeam] = useState<string[]>(() => (edit ? [edit.funcionario, ...(edit.equipe ?? []).map((x) => x.id)] : []));
+  const [hand, setHand] = useState(edit ? !!edit.bracal : lista), [level, setLevel] = useState<Level | null>(edit ? edit.prioridade ?? null : 2), [team, setTeam] = useState<string[]>(() => (edit ? [edit.funcionario, ...(edit.equipe ?? []).map((x) => x.id)].filter((x): x is string => !!x) : []));
   const outside = hand && v.campo === LOCAL;
   const [lines, setLines] = useState<Line[]>(() => edit?.ordens_produtos.map((p) => ({ item: p.item, total: typed(p.quantidade) })) ?? []);
   const [tried, setTried] = useState(false);
@@ -69,7 +69,7 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
   const newIds = useRef(new Map<string, string>()), newId = (k: string) => { const m = newIds.current; if (!m.has(k)) m.set(k, crypto.randomUUID()); return m.get(k)!; };
   /** Quem vai fazer. No mecanizado é um só. */
   const crew = (hand ? team : v.funcionario ? [v.funcionario] : []).map((key) => { const fresh = others.find((o) => `novo:${o.id}` === key), w = workers.find((x) => x.id === key); return { key, fresh, nome: fresh?.nome ?? w?.nome ?? '', operator: fresh ?? operatorOf(w) }; });
-  const goesTo = crew.length ? firsts(crew.map((c) => c.nome)) : undefined, blocked = crew.find((c) => !c.operator);
+  const goesTo = crew.length ? firsts(crew.map((c) => c.nome)) : lista ? 'quem puder' : undefined, blocked = crew.find((c) => !c.operator);
   const [paint, setPaint] = useState<{ largura: string | null; cultura: string | null; recado: string }>({ recado: linked?.recado ?? '', largura: linked ? typed(linked.largura) : null, cultura: linked?.cultura ?? null });
   const width = tool?.largura ?? machine?.largura ?? null, largura = hand ? '3' : paint.largura ?? typed(width ?? (kind ? kindOf(kind).width : null)), cultura = paint.cultura ?? (v.campo ? plantingAt(data, v.campo, data.seasonId).cropId : '') ?? '';
 
@@ -89,18 +89,18 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
       if (kind === 'plantio' && !cultura) return 'Escolha a cultura que vai ser plantada.';
     }
     if (!hand && !(area > 0)) return 'Confira a área trabalhada.';
-    if (!crew.length) return hand ? 'Escolha pelo menos uma pessoa.' : 'Escolha o funcionário que fez o serviço.';
+    if (!crew.length && !lista) return hand ? 'Escolha pelo menos uma pessoa.' : 'Escolha o funcionário que fez o serviço.';
     if (engine && stage === 'aberta' && h1 !== null && !(h1 >= 0)) return 'Confira o horímetro inicial.';
     if (engine && stage !== 'aberta') {
       if ((h1 === null) !== (h2 === null)) return 'Preencha o horímetro inicial e o final, ou deixe os dois vazios.';
       if (h1 !== null && !(h1 >= 0 && h2! >= h1)) return 'O horímetro final não pode ser menor que o inicial.';
       if (fuel.wrong) return fuel.wrong;
     }
-    if (stage === 'fechada' && !(engine && h1 !== null) && !((parseNum(v.horas) ?? -1) >= 0)) return 'Informe quantas horas foram trabalhadas.';
-    if (spray && !lines.length) return 'Informe pelo menos um produto aplicado.';
+    if (stage === 'fechada' && !lista && !(engine && h1 !== null) && !((parseNum(v.horas) ?? -1) >= 0)) return 'Informe quantas horas foram trabalhadas.';
+    if (spray && !lista && !lines.length) return 'Informe pelo menos um produto aplicado.';
     if (lines.some((l) => !l.item || !((parseNum(l.total) ?? 0) > 0))) return 'Escolha cada produto e a quantidade usada.';
     if (new Set(lines.map((l) => l.item)).size < lines.length) return 'O mesmo produto está em duas linhas. Junte em uma só.';
-    if (v.tipo === 'Outro serviço' && !v.observacao.trim()) return 'Na observação, diga qual foi o serviço.';
+    if (v.tipo === 'Outro serviço' && !v.observacao.trim()) return lista ? 'Escreva qual é o serviço.' : 'Na observação, diga qual foi o serviço.';
     return '';
   }
   /** A pasta que já existe com este nome, ou uma nova. */
@@ -109,7 +109,7 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
   const flagged = stage === 'aberta' ? [] : fuel.flagged;
   const [asking, setAsking] = useState(false);
   /** Veio do cronograma ou já estava guardada: o botão principal guarda. */
-  const planning = program && !linked && (!!day || (!!edit && isDraft(edit)));
+  const planning = !lista && program && !linked && (!!day || (!!edit && isDraft(edit)));
   function send(sending: boolean) {
     setTried(true);
     if (wrong) return;
@@ -120,8 +120,8 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
       for (const c of crew) if (c.fresh) check((await cloud!.from('ordens_funcionarios').upsert({ id: newId(c.key), nome: c.fresh.nome, cargo: 'Operador', usuario: c.fresh.id }, { ignoreDuplicates: true })).error);
       const wide = parseNum(largura), again = begun && linked && wide !== null && wide !== linked.largura && kind !== 'outro' ? await remeasure(linked, wide) : null;
       const ids = crew.map((c) => (c.fresh ? newId(c.key) : c.key));
-      const { data: numero, error } = await cloud!.rpc(program ? 'ordem_programar' : 'ordem_salvar', { p_id: id, p_editar: !!edit, ...(program && { p_servico: { id: paintId, tipo: kind, largura: parseNum(largura), operador: crew[0].operator!.id, equipe: hand ? crew.map((c) => c.operator!.id) : [], recado: paint.recado.trim() || null, cultura: kind === 'plantio' ? cultura : null, ...(again !== null && { feito: again }) }, p_enviar: sending }), p: {
-        campo: v.campo, safra: data.seasonId, tipo: v.tipo, data: v.data, ...(stage === 'antiga' ? { inicio: v.inicio, fim: v.fim } : { etapa: stage }), ...(stage === 'fechada' && { data_final: v.final, horas: parseNum(v.horas) }), area: hand ? null : area, funcionario: ids[0], equipe: ids.slice(1), bracal: hand || null, prioridade: level, local: place?.name ?? null, maquina: (!hand && v.maquina) || null, implemento: (!hand && v.implemento) || null,
+      const { data: numero, error } = await cloud!.rpc(program ? 'ordem_programar' : 'ordem_salvar', { p_id: id, p_editar: !!edit, ...(program && { p_servico: { id: paintId, tipo: kind, largura: parseNum(largura), operador: crew[0]?.operator!.id ?? null, equipe: hand ? crew.map((c) => c.operator!.id) : [], recado: paint.recado.trim() || null, cultura: kind === 'plantio' ? cultura : null, ...(again !== null && { feito: again }) }, p_enviar: sending }), p: {
+        campo: v.campo, safra: data.seasonId, tipo: v.tipo, data: v.data, ...(stage === 'antiga' ? { inicio: v.inicio, fim: v.fim } : { etapa: stage }), ...(stage === 'fechada' && { data_final: v.final, horas: parseNum(v.horas) }), area: hand ? null : area, ...(lista && { por_dia: true }), funcionario: ids[0] ?? null, equipe: ids.slice(1), bracal: hand || null, prioridade: level, local: place?.name ?? null, maquina: (!hand && v.maquina) || null, implemento: (!hand && v.implemento) || null,
         hor_inicial: engine ? h1 : null, hor_final: engine && stage !== 'aberta' ? h2 : null, ...fuel.send,
         observacao: v.observacao.trim(), produtos: lines.map((l) => ({ item: l.item, quantidade: parseNum(l.total) })),
       } });
@@ -144,7 +144,7 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
         {hand && stage === 'aberta' && <button type="button" className="os-link" onClick={() => set({ campo: outside ? '' : LOCAL })}>{outside ? 'É em um talhão' : 'Outro lugar, fora dos talhões'}</button>}
         {hand ? <div className="os-wide"><span className="os-label">Serviço</span><div className="os-hand">{[...HAND, ...(v.tipo && !HAND.includes(v.tipo) ? [v.tipo] : [])].map((x) => <button type="button" key={x} aria-pressed={v.tipo === x} onClick={() => set({ tipo: x })}>{x}</button>)}</div></div> : <div className="os-wide"><span className="os-label">Serviço</span><div className="sv-kinds os-kinds">{SERVICES.map((g) => <button type="button" key={g.kind} aria-pressed={group === g} disabled={begun && group !== g} onClick={() => { if (group !== g) set({ tipo: g.list[0] }); }}><KindArt kind={g.kind} color={g.kind === 'outro' ? '#6b7280' : kindOf(g.kind).color} /><b>{g.name}</b></button>)}</div></div>}
         {!hand && group && group.list.length > 1 && <label>Qual, exatamente<select {...text('tipo')}>{group.list.map((x) => <option key={x}>{x}</option>)}</select></label>}
-        <label>{stage === 'antiga' ? 'Data' : 'Data de início'}<input type="date" max={stage === 'aberta' ? ahead(60) : today()} {...text('data')} /></label>
+        {!(lista && stage === 'aberta') && <label>{stage === 'antiga' ? 'Data' : 'Data de início'}<input type="date" max={stage === 'aberta' ? ahead(60) : today()} {...text('data')} /></label>}
         {stage === 'fechada' && <label>Data final<input type="date" min={v.data} max={today()} {...text('final')} /></label>}
         {!hand && <label>Área trabalhada (ha)<input inputMode="decimal" maxLength={10} {...text('area')} /></label>}
         {stage === 'aberta' && <div className="os-wide"><span className="os-label">Prioridade</span><LevelPick value={level} onChange={setLevel} /></div>}
@@ -155,17 +155,18 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
         </>}
       </fieldset>
       <fieldset><legend>{stage === 'aberta' ? 'Quem vai fazer e com o quê' : 'Quem fez e com o quê'}</legend>
-        {hand ? <div className="os-wide"><span className="os-label">Escolha uma ou mais pessoas. A ordem vai para todas.</span><div className="os-team">
+        {hand ? <div className="os-wide"><span className="os-label">{lista ? 'Escolha uma ou mais pessoas, ou deixe para quem puder.' : 'Escolha uma ou mais pessoas. A ordem vai para todas.'}</span><div className="os-team">
+          {lista && <label className="check"><input type="checkbox" checked={!team.length} onChange={() => setTeam([])} />Quem puder</label>}
           {[...workers.map((w) => ({ key: w.id, nome: w.nome, off: program && !!list && !operatorOf(w) })), ...others.map((o) => ({ key: `novo:${o.id}`, nome: o.nome, off: false }))].map((x) => <label key={x.key} className="check"><input type="checkbox" checked={team.includes(x.key)} disabled={x.off && !team.includes(x.key)} onChange={(e) => setTeam(e.target.checked ? [...team, x.key] : team.filter((k) => k !== x.key))} />{x.nome}{x.off && ' (sem acesso de operador)'}</label>)}
-          {program && !list && <p className="solo-soft">Carregando.</p>}</div></div> : <label>{program ? 'Operador' : 'Funcionário'}<select {...text('funcionario')}><option value="" disabled>{program && !list ? 'Carregando' : program ? 'Escolha o operador' : 'Escolha o funcionário'}</option>
+          {program && !list && <p className="solo-soft">Carregando.</p>}</div></div> : <label>{program ? 'Operador' : 'Funcionário'}<select {...text('funcionario')}><option value="" disabled={!lista}>{program && !list ? 'Carregando' : lista ? 'Quem puder' : program ? 'Escolha o operador' : 'Escolha o funcionário'}</option>
           {workers.map((w) => { const off = program && !!list && !operatorOf(w); return <option key={w.id} value={w.id} disabled={off}>{w.nome}{off && ' (sem acesso de operador)'}</option>; })}
           {others.map((o) => <option key={o.id} value={`novo:${o.id}`}>{o.nome}</option>)}</select></label>}
         {!hand && <>
         <label>Máquina<select value={v.maquina} onChange={(e) => { const m = machines.find((x) => x.id === e.target.value); set({ maquina: e.target.value, h1: typed(m?.horimetro), h2: '' }); }}><option value="">Nenhuma</option>{machines.map((m) => <option key={m.id} value={m.id}>{label(m)}</option>)}</select></label>
         <label>Implemento<select {...text('implemento')}><option value="">Nenhum</option>{tools.map((m) => <option key={m.id} value={m.id}>{label(m)}</option>)}</select></label>
         </>}
-        {stage === 'aberta' && engine && <label>Horímetro inicial<input inputMode="decimal" maxLength={10} {...text('h1')} /></label>}
-        {stage === 'fechada' && !(engine && h1 !== null) && <label>Horas trabalhadas<input inputMode="decimal" maxLength={8} {...text('horas')} /></label>}
+        {stage === 'aberta' && engine && !lista && <label>Horímetro inicial<input inputMode="decimal" maxLength={10} {...text('h1')} /></label>}
+        {stage === 'fechada' && !lista && !(engine && h1 !== null) && <label>Horas trabalhadas<input inputMode="decimal" maxLength={8} {...text('horas')} /></label>}
         <button type="button" className="os-link" onClick={onRegister}>Não achou? Cadastrar</button>
       </fieldset>
       {engine && stage !== 'aberta' && <fieldset><legend>Horímetro e diesel</legend>
@@ -176,6 +177,7 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
         {fuel.fields}
       </fieldset>}
       {showProducts ? <fieldset className="os-products"><legend>{stage === 'aberta' ? 'Produtos' : 'Produtos usados'}</legend>
+        {lista && spray && !lines.length && stage === 'aberta' && <p className="solo-soft">Se não souber a quantidade agora, o operador informa ao terminar.</p>}
         {!products.length ? <div className="pair"><Icon name="lock" /><div><p>{spray ? 'Este serviço depende do Estoque.' : 'O Estoque ainda está vazio.'} Cadastre primeiro os produtos que a fazenda tem, para a ordem descontar a quantidade certa.</p><button type="button" onClick={onStock}>Abrir o Estoque</button></div></div> : <>
           {lines.map((l, i) => { const item = products.find((p) => p.id === l.item), total = parseNum(l.total), have = item ? stock(item.id) : 0; return (
             <div className="os-product" key={i}>
@@ -188,20 +190,20 @@ export function OrderForm({ data, setup, field, edit, day, spots, folders, paint
           <div className="row"><button type="button" onClick={() => setLines([...lines, { item: '', total: '' }])}>{lines.length ? 'Outro produto' : 'Adicionar produto'}</button><button type="button" className="os-link" onClick={onStock}>Abrir o Estoque</button></div>
         </>}
       </fieldset> : v.tipo && <button type="button" className="os-link" onClick={() => setLines([{ item: '', total: '' }])}>Usou algum produto do estoque?</button>}
-      <label>{v.tipo === 'Outro serviço' ? 'Qual é o serviço' : program ? 'Observação da ordem (opcional, o operador não vê)' : 'Observação (opcional)'}<textarea rows={2} maxLength={1000} {...text('observacao')} /></label>
+      <label>{v.tipo === 'Outro serviço' ? (lista ? 'O que precisa ser feito' : 'Qual é o serviço') : program ? 'Observação da ordem (opcional, o operador não vê)' : 'Observação (opcional)'}<textarea rows={2} maxLength={1000} {...text('observacao')} /></label>
       {linked && !program && stage === 'aberta' && <p className="os-note">{goesTo ?? 'O operador'} já começou este serviço. A correção vale para a ordem, e o que ele está fazendo não muda.</p>}
       {begun && <p className="os-note">Este serviço já começou, com {pct(linked!.feito)} feito. Dá para trocar o operador, a largura, o dia e o recado. A pintura continua. O talhão e o tipo de serviço não mudam.</p>}
       {program && <fieldset className="os-paint on"><legend>No celular do operador</legend>
         <label className="os-wide">Recado para {goesTo ?? 'o operador'} ler antes de iniciar (opcional)<textarea id="recado" rows={3} maxLength={300} value={paint.recado} placeholder="Passe a trincha no meio, como combinamos hoje cedo." onChange={(e) => setPaint({ ...paint, recado: e.target.value })} /></label>
         {!hand && kind !== 'outro' && <label>Largura de trabalho (m)<input inputMode="decimal" maxLength={5} value={largura} onChange={(e) => setPaint({ ...paint, largura: e.target.value })} /></label>}
         {kind === 'plantio' && <label>Cultura<select value={cultura} onChange={(e) => setPaint({ ...paint, cultura: e.target.value })}><option value="" disabled>Escolha a cultura</option>{data.crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
-        <p className="os-wide"><b>Enviar agora</b> manda na hora para {goesTo ?? 'quem você escolher'}. <b>Guardar no cronograma</b> deixa pronta para você enviar tudo de uma vez depois. {hand ? 'No celular, a pessoa vê no cronograma e, no fim, pede para finalizar. Quem fecha é você.' : kind === 'outro' ? 'Este tipo não tem porcentagem: o mapa mostra por onde ele passou.' : width === null ? 'Com a largura no cadastro do implemento ou da máquina, ela já vem preenchida.' : ''}</p>
+        {!lista && <p className="os-wide"><b>Enviar agora</b> manda na hora para {goesTo ?? 'quem você escolher'}. <b>Guardar no cronograma</b> deixa pronta para você enviar tudo de uma vez depois. {hand ? 'No celular, a pessoa vê no cronograma e, no fim, pede para finalizar. Quem fecha é você.' : kind === 'outro' ? 'Este tipo não tem porcentagem: o mapa mostra por onde ele passou.' : width === null ? 'Com a largura no cadastro do implemento ou da máquina, ela já vem preenchida.' : ''}</p>}
         {list && !list.length && <p className="warn os-wide">Nenhum operador cadastrado. O administrador cadastra em Usuários da empresa.</p>}
       </fieldset>}
       <Flags list={flagged} />
       {tried && wrong && <p className="warn" role="alert">{wrong}</p>}
       {error && <p className="warn" role="alert">{error}</p>}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : planning ? 'Guardar no cronograma' : begun ? 'Salvar correção' : program || (painting && !edit) ? `Enviar agora para ${goesTo ?? 'o operador'}` : edit ? 'Salvar correção' : 'Registrar ordem'}</button>{(program || (painting && !edit)) && !linked && <button type="button" disabled={busy} onClick={() => send(planning)}>{planning ? 'Enviar agora' : 'Guardar no cronograma'}</button>}<button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>{edit && <span className="solo-soft">Lançada para {br(edit.data)}</span>}</div>
+      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : planning ? 'Guardar no cronograma' : begun || (lista && edit) ? 'Salvar correção' : lista ? 'Colocar na lista' : program || (painting && !edit) ? `Enviar agora para ${goesTo ?? 'o operador'}` : edit ? 'Salvar correção' : 'Registrar ordem'}</button>{!lista && (program || (painting && !edit)) && !linked && <button type="button" disabled={busy} onClick={() => send(planning)}>{planning ? 'Enviar agora' : 'Guardar no cronograma'}</button>}<button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>{edit && !lista && <span className="solo-soft">Lançada para {br(edit.data)}</span>}</div>
       {asking && <Confirm title="Gravar mesmo assim?" text={`Esta ordem ficará sinalizada na auditoria, com o seu nome e a hora. ${flagged.join(' ')} Se foi engano, volte e corrija.`} ok="Gravar e sinalizar" onYes={() => save(!planning)} onClose={() => setAsking(false)} />}
     </form>
   );

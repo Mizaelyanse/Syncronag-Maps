@@ -22,7 +22,7 @@ begin
   if coalesce(new.bracal, false) then
     if new.feito >= 100 then new.terminou_em := coalesce(case when old.feito >= 100 then old.terminou_em end, now()); new.terminou_por := new.pediu;
     else new.terminou_em := null; new.terminou_por := null; end if;
-    if new.status = 'andando' then new.comecou_em := coalesce(old.comecou_em, now()); end if;
+    if new.status = 'andando' then new.comecou_em := coalesce(new.comecou_em, now()); end if;
   elsif new.status = 'andando' and old.status <> 'andando' then
     -- voltou a trabalhar. Um envio atrasado do celular, logo depois do Terminei, não conta como volta
     if old.terminou_em < now() - interval '2 minutes' then new.terminou_em := null; new.terminou_por := null; end if;
