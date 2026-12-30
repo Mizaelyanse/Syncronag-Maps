@@ -331,7 +331,8 @@ function android({ ref, session, user }) {
     await p.locator('dialog[open] button', { hasText: 'Trator verde' }).click();
     await p.waitForSelector('.op-going');
     await walk(3500);
-    await sleep(1500);
+    // o envio sai a cada 10 segundos
+    for (let i = 0; i < 30 && !(db.total > size + 20); i++) await sleep(500);
     check('voltou: continua a mesma folha, sem perder um metro', db.total > size + 20 && Object.keys(db.sheets).length === sheets, `${size} para ${db.total} m, ${Object.keys(db.sheets).length} folhas`);
     check('trocou de trator e encerrou a ocorrência', db.calls.some((c) => c.at === 'servico_trocar_maquina' && c.p_maquina === 'm2') && db.calls.some((c) => c.at === 'ocorrencia_fechar' && c.p_id === a.p_id && /Trator verde/.test(c.p_nota)) && !(await p.locator('.oc-bar').count()), JSON.stringify(db.calls.map((c) => c.at)));
     await p.locator('.op-bad').click();
