@@ -35,6 +35,9 @@ import { mergeRoute } from '../src/mergeRoute';
 import { addPath, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from '../src/route';
 import { advice, lime, readings, status } from '../src/solo/interpret';
 import { complete, describe, parseReport, problems, type Piece } from '../src/solo/parse';
+import { backTo, flip, isStep, joinSteps, stepOf, undoStep } from '../src/steps';
+import { readWidth, sameWidth, widthOf, withRoute, withWidth } from '../src/width';
+import { alive, continueWith, mainFarm, oldOne, plantedIn, sameNumber, setArchived } from '../src/archive';
 import type { Data } from '../src/types';
 
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
@@ -614,4 +617,58 @@ test('giro: metade em cada área, e os pontinhos saem de uma e chegam na outra',
 
 test('locais: todo tipo tem o desenho em linha', () => {
   assert.deepEqual(PLACE_TYPES.filter((t) => !PLACE_LINES[t.id]).map((t) => t.id), []);
+});
+
+const quad = (x: number, y = 0): any => ({ type: 'Polygon', coordinates: [[[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1], [x, y]]] });
+const small = (): Data => ({ version: 1, farmId: 'principal', seasonId: 's2', farms: [{ id: 'principal', name: 'Fazenda A' }, { id: 'g', name: 'Fazenda B' }], seasons: [{ id: 's1', name: 'Safra 1' }, { id: 's2', name: 'Safra 2' }], crops: [{ id: 'cafe', name: 'Café', color: '#111111', unit: 'sc/ha' }, { id: 'milho', name: 'Milho', color: '#222222', unit: 'sc/ha' }], places: [], fields: [{ id: 'a', farmId: 'principal', number: 'CA20', name: '', soil: '', geometry: quad(0) }, { id: 'b', farmId: 'principal', number: '8', name: '', soil: '', geometry: quad(2) }], plantings: { 'a|s1': { cropId: 'cafe', harvest: '2026-05-01' }, 'b|s2': { cropId: 'cafe' } } });
+
+test('desfazer: diz o que voltou, e o refazer devolve', () => {
+  const a = small(), b = patched(a, 'b', { cropId: 'milho' }), s = stepOf(a, b)!, back = undoStep(b, s)!;
+  assert.equal(s.name, 'Cultura do talhão 8');
+  assert.equal(back.plantings['b|s2'].cropId, 'cafe');
+  assert.equal(backTo(back, s), 'Voltou para Café.');
+  assert.equal(undoStep(back, flip(s))!.plantings['b|s2'].cropId, 'milho');
+  assert.equal(stepOf(a, { ...a, farmId: 'g' }), null);
+  assert.ok(isStep(JSON.parse(JSON.stringify(s))) && !isStep({ name: 'x' }));
+});
+test('desfazer: o que outra pessoa mudou depois não é apagado', () => {
+  const a = small(), b = patched(a, 'b', { cropId: 'milho' }), s = JSON.parse(JSON.stringify(stepOf(a, b)!)), other = patched(b, 'b', { variety: 'Outra' });
+  assert.equal(undoStep(other, s), null);
+  const elsewhere = patched(b, 'a', { notes: 'de outro aparelho' }), back = undoStep(elsewhere, s)!;
+  assert.equal(back.plantings['b|s2'].cropId, 'cafe');
+  assert.ok(Object.values(back.plantings).some((p) => p.notes === 'de outro aparelho'));
+});
+test('desfazer: digitação seguida é uma ação só, e a ordem das safras volta', () => {
+  const a = small(), name = (d: Data, n: string): Data => ({ ...d, fields: d.fields.map((f) => (f.id === 'b' ? { ...f, name: n } : f)) }), b = name(a, 'B'), c = name(b, 'Baixada'), s = joinSteps(stepOf(a, b)!, stepOf(b, c)!);
+  assert.equal(undoStep(c, s)!.fields.find((f) => f.id === 'b')!.name, '');
+  const less = withoutSeason(a, 's1'), gone = stepOf(a, less)!;
+  assert.deepEqual(undoStep(less, gone)!.seasons.map((x) => x.id), ['s1', 's2']);
+});
+test('trajeto: a largura é da linha inteira, e continua com ela ao ligar ou cortar', () => {
+  const X = -47, line = (...p: number[][]) => p.map(([x, y]) => [X + x / 1e4, -20 + y / 1e4]), l1 = line([0, 0], [10, 0], [20, 0]), l2 = line([0, 5], [20, 5]);
+  let f: any = { id: 'f', name: 'F', route: [l1, l2] };
+  assert.deepEqual([widthOf(f, l1), widthOf(f, l2)], [4, 4]);
+  f = withWidth(f, l1, 6);
+  assert.deepEqual([widthOf(f, l1), widthOf(f, l2)], [6, 4]);
+  f = withRoute(f, addPath(f.route, line([10, 0], [10, 3])));
+  assert.deepEqual(f.route.map((l: any) => widthOf(f, l)), [6, 4, 4]);
+  f = withRoute(f, removeSegment(f.route, 0, 0));
+  assert.equal(widthOf(f, f.route[0]), 6);
+  f = sameWidth(f, 5);
+  assert.deepEqual(f.route.map((l: any) => widthOf(f, l)), [5, 5, 5]);
+  assert.deepEqual(['3,5', '4', '0', '', 'x', '99'].map(readWidth), [3.5, 4, null, null, null, null]);
+});
+test('talhão arquivado guarda tudo, e volta com o desenho novo quando é o mesmo', () => {
+  let d = setArchived(small(), 'a', true);
+  assert.ok(!alive(d.fields[0]) && d.plantings['a|s1'].harvest === '2026-05-01' && plantedIn(d, 'a') === 1 && plantedIn(d, 'b') === 0);
+  assert.equal(stepOf(small(), d)!.name, 'Talhão CA20, arquivar');
+  d = startHere({ ...d, fields: [...d.fields, { id: 'n', farmId: 'principal', number: 'ca 20', name: 'Alto', soil: '', geometry: quad(5) }] }, ['n'], 's2');
+  d = patched(d, 'n', { cropId: 'milho' });
+  assert.equal(oldOne(d, d.fields.find((f) => f.id === 'n')!)!.id, 'a');
+  d = continueWith(d, 'a', 'n');
+  const f = d.fields.find((x) => x.id === 'a')!;
+  assert.ok(alive(f) && f.geometry.coordinates[0][0][0] === 5 && f.number === 'CA20' && f.name === 'Alto' && !d.fields.some((x) => x.id === 'n'));
+  assert.ok(d.plantings['a|s1'].harvest === '2026-05-01' && d.plantings['a|s2'].cropId === 'milho' && isHere(d, 'a', 's2') && isHere(d, 'a', 's1') && !Object.keys(d.plantings).some((k) => k.startsWith('n|')));
+  assert.deepEqual([sameNumber('Talhão 05', '5'), sameNumber('CA20', 'CA2'), sameNumber('', '')], [true, false, false]);
+  assert.equal(mainFarm(d), 'principal');
 });

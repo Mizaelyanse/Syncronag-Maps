@@ -17,7 +17,7 @@ export function findPlaces(data: Data, text: string, onlyHere = false): Hit[] {
   const out: { hit: Hit; order: number }[] = [];
   for (const field of data.fields) {
     const farm = data.farms.find((f) => f.id === field.farmId), here = field.farmId === data.farmId, r = Math.min(rank(field.number), rank(field.name) + 0.5);
-    if (!farm || r > 3.5 || (onlyHere && !here) || !isHere(data, field.id, data.seasonId)) continue;
+    if (!farm || field.arquivado || r > 3.5 || (onlyHere && !here) || !isHere(data, field.id, data.seasonId)) continue;
     out.push({ hit: { kind: 'field', field, farm }, order: r + (here ? 0 : 5) });
   }
   if (!onlyHere) for (const farm of data.farms) { const r = Math.min(rank(farm.name), rank(bare(farm.name))); if (r <= 3) out.push({ hit: { kind: 'farm', farm }, order: r + 0.7 }); }

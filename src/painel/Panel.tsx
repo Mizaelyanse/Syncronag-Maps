@@ -57,7 +57,7 @@ export function Panel({ live, on, onWhole, data, fields, tanks, working, service
 export function LiveBar({ list, on, data, services, leave, onPick, onExit }: { /** No celular, quem não tem a folha do ao vivo precisa do botão de sair aqui. */ leave?: boolean; list: Service[]; on: string | null; data: Data; services: Services; onPick: (id: string | null) => void; onExit: () => void }) {
   useMinute(list.length > 0);
   return (
-    <div className={`live-bar${leave ? ' leave' : ''}`} role="toolbar" aria-label="Ao vivo">
+    <div className={`live-bar${leave ? ' with-exit' : ''}`} role="toolbar" aria-label="Ao vivo">
       <div>
         {list.length ? <button aria-pressed={!on} onClick={() => onPick(null)}><i className="beat" />{list.length > 1 ? `Todas (${list.length})` : 'Ao vivo'}</button> : <span>Nenhuma operação ao vivo no momento</span>}
         {list.length > 1 && list.map((s) => <button key={s.id} aria-pressed={on === s.id} onClick={() => onPick(s.id)}>{[data.fields.find((f) => f.id === s.campo)?.number, signalOf(s, services)].filter(Boolean).join(', ')}</button>)}

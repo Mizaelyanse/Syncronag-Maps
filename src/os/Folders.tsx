@@ -105,7 +105,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
       </Page>
     );
   }
-  const farms = data.farms.map((farm) => ({ farm, list: data.fields.filter((x) => x.farmId === farm.id).sort((a, b) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true })) })).filter((g) => g.list.length), lost = every.filter((o) => !known.has(o.campo) && !o.local);
+  const kept = data.fields.filter((x) => x.arquivado || data.farms.find((g) => g.id === x.farmId)?.arquivada).sort((a, b) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true })), farms = data.farms.map((farm) => ({ farm, list: data.fields.filter((x) => x.farmId === farm.id && !kept.includes(x)).sort((a, b) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true })) })).filter((g) => g.list.length), lost = every.filter((o) => !known.has(o.campo) && !o.local);
   const label = (n: number, waiting: number) => (n ? `${times(n)}${waiting ? `, ${waiting} em aberto` : ''}` : 'Vazia'), tally = (l: Order[]) => label(l.length, l.filter((o) => o.aberta).length);
   const folder = (id: string, name: string, l: Order[], more = false) => <button key={id} disabled={!l.length && !more} onClick={() => pick(id)}><BlueFolder /><b>{name}</b><small>{l.length ? tally(l) : more ? 'Abrir' : 'Vazia'}</small></button>;
   const words = plain(find).split(/\s+/).filter(Boolean), has = (t: string) => { const p = plain(t); return words.every((w) => p.includes(w)); }, found = words.length ? every.filter((o) => has([o.numero, o.tipo, full(o), teamOf(o).join(' '), o.maquina_nome, br(o.data), o.observacao].join(' '))) : [];
@@ -124,6 +124,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
       {found.length > 0 && <section className="os-found"><h3>{times(found.length)}</h3><ul>{found.slice(0, 40).map((o) => <li key={o.id}><button onClick={() => (o.aberta ? pick(known.has(o.campo) || o.local ? folderOf(o) : GONE) : setSeen(o))}><b>{o.tipo}, {full(o)}</b><span>OS {o.numero}, {br(o.data)}, {teamOf(o).join(', ')}{o.aberta && ', em aberto'}</span></button></li>)}</ul>{found.length > 40 && <p className="solo-soft">Mostrando 40. Escreva mais alguma coisa para achar.</p>}</section>}
       {farms.map(({ farm, list }) => { const l = list.filter((x) => fits(x.number)); return l.length > 0 && <section key={farm.id}>{farms.length > 1 && <h3>{farm.name}</h3>}<div className="blue-folders">{l.map((x) => folder(x.id, x.number, every.filter((o) => o.campo === x.id && !o.local), extra(x.id)))}</div></section>; })}
       {places.filter((x) => !words.length || has(x.name)).length > 0 && <section><h3>Outros lugares</h3><div className="blue-folders">{places.filter((x) => !words.length || has(x.name)).map((x) => <button key={x.id} onClick={() => pick(x.id)}><BlueFolder /><b>{x.name}</b><small>{label(x.n + x.open, x.open)}</small></button>)}</div></section>}
+      {kept.filter((x) => fits(x.number)).length > 0 && <section><h3>Arquivados</h3><div className="blue-folders">{kept.filter((x) => fits(x.number)).map((x) => folder(x.id, x.number, every.filter((o) => o.campo === x.id && !o.local), extra(x.id)))}</div></section>}
       {lost.length > 0 && !words.length && <section><div className="blue-folders">{folder(GONE, 'Talhões excluídos', lost)}</div></section>}
       {words.length > 0 && !found.length && !farms.some((g) => g.list.some((x) => fits(x.number))) && <p className="empty">Nada encontrado com “{find}”.</p>}
       {!farms.length && !lost.length && !places.length && <p className="empty">Nenhum talhão desenhado ainda.</p>}
@@ -194,7 +195,7 @@ function Editing({ data, user, season, edit, day, spots, folders, orders, servic
   /** Cadastro aberto por cima: o que já foi digitado na ordem continua lá. */
   const [aside, setAside] = useState<'cadastros' | 'estoque' | null>(null);
   const back = () => { setAside(null); load(); };
-  const here = useMemo(() => ({ ...data, fields: data.fields.filter((f) => f.id === edit?.campo || isHere(data, f.id, data.seasonId)) }), [data, edit]);
+  const here = useMemo(() => ({ ...data, fields: data.fields.filter((f) => f.id === edit?.campo || (!f.arquivado && isHere(data, f.id, data.seasonId))) }), [data, edit]);
   return (
     <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : 'Registro de OS'} back="Voltar" onBack={onCancel}>
       <p className="solo-soft">Fica na {/^safr/i.test(season) ? season : `safra ${season}`}.</p>

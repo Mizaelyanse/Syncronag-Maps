@@ -55,7 +55,7 @@ const ROLES = {
     const all = await names(big, '.side button:not(.side-name)');
     await tab(p, 'Mais');
     await p.locator('.more-page').waitFor();
-    const got = await names(p, '.more-page button'), lost = all.filter((x) => !got.includes(x) && !/^(Modo sol|Minha conta)$/.test(x));
+    const got = await names(p, '.more-page button'), lost = all.filter((x) => !got.includes(x) && !/^(Tela clara|Tela escura|Minha conta)$/.test(x));
     check(`${what}: nada do menu some no celular`, all.length > 6 && !lost.length, lost.join(', ') || `${all.length} no computador`);
     check(`${what}: cinco botões embaixo`, (await p.locator('.op-nav button').count()) === 5);
     await big.context().close();
@@ -86,7 +86,7 @@ const ROLES = {
       check('camadas: um toque muda o fundo, outro volta', white === 'branco' && (await ground()) === 'satelite', white);
       await p.click('.op-go');
       const tools = await text(p, '.sheet-over');
-      for (const x of ['Desenhar talhão', 'Desenhar trajeto', 'Apagar trajeto', 'Local ou área especial', 'Fazendas, safras', 'Importar arquivo', 'Desfazer', 'Refazer']) check(`ferramenta ${x}`, tools.includes(x));
+      for (const x of ['Desenhar talhão', 'Desenhar trajeto', 'Apagar trajeto', 'Especiais', 'Fazendas, safras', 'Importar arquivo', 'Desfazer', 'Refazer', 'Últimas 7']) check(`ferramenta ${x}`, tools.includes(x));
       await p.locator('.sheet-over button', { hasText: 'Desenhar talhão' }).click();
       check('desenhando o menu sai da frente', !(await p.locator('.op-nav').count()) && (await p.locator('.help button', { hasText: 'Salvar talhão' }).isVisible()));
       await p.locator('.help button', { hasText: 'Cancelar' }).click();

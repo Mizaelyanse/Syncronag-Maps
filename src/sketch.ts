@@ -5,6 +5,8 @@ export type SketchOptions = {
   /** Contorno fechado (talhão), linha aberta ou um ponto só, mostrado com o símbolo `icon`. */
   shape: 'polygon' | 'line' | 'point';
   icon?: string;
+  /** Contorno sem preencher: a divisa é só linha. */
+  hollow?: boolean;
   color: string;
   points: Position[];
   /** Clique no mapa acrescenta um ponto. */
@@ -28,9 +30,14 @@ export class Sketch {
   /** Hora do último toque: o navegador repete o toque como se fosse mouse, e isso não pode contar duas vezes. */
   private touched = 0;
   private off: (() => void)[] = [];
+  /** Como o desenho estava antes de cada mudança, e o que foi desfeito. */
+  private trail: Position[][] = [];
+  private ahead: Position[][] = [];
+  private last: Position[];
 
   constructor(private map: maplibregl.Map, private o: SketchOptions) {
     this.points = [...o.points];
+    this.last = [...o.points];
     const on = (type: any, fn: (e: maplibregl.MapMouseEvent) => void) => {
       map.on(type, fn);
       this.off.push(() => map.off(type, fn));
@@ -85,11 +92,19 @@ export class Sketch {
     this.changed();
   }
 
-  undo() {
-    if (!this.points.length) return;
+  undo() { this.back(this.trail, this.ahead); }
+  redo() { this.back(this.ahead, this.trail); }
+  get canUndo() { return this.trail.length > 0; }
+  get canRedo() { return this.ahead.length > 0; }
+  private back(from: Position[][], to: Position[][]) {
+    const p = from.pop();
+    if (!p) return;
     this.pick(-1);
-    this.points.pop();
-    this.changed();
+    to.push(this.last);
+    this.points = [...p];
+    this.last = [...p];
+    this.o.onChange([...p]);
+    this.draw();
   }
 
   stop() {
@@ -100,7 +115,13 @@ export class Sketch {
   }
 
   private source() { return this.map.getSource('sketch') as maplibregl.GeoJSONSource | undefined; }
-  private changed() { this.o.onChange([...this.points]); this.draw(); }
+  private changed() {
+    this.trail = [...this.trail.slice(-99), this.last];
+    this.ahead = [];
+    this.last = [...this.points];
+    this.o.onChange([...this.points]);
+    this.draw();
+  }
 
   private hit(list: Position[], p: maplibregl.Point, radius: number) {
     let best = -1, min = radius;
@@ -167,7 +188,7 @@ export class Sketch {
       this.source()?.setData({ type: 'FeatureCollection', features: f });
       return;
     }
-    if (shape === 'polygon' && n > 2) add('fill', { type: 'Polygon', coordinates: [[...pts, pts[0]]] });
+    if (shape === 'polygon' && !this.o.hollow && n > 2) add('fill', { type: 'Polygon', coordinates: [[...pts, pts[0]]] });
     if (n > 1) add('line', { type: 'LineString', coordinates: shape === 'polygon' && !append ? [...pts, pts[0]] : pts });
     if (append && this.cursor && n && this.dragging < 0) add('next', { type: 'LineString', coordinates: [pts[n - 1], this.cursor, ...(shape === 'polygon' && n > 1 ? [pts[0]] : [])] });
     for (const p of this.middles()) add('middle', { type: 'Point', coordinates: p });

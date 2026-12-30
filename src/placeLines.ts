@@ -1,5 +1,6 @@
 /** O desenho de cada local em linha, no mesmo traço dos ícones do menu: 24 por 24, sem cor própria. No mapa continua o alfinete colorido, que precisa aparecer por cima da foto. */
 export const PLACE_LINES: Record<string, string> = {
+  divisa: 'M8 4.500l3-1 M14 3.700l3 1.300 M19 7l1.500 3 M20.500 13l-1 3 M17 18.500l-3 1.500 M11 20.500l-3.500-.7 M5.200 17.500l-1.500-2.700 M3.700 11.500l.8-3.500',
   sede: 'M4 11l8-7 8 7 M6 9.500V20h12V9.500 M10 20v-6h4v6',
   bombeiro: 'M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2.500 1.500-4 2.500-5.500.3 1.500 1 2.300 2 2.800C10.500 8 11 5.500 12 3z',
   saude: 'M9.500 4h5v5.500H20v5h-5.500V20h-5v-5.500H4v-5h5.500z',

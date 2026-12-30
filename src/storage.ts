@@ -20,6 +20,9 @@ export const write = (key: string, v: unknown) => {
 };
 export const drop = (key: string) => { try { localStorage.removeItem(key); } catch { /* sem armazenamento */ } };
 
+/** As últimas ações, do Desfazer. */
+export const trailKey = (userId = 'visita') => `syncronag-maps:acoes:${userId}`;
+
 /** Sair da conta ou ser bloqueado não pode levar a pintura que o servidor ainda não confirmou: ela espera aqui até a mesma pessoa entrar de novo. */
 export const dropWork = (userId: string) => {
   const w = read(workingKey(userId));

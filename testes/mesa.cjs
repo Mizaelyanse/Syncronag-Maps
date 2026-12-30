@@ -146,6 +146,133 @@ const paint = (w, h, step, upTo) => {
       check('celular: tocou na linha, abre o mapa pintado', /Pintado, 68%/.test(await text(p, 'dialog[open] .fs-map')));
       await p.foto('celular-linha');
     },
+    desfazer: async () => {
+      const p = await open('editor'), pick = async (n) => { await p.locator('.list button', { hasText: n }).first().click(); };
+      await pick('CA20');
+      await p.locator('aside label', { hasText: 'Cultura' }).locator('select').selectOption('c2');
+      await p.locator('.tools button', { hasText: 'Desfazer' }).click();
+      check('desfazer diz o que voltou', /Desfeito: Cultura do talhão CA20\. Voltou para Café/.test(await text(p, '.toast')), await text(p, '.toast'));
+      await p.locator('.toast button', { hasText: 'Refazer' }).click();
+      check('refazer devolve', /Refeito: Cultura do talhão CA20/.test(await text(p, '.toast')));
+      await sleep(1700);
+      await p.reload();
+      await p.locator('.map-canvas canvas').first().waitFor();
+      check('depois de recarregar, continua podendo desfazer', await p.locator('.tools button', { hasText: 'Desfazer' }).isEnabled());
+      const b = await p.locator('.tools button', { hasText: 'Desfazer' }).boundingBox();
+      await p.mouse.move(b.x + 20, b.y + 10); await p.mouse.down(); await sleep(700); await p.mouse.up();
+      check('segurando, mostra as últimas', /1\. Cultura do talhão CA20/.test(await text(p, 'dialog[open]')));
+      await p.foto('desfazer');
+      await p.locator('.steps button').first().click();
+      await pick('CA20');
+      check('voltou para Café', (await p.locator('aside label', { hasText: 'Cultura' }).locator('select').inputValue()) === 'c1');
+      await p.click('.tools >> text=Desenhar');
+      const m = await p.locator('.map-canvas').boundingBox(), at = (x, y) => p.mouse.click(m.x + x, m.y + y);
+      for (const [x, y] of [[300, 90], [460, 90], [460, 190]]) { await at(x, y); await sleep(400); }
+      await p.foto('ponto');
+      await p.locator('.tools button', { hasText: 'Desfazer' }).click();
+      check('desenhando, desfaz o ponto', await p.locator('.help button', { hasText: 'Salvar polígono' }).isDisabled());
+      await p.locator('.tools button', { hasText: 'Refazer' }).click();
+      check('e refaz o ponto', await p.locator('.help button', { hasText: 'Salvar polígono' }).isEnabled());
+      await p.locator('.help button', { hasText: 'Cancelar' }).click();
+    },
+    arquivar: async () => {
+      const p = await open('editor');
+      await p.locator('.list button', { hasText: 'CA20' }).first().click();
+      await p.locator('aside button.danger', { hasText: /excluir/i }).click();
+      check('com histórico, a pergunta é arquivar', /Arquivar o talhão CA20/.test(await text(p, 'dialog[open]')) && /5 ordens de serviço/.test(await text(p, 'dialog[open]')), await text(p, 'dialog[open]'));
+      await p.foto('arquivar');
+      await p.locator('dialog[open] button', { hasText: /^Arquivar$/ }).click();
+      check('sai do mapa e entra em Arquivados', /Arquivados/.test(await text(p, 'aside')) && /em 3 talhões/.test(await text(p, 'aside')));
+      await p.locator('.kept-list button', { hasText: 'Abrir' }).click();
+      await p.locator('.fs-grid tbody tr').first().waitFor();
+      check('a pasta do arquivado continua com tudo', /Talhão CA20/.test(await text(p, '.fs-head')) && (await p.locator('.fs-grid tbody tr').count()) === 6);
+      await p.locator('dialog[open] header button').first().click();
+      await p.setInputFiles('input[type=file]', { name: 'x.geojson', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'CA20' }, geometry: box(0.0001, 0) }, { type: 'Feature', properties: { name: '2' }, geometry: box(0.0033, 0) }, { type: 'Feature', properties: { name: '9' }, geometry: box(0.0066, 0) }] })) });
+      await p.locator('.import-list').waitFor();
+      check('importar o que já existe pergunta antes', /2 talhões do arquivo já existem/.test(await text(p, 'dialog[open]')) && /Outro talhão do arquivo é novo/.test(await text(p, 'dialog[open]')), await text(p, 'dialog[open]'));
+      await p.foto('importar');
+      await p.locator('dialog[open] button.primary', { hasText: 'Importar' }).click();
+      check('atualizou o contorno sem dobrar', /1 talhão novo e 2 contornos atualizados/.test(await text(p, '.toast')) && /em 5 talhões/.test(await text(p, 'aside')), await text(p, '.toast'));
+      check('o arquivado voltou com o número dele', !/Arquivados/.test(await text(p, 'aside')));
+      await p.locator('.list button', { hasText: /^9/ }).first().click();
+      await p.locator('aside button.danger', { hasText: /excluir/i }).click();
+      check('sem histórico, pode excluir', /Excluir o talhão 9/.test(await text(p, 'dialog[open]')));
+      await p.locator('dialog[open] button', { hasText: 'Cancelar' }).click();
+      for (let i = 0; i < 40 && !p.db.items.some((x) => x.kind === 'fields' && x.data.number === '9'); i++) await sleep(250);
+      const sent = p.db.items.filter((i) => i.kind === 'fields');
+      check('o servidor recebeu o mesmo talhão, com o desenho novo', sent.filter((i) => i.data.number === 'CA20' && !i.deleted).length === 1 && sent.find((i) => i.id === 't1').data.geometry.coordinates[0][0][0] > X, JSON.stringify(sent.map((i) => [i.id, i.data.number, i.deleted])));
+    },
+    especiais: async () => {
+      const p = await open('editor');
+      await p.click('.tools >> text=Especiais');
+      const names = await p.locator('.picker li').allInnerTexts();
+      check('Especiais abre nas áreas, com a divisa primeiro', /Divisa da propriedade/.test(names[0]) && names.length === 6, names.join());
+      check('área especial fica à esquerda', /^Uma área especial/.test((await text(p, '.picker .switch')).trim()));
+      await p.foto('especiais');
+      await p.locator('.picker .switch button', { hasText: 'Um ponto' }).click();
+      check('ponto não oferece divisa', !/Divisa/.test(await text(p, '.picker ul')) && /Sede/.test(await text(p, '.picker ul')));
+      await p.locator('.picker .switch button').first().click();
+      await p.locator('.picker li button', { hasText: 'Divisa' }).click();
+      await p.setInputFiles('dialog[open] input[type=file]', { name: 'car.kml', mimeType: 'text/xml', buffer: Buffer.from(`<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${[['Reserva legal', box(0, 0)], ['Área do imóvel', box(-0.0008, -0.0008, 0.0082, 0.0074)]].map(([n, g]) => `<Placemark><name>${n}</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${g.coordinates[0].map((c) => c.join(',')).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}</Document></kml>`) });
+      await p.locator('.edge-pick').first().waitFor();
+      check('arquivo com mais de um contorno pergunta, com a maior primeiro', /Qual destas é a divisa/.test(await text(p, 'dialog[open]')) && /Área do imóvel\s*Parece esta/.test(await text(p, 'dialog[open]')), await text(p, 'dialog[open]'));
+      await p.locator('.edge-pick').first().click();
+      check('confere antes de salvar', /É esta a divisa/.test(await text(p, 'dialog[open]')) && (await p.locator('.edge-view').count()) === 1);
+      await p.foto('divisa-conferir');
+      await p.locator('dialog[open] button', { hasText: 'Salvar divisa' }).click();
+      await sleep(1500);
+      check('a divisa não vira talhão nem soma área', /34,7 ha em 4 talhões/.test(await text(p, 'aside')) && /Divisa da propriedade/.test(await text(p, '.spots')) && !/ha/.test(await text(p, '.spots')), await text(p, '.spots'));
+      await p.foto('divisa-mapa');
+      const m = await p.locator('.map-canvas').boundingBox();
+      await p.mouse.click(m.x + m.width * 0.42, m.y + m.height * 0.36);
+      await sleep(300);
+      check('o clique passa para o talhão', /Talhão CA20/.test(await text(p, 'aside h2')), await text(p, 'aside h2'));
+    },
+    largura: async () => {
+      const p = await open('editor');
+      await sleep(900);
+      const m = await p.locator('.map-canvas').boundingBox();
+      // a linha de cima corre logo acima dos talhões
+for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++) { await sleep(700); await p.click('.tools >> text=Enquadrar'); await sleep(1300); for (let y = 66; y < 130 && !(await p.locator('.road-form').count()); y += 8) { await p.mouse.click(m.x + m.width * 0.3, m.y + y); await sleep(420); } }
+      check('tocar na linha abre a largura', (await p.locator('.road-form').count()) === 1 && /a linha inteira/.test(await text(p, '.road-form')));
+      check('começa em 4 metros', (await p.locator('.road-width input').inputValue()) === '4');
+      await p.foto('largura');
+      await p.locator('.road-width input').fill('0');
+      check('largura impossível não salva', await p.locator('.road-form button.primary').isDisabled());
+      await p.locator('.road-width input').fill('6,5');
+      await p.locator('.road-form button.primary').click();
+      check('salvou só esta linha', /Largura desta linha: 6,5 m/.test(await text(p, '.toast')));
+      for (let i = 0; i < 40 && !p.db.calls.some((c) => JSON.stringify(c.body ?? '').includes('larguras')); i++) await sleep(250);
+      const f = p.db.items.find((i) => i.kind === 'farms' && i.id === 'f1') ?? {}, sent = p.db.calls.filter((c) => JSON.stringify(c.body ?? '').includes('larguras'));
+      check('o servidor recebeu a largura', sent.length > 0 && JSON.stringify(sent[0].body).includes('6.5'), JSON.stringify(f).slice(0, 200));
+    },
+    aovivo: async () => {
+      const live = (role) => ({ phone: true, extra: { route: (at, q, u) => (at === 'servicos' && !/contorno/.test(u.search) ? ['t1', 't4'].map((campo, k) => ({ ...services[k], id: uid(k + 40), campo, status: 'andando', feito: 40 + k * 20, fim_em: null, inicio_em: now, mudou_em: now, ordem: null })) : undefined) } });
+      for (const role of ['editor', 'adm']) {
+        const p = await open(role, live(role));
+        await p.evaluate(() => localStorage.setItem('syncronag-maps:modo-sol-campo', 'false'));
+        await p.reload();
+        await p.locator('.map-canvas canvas').first().waitFor(); await sleep(900);
+        if (role === 'editor') { check('televisão mostra quantas máquinas', /2/.test(await text(p, '.live-tv'))); await p.click('.live-tv'); } else await p.click('.op-go');
+        await p.locator('.live-bar').waitFor();
+        await p.foto(`aovivo-${role}`);
+        check(`${role}: barra do ao vivo com as duas máquinas`, /CA20/.test(await text(p, '.live-bar')) && /4/.test(await text(p, '.live-bar')));
+        await p.context().close();
+      }
+    },
+    clara: async () => {
+      const p = await open('editor'), lum = (q) => p.evaluate((q) => { const c = getComputedStyle(document.querySelector(q)).backgroundColor.match(/\d+/g).map(Number); return (c[0] + c[1] + c[2]) / 3; }, q);
+      check('escura: barras escuras', (await lum('header')) < 80 && (await lum('.tools')) < 80);
+      await menu(p, 'Tela clara');
+      await sleep(200);
+      check('clara: barra de cima, ferramentas e lado claros', (await lum('header')) > 200 && (await lum('.tools')) > 200 && (await lum('aside')) > 200, `${await lum('header')} ${await lum('.tools')}`);
+      await p.foto('clara');
+      await menu(p, 'Histórico de OS');
+      await p.locator('.blue-folders button', { hasText: 'CA20' }).click();
+      await p.locator('.fs-grid tbody tr').nth(2).click();
+      check('clara: planilha clara', (await lum('.fs-grid thead th')) > 200);
+      await p.foto('clara-pasta');
+    },
   };
   await Promise.all(Object.entries(tests).filter(([k]) => !SO || SO.split(',').includes(k)).map(([k, f]) => f().catch((e) => check(k, false, e.message.split('\n').slice(0, 4).join(' ')))));
   await browser.close();

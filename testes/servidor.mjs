@@ -338,6 +338,13 @@ async function main() {
     const plano = (t) => rpc('servico_programar', t, { p: { id: sv, campo: lote, safra: 's1', tipo: 'pulverizacao', largura: 24 } });
     check('serviço: operador e visitante não programam', (await plano(tec)).s >= 400 && (await plano(vis)).s >= 400);
     check('serviço: ADM programa', (await plano(adm)).s < 300);
+    // versão antiga manda apagar: com histórico, o servidor guarda arquivado; sem nada, apaga
+    const apaga = async (id) => { await req('/rest/v1/maps_items', { t: ed, method: 'POST', body: { empresa: A, kind: 'fields', id, data: {}, deleted: true }, prefer: 'resolution=merge-duplicates' }); await req(`/rest/v1/maps_items?kind=eq.fields&id=eq.${id}`, { t: ed, method: 'PATCH', body: { deleted: true, data: {} } }); return (await req(`/rest/v1/maps_items?select=deleted,data&kind=eq.fields&id=eq.${id}`, { t: ed })).j[0]; };
+    await req('/rest/v1/maps_items', { t: ed, method: 'POST', body: { empresa: A, kind: 'fields', id: 'zz-vazio', data: { id: 'zz-vazio', number: '98', geometry: geo } } });
+    const kept = await apaga(lote), sumiu = await apaga('zz-vazio');
+    check('talhão com serviço não some: vai para Arquivados', kept.deleted === false && !!kept.data.arquivado && kept.data.number === '99' && kept.data.geometry.type === 'Polygon', JSON.stringify(kept));
+    check('talhão sem nada pode ser apagado', sumiu.deleted === true);
+    await req(`/rest/v1/maps_items?kind=eq.fields&id=eq.${lote}`, { t: ed, method: 'PATCH', body: { data: { id: lote, number: '99', geometry: geo } } });
     const anda = (t, e) => rpc('servico_enviar', t, { p_id: sv, p_pintura: 'AQID', p_feito: 10, p_estado: e, p_lng: -55, p_lat: -12 });
     check('serviço: operador executa, visitante e outra empresa não', (await anda(tec, 'andando')).j === 'ok' && (await anda(vis, 'andando')).s >= 400 && (await anda(admB, 'andando')).s >= 400);
     const ve = async (t, x) => (await req(`/rest/v1/${x}?select=empresa`, { t })).j.length;

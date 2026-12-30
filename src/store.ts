@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Data, Farm, Path } from './types';
 import { canEdit, type User } from './session';
 import { CROPS, demoData } from './demo';
+import { backTo, flip, isStep, joinSteps, KEEP, stepOf, undoStep, type Step } from './steps';
 import { applyItems, hash, leftover, merge, normalize, pending, toItems, type Row } from './items';
 import { cloud, Conflict, pull, pullFarms, push, pushFarm } from './cloud';
-import { drop, GUEST, keyOf, read, write } from './storage';
+import { drop, GUEST, keyOf, read, trailKey, write } from './storage';
 
 export type SyncState = 'off' | 'busy' | 'ok' | 'offline' | 'error';
 /** `base` guarda a impressão digital de cada registro na última sincronização; `cursor`, a hora dela no servidor. */
@@ -63,8 +64,17 @@ export function useStore(user: User | null) {
   const [guest, setGuest] = useState(() => (user && !reader && !user.trocarSenha ? guestDrawings(user) : null));
   /** Mudanças que esta pessoa não chegou a enviar antes de deixar de editar: o servidor já não as aceita. */
   const [unsent, setUnsent] = useState<Data | null>(() => (reader && leftover(box.current) ? box.current.data : null));
-  const past = useRef<Data[]>([]);
-  const future = useRef<Data[]>([]);
+  /** As últimas ações desta pessoa neste aparelho. Ficam guardadas: recarregar a página não as perde. */
+  const trail = trailKey(user?.id);
+  const past = useRef<Step[]>(null as unknown as Step[]), future = useRef<Step[]>([]);
+  if (!past.current) {
+    const old = reader ? null : (read(trail) as { past?: unknown[]; future?: unknown[] } | null), list = (l?: unknown[]) => (Array.isArray(l) ? l.filter(isStep).slice(-KEEP) : []);
+    past.current = list(old?.past);
+    future.current = list(old?.future);
+  }
+  const [, turn] = useState(0);
+  // sem espaço no aparelho, vale só enquanto a página está aberta
+  const remember = () => { if (!write(trail, { past: past.current, future: future.current })) drop(trail); turn((n) => n + 1); };
   const last = useRef({ tag: '', at: 0 });
   const running = useRef<Promise<boolean> | null>(null);
   const timer = useRef(0);
@@ -92,29 +102,29 @@ export function useStore(user: User | null) {
   /** `tag` agrupa digitação contínua no mesmo campo em um único passo do desfazer. */
   const change = useCallback((fn: (d: Data) => Data, tag = '') => {
     if (reader) return;
-    const now = Date.now();
-    if (!tag || tag !== last.current.tag || now - last.current.at > 1500) {
-      past.current = [...past.current.slice(-99), box.current.data];
-    }
+    const now = Date.now(), before = box.current.data, after = upgrade(fn(before)), step = stepOf(before, after, now);
+    if (!step) return after === before ? undefined : show(after);
+    const same = !!tag && tag === last.current.tag && now - last.current.at <= 1500 && past.current.length > 0;
+    past.current = same ? [...past.current.slice(0, -1), joinSteps(past.current[past.current.length - 1], step)] : [...past.current, step].slice(-KEEP);
     last.current = { tag, at: now };
     future.current = [];
-    edit(upgrade(fn(box.current.data)));
+    edit(after);
+    remember();
   }, []);
 
   /** Trocar de fazenda ou safra é só deste aparelho: não entra no histórico nem sincroniza. */
   const view = useCallback((patch: Partial<Pick<Data, 'farmId' | 'seasonId'>>) => show({ ...box.current.data, ...patch }), []);
 
-  const step = (from: typeof past, to: typeof past) => {
-    const d = from.current.pop();
-    if (!d) return;
-    const { farmId, seasonId } = box.current.data;
-    to.current.push(box.current.data);
+  /** Volta uma ação e diz qual foi. O que outra pessoa mudou depois não é apagado. */
+  const step = (from: typeof past, to: typeof past, redo: boolean): string => {
+    const s = from.current[from.current.length - 1];
+    if (!s) return '';
+    from.current = from.current.slice(0, -1);
     last.current.tag = '';
-    edit({
-      ...d,
-      farmId: d.farms.some((f) => f.id === farmId) ? farmId : d.farmId,
-      seasonId: d.seasons.some((s) => s.id === seasonId) ? seasonId : d.seasonId,
-    });
+    const d = undoStep(box.current.data, s);
+    if (d) { to.current = [...to.current, flip(s)].slice(-KEEP); edit(d); }
+    remember();
+    return !d ? `${s.name}: não mudei. Outra pessoa, ou outro aparelho, mexeu nisso depois.` : redo ? `Refeito: ${s.name}.` : `Desfeito: ${s.name}. ${backTo(d, s)}`.trim();
   };
 
   async function run(u: User, tries = 0): Promise<boolean> {
@@ -139,9 +149,6 @@ export function useStore(user: User | null) {
       for (const r of main) if (r.kind === 'farms') r.deleted ? delete farms[r.id] : (farms[r.id] = { route: (r.data as Farm).route ?? [], at: r.updated_at });
       // quem só consulta fica exatamente com o que está no servidor
       if (reader) for (const k of toItems(box.current.data).keys()) if (!m.base[k]) m.changes.set(k, null);
-      // o desfazer não pode reverter o que veio de outro aparelho
-      past.current = past.current.map((d) => applyItems(d, m.changes));
-      future.current = future.current.map((d) => applyItems(d, m.changes));
       box.current = { ...box.current, base: m.base, farms, cursor: newest(main, cursor), pluginCursor: newest(extra, box.current.pluginCursor) };
       show(m.changes.size ? normalize(applyItems(box.current.data, m.changes)) : box.current.data);
       // no primeiro acesso, abre uma fazenda que já tenha talhões
@@ -237,7 +244,7 @@ export function useStore(user: User | null) {
 
   return {
     data, saved, reader, unsent, forgetUnsent: () => setUnsent(null), change, view, sync, dirty, syncNow, guest, adoptGuest, skipGuest: () => setGuest(null),
-    undo: () => step(past, future), redo: () => step(future, past),
+    undo: () => step(past, future, false), redo: () => step(future, past, true), /** Da mais nova para a mais velha. */ steps: [...past.current].reverse(),
     canUndo: past.current.length > 0, canRedo: future.current.length > 0,
   };
 }

@@ -73,12 +73,12 @@ export function DeskNotice({ label, onOpen, onClose }: { label: string; onOpen: 
 }
 
 /** As ferramentas do mapa. */
-export function Tools({ tools, undo, redo, onClose, onDesk }: { tools: EditTool[]; undo?: () => void; redo?: () => void; onClose: () => void; onDesk: (label: string, run: () => void) => void }) {
+export function Tools({ tools, undo, redo, steps, onClose, onDesk }: { tools: EditTool[]; undo?: () => void; redo?: () => void; /** A lista das últimas ações. */ steps?: () => void; onClose: () => void; onDesk: (label: string, run: () => void) => void }) {
   return (
     <Over title="Editar mapa" onClose={onClose}>
       <ul className="sheet-lines">{tools.map((t) => <li key={t.label}><button disabled={t.disabled} onClick={() => { if (t.desk) return onDesk(t.label, () => { onClose(); t.run(); }); onClose(); t.run(); }}><span className="art"><Icon name={t.icon} /></span><span className="what"><b>{t.label}</b><span>{t.desk ? 'Melhor no computador' : t.text}</span></span></button></li>)}</ul>
       <p className="sheet-tip">Para mudar um talhão ou um local que já existe, toque nele no mapa.</p>
-      <div className="op-links undo"><button disabled={!undo} onClick={undo}><Icon name="undo" />Desfazer</button><button disabled={!redo} onClick={redo}><Icon name="redo" />Refazer</button></div>
+      <div className="op-links undo"><button disabled={!undo} onClick={undo}><Icon name="undo" />Desfazer</button><button disabled={!redo} onClick={redo}><Icon name="redo" />Refazer</button><button disabled={!steps} onClick={steps}><Icon name="list" />Últimas 7</button></div>
     </Over>
   );
 }
