@@ -1,6 +1,5 @@
 import { Brand } from './Brand';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { More } from './More';
 import { cloud } from './cloud';
 import { APK, isMobile, SITE, VERSION } from './native';
 import { Icon } from './Icon';
@@ -208,18 +207,29 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
   const hasEditor = profiles.some((p) => p.papel === 'EDITOR' && p.ativo);
   const run = (body: Record<string, unknown>) => act(() => access(body));
 
+  const manages = (p: Profile) => p.id !== me.id && (support || p.papel === 'TECNICO' || p.papel === 'EDITOR');
+  /** A ficha da pessoa, com os botões escritos. */
+  const [open, setOpen] = useState<string | null>(null), shown = profiles.find((p) => p.id === open);
+  const touch = (p: Profile) => !p.excluir_em && !gone(p) && (manages(p) || !support);
   function buttons(p: Profile) {
     if (p.excluir_em) return (support || p.papel !== 'ADM') && <button disabled={busy} onClick={() => run({ acao: 'restaurar_usuario', id: p.id })}>Desfazer exclusão</button>;
-    const manage = p.id !== me.id && (support || p.papel === 'TECNICO' || p.papel === 'EDITOR');
     if (gone(p)) return null;
-    const visit = p.funcao === 'VISITANTE';
-    return <>
-      {manage && <>
-        {!own && !visit && <RoleSelect short value={p.funcao} options={[...(support ? ROLES_SUPPORT : ROLES_COMPANY).filter((x) => x !== 'VISITANTE'), ...(p.funcao === 'TECNICO' ? ['TECNICO'] : [])]} full={full} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} />}
-        {locked.includes(p.id) && <button className="primary" disabled={busy} onClick={() => run({ acao: 'liberar_acesso', id: p.id })}>Liberar</button>}
-      </>}
-      <More of={p.nome} disabled={busy} items={[manage && { label: visit ? 'Outro número' : 'Nova senha', run: () => { reset(p); } }, manage && { label: p.ativo ? 'Bloquear' : 'Desbloquear', run: () => { run({ acao: 'ativar_usuario', id: p.id, ativo: !p.ativo }); } }, (!support || manage) && { label: manage ? 'Excluir' : asked.includes(p.id) ? 'Exclusão pedida' : 'Pedir exclusão', danger: true, disabled: !manage && asked.includes(p.id), run: () => setAsking(p) }]} />
-    </>;
+    return <>{manages(p) && locked.includes(p.id) && <button className="primary" disabled={busy} onClick={() => run({ acao: 'liberar_acesso', id: p.id })}>Liberar</button>}{touch(p) && <button disabled={busy} onClick={() => setOpen(p.id)}>Abrir</button>}</>;
+  }
+  function sheet(p: Profile) {
+    const manage = manages(p), visit = p.funcao === 'VISITANTE', go = (f: () => void) => { setOpen(null); f(); };
+    return (
+      <Modal title={p.nome} onClose={() => setOpen(null)}>
+        <p>{ROLE[p.funcao]}{visit ? `, acesso até ${until(p.vence_em!)}` : `, usuário ${p.login}`}{!p.ativo && ', bloqueado'}. {useOf(p)}.</p>
+        {manage && !own && !visit && <label className="person-role">Função<RoleSelect short value={p.funcao} options={[...(support ? ROLES_SUPPORT : ROLES_COMPANY).filter((x) => x !== 'VISITANTE'), ...(p.funcao === 'TECNICO' ? ['TECNICO'] : [])]} full={full} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} /></label>}
+        <div className="person-acts">
+          {manage && <button disabled={busy} onClick={() => go(() => reset(p))}><Icon name="key" /><span>{visit ? 'Outro número' : 'Nova senha'}<small>{visit ? 'O número antigo deixa de valer.' : 'Para quem esqueceu. A antiga deixa de valer.'}</small></span></button>}
+          {manage && <button disabled={busy} onClick={() => go(() => run({ acao: 'ativar_usuario', id: p.id, ativo: !p.ativo }))}><Icon name="lock" /><span>{p.ativo ? 'Bloquear' : 'Desbloquear'}<small>{p.ativo ? 'Sai do sistema agora. Dá para voltar atrás.' : 'Volta a entrar com a mesma senha.'}</small></span></button>}
+          {(!support || manage) && <button className="danger" disabled={busy || (!manage && asked.includes(p.id))} onClick={() => go(() => setAsking(p))}><Icon name="close" /><span>{manage ? 'Excluir' : asked.includes(p.id) ? 'Exclusão pedida' : 'Pedir exclusão'}<small>{manage ? 'O histórico do que a pessoa fez continua.' : 'O pedido vai para o suporte.'}</small></span></button>}
+        </div>
+        <div className="row"><button onClick={() => setOpen(null)}>Fechar</button></div>
+      </Modal>
+    );
   }
 
   const count = (f: string) => profiles.filter((p) => (p.funcao === f || (f === 'OPERADOR' && p.funcao === 'TECNICO')) && !p.excluir_em && !gone(p)).length;
@@ -250,6 +260,7 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
         );
       })}
       {error && <p className="warn" role="alert">{error}</p>}
+      {shown && sheet(shown)}
       {!support && <p className="hint">Outro administrador? Peça ao suporte.</p>}
       {ticket && <TicketDialog ticket={ticket} onAnother={() => { setTicket(null); setAdding(true); }} onClose={() => setTicket(null)} />}
       {asking && (support || asking.papel === 'EDITOR' || (asking.papel === 'TECNICO' && asking.id !== me.id)

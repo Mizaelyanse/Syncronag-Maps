@@ -128,7 +128,7 @@ dialog .row { flex-wrap: wrap; }
 dialog.side { inset: 0 auto 0 0; margin: 0; width: 300px; max-width: 86vw; height: 100dvh; max-height: none; padding: 0; border: 0; border-right: 1px solid var(--line); border-radius: 0; }
 .side > div { display: flex; flex-direction: column; min-height: 100%; }
 .side-head { display: flex; gap: 12px; align-items: center; padding: 18px 14px; background: var(--bar); }
-.side-head > div { flex: 1; display: grid; overflow-wrap: anywhere; }
+.side-head > :is(div, .side-name) { flex: 1; display: grid; overflow-wrap: anywhere; } .side-head .side-name { align-self: center; padding: 0; text-align: left; border: 0; }
 .side-head b { font-size: 17px; }
 .side-head span { color: var(--soft); }
 .side-head button { display: grid; padding: 6px; align-self: start; background: none; border-color: transparent; }
@@ -561,3 +561,5 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; backgrou
 .plugins p small { display: block; margin-top: 5px; color: var(--soft); font-size: 13px; line-height: 1.35; }
 
 .field-ready { list-style: none; margin: 4px 0 12px; padding: 0; } .field-ready li { display: flex; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); } .field-ready div { flex: 1; } .field-ready b { display: block; } .field-ready span { font-size: 14px; color: var(--soft); }
+
+.row-acts { display: inline-flex; flex-wrap: wrap; gap: 7px; } .person-role { display: block; margin: 12px 0; } .person-acts { display: grid; gap: 8px; margin-top: 12px; } .person-acts button { display: flex; align-items: center; gap: 12px; padding: 11px 13px; text-align: left; } .person-acts svg { flex: none; } .person-acts small { display: block; font-weight: 400; opacity: .8; }

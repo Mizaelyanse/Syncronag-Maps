@@ -102,6 +102,18 @@ export async function fetchSketch(s: Service): Promise<Sketch> {
   return sketch({ id: s.id, largura: s.largura, contorno: s.contorno ?? (a!.data as { contorno: Polygon }).contorno }, (p.data as { pintura: string }[]).map((x) => x.pintura).filter(Boolean));
 }
 
+/** Vários de uma vez, para a pasta do talhão mostrar todos os mapas. */
+export async function fetchSketches(list: Service[]): Promise<Map<string, Sketch>> {
+  const out = new Map<string, Sketch>();
+  for (let i = 0; i < list.length; i += 40) {
+    const part = list.slice(i, i + 40), ids = part.map((s) => s.id);
+    const [a, p] = await Promise.all([cloud!.from('servicos').select('id,contorno').in('id', ids), cloud!.from('servicos_pintura').select('servico,pintura').in('servico', ids)]);
+    if (a.error || p.error) throw new Error('Não consegui abrir os mapas. Verifique a internet e tente de novo.');
+    for (const s of part) { const c = (a.data as { id: string; contorno: Polygon }[]).find((x) => x.id === s.id)?.contorno; if (c) out.set(s.id, sketch({ id: s.id, largura: s.largura, contorno: c }, (p.data as { servico: string; pintura: string }[]).filter((x) => x.servico === s.id && x.pintura).map((x) => x.pintura))); }
+  }
+  return out;
+}
+
 /** Os serviços da empresa e quanto cada um já foi pintado, ao vivo. */
 export function useServices(user: User | null) {
   const on = !!user && user.papel !== 'SUPORTE' && hasPlugin(user, 'servico'), key = on ? servicesKey(user!.id) : '';
