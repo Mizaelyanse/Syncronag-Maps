@@ -1,3 +1,4 @@
+import type { Occurrence } from '../ocorrencia/store';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Feature, Polygon, Position } from 'geojson';
 import { cloud, SERVER, every } from '../cloud';
@@ -325,7 +326,7 @@ export function useServices(user: User | null, /** Muda quando as linhas de algu
   const exact = useMemo(() => list.map((s) => { const p = isOpen(s) && s.contorno && Object.values(paint[s.id] ?? {}).filter(Boolean); return p && p.length ? { ...s, feito: paintOf(s, p).percent, ruas: streetText(paintOf(s, p).lanes) } : s; }), [list, paint, stamp, fixed]);
   return useMemo(() => ({ on, boss, manage, list: exact, paint, crew, load, recall, ready, fixed }), [fixed, on, boss, manage, exact, paint, crew, load, recall, ready]);
 }
-export type Services = ReturnType<typeof useServices> & { /** A ordem que mandou este serviço. */ orderOf?: (s: Service) => Order | undefined; /** Abre as ruas do serviço, para conferir. */ streets?: (s: Service) => void; /** Fecha a ordem, e a pintura junto. */ closeOrder?: (o: Order) => void; /** Abre o relatório do serviço. */ report?: (s: Service) => void; ready?: boolean };
+export type Services = ReturnType<typeof useServices> & { /** A ordem que mandou este serviço. */ orderOf?: (s: Service) => Order | undefined; /** As ocorrências desta ordem. */ troublesOf?: (o: Order) => Occurrence[]; /** Abre as ruas do serviço, para conferir. */ streets?: (s: Service) => void; /** Fecha a ordem, e a pintura junto. */ closeOrder?: (o: Order) => void; /** Abre o relatório do serviço. */ report?: (s: Service) => void; ready?: boolean };
 export type Operator = { id: string; nome: string };
 /** Quem é só da Pecuária não recebe mapa: a tela avisa antes de mandar um talhão. */
 export function useHerdOnly(on: boolean): string[] {

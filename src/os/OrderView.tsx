@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { Occurrence } from '../ocorrencia/store';
+import { Before, Troubles } from './Past';
 import { Modal } from '../Access';
 import { colorOf, covers, fetchSketch, pct, type Service, type Sketch } from '../servico/store';
 import { br } from '../solo/store';
 import type { Crop } from '../types';
 import { num } from '../solo/store';
-import { hours, money, span, sumCosts, teamOf, type Order } from './store';
+import { beforeOf, hours, money, span, sumCosts, teamOf, type Order } from './store';
 
 type P = [number, number];
 const path = (r: P[], close = true) => (r.length ? `M${r.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}${close ? 'Z' : ''}` : '');
@@ -26,7 +28,7 @@ export function WorkSketch({ sketch, color, trail }: { sketch: Sketch; color: st
 }
 
 /** Uma ordem fechada: o mapa do que foi feito e tudo o que foi registrado. */
-export function OrderView({ order: o, work, place, crops, costs, onSee, onReport, onClose }: { order: Order; work?: Service; place: string; crops: Crop[]; /** Só quem pode ver custo. */ costs: boolean; onSee: (s: Service) => void; /** As duas folhas, para ver e imprimir. */ onReport?: (s: Service) => void; onClose: () => void }) {
+export function OrderView({ troubles, order: o, work, place, crops, costs, onSee, onReport, onClose }: { /** O que aconteceu durante o serviço. */ troubles?: Occurrence[]; order: Order; work?: Service; place: string; crops: Crop[]; /** Só quem pode ver custo. */ costs: boolean; onSee: (s: Service) => void; /** As duas folhas, para ver e imprimir. */ onReport?: (s: Service) => void; onClose: () => void }) {
   const drawn = work && !work.bracal && !work.local && work.status !== 'programado' ? work : undefined;
   const [sketch, setSketch] = useState<Sketch | null>(null), [error, setError] = useState(''), [trail, setTrail] = useState(false);
   useEffect(() => {
@@ -36,9 +38,9 @@ export function OrderView({ order: o, work, place, crops, costs, onSee, onReport
     return () => { live = false; };
   }, [drawn?.id]);
   const fuel = o.diesel_gasto ?? o.abastecido, gear = [o.maquina_nome, o.implemento_nome].filter(Boolean).join(', '), last = o.data_final && o.data_final !== o.data ? o.data_final : null;
-  const facts = ([['Data', `${br(o.data)}${last ? ` até ${br(last)}` : ''}`], ['Funcionário', teamOf(o).join(', ')], ['Transferida', o.transferencias?.map((t) => `de ${t.de} para ${t.para}, ${br(t.em.slice(0, 10))}${t.feito ? `, com ${pct(t.feito)} feito` : ''}${t.motivo ? `. ${t.motivo}` : ''}`).join('; ')], ['Máquina', o.bracal ? 'Braçal' : gear], ['Feito', drawn && covers(drawn) && pct(drawn.feito)], ['Horas', hours(o) > 0 && span(hours(o))],
+  const facts = ([['Data', `${br(o.data)}${last ? ` até ${br(last)}` : ''}`], ['Funcionário', teamOf(o).join(', ')], ['Operador anterior', beforeOf(o).length > 0 && <Before key="b" order={o} />], ['Ocorrência', !!troubles?.length && <Troubles key="t" list={troubles} />], ['Máquina', o.bracal ? 'Braçal' : gear], ['Feito', drawn && covers(drawn) && pct(drawn.feito)], ['Horas', hours(o) > 0 && span(hours(o))],
     ['Horímetro', o.hor_inicial !== null && `${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)}`], ['Diesel', fuel && `${num(fuel, 1)} L`], ['Produtos', o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}`).join(', ')],
-    ['Custo', costs && o.ordens_custos && money(sumCosts([o]).total)], ['Recado', work?.recado], ['Observação', o.observacao]] as [string, string | false | null | undefined | 0][]).filter((x): x is [string, string] => !!x[1]);
+    ['Custo', costs && o.ordens_custos && money(sumCosts([o]).total)], ['Recado', work?.recado], ['Observação', o.observacao]] as [string, ReactNode][]).filter((x) => !!x[1]);
   return (
     <Modal title={`OS ${o.numero}, ${o.tipo}`} onClose={onClose}>
       <p>{place[0].toUpperCase() + place.slice(1)}</p>

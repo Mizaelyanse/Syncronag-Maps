@@ -8,7 +8,9 @@ import type { Crop } from '../types';
 import type { Acts } from './OrderTable';
 import { LevelTag } from './Level';
 import { WorkSketch } from './OrderView';
-import { hours, isDraft, jobName, LEVELS, monday, money, plus, span, stateOf, sumCosts, teamOf, today, type Order } from './store';
+import { Before, Troubles } from './Past';
+import type { Occurrence } from '../ocorrencia/store';
+import { beforeOf, hours, isDraft, jobName, LEVELS, monday, money, plus, span, stateOf, sumCosts, teamOf, today, type Order } from './store';
 
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1), long = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00`).toLocaleDateString('pt-BR', o);
 /** Os dias que aparecem no mês, de segunda a domingo: cinco ou seis semanas inteiras. */
@@ -18,7 +20,7 @@ export function monthDays(month: string): string[] {
   return out;
 }
 export const moveMonth = (month: string, n: number) => { const [y, m] = month.split('-').map(Number), d = new Date(y, m - 1 + n, 1, 12); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
-type Cells = { o: Order; s?: Service; state: ReturnType<typeof stateOf>; place: string; team: string; text: string };
+type Cells = { o: Order; s?: Service; state: ReturnType<typeof stateOf>; place: string; team: string; /** Quem estava antes da transferência. */ before: string; text: string };
 /** Acha por talhão, pessoa, serviço, máquina ou número: todas as palavras têm de aparecer. */
 export const finds = (text: string, find: string) => { const t = plain(text); return plain(find).split(/\s+/).filter(Boolean).every((w) => t.includes(w)); };
 const FILTERS: [string, string][] = [['programado', 'Não começou'], ['andando', 'Em andamento'], ['parado', 'Parado'], ['conferir', 'Para conferir'], ['feito', 'Finalizado']];
@@ -26,9 +28,9 @@ const toneOf = (t: string) => (FILTERS.some(([k]) => k === t) ? t : 'programado'
 
 export type CalendarAt = { month: string; day: string | null; order: string | null };
 /** O mês inteiro na tela do computador. O dia mostra quantos serviços tem; clicando, abre todos; clicando no serviço, a ordem inteira, como uma folha. */
-export function Calendar({ orders, workOf, nameOf, crops, farm, at, onAt, acts, costs, onAdd, onReport, onBackTo, note }: { orders: Order[]; workOf: (o: Order) => Service | undefined; nameOf: (o: Order) => string; crops: Crop[]; farm: string; at: CalendarAt; onAt: (a: CalendarAt) => void; acts: Acts; costs: boolean; onAdd: (day: string) => void; onReport?: (s: Service) => void; /** Devolver ao operador o que ele disse que terminou. */ onBackTo?: (o: Order, s: Service) => void; /** O que está esperando: enviar, conferir. */ note?: ReactNode }) {
+export function Calendar({ orders, workOf, nameOf, crops, farm, at, onAt, acts, costs, onAdd, troublesOf, onReport, onBackTo, note }: { troublesOf?: (o: Order) => Occurrence[]; orders: Order[]; workOf: (o: Order) => Service | undefined; nameOf: (o: Order) => string; crops: Crop[]; farm: string; at: CalendarAt; onAt: (a: CalendarAt) => void; acts: Acts; costs: boolean; onAdd: (day: string) => void; onReport?: (s: Service) => void; /** Devolver ao operador o que ele disse que terminou. */ onBackTo?: (o: Order, s: Service) => void; /** O que está esperando: enviar, conferir. */ note?: ReactNode }) {
   const [find, setFind] = useState(''), [who, setWho] = useState(''), { month, day, order } = at, days = monthDays(month), now = today();
-  const all: Cells[] = orders.filter((o) => o.data >= days[0] && o.data <= days[days.length - 1] || o.id === order || o.data === day).map((o) => { const s = workOf(o), state = stateOf(o, s), place = o.local ?? (/^\d/.test(nameOf(o)) ? `Talhão ${nameOf(o)}` : nameOf(o)), team = teamOf(o).join(', '); return { o, s, state, place, team, text: [place, team, jobName(o), o.tipo, o.maquina_nome, o.implemento_nome, o.numero, o.observacao].join(' ') }; });
+  const all: Cells[] = orders.filter((o) => o.data >= days[0] && o.data <= days[days.length - 1] || o.id === order || o.data === day).map((o) => { const s = workOf(o), state = stateOf(o, s), place = o.local ?? (/^\d/.test(nameOf(o)) ? `Talhão ${nameOf(o)}` : nameOf(o)), team = teamOf(o).join(', '), before = beforeOf(o).join(', '); return { o, s, state, place, team, before, text: [place, team, before, jobName(o), o.tipo, o.maquina_nome, o.implemento_nome, o.numero, o.observacao].join(' ') }; });
   const people = [...new Set(all.flatMap((c) => teamOf(c.o)))].sort((a, b) => a.localeCompare(b, 'pt-BR')), wanted = all.filter((c) => (!who || teamOf(c.o).includes(who)) && finds(c.text, find)), on = (d: string) => wanted.filter((c) => c.o.data === d);
   const picked = order ? all.find((c) => c.o.id === order) : undefined, go = (x: Partial<CalendarAt>) => onAt({ ...at, ...x });
   return <>
@@ -49,7 +51,7 @@ export function Calendar({ orders, workOf, nameOf, crops, farm, at, onAt, acts, 
         </button>); })}
     </div>
     {day && !picked && <Day key={day} day={day} list={on(day)} find={find} moved={orders.flatMap((o) => (o.mudancas ?? []).filter((m) => m.de === day && o.data !== day).slice(-1).map((m) => `${jobName(o)}, ${o.local ?? nameOf(o)}, passou para ${br(m.para)}`))} busy={acts.busy} onFind={setFind} onDay={(d) => onAt({ month: d.slice(0, 7), day: d, order: null })} onOpen={(id) => go({ order: id })} onAdd={day >= now ? () => onAdd(day) : undefined} onClose={() => go({ day: null })} />}
-    {picked && <Sheet key={picked.o.id} c={picked} crops={crops} farm={farm} acts={acts} costs={costs} onReport={onReport} onBackTo={onBackTo} onClose={() => go({ order: null, ...(day && picked.o.data !== day && { day: picked.o.data, month: picked.o.data.slice(0, 7) }) })} />}
+    {picked && <Sheet key={picked.o.id} troubles={troublesOf?.(picked.o) ?? []} c={picked} crops={crops} farm={farm} acts={acts} costs={costs} onReport={onReport} onBackTo={onBackTo} onClose={() => go({ order: null, ...(day && picked.o.data !== day && { day: picked.o.data, month: picked.o.data.slice(0, 7) }) })} />}
   </>;
 }
 
@@ -66,7 +68,7 @@ function Day({ day, list, find, moved, busy, onFind, onDay, onOpen, onAdd, onClo
         </div>
         {list.length > 1 && <div className="chips" role="group" aria-label="Situação"><button aria-pressed={!tone} onClick={() => setTone('')}>Todos ({list.length})</button>{FILTERS.filter(([k]) => count(k)).map(([k, name]) => <button key={k} aria-pressed={tone === k} onClick={() => setTone(tone === k ? '' : k)}>{name} ({count(k)})</button>)}</div>}
         {shown.length ? <ul className="day-cards">{shown.map((c) => <li key={c.o.id}><button type="button" className={`pr${c.o.prioridade ?? 0} ${c.o.aberta ? '' : 'over'}`} onClick={() => onOpen(c.o.id)}>
-          <b>{jobName(c.o)}</b>{c.o.prioridade && <LevelTag n={c.o.prioridade} />}<span className="w">{c.place}</span><span>{c.team}</span><span>{c.o.bracal ? 'Braçal' : [c.o.maquina_nome, c.o.implemento_nome].filter(Boolean).join(', ')}</span><span className={`state ${c.state.tone}`}>{c.state.text}</span>{c.state.note && <small>{c.state.note}</small>}<small>OS {c.o.numero}</small>
+          <b>{jobName(c.o)}</b>{c.o.prioridade && <LevelTag n={c.o.prioridade} />}<span className="w">{c.place}</span><span>{c.team}{c.before && `, antes ${c.before}`}</span><span>{c.o.bracal ? 'Braçal' : [c.o.maquina_nome, c.o.implemento_nome].filter(Boolean).join(', ')}</span><span className={`state ${c.state.tone}`}>{c.state.text}</span>{c.state.note && <small>{c.state.note}</small>}<small>OS {c.o.numero}</small>
         </button></li>)}</ul> : <p className="empty">{find || tone ? 'Nenhum serviço com esta busca neste dia.' : 'Nenhum serviço neste dia.'}{(find || tone) && <button className="os-link" onClick={() => { onFind(''); setTone(''); }}>Limpar a busca</button>}</p>}
         {moved.length > 0 && <p className="solo-soft">{moved.join('. ')}.</p>}
       </div>
@@ -75,7 +77,7 @@ function Day({ day, list, find, moved, busy, onFind, onDay, onOpen, onAdd, onClo
 }
 
 /** A ordem inteira em uma folha, como um PDF, com o que dá para fazer com ela do lado. */
-function Sheet({ c: { o, s, state, place, team }, crops, farm, acts, costs, onReport, onBackTo, onClose }: { c: Cells; crops: Crop[]; farm: string; acts: Acts; costs: boolean; onReport?: (s: Service) => void; onBackTo?: (o: Order, s: Service) => void; onClose: () => void }) {
+function Sheet({ c: { o, s, state, place, team }, crops, farm, acts, costs, troubles, onReport, onBackTo, onClose }: { troubles: Occurrence[]; c: Cells; crops: Crop[]; farm: string; acts: Acts; costs: boolean; onReport?: (s: Service) => void; onBackTo?: (o: Order, s: Service) => void; onClose: () => void }) {
   const drawn = s && !s.bracal && !s.local && s.inicio_em ? s : undefined, [sketch, setSketch] = useState<Sketch | null>(null), recado = s?.recado ?? (o.missao as { recado?: string } | null)?.recado;
   useEffect(() => { if (!drawn) return; let on = true; fetchSketch(drawn).then((x) => { if (on) setSketch(x); }, () => {}); return () => { on = false; }; }, [drawn?.id, drawn?.feito]);
   const when = (iso?: string | null) => iso && new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }), note = o.observacao?.trim(), job = jobName(o);
@@ -88,10 +90,11 @@ function Sheet({ c: { o, s, state, place, team }, crops, farm, acts, costs, onRe
           <header><div><small>{farm}</small><h3>Ordem de serviço</h3></div><div className="num"><small>Número</small><b>{o.numero}</b></div></header>
           <div className="big"><h2>{job}</h2><p>{place}</p><span className={`state ${state.tone}`}>{state.text}{state.note && `, ${state.note}`}</span></div>
           {block('O que fazer', [['Data', `${br(o.data)}${o.data_final && o.data_final !== o.data ? ` até ${br(o.data_final)}` : ''}, ${long(o.data, { weekday: 'long' })}`], ['Prioridade', o.prioridade && <LevelTag n={o.prioridade} name />], ['Área', o.area != null && `${num(Number(o.area), 1)} ha`], ['Recado para o operador', recado], ['Observação', note && note !== job && note], ['Produtos', o.ordens_produtos.length > 0 && <ul>{o.ordens_produtos.map((p) => <li key={p.item}>{p.nome}: {num(Number(p.quantidade), 3)} {p.unidade}</li>)}</ul>]])}
-          {block('Quem e com o quê', [[teamOf(o).length > 1 ? 'Equipe' : 'Funcionário', team], ['Máquina', o.bracal ? 'Braçal, sem máquina' : o.maquina_nome], ['Implemento', !o.bracal && o.implemento_nome], ['Largura de trabalho', s && !s.bracal && Number(s.largura) > 0 && `${num(Number(s.largura), 1)} metros`], ['Horímetro', o.hor_inicial !== null && (o.aberta ? num(Number(o.hor_inicial), 1) : `${num(Number(o.hor_inicial), 1)} a ${num(Number(o.hor_final ?? o.hor_inicial), 1)}`)]])}
+          {block('Quem e com o quê', [[teamOf(o).length > 1 ? 'Equipe' : 'Funcionário', team], ['Operador anterior', beforeOf(o).length > 0 && <Before order={o} />], ['Máquina', o.bracal ? 'Braçal, sem máquina' : o.maquina_nome], ['Implemento', !o.bracal && o.implemento_nome], ['Largura de trabalho', s && !s.bracal && Number(s.largura) > 0 && `${num(Number(s.largura), 1)} metros`], ['Horímetro', o.hor_inicial !== null && (o.aberta ? num(Number(o.hor_inicial), 1) : `${num(Number(o.hor_inicial), 1)} a ${num(Number(o.hor_final ?? o.hor_inicial), 1)}`)]])}
+          {troubles.length > 0 && <section><h4>{troubles.length === 1 ? 'Ocorrência neste serviço' : 'Ocorrências neste serviço'}</h4><div className="paper-past"><Troubles list={troubles} /></div></section>}
           {block('Andamento', [['Começou', when(s?.inicio_em)], ['Feito', drawn && covers(drawn) && pct(drawn.feito)], ['Terminou', s?.terminou_em && `${when(s.terminou_em)}${s.terminou_por ? `, disse ${s.terminou_por}` : ''}`], ['Horas', hours(o) > 0 && span(hours(o))], ['Diesel', (o.diesel_gasto ?? o.abastecido) ? `${num(Number(o.diesel_gasto ?? o.abastecido), 1)} L` : ''], [o.aberta ? 'Custo até agora' : 'Custo', costs && o.ordens_custos && money(sumCosts([o]).total)]])}
           {sketch && drawn && (sketch.shape.length > 0 || sketch.lines.length > 0) && <section><h4>O que já foi feito no talhão</h4><WorkSketch sketch={sketch} color={colorOf(drawn, crops)} trail={false} /></section>}
-          {block('Histórico da ordem', [['Aberta por', o.por_nome], ['Enviada ao celular', when(o.enviada_em)], ['Mudou de dia', (o.mudancas?.length ?? 0) > 0 && <ul>{o.mudancas!.map((m) => <li key={m.em}>de {br(m.de)} para {br(m.para)}{m.motivo && `, ${m.motivo.toLowerCase()}`}{m.por && `, por ${m.por}`}</li>)}</ul>], ['Transferida', (o.transferencias?.length ?? 0) > 0 && <ul>{o.transferencias!.map((t) => <li key={t.em}>de {t.de} para {t.para}, {when(t.em)}{t.motivo && `, ${t.motivo.toLowerCase()}`}</li>)}</ul>], ['Finalizada por', !o.aberta && o.conferida_por]])}
+          {block('Histórico da ordem', [['Aberta por', o.por_nome], ['Enviada ao celular', when(o.enviada_em)], ['Mudou de dia', (o.mudancas?.length ?? 0) > 0 && <ul>{o.mudancas!.map((m) => <li key={m.em}>de {br(m.de)} para {br(m.para)}{m.motivo && `, ${m.motivo.toLowerCase()}`}{m.por && `, por ${m.por}`}</li>)}</ul>], ['Finalizada por', !o.aberta && o.conferida_por]])}
         </article>
         <nav className="paper-acts" aria-label="O que fazer com esta ordem">
           <button onClick={onClose}><Icon name="back" />Voltar para o dia</button>

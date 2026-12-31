@@ -3,7 +3,7 @@ import { Confirm, Modal, useAction } from '../Access';
 import { formatHa } from '../geo';
 import { isApp } from '../native';
 import { clock, lost, motiveName, stoppedFor } from '../ocorrencia/store';
-import { hours, span, type Order } from '../os/store';
+import { beforeOf, hours, span, type Order } from '../os/store';
 import { save } from '../sealPdf';
 import type { User } from '../session';
 import { PdfView } from '../solo/PdfView';
@@ -51,7 +51,7 @@ export function WorkReportView({ user, service: s, order: o, place, crops, ready
   const strokes = useMemo(() => (mode === 'riscos' || mode === 'sure') && d ? d.sheets.flatMap((x) => (readPaint(x.pintura).strokes as P[][]).map((line, i) => ({ id: `${x.por}|${i}`, line }))) : undefined, [mode, d]);
   const one = useRef<HTMLDivElement>(null), path2 = useRef<HTMLDivElement>(null);
   const bad = d?.troubles ?? [], lostMin = bad.reduce((n, x) => n + lost(x), 0), moved = o?.mudancas ?? [], timed = !!r?.trips.length;
-  const info: [string, string][] = !r ? [] : ([['Onde', place], ['Serviço', titleOf(s)], ['Quando', daysOf(s)], covers(s) && ['Feito', pct(feito)], covers(s) && ['Área', formatHa(r.ha)], ['Distância', km(r.m)], r.min > 0 && ['Tempo andando', clock(r.min)], r.speed > 0 && ['Velocidade média', `${r.speed.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km/h`], o && !o.aberta && hours(o) > 0 && ['Horas da OS', span(hours(o))], lostMin > 0 && ['Tempo parado', clock(lostMin)]] as ([string, string] | false | undefined)[]).filter((x): x is [string, string] => !!x);
+  const info: [string, string][] = !r ? [] : ([['Onde', place], ['Serviço', titleOf(s)], ['Quando', daysOf(s)], !!o && beforeOf(o).length > 0 && ['Operador anterior', beforeOf(o).join(', ')], covers(s) && ['Feito', pct(feito)], covers(s) && ['Área', formatHa(r.ha)], ['Distância', km(r.m)], r.min > 0 && ['Tempo andando', clock(r.min)], r.speed > 0 && ['Velocidade média', `${r.speed.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km/h`], o && !o.aberta && hours(o) > 0 && ['Horas da OS', span(hours(o))], lostMin > 0 && ['Tempo parado', clock(lostMin)]] as ([string, string] | false | undefined)[]).filter((x): x is [string, string] => !!x);
   const extra: string[] = [...bad.map((x) => `Ocorrência: ${motiveName(x.motivo).toLowerCase()}${x.maquina_nome ? `, ${x.maquina_nome}` : ''}, ${new Date(x.inicio_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${x.parado ? `, ${stoppedFor(x)}` : ', sem parar'}`), ...moved.map((m) => `Mudou de dia: de ${br(m.de)} para ${br(m.para)}${m.motivo ? `, ${m.motivo.toLowerCase()}` : ''}`), ...(office && d?.fixed.length ? [`Risco errado apagado por ${d.fixed[0].quem ?? 'Escritório'} em ${new Date(d.fixed[0].em).toLocaleDateString('pt-BR')}. O original está guardado.`] : [])];
   const state = o && !o.aberta ? 'Finalizado' : SITUATION[situationOf(s)].name;
   const paper = async () => {
