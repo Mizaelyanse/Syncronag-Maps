@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cloud } from '../cloud';
+import { fetchKept, fromUrl, keep, toUrl, typeOf } from '../vault';
 import type { User } from '../session';
 
 export type NoteFile = { id: string; tipo: 'foto' | 'pdf'; ordem: number; nome: string; paginas: number | null; /** Só no celular de quem escreve, ou quando alguém abre. */ dados?: string };
@@ -63,7 +64,10 @@ export function useNotes(user: User | null) {
         for (const g of first.gone) { const { error } = await cloud!.rpc('anotacao_tirar', { p_arquivo: g }); if (error) { failed = true; break; } await change(key, (d) => ({ ...d, gone: d.gone.filter((x) => x !== g) })); }
         for (const f of failed ? [] : first.files.filter((x) => x.dados && !first.sent.includes(x.id))) {
           if (!now()?.files.some((x) => x.id === f.id)) continue;
-          const { error } = await cloud!.rpc('anotacao_arquivo', { p_id: f.id, p_anotacao: at, p_tipo: f.tipo, p_ordem: f.ordem, p_nome: f.nome, p_paginas: f.paginas, p_dados: f.dados });
+          const send = (p_dados: string) => cloud!.rpc('anotacao_arquivo', { p_id: f.id, p_anotacao: at, p_tipo: f.tipo, p_ordem: f.ordem, p_nome: f.nome, p_paginas: f.paginas, p_dados });
+          const raw = fromUrl(f.dados!), kept = await keep('nota', user!.empresa, f.id, raw.bytes, raw.type);
+          let { error } = await send(kept || f.dados!);
+          if (kept && error?.message.includes('ARQUIVO_FALTA')) ({ error } = await send(f.dados!));
           if (error) { const why = noteFail(error.message); if (why) setBad(why); failed = true; break; }
           await change(key, (d) => ({ ...d, sent: [...d.sent, f.id] }));
         }
@@ -93,11 +97,12 @@ const cache = new Map<string, string>();
 export async function fileOf(id: string): Promise<string> {
   const had = cache.get(id);
   if (had) return had;
-  const { data, error } = await cloud!.from('anotacoes_arquivos').select('dados').eq('id', id).single();
+  const { data, error } = await cloud!.from('anotacoes_arquivos').select('dados,caminho').eq('id', id).single();
   if (error || !data) throw new Error('Não consegui abrir o arquivo. Verifique a internet.');
+  const { dados, caminho } = data as { dados: string; caminho?: string | null }, url = caminho ? toUrl(await fetchKept(caminho), typeOf(caminho)) : dados;
   if (cache.size > 40) cache.clear();
-  cache.set(id, (data as { dados: string }).dados);
-  return (data as { dados: string }).dados;
+  cache.set(id, url);
+  return url;
 }
 export const bytesOf = (url: string) => Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0));
 /** Foto guardada fica 6 meses. */

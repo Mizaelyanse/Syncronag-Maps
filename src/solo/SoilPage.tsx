@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, useAction } from '../Access';
 import { More } from '../More';
 import { cloud } from '../cloud';
+import { fetchKept } from '../vault';
 import { formatHa, hectares } from '../geo';
 import { Icon } from '../Icon';
 import type { Data, Field } from '../types';
@@ -55,7 +56,7 @@ function Trend({ current }: { current: Latest }) {
 }
 
 /** Aba própria do plugin Análise de solo. Só a chefia entra; quem garante isso é o banco. */
-export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data: Data; /** Só as da safra aberta. */ rows: SoilRow[]; reload: () => Promise<void>; /** Talhão que já abre. */ first?: string; onShow: (field: string) => void; onClose: () => void }) {
+export function SoilPage({ company, data, rows, reload, first, onShow, onClose }: { company: string; data: Data; /** Só as da safra aberta. */ rows: SoilRow[]; reload: () => Promise<void>; /** Talhão que já abre. */ first?: string; onShow: (field: string) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null), body = useRef<HTMLDivElement>(null);
   const [reports, setReports] = useState<ReportRow[] | null>(null);
   const [offline, setOffline] = useState(false);
@@ -95,8 +96,9 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
   }
 
   const openPdf = (r: ReportRow) => act(async () => {
-    const { data, error } = await cloud!.from('solo_arquivos').select('pdf').eq('laudo', r.id).maybeSingle();
+    const { data, error } = await cloud!.from('solo_arquivos').select('pdf,caminho').eq('laudo', r.id).maybeSingle();
     if (error || !data) throw new Error('Não consegui buscar o PDF. Verifique a internet.');
+    if (data.caminho) return setPdf({ name: r.arquivo, bytes: await fetchKept(data.caminho as string) });
     const hex = (data.pdf as string).replace(/^\\x/, ''), bytes = new Uint8Array(hex.length / 2);
     for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
     setPdf({ name: r.arquivo, bytes });
@@ -116,7 +118,7 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
       <input ref={input} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
       <div className="solo-body" ref={body}><div className="solo-width">
         {draft ? (
-          <Review data={data} first={open ?? undefined} report={draft.report} file={draft.file} onView={() => setPdf(draft.file)} onCancel={() => setLeaving(true)} onSaved={async (campo) => { await load(); setDraft(null); show(campo); }} />
+          <Review company={company} data={data} first={open ?? undefined} report={draft.report} file={draft.file} onView={() => setPdf(draft.file)} onCancel={() => setLeaving(true)} onSaved={async (campo) => { await load(); setDraft(null); show(campo); }} />
         ) : field ? <>
           <div className="solo-title"><div><h2>Talhão {field.number}{field.name && `, ${field.name}`}</h2><p className="solo-soft">{[season, formatHa(hectares(field.geometry)), current?.main.cultura, farmOf(field)].filter(Boolean).join(', ')}</p></div>
             <div className="acts"><button className="primary" disabled={reading} onClick={() => input.current?.click()}>{reading ? 'Lendo o PDF' : current ? 'Adicionar outra análise' : 'Adicionar análise'}</button><button onClick={() => onShow(field.id)}><Icon name="pin" />Ver no mapa</button></div></div>

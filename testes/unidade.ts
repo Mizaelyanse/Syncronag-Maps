@@ -1,4 +1,5 @@
 import './navegador';
+import { splitSeasons } from '../src/seasons';
 import { sheetsOf } from '../src/backup';
 import { photosEnd } from '../src/anota/store';
 import { crc32, unzip, zip } from '../src/zip';
@@ -937,4 +938,13 @@ test('cópia completa: planilhas com nomes no lugar dos códigos', () => {
 test('foto guardada fica 6 meses, também no fim do mês', () => {
   const f = (s: string) => { const d = photosEnd(s); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-'); };
   assert.equal(f('2027-01-10T12:00:00Z'), '2027-7-10'); assert.equal(f('2026-08-31T12:00:00Z'), '2027-2-28');
+});
+
+test('safras antigas: 8 no dia a dia, as mais velhas à parte, e nenhuma some', () => {
+  const S = (...l: string[]) => l.map((name, i) => ({ id: `s${i}`, name })), names = (l: { name: string }[]) => l.map((x) => x.name).join();
+  assert.equal(splitSeasons(S('2025/26', '2026/27')).old.length, 0);
+  const ten = S('Safra 2026/27', 'Safra 2027/28', '2028/29', '2029/30', '2030/31', '2031/32', '2032/33', '2033/34', '2034/35', '2019/20'), r = splitSeasons(ten);
+  assert.equal(names(r.old), 'Safra 2026/27,2019/20'); assert.equal(r.recent.length + r.old.length, 10);
+  assert.equal(names(splitSeasons(S('26/27', '27/28', '28/29', '29/30', '30/31', '31/32', '32/33', '33/34', '34/35')).old), '26/27');
+  assert.equal(names(splitSeasons(S('Primeira', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i')).old), 'Primeira');
 });

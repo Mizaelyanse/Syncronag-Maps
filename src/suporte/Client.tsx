@@ -55,6 +55,7 @@ export function SetorSwitch({ company, card, reload }: { company: string; card: 
 }
 /** Porte contratado contra o uso de verdade. */
 export function Usage({ company, card, sizes, people, used, reload }: { company: string; card: Card; sizes: Size[]; people: number; used: string; reload: () => Promise<void> }) {
+  const [space, setSpace] = useState<number | null>(null); useEffect(() => { rpc<number>('cliente_espaco', { p_empresa: company }).then(setSpace, () => {}); }, [company]);
   const mine = sizesOf(sizes, card.porte), over = overSize(sizes, card, people), { busy, error, act } = useAction(reload), max = (k: 'maquinas' | 'pessoas') => mine.reduce((n, s) => Math.max(n, s[k] ?? 0), 0);
   const fits = [card.setor !== 'pecuaria' && fitSize(sizes, 'lavoura', card.area), card.setor !== 'lavoura' && fitSize(sizes, 'pecuaria', card.cabecas)].filter((s): s is Size => !!s), of = (n: number, m: number) => (m ? `${n} de ${m}` : String(n));
   return <section><h3>Porte e uso</h3>
@@ -62,7 +63,7 @@ export function Usage({ company, card, sizes, people, used, reload }: { company:
       <div><dt>Porte {card.contrato ? 'do contrato' : 'previsto'}</dt><dd>{sizeName(sizes, card.porte) || 'não definido'}</dd></div>
       {card.setor !== 'pecuaria' && <div><dt>Área no mapa</dt><dd>{Math.round(card.area).toLocaleString('pt-BR')} ha, {card.talhoes} {card.talhoes === 1 ? 'talhão' : 'talhões'}</dd></div>}
       {card.setor !== 'lavoura' && <div><dt>Cabeças</dt><dd>{card.cabecas}</dd></div>}
-      <div><dt>Máquinas</dt><dd>{of(card.maquinas, max('maquinas'))}</dd></div><div><dt>Pessoas</dt><dd>{of(people, max('pessoas'))}</dd></div><div><dt>Último acesso</dt><dd>{used}</dd></div>
+      <div><dt>Máquinas</dt><dd>{of(card.maquinas, max('maquinas'))}</dd></div><div><dt>Pessoas</dt><dd>{of(people, max('pessoas'))}</dd></div><div><dt>Último acesso</dt><dd>{used}</dd></div>{space !== null && <div><dt>PDFs e fotos</dt><dd>{space ? `${(space / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB` : 'nada ainda'}, de 5 GB</dd></div>}
     </dl>
     {over && <p className="warn">{over}. O cliente continua usando normalmente: combine na renovação.</p>}
     {!card.contrato && fits.length > 0 && fits.map((s) => s.codigo).join('+') !== card.porte && <div className="cl-line"><button disabled={busy} onClick={() => act(async () => { await rpc('cliente_salvar', { p_empresa: company, p: { porte: fits.map((s) => s.codigo).join('+') } }); }, 'Porte salvo.')}>Usar o porte sugerido: {fits.map((s) => s.nome).join(' e ')}</button></div>}

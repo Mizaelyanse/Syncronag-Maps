@@ -14,7 +14,8 @@ export function toResponse({ status, data, headers }: Reply): Response {
  * Os que saem pelo lado do aplicativo continuam. Com a tela acesa, tudo segue pelo caminho normal.
  */
 export const throughApp: typeof fetch = async (input, init) => {
-  if (!Capacitor.isNativePlatform() || document.visibilityState !== 'hidden' || typeof input === 'object' && 'body' in input || (init?.body != null && typeof init.body !== 'string')) return fetch(input, init);
+  // PDF e foto são binários, e por ali só passa texto
+  if (!Capacitor.isNativePlatform() || /\/storage\/v1\//.test(String(input)) || document.visibilityState !== 'hidden' || typeof input === 'object' && 'body' in input || (init?.body != null && typeof init.body !== 'string')) return fetch(input, init);
   const gone = () => new DOMException('aborted', 'AbortError');
   if (init?.signal?.aborted) throw gone();
   const ask = CapacitorHttp.request({ url: String(input), method: init?.method ?? 'GET', headers: Object.fromEntries(new Headers(init?.headers).entries()), ...(init?.body != null && { data: init.body }), responseType: 'text', connectTimeout: 15000, readTimeout: 20000 }).then(toResponse, () => { throw new TypeError('Failed to fetch'); });
