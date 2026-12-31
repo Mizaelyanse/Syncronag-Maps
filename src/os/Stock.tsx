@@ -30,11 +30,11 @@ export function Stock({ user, orders, back, onBack }: { user: User; orders: Map<
       {groups.map((g) => <section key={g.c}><h3>{g.c}</h3><ul className="solo-list">{g.list.map((i) => (
         <li key={i.id} className={i.ativo ? '' : 'os-off'}><div><b>{i.nome}{!i.ativo && ' (desativado)'}</b><span>{num(i.saldo)} {i.unidade} em estoque{i.custo > 0 && `, custo médio ${money(i.custo)} por ${i.unidade}`}{i.minimo !== null && `, mínimo ${num(i.minimo)}`}</span></div>
           <div className="acts"><button disabled={busy} onClick={() => setOpen({ what: 'entrada', item: i })}>Entrada</button><More of={i.nome} disabled={busy} items={[{ label: 'Descarte: venceu, vazou', run: () => setOpen({ what: 'descarte', item: i }) }, { label: 'Ajustar', run: () => setOpen({ what: 'ajuste', item: i }) }, { label: 'Histórico', run: () => setOpen({ what: 'historico', item: i }) }, { label: 'Editar', run: () => setOpen({ what: 'item', item: i }) }]} /></div></li>))}</ul></section>)}
-      {open?.what === 'item' && <ItemForm cattle={hasPlugin(user, 'pecuaria')} item={open.item} reload={load} onClose={() => setOpen(null)} onOff={open.item && (() => { const i = open.item!; setOpen(null); act(async () => check((await cloud!.from('estoque_itens').update({ ativo: !i.ativo }).eq('id', i.id)).error)); })} onRemove={open.item && (() => { setRemoving(open.item!); setOpen(null); })} />}
+      {open?.what === 'item' && <ItemForm cattle={hasPlugin(user, 'pecuaria')} item={open.item} reload={load} onClose={() => setOpen(null)} onOff={open.item && (() => { const i = open.item!; setOpen(null); act(async () => check((await cloud!.from('estoque_itens').update({ ativo: !i.ativo }).eq('id', i.id)).error), `${i.nome} ${i.ativo ? 'desativado' : 'ativado'}.`); })} onRemove={open.item && (() => { setRemoving(open.item!); setOpen(null); })} />}
       {(open?.what === 'entrada' || open?.what === 'ajuste') && <MoveForm kind={open.what} item={open.item!} reload={load} onClose={() => setOpen(null)} />}
       {open?.what === 'descarte' && <WasteForm item={open.item!} reload={load} onClose={() => setOpen(null)} />}
       {open?.what === 'historico' && <History item={open.item!} orders={orders} reload={load} onClose={() => setOpen(null)} />}
-      {removing && <Confirm title={`Excluir ${removing.nome}?`} text="O saldo e as entradas dele também saem, e isso fica sinalizado na auditoria. O que já foi usado em uma ordem não pode ser excluído, só desativado." ok="Excluir produto" onYes={() => act(async () => check((await cloud!.from('estoque_itens').delete().eq('id', removing.id)).error))} onClose={() => setRemoving(null)} />}
+      {removing && <Confirm title={`Excluir ${removing.nome}?`} text="O saldo e as entradas dele também saem, e isso fica sinalizado na auditoria. O que já foi usado em uma ordem não pode ser excluído, só desativado." ok="Excluir produto" onYes={() => act(async () => check((await cloud!.from('estoque_itens').delete().eq('id', removing.id)).error), `${removing.nome} excluído do estoque.`)} onClose={() => setRemoving(null)} />}
     </Page>
   );
 }
@@ -57,7 +57,7 @@ function ItemForm({ cattle, item, reload, onClose, onOff, onRemove }: { cattle: 
         setMade(true);
         if (q) await move(first, id, 'entrada', q, price, today(), 'Estoque inicial');
         onClose();
-      }); }}>
+      }, `${v.nome.trim()} ${item ? 'atualizado' : 'cadastrado no estoque'}.`); }}>
         <label>Nome do produto<input name="nome" minLength={2} maxLength={80} defaultValue={item?.nome} autoComplete="off" required /></label>
         <div className="two"><label>Categoria<select value={cat} disabled={item?.categoria === FUEL} onChange={(e) => setCat(e.target.value)}>{CATEGORIES.filter((c) => (cattle || c !== MEDICINE || c === item?.categoria) && (!item || c === item.categoria || c !== FUEL)).map((c) => <option key={c}>{c}</option>)}</select></label>
           <label>Medido em<select value={u} disabled={made || cat === FUEL} onChange={(e) => setUnit(e.target.value)}>{UNITS.map((x) => <option key={x}>{x}</option>)}</select></label></div>
@@ -82,7 +82,7 @@ function MoveForm({ kind, item, reload, onClose }: { kind: 'entrada' | 'ajuste';
         if (q === null || (entry && (!q || price === null))) throw new Error('Preencha a quantidade e o valor.');
         await move(id, item.id, kind, q, price, v.data ?? today(), v.observacao.trim());
         onClose();
-      }); }}>
+      }, entry ? `Entrada de ${item.nome} registrada: ${v.quantidade} ${item.unidade}.` : `Saldo de ${item.nome} ajustado.`); }}>
         <p>O estoque tem {num(item.saldo)} {item.unidade}.</p>
         {entry ? <>
           <div className="two"><label>Quantidade ({item.unidade})<input name="quantidade" inputMode="decimal" maxLength={12} required /></label><label>Valor de cada {item.unidade} (R$)<input name="valor" inputMode="decimal" maxLength={12} defaultValue={item.custo ? typed(+item.custo.toFixed(2)) : ''} required /></label></div>
@@ -108,7 +108,7 @@ function WasteForm({ item, reload, onClose }: { item: Item; reload: () => Promis
         if (q > item.saldo) throw new Error(`Só tem ${num(item.saldo)} ${item.unidade}.`);
         check((await cloud!.rpc('estoque_descartar', { p_id: id, p_item: item.id, p_quantidade: q, p_data: v.data, p_motivo: why, p_observacao: v.observacao.trim() })).error);
         onClose();
-      }); }}>
+      }, `Descarte de ${item.nome} registrado. Soma em Perdas.`); }}>
         <p>O estoque tem {num(item.saldo)} {item.unidade}.</p>
         <div className="two"><label>Quantidade ({item.unidade})<input name="quantidade" inputMode="decimal" maxLength={12} required /></label><label>Data<input type="date" name="data" max={today()} defaultValue={today()} required /></label></div>
         <Reason kind="estoque" value={why} onChange={setWhy} />
@@ -135,7 +135,7 @@ function History({ item, orders, reload, onClose }: { item: Item; orders: Map<st
           {m.tipo === 'entrada' && <div className="acts"><button className="danger" disabled={busy} onClick={() => setUndoing(m)}>Desfazer</button></div>}</li>))}</ul>}
       {error && <p className="warn" role="alert">{error}</p>}
       <div className="row"><button onClick={onClose}>Fechar</button></div>
-      {undoing && <Confirm title="Desfazer esta entrada?" text={`Saem ${num(undoing.quantidade)} ${item.unidade} do estoque. Isso fica sinalizado na auditoria, com o seu nome.`} ok="Desfazer entrada" onYes={() => act(async () => check((await cloud!.rpc('estoque_desfazer', { p_id: undoing.id })).error))} onClose={() => setUndoing(null)} />}
+      {undoing && <Confirm title="Desfazer esta entrada?" text={`Saem ${num(undoing.quantidade)} ${item.unidade} do estoque. Isso fica sinalizado na auditoria, com o seu nome.`} ok="Desfazer entrada" onYes={() => act(async () => check((await cloud!.rpc('estoque_desfazer', { p_id: undoing.id })).error), 'Entrada desfeita. O saldo foi refeito.')} onClose={() => setUndoing(null)} />}
     </Modal>
   );
 }

@@ -63,6 +63,8 @@ const rowWidth = (lat: number): any => ['interpolate', ['exponential', 2], ['zoo
 const REACH = matchMedia('(pointer: coarse)').matches ? 26 : 14;
 /** Tocar na linha do trajeto: mais justo, para não roubar o toque do talhão. */
 const LINE_REACH = REACH > 20 ? 12 : 7;
+/** As dicas que aparecem ao parar o mouse. */
+const PT = { 'NavigationControl.ZoomIn': 'Aproximar', 'NavigationControl.ZoomOut': 'Afastar', 'NavigationControl.ResetBearing': 'Voltar o norte para cima', 'GeolocateControl.FindMyLocation': 'Mostrar onde eu estou', 'GeolocateControl.LocationNotAvailable': 'Sem localização', 'AttributionControl.ToggleAttribution': 'Mostrar os créditos do mapa', 'Map.Title': 'Mapa', 'Popup.Close': 'Fechar' };
 /** Estrada desenhada por inteiro. */
 const FULL: any = ['!=', ['get', 'only'], true];
 const role = (r: string): any => ['==', ['get', 'role'], r];
@@ -533,7 +535,7 @@ export function MapView(props: Props) {
     const { items, route } = live.current;
     let m: maplibregl.Map;
     try { m = new maplibregl.Map({
-      container: box.current!, style: styleNow(groundNow() === 'satelite'), maxZoom: 20, maxPitch: 70, attributionControl: false,
+      container: box.current!, locale: PT, style: styleNow(groundNow() === 'satelite'), maxZoom: 20, maxPitch: 70, attributionControl: false,
       bounds: boundsOf(items.map((i) => i.field), route, live.current.places) ?? [-61, -28, -44, -8], fitBoundsOptions: { padding: 56 },
     }); } catch (e) { report(e); setDark(true); return; } // sem aceleração de vídeo não há mapa, mas o resto do aplicativo continua
     map.current = m;

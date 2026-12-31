@@ -19,7 +19,7 @@ export function Permits({ list, dev, reload }: { list: Permit[]; dev: boolean; r
   return <>
     {error && <p className="warn" role="alert">{error}</p>}
     <ul>{list.map((p) => <li key={p.id}><Icon name="lock" /><div><span>{p.status === 'aberto' ? (dev ? `${p.por_nome} pede autorização` : 'Esperando o Desenvolvedor') : p.status === 'autorizado' ? 'Autorizado' : 'Negado'}</span><b>{p.descricao}</b>{p.motivo && <p>{p.motivo}</p>}{p.resposta && <p>Resposta: {p.resposta}</p>}<span>{when(p.em)}{p.respondido_em && `. Respondido em ${when(p.respondido_em)}`}</span></div>
-      {dev && p.status === 'aberto' && <div className="acts"><button className="primary" disabled={busy} onClick={() => act(async () => { await access({ acao: 'responder_autorizacao', id: p.id, sim: true }); })}>Autorizar</button><button disabled={busy} onClick={() => setRefusing(p)}>Negar</button></div>}</li>)}</ul>
+      {dev && p.status === 'aberto' && <div className="acts"><button className="primary" disabled={busy} onClick={() => act(async () => { await access({ acao: 'responder_autorizacao', id: p.id, sim: true }); }, 'Autorizado.')}>Autorizar</button><button disabled={busy} onClick={() => setRefusing(p)}>Negar</button></div>}</li>)}</ul>
     {refusing && <Reason title="Negar o pedido?" text={refusing.descricao} label="Por que (opcional)" ok="Negar" onClose={() => setRefusing(null)} onSend={async (resposta) => { await access({ acao: 'responder_autorizacao', id: refusing.id, sim: false, resposta }); await reload(); }} />}
   </>;
 }

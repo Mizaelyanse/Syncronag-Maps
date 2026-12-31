@@ -45,10 +45,10 @@ export function Registers({ user, back, onBack }: { user: User; back: string; on
       {error && <p className="warn" role="alert">{error}</p>}
       {!setup ? !failed && <p className="solo-soft">Carregando.</p> : !rows.length ? <p className="solo-soft">{NONE[tab]}</p> : (
         <ul className="solo-list">{rows.map((r) => <li key={r.id} className={r.ativo ? '' : 'os-off'}><div><b>{r.nome}{!r.ativo && ' (desativado)'}</b><span>{r.text.filter(Boolean).join(', ')}</span></div>
-          <div className="acts"><button disabled={busy} onClick={r.edit}>Editar</button><More of={r.nome} disabled={busy} items={[{ label: r.ativo ? 'Desativar' : 'Ativar', run: () => act(async () => check((await cloud!.from(table).update({ ativo: !r.ativo }).eq('id', r.id)).error)) }, { label: 'Excluir', danger: true, run: () => setRemoving(r) }]} /></div></li>)}</ul>)}
+          <div className="acts"><button disabled={busy} onClick={r.edit}>Editar</button><More of={r.nome} disabled={busy} items={[{ label: r.ativo ? 'Desativar' : 'Ativar', run: () => act(async () => check((await cloud!.from(table).update({ ativo: !r.ativo }).eq('id', r.id)).error), `${r.nome} ${r.ativo ? 'desativado' : 'ativado'}.`) }, { label: 'Excluir', danger: true, run: () => setRemoving(r) }]} /></div></li>)}</ul>)}
       </>}
       {form && tab !== 'armazens' && (tab === 'workers' ? <WorkerForm me={user} operators={withOps ? operators : undefined} worker={form.worker} wage={setup?.wages.find((x) => x.funcionario === form.worker?.id)} adm={adm} reload={load} onClose={() => setForm(null)} /> : <MachineForm classe={tab} machine={form.machine} reload={load} onClose={() => setForm(null)} />)}
-      {removing && <Confirm title={`Excluir ${removing.nome}?`} text="Só dá para excluir o que nunca foi usado em uma ordem de serviço. O que já foi usado pode ser desativado." ok="Excluir" onYes={() => act(async () => check((await cloud!.from(table).delete().eq('id', removing.id)).error))} onClose={() => setRemoving(null)} />}
+      {removing && <Confirm title={`Excluir ${removing.nome}?`} text="Só dá para excluir o que nunca foi usado em uma ordem de serviço. O que já foi usado pode ser desativado." ok="Excluir" onYes={() => act(async () => check((await cloud!.from(table).delete().eq('id', removing.id)).error), `${removing.nome} excluído.`)} onClose={() => setRemoving(null)} />}
     </Page>
   );
 }
@@ -75,7 +75,7 @@ function WorkerForm({ me, worker, wage, adm, operators, reload, onClose }: { me:
         if (mensal !== null) { if (mensal !== wage?.mensal || horas !== wage.horas) check((await cloud!.rpc('salario_informar', { p_funcionario: id, p_mensal: mensal, p_horas: horas })).error); }
         else if (wage) check((await cloud!.from('ordens_salarios').delete().eq('funcionario', id)).error);
         onClose();
-      }); }}>
+      }, `${worker ? 'Cadastro atualizado' : 'Funcionário cadastrado'}: ${operators?.find((o) => o.id === v.usuario)?.nome ?? v.nome?.trim() ?? ''}.`); }}>
         {operators === undefined ? <label>Nome completo<input name="nome" minLength={3} maxLength={80} defaultValue={worker?.nome} autoComplete="off" required /></label>
           : <label>Operador<select key={operators?.length} name="usuario" value={login} onChange={(e) => setLogin(e.target.value)} required><option value="" disabled>{!operators ? 'Carregando' : operators.length ? 'Escolha o operador' : 'Nenhum operador cadastrado'}</option>{operators?.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>}
         {operators !== undefined && <p>Só aparece quem já tem acesso de operador. Falta alguém? Cadastre em Usuários da empresa.</p>}
@@ -105,7 +105,7 @@ function MachineForm({ classe, machine, reload, onClose }: { classe: 'maquina' |
         if (row.largura !== null && !(row.largura >= 0.5 && row.largura <= 60)) throw new Error('A largura vai de 0,5 a 60 metros.');
         check((machine ? await cloud!.from('ordens_equipamentos').update(row).eq('id', machine.id) : await cloud!.from('ordens_equipamentos').insert({ classe, ...row })).error);
         onClose();
-      }); }}>
+      }, `${v.nome.trim()} ${machine ? 'atualizado' : 'cadastrado'}.`); }}>
         <label>Tipo<select value={tipo} onChange={(e) => setTipo(e.target.value)}>{kinds.map((k) => <option key={k}>{k}</option>)}</select></label>
         <label>Nome ou modelo<input name="nome" maxLength={80} defaultValue={machine?.nome} placeholder={engine ? 'John Deere 6125J' : 'Grade aradora 16 discos'} required /></label>
         <label>Placa, série ou número da frota<input name="identificacao" maxLength={60} defaultValue={machine?.identificacao} /></label>

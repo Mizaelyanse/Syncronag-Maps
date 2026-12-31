@@ -8,9 +8,12 @@ import { unitOf, waiting, type Move, type Stocked, type Tank, type TankKind } fr
 /** Os silos e tonéis da empresa, ao vivo, e o saldo do estoque que alguns acompanham. */
 export function useTanks(user: User | null, /** O que este celular ainda não enviou. */ queue: Kept[]) {
   const boss = !!user && (user.papel === 'ADM' || user.papel === 'EDITOR'), /** O operador recebe só os que o Escritório liberou para ele. */ on = !!user && hasPlugin(user, 'toneis') && (boss || user.funcao === 'OPERADOR' || user.funcao === 'TECNICO'), [list, setList] = useState<Tank[]>([]), [stock, setStock] = useState<Stocked[]>([]), /** Saídas que os operadores pediram para excluir. */ [asked, setAsked] = useState<Move[]>([]);
+  /** Não deu para carregar: sem isto, a tela dizia que não há nenhum. */
+  const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     if (!on || !cloud) return;
     const [t, s, a] = await Promise.all([cached<Tank[]>('tonel-lista', () => cloud!.from('toneis').select('id,nome,tipo,capacidade,origem,ref,entrou,saiu,minimo,liberados,criado_em,centro,entram,cultura').order('criado_em')), !boss ? { data: null } : cloud.from('estoque_itens').select('id,nome,categoria,unidade,saldo').eq('ativo', true).order('nome'), user!.papel !== 'EDITOR' ? { data: null } : cloud.from('tonel_movimentos').select('id,tonel,tipo,quantidade,data,observacao,por_nome,criado_em,exclusao,motivo').not('exclusao', 'is', null).order('criado_em')]);
+    setFailed(!t);
     if (t) setList(t);
     if (s.data) setStock(s.data as Stocked[]);
     if (a.data) setAsked((a.data as Move[]).filter(waiting));
@@ -28,7 +31,7 @@ export function useTanks(user: User | null, /** O que este celular ainda não en
     return () => { cloud!.removeChannel(live); clearInterval(every); document.removeEventListener('visibilitychange', wake); };
   }, [on, load]);
   const shown = useMemo(() => list.map((t) => { const k = keptIn(t.id, queue); return k > 0 ? { ...t, entrou: Number(t.entrou) + k } : k < 0 ? { ...t, saiu: Number(t.saiu) - k } : t; }), [list, queue]);
-  return { on, list: shown, stock, asked, load };
+  return { on, list: shown, stock, asked, failed, load };
 }
 export const tankFail = (e: { message: string } | null, kind?: TankKind) => {
   const u = kind ? ` ${unitOf(kind)}` : '';

@@ -41,6 +41,6 @@ export function GroupNotice({ chosen, firms, profiles, dev, onClose }: { chosen:
     {sure && <Confirm title={`Mandar para ${chosen.length} ${chosen.length === 1 ? 'cliente' : 'clientes'}?`} text={`"${d.titulo}" vai para ${reach} ${reach === 1 ? 'pessoa' : 'pessoas'}${d.quando ? `, em ${when(new Date(d.quando).toISOString())}` : ', agora'}.${dev ? '' : ' Sai só depois que o Desenvolvedor autorizar.'}`} ok="Mandar" onClose={() => setSure(false)} onYes={() => act(async () => {
       const r = await access({ acao: 'aviso_grupo', empresas: chosen, titulo: d.titulo, texto: d.texto, para, categoria: d.categoria, sai_em: d.quando ? new Date(d.quando).toISOString() : null }); setNote(r.pedido ? 'Pedido enviado ao Desenvolvedor.' : `Enviado para ${r.quantos} ${r.quantos === 1 ? 'cliente' : 'clientes'}.`); setD(blank);
     })} />}
-    {gone && <Confirm title="Apagar este aviso?" text={`"${gone.titulo}" some do sininho de ${gone.n} ${gone.n === 1 ? 'cliente' : 'clientes'}. Quem já leu, já leu.`} ok="Apagar" onClose={() => setGone(null)} onYes={() => act(async () => { await rpc('avisos_apagar', { p_grupo: gone.grupo }); })} />}
+    {gone && <Confirm title="Apagar este aviso?" text={`"${gone.titulo}" some do sininho de ${gone.n} ${gone.n === 1 ? 'cliente' : 'clientes'}. Quem já leu, já leu.`} ok="Apagar" onClose={() => setGone(null)} onYes={() => act(async () => { await rpc('avisos_apagar', { p_grupo: gone.grupo }); }, 'Avisos apagados.')} />}
   </Modal>;
 }

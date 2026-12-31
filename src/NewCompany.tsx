@@ -13,7 +13,7 @@ type Company = { nome?: string; cnpj?: string; proprietario?: string; telefone?:
 /** Dados da empresa, iguais no cadastro e na pasta. */
 export function CompanyFields({ company: c = {} }: { company?: Company }) {
   const [doc, setDoc] = useState(formatDoc(c.cnpj ?? ''));
-  const [phone, setPhone] = useState(c.telefone ?? '');
+  const [phone, setPhone] = useState(formatPhone(c.telefone ?? ''));
   const box = useRef<HTMLInputElement>(null);
   return <>
     <label>Nome da empresa<input name="nome" defaultValue={c.nome} maxLength={80} required /></label>

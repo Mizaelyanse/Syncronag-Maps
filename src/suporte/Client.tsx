@@ -39,7 +39,7 @@ export function Contacts({ company, firm }: { company: string; firm: Firm }) {
       <div className="cl-acts">{c.telefone && <a className="button" href={whatsTo(c.telefone, `Olá, ${c.nome.split(' ')[0]}! Aqui é da Syncronag.`)} target="_blank" rel="noreferrer">WhatsApp</a>}{c.email && <a className="button" href={`mailto:${c.email}`}>E-mail</a>}<button onClick={() => setList(list.filter((x) => x.key !== c.key))}>Tirar</button></div>
     </div>)}
     {error && <p className="warn" role="alert">{error}</p>}
-    <div className="cl-line"><button onClick={() => setList([...list, blank()])}>Incluir contato</button>{changed && <button className="primary" disabled={busy || list.some((c) => !c.nome.trim())} onClick={() => act(async () => { await rpc('cliente_contatos', { p_empresa: company, p: list.map(({ key: _, ...c }) => c) }); })}>Salvar contatos</button>}</div>
+    <div className="cl-line"><button onClick={() => setList([...list, blank()])}>Incluir contato</button>{changed && <button className="primary" disabled={busy || list.some((c) => !c.nome.trim())} onClick={() => act(async () => { await rpc('cliente_contatos', { p_empresa: company, p: list.map(({ key: _, ...c }) => c) }); }, 'Contatos salvos.')}>Salvar contatos</button>}</div>
   </section>;
 }
 
@@ -51,7 +51,7 @@ export function SetorSwitch({ company, card, reload }: { company: string; card: 
   return <section><h3>Setor</h3><SetorPick value={pick} onPick={setPick} />
     {pick !== card.setor && <p className="cl-note">{pick === 'completo' ? 'O outro setor aparece para o cliente. Nada do que ele cadastrou muda.' : `O que é ${pick === 'lavoura' ? 'da Pecuária' : 'da Lavoura'} some das telas do cliente. Nada é apagado: volta se o setor voltar.`}</p>}
     {error && <p className="warn" role="alert">{error}</p>}
-    {pick !== card.setor && <div className="cl-line"><button className="primary" disabled={busy} onClick={() => act(async () => { await rpc('setor_mudar', { p_empresa: company, p_setor: pick }); })}>Trocar para {SETOR[pick]}</button><button onClick={() => setPick(card.setor)}>Cancelar</button></div>}
+    {pick !== card.setor && <div className="cl-line"><button className="primary" disabled={busy} onClick={() => act(async () => { await rpc('setor_mudar', { p_empresa: company, p_setor: pick }); }, 'Setor trocado.')}>Trocar para {SETOR[pick]}</button><button onClick={() => setPick(card.setor)}>Cancelar</button></div>}
   </section>;
 }
 /** Porte contratado contra o uso de verdade. */
@@ -66,20 +66,20 @@ export function Usage({ company, card, sizes, people, used, reload }: { company:
       <div><dt>Máquinas</dt><dd>{of(card.maquinas, max('maquinas'))}</dd></div><div><dt>Pessoas</dt><dd>{of(people, max('pessoas'))}</dd></div><div><dt>Último acesso</dt><dd>{used}</dd></div>
     </dl>
     {over && <p className="warn">{over}. O cliente continua usando normalmente: combine na renovação.</p>}
-    {!card.contrato && fits.length > 0 && fits.map((s) => s.codigo).join('+') !== card.porte && <div className="cl-line"><button disabled={busy} onClick={() => act(async () => { await rpc('cliente_salvar', { p_empresa: company, p: { porte: fits.map((s) => s.codigo).join('+') } }); })}>Usar o porte sugerido: {fits.map((s) => s.nome).join(' e ')}</button></div>}
-    <label className="check"><input type="checkbox" disabled={busy} checked={!!card.passos.treino} onChange={(e) => { const treino = e.target.checked; act(async () => { await rpc('cliente_salvar', { p_empresa: company, p: { passos: { treino } } }); }); }} />Treinamento da equipe do cliente já foi feito</label>
+    {!card.contrato && fits.length > 0 && fits.map((s) => s.codigo).join('+') !== card.porte && <div className="cl-line"><button disabled={busy} onClick={() => act(async () => { await rpc('cliente_salvar', { p_empresa: company, p: { porte: fits.map((s) => s.codigo).join('+') } }); }, 'Porte salvo.')}>Usar o porte sugerido: {fits.map((s) => s.nome).join(' e ')}</button></div>}
+    <label className="check"><input type="checkbox" disabled={busy} checked={!!card.passos.treino} onChange={(e) => { const treino = e.target.checked; act(async () => { await rpc('cliente_salvar', { p_empresa: company, p: { passos: { treino } } }); }, 'Salvo.'); }} />Treinamento da equipe do cliente já foi feito</label>
     {error && <p className="warn" role="alert">{error}</p>}
   </section>;
 }
 /** A TV serve em qualquer pacote. */
 export function TvKey({ company, on, reload, children }: { company: string; on: boolean; reload: () => Promise<void>; children: ReactNode }) {
   const { busy, error, act } = useAction(reload);
-  return <section><h3>TV da fazenda</h3><p className="cl-note">É uma chave à parte, e funciona com qualquer setor.</p>{children}{error && <p className="warn" role="alert">{error}</p>}<div className="cl-line"><button className={on ? '' : 'primary'} disabled={busy} onClick={() => act(async () => { await access({ acao: 'definir_plugin', empresa: company, plugin: 'tv', ativo: !on }); })}>{on ? 'Desligar a TV' : 'Ligar a TV'}</button></div></section>;
+  return <section><h3>TV da fazenda</h3><p className="cl-note">É uma chave à parte, e funciona com qualquer setor.</p>{children}{error && <p className="warn" role="alert">{error}</p>}<div className="cl-line"><button className={on ? '' : 'primary'} disabled={busy} onClick={() => act(async () => { await access({ acao: 'definir_plugin', empresa: company, plugin: 'tv', ativo: !on }); }, on ? 'TV desligada.' : 'TV ligada.')}>{on ? 'Desligar a TV' : 'Ligar a TV'}</button></div></section>;
 }
 /** Quem indicou e quem da equipe cuida. */
 export function Origin({ company, card, team, reload }: { company: string; card: Card; team: Profile[]; reload: () => Promise<void> }) {
   const [from, setFrom] = useState(card.veio_por), [who, setWho] = useState(card.cuida ?? ''), [ok, setOk] = useState(false), { busy, error, act } = useAction(reload);
-  return <form className="sheet" onSubmit={(e) => { e.preventDefault(); act(async () => { await rpc('cliente_salvar', { p_empresa: company, p: { veio_por: from, cuida: who } }); setOk(true); }); }} onChange={() => setOk(false)}>
+  return <form className="sheet" onSubmit={(e) => { e.preventDefault(); act(async () => { await rpc('cliente_salvar', { p_empresa: company, p: { veio_por: from, cuida: who } }); setOk(true); }, 'Salvo.'); }} onChange={() => setOk(false)}>
     <label>Veio por<input value={from} maxLength={80} list="cl-origem" placeholder="Indicação" onChange={(e) => setFrom(e.target.value)} /><datalist id="cl-origem">{['Indicação', 'Instagram', 'Site', 'Visita', 'Feira'].map((x) => <option key={x} value={x} />)}</datalist></label>
     <label>Quem cuida deste cliente<select value={who} onChange={(e) => setWho(e.target.value)}><option value="">Ninguém ainda</option>{team.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></label>
     {error && <p className="warn full" role="alert">{error}</p>}<div className="row"><button className="primary" disabled={busy || (from === card.veio_por && who === (card.cuida ?? ''))}>Salvar</button>{ok && !busy && <span>Salvo</span>}</div>

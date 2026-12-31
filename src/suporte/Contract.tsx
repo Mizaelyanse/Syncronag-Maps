@@ -61,7 +61,7 @@ function Hold({ company, name, dev, onDone, onClose }: { company: string; name: 
     <label>Quantos dias, a partir de hoje<select value={days} onChange={(e) => setDays(+e.target.value)}>{(dev ? [1, 2, 3, 7, 15, 30] : [1, 2, 3]).map((n) => <option key={n} value={n}>{n} {n === 1 ? 'dia' : 'dias'}</option>)}</select></label>
     <label>Motivo<input value={why} maxLength={200} placeholder="Mandou o comprovante" onChange={(e) => setWhy(e.target.value)} /></label>
     {error && <p className="warn" role="alert">{error}</p>}
-    <div className="row"><button className="primary" disabled={busy || !why.trim()} onClick={() => act(async () => { await rpc('contrato_segurar', { p_empresa: company, p_dias: days, p_motivo: why }); onClose(); })}>Segurar</button><button disabled={busy} onClick={onClose}>Cancelar</button></div>
+    <div className="row"><button className="primary" disabled={busy || !why.trim()} onClick={() => act(async () => { await rpc('contrato_segurar', { p_empresa: company, p_dias: days, p_motivo: why }); onClose(); }, 'Bloqueio segurado.')}>Segurar</button><button disabled={busy} onClick={onClose}>Cancelar</button></div>
   </Modal>;
 }
 
@@ -81,7 +81,7 @@ export function ContractForm({ company, name, card, sizes, old, renew, parts, on
   const paid = kept.filter((p) => p.paga_em), rest = value === null ? [] : split(Math.max(0, value - paid.reduce((n, p) => n + Number(p.valor), 0)), Math.max(1, times - paid.length));
   const lastPaid = kept.reduce((n, p, i) => (p.paga_em ? i : n), -1), left = [...rest], plan = Array.from({ length: Math.max(times, lastPaid + 1) }, (_, i) => (kept[i]?.paga_em ? { vence: kept[i].vence, valor: Number(kept[i].valor), ok: true } : { vence: dates[i] ?? plusMonths(inicio, Math.round((i * (plano === 'anual' ? 12 : 6)) / times)), valor: left.shift() ?? 0, ok: false }));
   const { busy, error, act } = useAction(onDone);
-  const pick = (s: 'lavoura' | 'pecuaria', v: string, set: (v: string) => void) => <label>{s === 'lavoura' ? 'Porte da lavoura' : 'Porte da pecuária'}<select value={v} onChange={(e) => set(e.target.value)}><option value="">Escolha</option>{sizes.filter((x) => x.setor === s).map((x) => <option key={x.codigo} value={x.codigo}>{x.nome}{x.ate ? `, até ${x.ate.toLocaleString('pt-BR')} ${s === 'lavoura' ? 'ha' : 'cabeças'}` : ''}</option>)}</select></label>;
+  const pick = (s: 'lavoura' | 'pecuaria', v: string, set: (v: string) => void) => <label>{s === 'lavoura' ? 'Porte da lavoura' : 'Porte da pecuária'}<select value={v} onChange={(e) => set(e.target.value)}><option value="">Escolha</option>{sizes.filter((x) => x.setor === s).map((x) => <option key={x.codigo} value={x.codigo}>{x.nome}{x.ate && !/até/i.test(x.nome) ? `, até ${x.ate.toLocaleString('pt-BR')} ${s === 'lavoura' ? 'ha' : 'cabeças'}` : ''}</option>)}</select></label>;
   return <Modal wide title={renew ? `Renovar ${name}` : old ? `Mudar o contrato de ${name}` : `Contrato de ${name}`} onClose={busy ? undefined : onClose}>
     <form className="sheet" onSubmit={(e) => { e.preventDefault(); act(async () => {
       if (value === null) throw new Error('Informe o valor combinado. Exemplo: 1.000,00.');
@@ -132,6 +132,6 @@ function PayDialog({ part: p, way, onDone, onClose }: { part: Part; way: Pay; on
     <label>Forma<select value={forma} onChange={(e) => setForma(e.target.value as Pay)}>{Object.entries(PAY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
     <label>Número da nota fiscal (se já tiver)<input value={nota} maxLength={60} onChange={(e) => setNota(e.target.value)} /></label>
     {error && <p className="warn" role="alert">{error}</p>}
-    <div className="row"><button className="primary" disabled={busy || !day} onClick={() => act(async () => { const v = emReais(valor); if (!Number.isFinite(v) || v < 0) throw new Error('Valor inválido. Exemplo: 500,00.'); await rpc('parcela_pagar', { p_id: p.id, p_em: day, p_valor: v, p_forma: forma, p_nota: nota }); onClose(); })}>Registrar</button><button disabled={busy} onClick={onClose}>Cancelar</button></div>
+    <div className="row"><button className="primary" disabled={busy || !day} onClick={() => act(async () => { const v = emReais(valor); if (!Number.isFinite(v) || v < 0) throw new Error('Valor inválido. Exemplo: 500,00.'); await rpc('parcela_pagar', { p_id: p.id, p_em: day, p_valor: v, p_forma: forma, p_nota: nota }); onClose(); }, 'Pagamento registrado.')}>Registrar</button><button disabled={busy} onClick={onClose}>Cancelar</button></div>
   </Modal>;
 }
