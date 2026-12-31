@@ -1,3 +1,4 @@
+import { PAPER_BRAND } from '../paperBrand';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, useAction } from '../Access';
 import { isApp, SITE } from '../native';
@@ -32,7 +33,7 @@ function draw(c: HTMLCanvasElement, a: Tag, company: string) {
 /** As placas em folha A4, com linha de corte. */
 async function sheet(list: Tag[], company: string, s: Size): Promise<Uint8Array> {
   const { jsPDF } = await import('jspdf'), doc = new jsPDF({ unit: 'mm', format: 'a4' }), { cols, rows, n } = perPage(s), k = s.w / 100, left = (210 - cols * (s.w + 4) + 4) / 2, top = (297 - rows * (s.h + 4) + 4) / 2;
-  doc.setProperties({ title: 'QR Code dos animais', author: 'Syncronag Maps' });
+  doc.setProperties({ title: 'QR Code dos animais', ...(PAPER_BRAND && { author: 'Syncronag Maps' }) });
   list.forEach((a, i) => {
     if (i && i % n === 0) doc.addPage();
     const x = left + (i % cols) * (s.w + 4), y = top + Math.floor((i % n) / cols) * (s.h + 4), mid = x + s.w / 2;

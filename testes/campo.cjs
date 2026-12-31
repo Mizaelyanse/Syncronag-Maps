@@ -36,7 +36,7 @@ function android({ ref, session, user }) {
   window.androidBridge = { postMessage() {} };
   const m = (name, rtype = 'promise') => ({ name, rtype });
   window.Capacitor = {
-    PluginHeaders: [{ name: 'BackgroundGeolocation', methods: [m('addWatcher', 'callback'), m('removeWatcher')] }, { name: 'CapacitorHttp', methods: [m('request')] }, { name: 'Campo', methods: [m('acordado'), m('bateria'), m('liberarBateria'), m('pronto'), m('resolver'), m('gravar'), m('pararGravacao'), m('pintou'), m('pontos'), m('guardar'), m('guardado'), m('addListener', 'callback'), m('removeListener')] }],
+    PluginHeaders: [{ name: 'BackgroundGeolocation', methods: [m('addWatcher', 'callback'), m('removeWatcher')] }, { name: 'CapacitorHttp', methods: [m('request')] }, { name: 'Arquivo', methods: [m('compartilhar'), m('salvar')] }, { name: 'Campo', methods: [m('acordado'), m('bateria'), m('liberarBateria'), m('pronto'), m('resolver'), m('gravar'), m('pararGravacao'), m('pintou'), m('pontos'), m('guardar'), m('guardado'), m('addListener', 'callback'), m('removeListener')] }],
     nativeCallback: (p, name, o, cb) => { if (p === 'Campo') { if (name === 'addListener') ear = cb; else ear = null; return String(++n); } watch.set(String(++n), cb); return String(n); },
     nativePromise: async (p, name, o) => {
       if (name === 'removeWatcher') watch.delete(o.id);
@@ -52,6 +52,7 @@ function android({ ref, session, user }) {
         if (name === 'guardar') file(o.nome, o.texto ?? '');
         if (name === 'guardado') return { texto: file(o.nome) || undefined };
       }
+      if (p === 'Arquivo') { (window.__papeis ??= []).push({ name, nome: o.nome, pdf: atob(o.dados.slice(0, 8)).startsWith('%PDF'), fim: atob(o.dados.slice(-12)).includes('EOF'), n: o.dados.length }); if (window.__semPasta) throw new Error('salvar'); return name === 'salvar' ? { onde: 'Downloads' } : {}; }
       if (name === 'acordado') log.awake = o.ligar;
       if (name === 'bateria') return { livre: false };
       if (name === 'liberarBateria') log.battery++;
@@ -98,6 +99,7 @@ function android({ ref, session, user }) {
       if (u.pathname.endsWith('/rpc/lista_apoio')) return say({ produtos: [{ id: 'pp', nome: 'Glifosato', unidade: 'L' }], implementos: [], maquinas: [{ id: 'm1', nome: 'Trator azul' }, { id: 'm2', nome: 'Trator verde' }] });
       if (u.pathname.endsWith('/ocorrencias')) return say((Date.now() < (db.slow ?? 0) ? [] : db.calls ?? []).filter((c) => c.at === 'ocorrencia_abrir').map((c) => ({ id: c.p_id, motivo: c.p.motivo, gravidade: c.p.motivo === 'acidente' ? 'acidente' : 'simples', texto: null, parado: c.p.parado, servico: c.p.servico, ordem: null, maquina: c.p.maquina, maquina_nome: 'Trator azul', campo: 't1', local: null, pessoa: id, pessoa_nome: 'João', inicio_em: c.p.em, fim_em: db.calls.find((x) => x.at === 'ocorrencia_fechar' && x.p_id === c.p_id)?.p_em ?? null, fim_por: null, conferida_em: null, conferida_por: null, notas: [] })));
       if (u.pathname.endsWith('/rpc/telefones_da_chefia')) return say([{ nome: 'Ana Prado', funcao: 'ADM', telefone: '19900000000' }]);
+      if (u.pathname.endsWith('/rpc/minhas_ordens')) return say(ordens.filter((o) => !o.aberta).map((o) => o.id));
       if (u.pathname.endsWith('/ordens')) return say(ordens);
       if (u.pathname.endsWith('/rotinas')) return say(rotinas);
       if (u.pathname.endsWith('/auth/v1/user')) return say(session.user);
@@ -381,7 +383,17 @@ function android({ ref, session, user }) {
     check('rua certa: disse que é a seguinte, e o servidor sabe só daquela passada', Object.entries(db.ruas?.[0]?.p_desvios ?? {}).some(([k, v]) => /@\d+$/.test(k) && v === 1), JSON.stringify(db.ruas ?? null)); check('rua certa: não pergunta de novo', !(await p.locator('.rt-ask').count()));
     check('rua certa: o caminho do GPS vai como veio', db.total > 60, String(db.total));
   };
-  try { await Promise.all([sectors(), dark(), offline(), asleep(), plain(), yesterday(), list(), trouble()]); await streets(); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
+  /** O PDF sai do aplicativo: compartilhar e salvar, com os botões inteiros em qualquer celular. No braçal, só a planta. */
+  const papers = async () => {
+    const o = { id: '33333333-3333-4333-8333-333333333333', campo: 't1', safra: 's1', numero: '246777', tipo: 'Capina', data: '2026-12-30', data_final: '2026-12-30', inicio: '07:00', fim: '11:00', aberta: false, bracal: true, por_dia: true, funcionario: 'f', funcionario_nome: 'João', maquina_nome: '', implemento_nome: '', observacao: '', equipe: null, local: null, area: null, horas: 4, hor_inicial: null, hor_final: null, por_nome: 'Escritório', prioridade: 2, ordens_produtos: [], ordens_custos: null, missao: null, mudancas: null, transferencias: null };
+    const { p } = await phone({ jeito: 'lista', plugins: ['servico', 'ordens'] }, [o]); await p.locator('.op-nav button', { hasText: 'Conta' }).click(); await p.locator('.op-account button', { hasText: 'Meu histórico' }).click(); await p.locator('.blue-folders button').first().click(); await p.locator('.fs-grid tbody tr').first().click(); await p.locator('button', { hasText: 'Imprimir ou PDF' }).last().click(); await p.locator('.print-win').waitFor();
+    check('braçal: sai a planta, sem mapa pintado', (await p.locator('.print-planta').count()) === 1 && !(await p.locator('.work-plan').count()) && !/Mapa pintado/.test(await p.locator('.print-win').innerText())); await p.locator('.print-win button', { hasText: 'Ver PDF' }).click(); await p.locator('.solo-pdf canvas').nth(1).waitFor({ timeout: 20000 }); const was = p.viewportSize();
+    for (const width of [320, 360, 412]) { await p.setViewportSize({ width, height: 760 }); await sleep(250); const bad = await p.locator('.pdf-acts button').evaluateAll((l) => { const R = l.map((b) => b.getBoundingClientRect()), out = []; l.forEach((b, i) => { const r = R[i]; if (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || b.scrollWidth > b.clientWidth + 1 || r.height < 44) out.push(`fora ou cortado: ${b.innerText}`); if (!b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) out.push(`coberto: ${b.innerText}`); R.forEach((q, k) => { if (k > i && r.left < q.right - 0.5 && q.left < r.right - 0.5 && r.top < q.bottom - 0.5 && q.top < r.bottom - 0.5) out.push(`${b.innerText} em cima de ${l[k].innerText}`); }); }); return [l.map((b) => b.innerText).join(), ...out]; }); check(`PDF ${width}: Compartilhar, Salvar e Fechar inteiros`, bad.length === 1 && bad[0] === 'Compartilhar,Salvar,Fechar', bad.join('; ')); }
+    await p.setViewportSize(was); await sleep(200); if (process.env.FOTOS) await p.screenshot({ path: path.join(process.env.FOTOS, 'pdf-app.png') });
+    await p.locator('.pdf-acts button', { hasText: 'Compartilhar' }).click(); await sleep(400); await p.locator('.pdf-acts button', { hasText: 'Salvar' }).click(); await p.locator('.done', { hasText: 'Salvo em Downloads' }).waitFor(); const sent = await p.evaluate(() => window.__papeis); check('PDF: compartilhar e salvar mandam o arquivo inteiro, com o nome da OS', sent.length === 2 && sent.map((x) => x.name).join() === 'compartilhar,salvar' && sent.every((x) => x.pdf && x.fim && x.nome === 'os-246777.pdf' && x.n > 20000), JSON.stringify(sent)); check('PDF: diz onde ficou', /os-246777\.pdf/.test(await p.locator('.done').last().innerText()));
+    await p.evaluate(() => { window.__semPasta = true; }); await p.locator('.pdf-acts button', { hasText: 'Salvar' }).click(); await p.locator('.warn', { hasText: 'Não consegui' }).waitFor(); check('PDF: se não conseguir, avisa, e os botões continuam', await p.locator('.pdf-acts button', { hasText: 'Salvar' }).isEnabled()); await p.locator('.pdf-acts button', { hasText: 'Fechar' }).click(); check('PDF: fechar volta para a ordem', !(await p.locator('.solo-pdf').count()) && (await p.locator('.print-win').count()) === 1);
+  };
+  try { await Promise.all([sectors(), dark(), offline(), asleep(), plain(), yesterday(), list(), trouble()]); await papers(); await streets(); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
   await browser.close();
   server.close();
   console.log(bad ? `campo: ${bad} de ${n} falharam` : `campo: ${n} verificações, tudo certo`);

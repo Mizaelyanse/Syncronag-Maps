@@ -1,3 +1,4 @@
+import { PAPER_BRAND } from '../src/paperBrand';
 import { placesFor } from '../src/lista/Where';
 import './navegador';
 import { whereabouts } from '../src/servico/run';
@@ -886,6 +887,7 @@ test('Excel: colar 30 linhas, com e sem título, em qualquer ordem', () => {
   const d = demoData(), f = d.fields[0], input = plantaInput(d, f, { here: d.fields }), s = plantaSheet(input), big = (g: any) => plantaSheet({ ...input, field: { ...f, geometry: g } });
   test('planta: folha completa, com norte, escala e os dados', () => { for (const w of ['>N<', '>S<', '>L<', '>O<', 'Escala 1:', 'Localização na propriedade', 'Limite do talhão', 'Propriedade', 'Perímetro']) assert.ok(s.svg.includes(w), w); assert.ok(s.scale >= 250); assert.ok(!s.svg.includes('#1d5fa8') && !/M[\d.]+ 0V184|M0 [\d.]+H200/.test(s.svg), 'sem quadriculado'); assert.ok(!/NaN|undefined|Infinity/.test(s.svg)); assert.ok(!/R\$/.test(s.svg)); });
   test('planta: a escala é de verdade', () => { const k = 1 / 111320, c = Math.cos((-20 * Math.PI) / 180), g = { type: 'Polygon', coordinates: [[[-47, -20], [-47 + (300 * k) / c, -20], [-47 + (300 * k) / c, -20 - 200 / 110574], [-47, -20 - 200 / 110574], [-47, -20]]] }, x = big(g), m = x.svg.match(/fill="none" fill-rule|<path d="M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)L[^"]*Z" fill="#efe6d8"/)!; assert.ok(Math.abs(Math.hypot(+m[3] - +m[1], +m[4] - +m[2]) * x.scale / 1000 - 300) < 0.5, m.slice(1).join()); assert.ok(x.svg.includes('300,0 m') && x.svg.includes('200,0 m')); assert.ok(Math.abs(x.perimeter - 1000) < 1); });
+  test('planta: sem a marca do sistema enquanto ela não está registrada', () => assert.ok(PAPER_BRAND || !/syncronag/i.test(s.svg)));
   test('planta: nome com sinal não vira código', () => { const x = plantaSheet({ ...input, farm: 'A <b>&"', field: { ...f, number: '<script>', name: '"><img>' }, facts: [['Variedade', '<svg onload=1>']] }).svg; assert.ok(!/<script|<img|<svg onload|<b>/.test(x)); assert.ok(x.includes('&lt;script&gt;')); });
   test('planta: coordenada em graus, minutos e segundos', () => { assert.equal(dms(-50.5043, 'L', 'O'), "50°30'15,5\"O"); assert.equal(dms(-21.99999999, 'N', 'S'), "22°00'00,0\"S"); assert.equal(dms(0.5, 'N', 'S'), "0°30'00,0\"N"); });
 }

@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(Atualizador.class);
         registerPlugin(Janela.class);
         registerPlugin(Campo.class);
+        registerPlugin(Arquivo.class);
         super.onCreate(savedInstanceState);
     }
 }

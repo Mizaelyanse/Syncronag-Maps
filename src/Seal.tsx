@@ -6,6 +6,7 @@ import { MAIL, mailTo, PHONE, whats } from './contact';
 import { SITE } from './native';
 import { ROLE } from './session';
 import { action, detail, type Entry, when } from './auditLog';
+import { PAPER_BRAND } from './paperBrand';
 
 export type SealRow = { codigo: string; empresa: string; empresa_nome: string; de: string; ate: string; qtd: number; hash: string; gerado_em: string; gerado_por: string; nota: string };
 
@@ -57,8 +58,8 @@ export async function printSheet(sheet: HTMLElement, page?: string) {
 /** Monta a folha da auditoria e imprime. */
 export async function printAudit(o: { title: string; intro: string; rows: Entry[]; /** Logo do cliente. */ brand?: string | null }) {
   const row = (tag: string, cells: string[]) => el('tr', {}, ...cells.map((c) => el(tag, {}, c)));
-  const logo = el('img', { src: './marca-clara.svg', width: '46', height: '46', alt: '' });
-  const sheet = el('div', { class: 'print-sheet' }, el('div', { class: 'print-head' }, logo, el('div', {}, el('h1', {}, o.title), el('p', {}, o.intro)), ...(o.brand ? [el('img', { src: o.brand, alt: '', class: 'print-brand' })] : [])));
+  const logo = PAPER_BRAND ? [el('img', { src: './marca-clara.svg', width: '46', height: '46', alt: '' })] : [];
+  const sheet = el('div', { class: 'print-sheet' }, el('div', { class: 'print-head' }, ...logo, el('div', {}, el('h1', {}, o.title), el('p', {}, o.intro)), ...(o.brand ? [el('img', { src: o.brand, alt: '', class: 'print-brand' })] : [])));
   sheet.append(el('table', {}, el('thead', {}, row('th', ['Data', 'Usuário', 'Função', 'Ação', 'Detalhes'])), el('tbody', {}, ...o.rows.map((e) => row('td', [when(e.em), e.por_nome, ROLE[e.papel] ?? e.papel, action(e), detail(e)])))));
   await printSheet(sheet);
 }

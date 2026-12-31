@@ -6,6 +6,7 @@ import { clean, png } from '../sealPdf';
 import { br, num } from '../solo/store';
 import { hours, money, span, sumCosts, teamOf, beforeOf, type Order } from './store';
 import { csvCell } from '../csv';
+import { PAPER_BRAND } from '../paperBrand';
 
 export type Report = { company: string; companyName: string; /** O que foi filtrado, em palavras. */ filters: string[]; by: string; /** Só a chefia vê valores. */ costs: boolean; orders: Order[]; placeOf: (o: Order) => string };
 const fuel = (o: Order) => o.diesel_gasto ?? o.abastecido ?? 0, litres = (n: number) => `${num(n, 1)} L`, cost = (o: Order) => (o.ordens_custos ? sumCosts([o]).total : null);
@@ -38,14 +39,14 @@ export type Seal = { codigo: string; conteudo: string; gerado_em: string };
 
 /** Folha A4 em pé: a empresa em destaque, e a autenticação da Syncronag, menor, no canto direito. */
 export async function reportPdf(r: Report, seal: Seal): Promise<Uint8Array> {
-  const [{ jsPDF }, { autoTable }, brand, mark] = await Promise.all([import('jspdf'), import('jspdf-autotable'), fetchLogo(r.company).catch(() => null), png('./marca-clara.svg', 300)]);
+  const [{ jsPDF }, { autoTable }, brand, mark] = await Promise.all([import('jspdf'), import('jspdf-autotable'), fetchLogo(r.company).catch(() => null), PAPER_BRAND ? png('./marca-clara.svg', 300) : null]);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }), W = 210, M = 11;
   const say = (t: string, x: number, y: number, size: number, bold = false, color = 40, font = 'helvetica') => { doc.setFont(font, bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(color); doc.text(clean(t), x, y); };
-  doc.setProperties({ title: `Relatório de ordens de serviço ${seal.codigo}`, author: 'Syncronag', subject: r.companyName });
+  doc.setProperties({ title: `Relatório de ordens de serviço ${seal.codigo}`, author: PAPER_BRAND ? 'Syncronag' : clean(r.companyName), creator: PAPER_BRAND ? 'Syncronag' : clean(r.companyName), subject: r.companyName });
   // a empresa
   const logo = brand && (await png(brand, 480)), lw = logo ? Math.min(36, 32 * logo.ratio) : 0, lh = logo ? lw / logo.ratio : 0, tx = logo ? M + lw + 5 : M;
   if (logo) doc.addImage(logo.data, 'PNG', M, 10 + (32 - lh) / 2, lw, lh);
-  const BOX = 80, bx = W - M - BOX, room = bx - tx - 5;
+  const BOX = PAPER_BRAND ? 80 : 52, bx = W - M - BOX, room = bx - tx - 5;
   let size = 20;
   doc.setFont('helvetica', 'bold');
   while (size > 14 && doc.setFontSize(size).getTextWidth(clean(r.companyName)) > room - 1.5) size--;
@@ -54,6 +55,7 @@ export async function reportPdf(r: Report, seal: Seal): Promise<Uint8Array> {
   say('Relatório de ordens de serviço', tx, ny + (name.length - 1) * size * 0.42 + 7, 9.5, false, 70);
   const at = new Date(seal.gerado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }), ey = ny + (name.length - 1) * size * 0.42 + 12;
   say(`Emitido em ${at}`, tx, ey, 8, false, 110); say(`por ${r.by}`, tx, ey + 4, 8, false, 110);
+  if (PAPER_BRAND) {
   // a autenticação, menor, no canto
   doc.setDrawColor(205, 196, 184); doc.setFillColor(251, 249, 245); doc.roundedRect(bx, 10, BOX, 32, 2, 2, 'FD');
   const code = modules(linkOf(seal.codigo)), q = 24 / code.length, qx = bx + BOX - 27.5, qy = 12.2;
@@ -64,6 +66,7 @@ export async function reportPdf(r: Report, seal: Seal): Promise<Uint8Array> {
   say('Syncronag', bx + 14, 15, 10, true); say('Responsável pela emissão', bx + 14, 18.4, 6.8, false, 95); say('deste relatório', bx + 14, 21.3, 6.8, false, 95);
   say('Chave de autenticidade', bx + 3, 26, 6.8, false, 95); say(seal.codigo, bx + 3, 30.6, 11, true, 20, 'courier');
   say(`E-mail: ${MAIL}`, bx + 3, 35.4, 7.5, false, 60); say(`WhatsApp: ${PHONE}`, bx + 3, 39.2, 7.5, false, 60);
+  } else { say('Chave de conferência', bx + 3, 16, 6.8, false, 95); say(seal.codigo, bx + 3, 20.6, 11, true, 20, 'courier'); }
   const lines = doc.setFont('helvetica', 'normal').setFontSize(9.5).splitTextToSize(clean(r.filters.join('.  ')), W - 2 * M) as string[];
   doc.setTextColor(80); doc.text(lines, M, 49);
   // os totais, em caixas
@@ -96,6 +99,7 @@ export async function reportPdf(r: Report, seal: Seal): Promise<Uint8Array> {
     say('O que mais atrasou, e por quê', M, y, 12, true);
     autoTable(doc, { startY: y + 3, margin: { left: M, right: M, bottom: 16 }, theme: 'grid', styles, headStyles: head, head: [['Serviço', 'Mudanças de dia', 'Motivos']].map((l) => l.map(clean)), body: late.map((x) => [x.name, String(x.n), x.why].map(clean)) });
   }
+  if (PAPER_BRAND) {
   // como conferir, no fim do documento
   let end = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
   if (end > 255) { doc.addPage(); end = 16; }
@@ -105,8 +109,9 @@ export async function reportPdf(r: Report, seal: Seal): Promise<Uint8Array> {
   say(`Endereço: ${linkOf(seal.codigo)}`, M + 4, end + 14.8, 8, false, 70);
   say(`Se preferir, envie a chave para ${MAIL} ou para o WhatsApp ${PHONE}, e nós conferimos.`, M + 4, end + 19.2, 8, false, 70);
   say(`Impressão digital do conteúdo (SHA-256): ${seal.conteudo}`, M + 4, end + 23.8, 7.5, false, 110);
+  }
   const pages = doc.getNumberOfPages();
-  for (let n = 1; n <= pages; n++) { doc.setPage(n); if (mark) doc.addImage(mark.data, 'PNG', M, 285.6, 4.6, 4.6); say(`Syncronag. Chave ${seal.codigo}. ${MAIL}, WhatsApp ${PHONE}`, M + 6.5, 289, 8, false, 110); say(`Página ${n} de ${pages}`, W - M - 20, 289, 8, false, 110); }
+  for (let n = 1; n <= pages; n++) { doc.setPage(n); if (mark) doc.addImage(mark.data, 'PNG', M, 285.6, 4.6, 4.6); say(PAPER_BRAND ? `Syncronag. Chave ${seal.codigo}. ${MAIL}, WhatsApp ${PHONE}` : `${r.companyName}. Chave ${seal.codigo}`, mark ? M + 6.5 : M, 289, 8, false, 110); say(`Página ${n} de ${pages}`, W - M - 20, 289, 8, false, 110); }
   return new Uint8Array(doc.output('arraybuffer'));
 }
 
