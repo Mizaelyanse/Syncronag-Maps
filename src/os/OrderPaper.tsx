@@ -27,7 +27,7 @@ export function OrderPaper({ user, order: o, work, place, troubles, planta, onCl
       <article className="paper"><header><div><small>{user.empresaNome}</small><h3>Ordem de serviço</h3></div><div className="num"><small>Número</small><b>{o.numero}</b></div></header><div className="big"><h2>{jobName(o)}</h2><p>{place}</p></div><PartsView parts={parts} /></article>
       {plan && withPlan && <img className="print-planta" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(plan)}`} alt="Planta do talhão" />}
       </div>
-      {view && <PdfView bytes={view} name={`OS ${o.numero}`} onClose={() => setView(null)} />}
+      {view && <PdfView bytes={view} file={`os-${o.numero}`} name={`OS ${o.numero}`} onClose={() => setView(null)} />}
     </Modal>
   );
 }
