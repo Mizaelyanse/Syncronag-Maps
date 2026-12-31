@@ -845,7 +845,7 @@ async function main() {
   await fn(sup, { acao: 'ativar_empresa', empresa: A, ativa: false });
   check('empresa bloqueada não vê mais', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 0);
   await fn(sup, { acao: 'ativar_empresa', empresa: A, ativa: true });
-  check('desbloqueada volta a ver', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 6); // 4, o curral da pecuária e o talhão apagado do teste de arquivar
+  check('desbloqueada volta a ver', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 7); // 4, o curral da pecuária, o talhão apagado do teste de arquivar e o da OS transferida
 
   // o suporte pode estar criando e excluindo gente agora: o que não pode é alguém sumir sem ninguém ter excluído, nem o teste encostar em fazenda real
   const robot = await sql(`select empresa, alvo from public.auditoria where por_nome = 'Teste automático' and empresa not like 'zz-%' and empresa <> 'syncronag' and em >= '${real.agora}'`);
