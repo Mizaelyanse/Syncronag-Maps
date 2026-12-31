@@ -6,7 +6,7 @@ import { Icon, type IconName } from '../Icon';
 import { OpenOccurrence } from '../ocorrencia/Operator';
 import { face } from '../phone/PhoneHome';
 import { placeTitle, typesFor } from '../placeTypes';
-import { SectorButton, SECTOR, type Sector } from '../setor';
+import { SectorIcon, SECTOR, type Sector } from '../setor';
 import type { TroubleKit } from '../servico/OperatorHome';
 import type { User } from '../session';
 import type { Place, Spot } from '../types';
@@ -69,8 +69,7 @@ export function HerdHome(p: HomeProps) {
         </>}
       </>}
     </main>
-    {p.handy && p.onSwitch && <SectorButton to={p.onSwitch.to} onClick={p.onSwitch.run} />}
-    {p.handy && <nav className="op-nav herd-nav" aria-label="Menu"><button aria-current onClick={leave}><span className="ico"><Icon name="home" /></span>Início</button>{p.trouble && <button className="op-bad" onClick={() => setBad(true)}><span className="kind line"><Icon name="alert" /></span>Ocorrência</button>}<button className="op-go find" aria-label="Buscar animal" onClick={() => { setText(''); document.getElementById('herd-n')?.focus(); }}><span className="kind line"><Icon name="search" /></span></button><button onClick={p.onAccount}><span className="ico"><Icon name="user" /></span>Conta</button></nav>}
+    {p.handy && <nav className={p.onSwitch ? 'op-nav herd-nav both' : 'op-nav herd-nav'} aria-label="Menu"><button aria-current onClick={leave}><span className="ico"><Icon name="home" /></span>Início</button>{p.trouble && <button className="op-bad" onClick={() => setBad(true)}><span className="kind line"><Icon name="alert" /></span>Ocorrência</button>}<button className="op-go find" aria-label="Buscar animal" onClick={() => { setText(''); document.getElementById('herd-n')?.focus(); }}><span className="kind line"><Icon name="search" /></span></button>{p.onSwitch && <button className={`sector-go to-${p.onSwitch.to}`} aria-label={`Ir para a ${SECTOR[p.onSwitch.to]}`} onClick={p.onSwitch.run}><span className="ico"><SectorIcon of={p.onSwitch.to} /></span>{SECTOR[p.onSwitch.to]}</button>}<button onClick={p.onAccount}><span className="ico"><Icon name="user" /></span>Conta</button></nav>}
 
     {pick && !one && pen && <Modal title="Remédio para quem?" onClose={leave}>{find('herd-m', 'Número do brinco')}{matches}{!typed && herd.lots.some((l) => l.curral === pen.id && l.ativo) && <><span className="os-label">Ou o lote inteiro</span><div className="herd-pick">{herd.lots.filter((l) => l.curral === pen.id && l.ativo).map((l) => <button key={l.id} onClick={() => { setMed({ lot: l }); setPick(false); }}>{l.nome}<small>{heads(herd.animals.filter((a) => a.lote === l.id).length + l.cabecas)}</small></button>)}</div></>}<div className="row"><button onClick={leave}>Cancelar</button></div></Modal>}
     {live && !med && <Modal title={animalTitle(live)} onClose={leave}>

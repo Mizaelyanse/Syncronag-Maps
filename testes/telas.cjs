@@ -52,7 +52,7 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     await p.click('.tools >> text=Desenhar');
     for (const [x, y] of [[130, 390], [210, 390], [210, 460], [130, 460], [170, 425]]) { await at(x, y); await p.waitForTimeout(380); }
     await p.mouse.click(box.x + 170, box.y + 425, { button: 'right' });
-    await p.click('text=Salvar polígono');
+    await p.click('text=Salvar talhão');
     await p.waitForTimeout(300);
     const make = p.locator('dialog button.primary');
     if (await make.count()) await make.click();
@@ -175,10 +175,11 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     await tap(100, 400);
     check('tocar num ponto oferece apagar', await p.locator('text=Apagar ponto').isVisible());
     await p.click('text=Apagar ponto');
-    await p.click('text=Salvar polígono');
+    await p.click('text=Salvar talhão');
     await p.waitForTimeout(400);
-    const make = p.locator('dialog button.primary');
-    if (await make.count()) await make.click();
+    const over = p.locator('dialog[open]', { hasText: 'passa por cima' });
+    check('desenho em cima de outro talhão pergunta antes', (await over.count()) === 1);
+    if (await over.count()) await over.getByRole('button', { name: 'Salvar assim mesmo' }).click();
     await p.locator('.sheet-bar').waitFor();
     check('talhão novo abre para preencher', (await p.locator('.field input').count()) > 3);
     await p.waitForTimeout(700);

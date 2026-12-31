@@ -1,3 +1,4 @@
+import { onServerFault } from './blame';
 import { cloud } from './cloud';
 import { isApp, VERSION } from './native';
 
@@ -19,6 +20,7 @@ export function report(error: unknown, where = '') {
 }
 
 export function watchErrors() {
+  onServerFault((text) => report(new Error(text)));
   addEventListener('error', (e) => { if (e.error) report(e.error); });
   addEventListener('unhandledrejection', (e) => report(e.reason));
 }

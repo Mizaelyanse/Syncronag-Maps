@@ -127,9 +127,7 @@ export function OperatorHome({ counts, street, kit, trouble, on, list, fields, c
         <div className="op-title"><h2>{here.length ? `Talhão ${number(here[0])}` : 'Seus serviços'}</h2>{here.length ? <button onClick={back}>Ver tudo</button> : list.length > 0 && <button onClick={() => setSize(high ? 'mid' : 'high')}>{high ? 'Ver o mapa' : 'Ver todos'}</button>}</div>
         <p>{!list.length ? 'Nenhum serviço para você agora.' : left === 0 ? 'Tudo entregue. Falta o Escritório conferir.' : `${left} para fazer`}</p>
       </header>
-      {kit && !here.length && <div className="op-list-top"><button className="open-own" onClick={() => setOpening(true)}><b>+</b> Abrir serviço</button>
-        {kit.routines.length > 0 && <><h3>Rotina de hoje</h3><ul className="op-routine">{kit.routines.map(({ r, done, pending }) => <li key={r.id} className={done ? 'done' : ''}><span><b>{r.nome}</b>{r.local && <small>{r.local}</small>}</span><button aria-pressed={done} onClick={() => kit.onRoutine(r, !done)}>{done ? <><Icon name="check" />Feito</> : 'Feito'}{pending && <small>vai quando houver sinal</small>}</button></li>)}</ul></>}</div>}
-      {onChanged && !here.length && <div className="op-links"><button onClick={() => onChanged()}>Mudaram o meu serviço</button></div>}
+      <div className="op-list">
       {shown.length > 0 && <div className="op-days">{days.map((d) => { const of = shown.filter((s) => group(s) === d).sort((a, b) => +over(a) - +over(b)), show = isOpen(d, of); return (
         <div key={d} className="day">
           <button className="day-head" aria-expanded={show} onClick={() => setShut({ ...shut, [d]: show })}><b>{d}</b><span>{of.length}</span><Icon name={show ? 'down' : 'next'} /></button>
@@ -143,6 +141,10 @@ export function OperatorHome({ counts, street, kit, trouble, on, list, fields, c
               </button>
             </li>))}</ul>}
         </div>); })}</div>}
+      {kit && !here.length && <div className="op-list-top"><button className="open-own" onClick={() => setOpening(true)}><b>+</b> Abrir serviço</button>
+        {kit.routines.length > 0 && <><h3>Rotina de hoje</h3><ul className="op-routine">{kit.routines.map(({ r, done, pending }) => <li key={r.id} className={done ? 'done' : ''}><span><b>{r.nome}</b>{r.local && <small>{r.local}</small>}</span><button aria-pressed={done} onClick={() => kit.onRoutine(r, !done)}>{done ? <><Icon name="check" />Feito</> : 'Feito'}{pending && <small>vai quando houver sinal</small>}</button></li>)}</ul></>}</div>}
+      {onChanged && !here.length && <div className="op-links"><button onClick={() => onChanged()}>Mudaram o meu serviço</button></div>}
+      </div>
     </>;
   }
   /** Em que serviço ele está, para a ocorrência já nascer preenchida. */

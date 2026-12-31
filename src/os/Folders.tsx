@@ -1,3 +1,6 @@
+import { useUnsaved } from '../unsaved';
+import { tabStrip } from '../tabStrip';
+import { Failed } from '../Failed';
 import { useMemo, useState, useRef } from 'react';
 import { Confirm, LeaveAsk, Modal, useAction } from '../Access';
 import { cloud } from '../cloud';
@@ -132,7 +135,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
   const fits = (name: string) => !words.length || has(`talhão ${name}`), extra = (id: string) => services.list.some((s) => s.campo === id && s.inicio_em) || soil.some((r) => r.campo === id);
   if (tab !== 'list') return (
     <Page icon="money" title="Custos" back="Mapa" onBack={onBack}>
-      {hasPlugin(user, 'toneis') && <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'costs'} onClick={() => setTab('costs')}>Por talhão</button><button role="tab" aria-selected={tab === 'fleet'} onClick={() => setTab('fleet')}>Diesel por frota</button></div>}
+      {hasPlugin(user, 'toneis') && <div className="tabs" role="tablist" ref={tabStrip}><button role="tab" aria-selected={tab === 'costs'} onClick={() => setTab('costs')}>Por talhão</button><button role="tab" aria-selected={tab === 'fleet'} onClick={() => setTab('fleet')}>Diesel por frota</button></div>}
       {tab === 'costs' ? <Costs data={data} orders={orders} onField={(id) => { setTab('list'); pick(id); }} /> : <FleetCosts />}
     </Page>
   );
@@ -197,7 +200,7 @@ export function RegisterPage({ seed, onSeeded, data, user, every, reload, season
   return (
     <Page icon="tool" title={lista ? 'Serviços' : 'Registro de OS'} back="Mapa" onBack={onBack}>
       {sent && <div className="os-sent" role="status"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" /><path d="M14 27l8 8 16-17" /></svg><div><b>{sent.title}</b><p>{sent.text}</p></div><button onClick={() => setSent(null)}>Entendi</button></div>}
-      <div className="solo-title">{services.on ? <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'table'} onClick={() => setTab('table')}>{lista ? 'Lista' : onHistory ? 'Em aberto' : 'Ordens em aberto'}{open.length > 0 && ` (${open.length})`}</button>{lista ? <button role="tab" aria-selected={tab === 'meet'} onClick={() => setTab('meet')}>{onHistory ? 'Reunião' : 'Reunião de sexta'}</button> : <button role="tab" aria-selected={tab === 'week'} onClick={() => setTab('week')}>{onHistory ? 'Semana' : 'Cronograma da semana'}</button>}{onHistory && <button role="tab" aria-selected={false} onClick={onHistory}>Histórico</button>}</div> : <h2>{open.length === 1 ? '1 ordem em aberto' : `${open.length} ordens em aberto`}</h2>}<button className="primary" onClick={() => { setSent(null); setForm({}); }}>{lista ? 'Novo serviço' : 'Nova OS'}</button></div>
+      <div className="solo-title">{services.on ? <div className="tabs" role="tablist" ref={tabStrip}><button role="tab" aria-selected={tab === 'table'} onClick={() => setTab('table')}>{lista ? 'Lista' : onHistory ? 'Em aberto' : 'Ordens em aberto'}{open.length > 0 && ` (${open.length})`}</button>{lista ? <button role="tab" aria-selected={tab === 'meet'} onClick={() => setTab('meet')}>{onHistory ? 'Reunião' : 'Reunião de sexta'}</button> : <button role="tab" aria-selected={tab === 'week'} onClick={() => setTab('week')}>{onHistory ? 'Semana' : 'Cronograma da semana'}</button>}{onHistory && <button role="tab" aria-selected={false} onClick={onHistory}>Histórico</button>}</div> : <h2>{open.length === 1 ? '1 ordem em aberto' : `${open.length} ordens em aberto`}</h2>}<button className="primary" onClick={() => { setSent(null); setForm({}); }}>{lista ? 'Novo serviço' : 'Nova OS'}</button></div>
       {error && <p className="warn" role="alert">{error}</p>}
       {ready.length > 0 && <section className="os-asked ready"><h2>{ready.length === 1 ? '1 serviço para conferir' : `${ready.length} serviços para conferir`}</h2><ul>{ready.map(({ o, s }) => <li key={o.id}><p><b>{jobName(o)}, {o.local ?? `talhão ${nameOf(o)}`}</b>OS {o.numero}, {teamOf(o).join(', ')}</p><p>{s.terminou_por ?? s.pediu ?? 'O operador'} terminou{s.terminou_em && ` em ${new Date(s.terminou_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`}.</p><div className="row">{services.closeOrder && <button className="primary" disabled={busy} onClick={() => services.closeOrder!(o)}>Finalizar</button>}{!o.por_dia && <button disabled={busy} onClick={() => setPassing(o)}>Passar para outra data</button>}<button disabled={busy} onClick={() => setBack({ o, s })}>Devolver ao operador</button></div></li>)}</ul></section>}
       {lista && tab === 'meet' ? <MeetingView orders={every} workOf={workOf} nameOf={nameOf} routines={routines} from={from > today() ? monday(today()) : from} onWeek={setFrom} /> : services.on && tab === 'week' && !lista ? <Schedule orders={every} workOf={workOf} nameOf={nameOf} crops={data.crops} busy={busy} onDay={{ from, set: setFrom }} onAdd={(day) => { setSent(null); setForm({ day }); }} onOpen={(o) => setForm({ edit: o })} onPass={setPassing} onSend={send} /> : <>
@@ -222,11 +225,12 @@ function Editing({ seed, lista, data, user, season, edit, day, spots, folders, o
   const back = () => { setAside(null); load(); };
   /** Só pergunta quando há coisa preenchida. */
   const dirty = useRef(false), [leaving, setLeaving] = useState(false), leave = () => (dirty.current ? setLeaving(true) : onCancel());
+  useUnsaved(() => dirty.current);
   const here = useMemo(() => ({ ...data, fields: data.fields.filter((f) => f.id === edit?.campo || (!f.arquivado && isHere(data, f.id, data.seasonId))) }), [data, edit]);
   return (
     <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : lista ? 'Novo serviço' : 'Registro de OS'} back="Voltar" onBack={leave}>
       <p className="solo-soft">Fica na {/^safr/i.test(season) ? season : `safra ${season}`}.</p>
-      {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <div onInput={() => { dirty.current = true; }} onChange={() => { dirty.current = true; }} onClick={(e) => { if ((e.target as Element).closest('form [aria-pressed]')) dirty.current = true; }}><OrderForm seed={seed} lista={lista} data={here} setup={setup} day={day} spots={spots} folders={folders} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={leave} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} /></div>}
+      {failed && !setup ? <Failed text="Não consegui carregar os cadastros. Verifique a internet." onRetry={load} /> : !setup ? <p className="solo-soft">Carregando.</p> : <div onInput={() => { dirty.current = true; }} onChange={() => { dirty.current = true; }} onClick={(e) => { if ((e.target as Element).closest('form [aria-pressed]')) dirty.current = true; }}><OrderForm seed={seed} lista={lista} data={here} setup={setup} day={day} spots={spots} folders={folders} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={leave} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} /></div>}
       {leaving && <LeaveAsk text="O que você preencheu nesta ordem ainda não foi guardado." onStay={() => setLeaving(false)} onLeave={onCancel} />}
       {aside === 'cadastros' && <Registers user={user} back="Voltar à ordem" onBack={back} />}
       {aside === 'estoque' && <Stock user={user} orders={new Map(orders.map((o) => [o.id, o.numero]))} back="Voltar à ordem" onBack={back} />}

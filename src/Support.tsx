@@ -1,3 +1,5 @@
+import { tabStrip } from './tabStrip';
+import { Failed } from './Failed';
 import { SupportDuty } from './CodeDuty';
 import { Central } from './suporte/Central';
 import { Contacts, Origin, PriceTable, SetorSwitch, TakeAll, Todo, TvKey, Usage } from './suporte/Client';
@@ -13,7 +15,7 @@ import { Brand } from './Brand';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { cloud, every } from './cloud';
 import { access, code, type User } from './session';
-import { Modal, PROFILE_COLUMNS, TicketDialog, useAction, Users, values, type Profile, type Ticket } from './Access';
+import { useDraft, Modal, PROFILE_COLUMNS, TicketDialog, useAction, Users, values, type Profile, type Ticket } from './Access';
 import { Audit } from './Audit';
 import { when } from './auditLog';
 import { Billing, type Bill } from './Billing';
@@ -95,7 +97,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
   const clients = all.filter((c) => c.codigo !== 'syncronag');
   const peopleOf = (codigo: string) => profiles.filter((p) => p.empresa === codigo);
   const asked = (codigo: string) => requests?.filter((r) => r.empresa === codigo && r.status === 'aberto').length ?? 0;
-  const go = (p: typeof page, from: Lead | null = null) => { setLead(from); setPage(p); document.querySelector('.support')?.scrollTo(0, 0); };
+  const draft = useDraft(), go = (p: typeof page, from: Lead | null = null) => draft.ask(() => { setLead(from); setPage(p); document.querySelector('.support')?.scrollTo(0, 0); });
 
   return (
     <div className="support">
@@ -106,10 +108,10 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
         <span className="who">{me.nome}</span>
         <button className={clock.going ? 'top-visit on' : 'top-visit'} aria-label={clock.going ? 'Terminar o atendimento' : 'Registrar atendimento'} onClick={() => setVisit(clock.going ? { empresa: clock.going.empresa, minutos: Math.max(1, Math.round((Date.now() - clock.going.desde) / 6e4)) } : { empresa: current && current.codigo !== 'syncronag' ? current.codigo : undefined })}><Icon name={clock.going ? 'stop' : 'phone'} /><span>{clock.going ? <>Terminar <Clock since={clock.going.desde} /></> : 'Registrar atendimento'}</span></button>
         <button className="top-key" aria-label="Trocar senha" onClick={onPassword}><Icon name="key" /><span>Trocar senha</span></button>
-        <button className="bell" aria-label={bellCount ? `Notificações, ${bellCount} pendentes` : 'Notificações'} onClick={() => go('home')}><Icon name="bell" />{bellCount > 0 && <i>{bellCount}</i>}</button>
+        <button className="bell" aria-label={bellCount ? `Notificações, ${bellCount} ${bellCount === 1 ? 'pendente' : 'pendentes'}` : 'Notificações'} onClick={() => go('home')}><Icon name="bell" />{bellCount > 0 && <i>{bellCount}</i>}</button>
       </header>
       <main>
-        {failed && <p className="warn">Não consegui carregar. Verifique a internet. <button onClick={reload}>Tentar de novo</button></p>}
+        {failed && <Failed onRetry={reload} />}
         {error && <p className="warn" role="alert">{error}</p>}
         {sent && <p className="done" role="status">Pedido enviado ao Desenvolvedor: {sent}. Acontece quando ele autorizar. <button onClick={() => setSent('')}>Entendi</button></p>}
         {note && <p className="done" role="status">{note} <button onClick={() => setNote('')}>Entendi</button></p>}
@@ -119,22 +121,23 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
         {page === 'home' && <Threats list={threats.list} names={names} onOpen={(codigo) => go({ codigo })} onDismiss={threats.dismiss} />}
         {page === 'home' && dev && <KeyTip state={satKey} onOpen={() => setPanel('satellite')} />}
 
-        {page === 'new' ? <>
+        {draft.wrap(page === 'new' ? <>
           <div className="bar"><button className="back" onClick={() => go('home')}><Icon name="back" />Início</button><h2>Novo cliente</h2></div>
-          <NewCompany sizes={desk.sizes} dev={dev} key={lead?.id} lead={lead} onCancel={() => go('home')} onDone={(codigo, t) => { setTicket(t); reload().then(() => go({ codigo })); }} />
+          <NewCompany sizes={desk.sizes} dev={dev} key={lead?.id} lead={lead} onCancel={() => go('home')} onDone={(codigo, t) => { draft.clear(); setTicket(t); reload().then(() => go({ codigo })); }} />
         </> : current ? (
-          <Folder key={current.codigo} dev={dev} card={desk.cards[current.codigo]} sizes={desk.sizes} tasks={desk.tasks.filter((t) => t.empresa === current.codigo)} team={peopleOf('syncronag')} stamp={stamp} onVisit={setVisit} money={money} me={me} company={current} requests={(requests ?? []).filter((r) => r.empresa === current.codigo && r.status === 'aberto')} plugins={plugins.filter((g) => g.empresa === current.codigo)} profiles={peopleOf(current.codigo)} reload={reload} used={used?.[current.codigo] ?? null} bill={bills[current.codigo]} onBack={() => go('home')} />
+          <Folder key={current.codigo} ask={draft.ask} dev={dev} card={desk.cards[current.codigo]} sizes={desk.sizes} tasks={desk.tasks.filter((t) => t.empresa === current.codigo)} team={peopleOf('syncronag')} stamp={stamp} onVisit={setVisit} money={money} me={me} company={current} requests={(requests ?? []).filter((r) => r.empresa === current.codigo && r.status === 'aberto')} plugins={plugins.filter((g) => g.empresa === current.codigo)} profiles={peopleOf(current.codigo)} reload={reload} used={used?.[current.codigo] ?? null} bill={bills[current.codigo]} onBack={() => go('home')} />
         ) : companies && <>
           {requests && <Inbox phones={Object.fromEntries(all.map((c) => [c.codigo, c.telefone ?? '']))} extra={{ open: lost.length + fresh.length + unread.length + waiting.length, done: permits.list.length - waiting.length + recoveries.length - lost.length + leads.length - fresh.length + relatos.list.length - unread.length, show: (history) => <><Permits dev={dev} list={history ? permits.list.filter((p) => p.status !== 'aberto') : waiting} reload={async () => { await Promise.all([permits.load(), reload()]); }} /><Relatos onVisit={(x) => setVisit({ empresa: x.empresa, relato: x.id, assunto: `Relatório de serviço: ${x.titulo}`.slice(0, 200) })} me={me} names={names} list={history ? relatos.list.filter((r) => r.visto_em) : unread} reload={relatos.load} /><Leads list={history ? leads.filter((l) => l.status !== 'aberto') : fresh} reload={reload} onCreate={(l) => go('new', l)} /><Recoveries list={history ? recoveries.filter((r) => r.status !== 'aberto') : lost} companies={all.filter((c) => !c.excluida)} profiles={profiles} entryName={(codigo) => { const c = all.find((x) => x.codigo === codigo); return c ? entryName(c) : codigo; }} reload={reload} onOpen={(codigo) => go({ codigo })} /></> }} list={requests} names={names} reload={reload} onOpen={(codigo) => go({ codigo })} />}
           {todo.length > 0 && <section aria-label="Tarefas"><div className="bar"><h2>Tarefas</h2></div><Tasks list={todo} names={names} team={peopleOf('syncronag')} me={me.id} onOpen={(codigo) => go({ codigo })} reload={desk.load} /></section>}
           <Central firms={clients} cards={desk.cards} sizes={desk.sizes} tasks={desk.tasks} profiles={profiles} used={used} asked={asked} me={me.id} dev={dev} onOpen={(codigo) => go({ codigo })} onNew={() => go('new')} />
-        </>}
+        </>)}
+        {draft.asking}
       </main>
       {panel === 'menu' && <SideMenu user={me} onClose={() => setPanel(null)} items={[
         { icon: 'bell', label: 'Início e notificações', run: () => go('home'), count: bellCount },
         { icon: 'file', label: 'Novo cliente', run: () => go('new') },
         { icon: 'users', label: 'Equipe de suporte', run: () => go({ codigo: 'syncronag' }) },
-        { icon: 'lock', label: 'Conferir documento', run: () => { location.href = './?selo='; } },
+        { icon: 'lock', label: 'Conferir documento', run: () => draft.ask(() => { location.href = './?selo='; }) },
         'line',
         { icon: 'user', label: 'Minha conta', run: () => setPanel('account') },
         { icon: 'key', label: 'Trocar senha', run: onPassword },
@@ -177,7 +180,7 @@ const TABS = { cadastro: 'Cadastro', contatos: 'Contatos', sistema: 'Sistema', c
 const OWN = { contatos: 'Usuários', historico: 'Auditoria' };
 const PAST = { visits: 'Atendimentos', tasks: 'Tarefas', notices: 'Avisos enviados', audit: 'Auditoria' };
 
-function Folder({ dev, card, sizes, tasks, team, stamp, onVisit, money, me, company: c, profiles, plugins, requests, used, bill, reload, onBack }: { dev: boolean; card?: Card; sizes: Size[]; tasks: Task[]; team: Profile[]; stamp: number; onVisit: (v: VisitStart) => void; /** Valores e pagamentos: o Desenvolvedor, e quem ele liberar. */ money: boolean; me: User; used: string | null; bill?: Bill; company: Company; profiles: Profile[]; plugins: PluginRow[]; requests: Request[]; reload: () => Promise<void>; onBack: () => void }) {
+function Folder({ ask, dev, card, sizes, tasks, team, stamp, onVisit, money, me, company: c, profiles, plugins, requests, used, bill, reload, onBack }: { /** Pergunta antes, se houver coisa digitada. */ ask: (go: () => void) => void; dev: boolean; card?: Card; sizes: Size[]; tasks: Task[]; team: Profile[]; stamp: number; onVisit: (v: VisitStart) => void; /** Valores e pagamentos: o Desenvolvedor, e quem ele liberar. */ money: boolean; me: User; used: string | null; bill?: Bill; company: Company; profiles: Profile[]; plugins: PluginRow[]; requests: Request[]; reload: () => Promise<void>; onBack: () => void }) {
   const own = c.codigo === 'syncronag';
   const [tab, setTab] = useState<keyof typeof TABS>(own ? 'contatos' : 'cadastro'), [past, setPast] = useState<keyof typeof PAST>('visits'), kit = useContract(c.codigo, money && !own), [blocking, setBlocking] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -208,11 +211,11 @@ function Folder({ dev, card, sizes, tasks, team, stamp, onVisit, money, me, comp
     {error && <p className="warn" role="alert">{error}</p>}
     {c.excluida && c.excluir_em && <p className="warn">Todos os dados desta empresa saem do sistema em {dayOf(c.excluir_em)}. Até lá você pode restaurar.</p>}
     {requests.map((r) => <p key={r.id} className="asked"><Icon name="bell" />{requestTitle(r)}. Responda no início.</p>)}
-    <div className="tabs" role="tablist">
-      {(Object.keys(own ? OWN : TABS) as (keyof typeof TABS)[]).filter((t) => t !== 'dinheiro' || money).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{own ? OWN[t as 'contatos'] : TABS[t]}{badge[t] && <i />}</button>)}
+    <div className="tabs" role="tablist" ref={tabStrip}>
+      {(Object.keys(own ? OWN : TABS) as (keyof typeof TABS)[]).filter((t) => t !== 'dinheiro' || money).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => ask(() => setTab(t))}>{own ? OWN[t as 'contatos'] : TABS[t]}{badge[t] && <i />}</button>)}
     </div>
 
-    {!own && card && !c.excluida && tab === 'cadastro' && <Todo firm={c} card={card} people={profiles.length} onTab={setTab} />}
+    {!own && card && !c.excluida && tab === 'cadastro' && <Todo firm={c} card={card} people={profiles.length} onTab={(t) => ask(() => setTab(t))} />}
     {tab === 'cadastro' && <>
       <form onSubmit={save} onChange={() => setSaved(false)} className="sheet">
         <CompanyFields company={c} />
@@ -239,7 +242,7 @@ function Folder({ dev, card, sizes, tasks, team, stamp, onVisit, money, me, comp
     {tab === 'contrato' && card && <ContractTab company={c.codigo} name={c.nome} card={card} sizes={sizes} money={money} dev={dev} kit={kit} reload={reload} />}
     {tab === 'dinheiro' && money && card && <><MoneyTab company={c.codigo} card={card} kit={kit} reload={reload} />{!card.contrato && bill?.vence_em && <details className="cl-more" open><summary>Cobrança antiga, por mês</summary><Billing key={c.codigo} company={c.codigo} bill={bill} reload={reload} /></details>}</>}
     {tab === 'historico' && <>
-      {!own && <div className="chips cl-past" role="group" aria-label="O que ver">{(Object.keys(PAST) as (keyof typeof PAST)[]).map((k) => <button key={k} aria-pressed={past === k} onClick={() => setPast(k)}>{PAST[k]}</button>)}</div>}
+      {!own && <div className="chips cl-past" role="group" aria-label="O que ver">{(Object.keys(PAST) as (keyof typeof PAST)[]).map((k) => <button key={k} aria-pressed={past === k} onClick={() => ask(() => setPast(k))}>{PAST[k]}</button>)}</div>}
       {!own && past === 'visits' && card && <Visits company={c.codigo} name={c.nome} card={card} since={card.inicio && card.inicio < c.criada_em ? card.inicio : c.criada_em} stamp={stamp} onEdit={(old) => onVisit({ old })} />}
       {!own && past === 'tasks' && <>{tasks.length > 0 ? <Tasks list={tasks} team={team} me={me.id} reload={reload} /> : <p className="empty">Nenhuma tarefa aberta.</p>}{!c.excluida && <TaskForm company={c.codigo} team={team} onDone={reload} />}</>}
       {!own && past === 'notices' && <SentNotices company={c} people={profiles.filter((p) => p.ativo)} />}
@@ -285,7 +288,7 @@ function SentNotices({ company, people }: { company: Company; people: Profile[] 
         <div className="row"><button className="primary" disabled={busy}>Enviar notificação</button></div>
       </form>
     )}
-    {(error || failed) && <p className="warn" role="alert">{error || 'Não consegui carregar. Verifique a internet.'}</p>}
+    {error && <p className="warn" role="alert">{error}</p>}{!error && failed && <Failed onRetry={load} />}
     {list && (list.length ? <ul className="log">{list.map((n) => <li key={n.id}><time dateTime={n.em}>{when(n.em)}</time><div><b>{n.titulo}</b><p>{n.texto}</p><span>{CATEGORY[n.categoria]}. {n.para === 'ADM' ? 'Só Diretoria e Coordenadoria' : 'Todas as pessoas'}, lida por {n.avisos_lidos.length} de {Math.max(audience(n), n.avisos_lidos.length)}</span></div></li>)}</ul> : <p className="empty">Nenhuma notificação enviada.</p>)}
   </>;
 }

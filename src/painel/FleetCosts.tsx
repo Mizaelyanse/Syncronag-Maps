@@ -1,3 +1,4 @@
+import { Failed } from '../Failed';
 import { useEffect, useMemo, useState } from 'react';
 import { cloud } from '../cloud';
 import { br } from '../solo/store';
@@ -9,9 +10,9 @@ const litres = (n: number) => `${(Math.round(n * 10) / 10).toLocaleString('pt-BR
 
 /** Quanto diesel cada frota levou e quanto custou, pelo preço pago nas entradas. Só a chefia vê. */
 export function FleetCosts() {
-  const [rows, setRows] = useState<Row[] | null>(null), [failed, setFailed] = useState(false), [when, setWhen] = useState(''), [open, setOpen] = useState<string | null>(null);
+  const [rows, setRows] = useState<Row[] | null>(null), [failed, setFailed] = useState(false), [when, setWhen] = useState(''), [open, setOpen] = useState<string | null>(null), [again, setAgain] = useState(0);
   useEffect(() => {
-    let live = true;
+    let live = true; setFailed(false);
     (async () => {
       const all: Row[] = [];
       for (let from = 0; ; from += 1000) {
@@ -24,9 +25,9 @@ export function FleetCosts() {
       setRows(all);
     })();
     return () => { live = false; };
-  }, []);
+  }, [again]);
   const months = useMemo(() => [...new Set((rows ?? []).map((r) => r.data.slice(0, 7)))].sort().reverse(), [rows]), list = (rows ?? []).filter((r) => !when || r.data.startsWith(when));
-  if (failed) return <p className="warn">Não consegui carregar. Verifique a internet.</p>;
+  if (failed) return <Failed onRetry={() => setAgain((n) => n + 1)} />;
   if (!rows) return <p className="solo-soft">Carregando.</p>;
   if (!rows.length) return <p className="empty">Nenhum diesel lançado ainda. O Escritório registra a entrada em Silos e tonéis, com o preço pago.</p>;
   const sum = (l: Row[]) => ({ n: l.length, q: l.reduce((s, r) => s + Number(r.quantidade), 0), v: l.reduce((s, r) => s + Number(r.tonel_custos?.valor ?? 0), 0), miss: l.some((r) => r.tonel_custos?.valor == null) });

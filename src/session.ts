@@ -1,3 +1,4 @@
+import { truth } from './blame';
 import { leaveAlerts } from './servico/alerts';
 import { dropNotes } from './anota/store';
 import { dropHerd } from './pecuaria/outbox';
@@ -26,7 +27,7 @@ export async function visitIn(empresa: string, numero: string): Promise<string |
   try {
     const { error } = await cloud!.auth.setSession(await access({ acao: 'entrar_visita', empresa, numero, aplicativo: isApp }));
     if (error) throw new Error('Não consegui conectar. Verifique a internet e tente de novo.');
-  } catch (e: any) { return e.message; }
+  } catch (e: any) { return truth(e.message); }
   cloud!.rpc('registrar_entrada', { aplicativo: isApp }).then(() => {});
   return null;
 }
@@ -44,7 +45,7 @@ export async function signIn(empresa: string, usuario: string, password: string)
       if (password === password.trim() || !/incorretos/.test(e.message)) throw e;
       return enter(password.trim());
     });
-  } catch (e: any) { return e.message; }
+  } catch (e: any) { return truth(e.message); }
   cloud!.rpc('registrar_entrada', { aplicativo: isApp }).then(() => {});
   return null;
 }

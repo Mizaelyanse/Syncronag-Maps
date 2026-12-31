@@ -106,3 +106,7 @@ section:has(.os-sheet) + h2 { margin-top: 30px; }
 .hr-list { display: grid; gap: 10px; margin: 12px 0; padding: 0; list-style: none; } .hr-list > li { padding: 13px 16px; border: 1px solid var(--line); border-radius: 8px; } .hr-list > li.open { border-color: var(--accent); } .hr-list b, .hr-list span, .hr-list small { display: block; } .hr-list span, .hr-list small { color: var(--soft); }
 .hr-list dl { display: grid; gap: 0; margin: 8px 0; } .hr-list dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); } .hr-list dd { margin: 0; font-weight: 700; } .hr-list em { margin-left: 10px; color: #d0392b; font-style: normal; font-weight: 500; }
 .hr-form { padding: 14px 16px; margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; } .hr-form h3 { margin: 0 0 6px; } .hr-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 10px 0; }
+
+/* ocorrências no celular: texto na largura toda, botões embaixo */
+@media (max-width: 760px) { .oc-list li { flex-wrap: wrap; } .oc-list li > div:not(.acts) { flex: 1 1 calc(100% - 60px); min-width: 0; } [data-look] .oc-list li > .acts, .oc-list li > .acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); flex: 1 0 100%; gap: 8px; } .oc-list li > .acts button { min-height: 46px; } }
+[data-sun] .depots .miss { color: #a84f00; } .os-sheet td small { white-space: normal; overflow: visible; text-overflow: clip; }

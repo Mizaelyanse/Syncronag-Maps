@@ -235,7 +235,7 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
   }), [fields, soil, scene.id === 'solo']);
   useEffect(() => {
     if (WIDE.includes(scene.id)) return;
-    const t = setTimeout(() => (scene.id === 'talhao' || scene.id === 'servico' ? map.current?.fit([scene.field], [], [], 2600) : map.current?.fit(fields, route, places, 2000)), 100);
+    const t = setTimeout(() => (scene.id === 'talhao' || scene.id === 'servico' ? map.current?.fit([scene.field], [], [], 2600, near) : map.current?.fit(fields, route, places, 2000, near)), 100), /** TV 4K sem ampliar: mais pontos na tela pedem mais zoom. */ near = innerWidth > 2400 ? 17.2 : 16;
     return () => clearTimeout(t);
   }, [name, fields, places, route]);
 

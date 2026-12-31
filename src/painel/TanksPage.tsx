@@ -1,10 +1,11 @@
+import { Failed } from '../Failed';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Confirm, Modal, useAction } from '../Access';
 import { More } from '../More';
 import { cloud } from '../cloud';
 import { parseNum } from '../num';
 import { Page } from '../os/Page';
-import { today } from '../os/store';
+import { badYear, today } from '../os/store';
 import { br } from '../solo/store';
 import { TankCard } from './Silo';
 import { amountOf, DENSITY, fillOf, takesIn, fullness, kiloOf, reais, sizeOf, tankLabel, tankOf, TANKS, unitOf, type Center, type Move, type Stocked, type Tank, type TankKind } from './tanks';
@@ -29,7 +30,7 @@ export function TanksPage({ tanks, crops, centers, here, cattle, places, onNote,
         <div className="solo-title"><div><h2>Silos e tonéis</h2></div><div className="row"><button onClick={onLosses}>Perdas</button><button className="primary" onClick={() => setForm({})}>Adicionar</button></div></div>
         {error && <p className="warn" role="alert">{error}</p>}
         {tanks.asked.length > 0 && <section className="os-asked"><h2>{tanks.asked.length === 1 ? '1 lançamento para excluir' : `${tanks.asked.length} lançamentos para excluir`}</h2><ul>{tanks.asked.map((m) => { const t = tanks.list.find((x) => x.id === m.tonel); return <li key={m.id}><p><b>{m.motivo ? 'Descarte' : m.tipo === 'entrada' ? 'Entrada' : 'Saída'} de {t && sizeOf(Number(m.quantidade), t.tipo)}, {t?.nome}</b>{br(m.data)}{m.motivo && `, ${m.motivo.toLowerCase()}`}{m.observacao && `, ${m.observacao}`}</p><p>{m.exclusao!.nome} lançou errado e pediu para excluir. Se autorizar, a quantidade {m.tipo === 'entrada' ? 'sai do' : 'volta para o'} tonel.</p><div className="row"><button className="primary" disabled={busy} onClick={() => decide(m, true)}>Autorizar</button><button disabled={busy} onClick={() => decide(m, false)}>Recusar</button></div></li>; })}</ul></section>}
-        {tanks.list.length ? groups.map((g) => <section key={g.id} className="tank-group">{groups.length > 1 || g.id ? <h3>{g.name}</h3> : null}<div className="silos big">{g.list.map((t) => <TankCard key={t.id} filled={fillOf(t, tanks.stock)} onOpen={() => setOpen(t.id)} />)}</div></section>) : tanks.failed ? <p className="warn retry" role="alert"><span>Não consegui carregar os silos. Verifique a internet. Nada foi perdido.</span><button disabled={busy} onClick={() => act(async () => {})}>Tentar de novo</button></p> : <p className="empty">Nenhum ainda. Enquanto não houver, o painel da fazenda fica sem esta parte.</p>}
+        {tanks.list.length ? groups.map((g) => <section key={g.id} className="tank-group">{groups.length > 1 || g.id ? <h3>{g.name}</h3> : null}<div className="silos big">{g.list.map((t) => <TankCard key={t.id} filled={fillOf(t, tanks.stock)} onOpen={() => setOpen(t.id)} />)}</div></section>) : tanks.failed ? <Failed text="Não consegui carregar os silos. Verifique a internet. Nada foi perdido." onRetry={() => act(async () => {})} /> : <p className="empty">Nenhum ainda. Enquanto não houver, o painel da fazenda fica sem esta parte.</p>}
         <Depots />
       </>}
       {form && <TankForm key={form.tank?.id ?? 'novo'} crops={crops} centers={centers} here={here} cattle={cattle} tank={form.tank} stock={tanks.stock} reload={tanks.load} onClose={() => setForm(null)} />}
@@ -44,7 +45,7 @@ function OneTank({ tank: t, cattle, owner, places, tanks, onNote, onEdit, onGone
   const load = useCallback(async () => { const { data } = await cloud!.from('tonel_movimentos').select('id,tonel,tipo,quantidade,data,observacao,colheita,por_nome,criado_em,maquina_nome,destino,origem,fornecedor,nota,motivo,acerto,armazem,curral,campo,ordenhas(id),tonel_custos(preco,valor),tonel_vendas(preco,valor)').eq('tonel', t.id).order('data', { ascending: false }).order('criado_em', { ascending: false }).limit(200); if (data) setMoves(data as unknown as Move[]); const c = await cloud!.from('tonel_precos').select('custo').eq('tonel', t.id).maybeSingle(); if (!c.error) setMean(c.data ? Number(c.data.custo) : null); }, [t.id]);
   useEffect(() => { load(); }, [load, t.entrou, t.saiu]);
   const { busy, error, act } = useAction(async () => { await Promise.all([tanks.load(), load()]); }), typed = parseNum(amount), q = typed === null ? null : +(typed * (litres && d ? d : 1)).toFixed(1), /** Venda de leite: o preço pode ficar para depois. */ sells = way === 'saida' && t.tipo === 'leite' && !!to && to !== LOSS, room = Math.max(0, Number(t.capacidade) - f.amount);
-  const wrong = !((q ?? 0) > 0) ? 'Informe a quantidade.' : way !== 'entrada' && q! > f.amount + 0.05 ? `Só tem ${size(f.amount)}.` : way === 'entrada' && q! > room + 0.05 ? `Só cabem mais ${size(room)}.` : waste && reasonProblem(reason, note) ? reasonProblem(reason, note) : way === 'entrada' && priced && !((p ?? 0) > 0) ? `Informe quanto pagou no ${per}.` : (way === 'entrada' || sells) && price.trim() && !((p ?? 0) > 0) ? 'Confira o preço.' : way === 'entrada' && fromProblem(from, origins, note) ? fromProblem(from, origins, note) : way === 'saida' && targetProblem(t.tipo, to, note) ? targetProblem(t.tipo, to, note) : !day || day > today() ? 'A data não pode ser no futuro.' : '';
+  const wrong = !((q ?? 0) > 0) ? 'Informe a quantidade.' : way !== 'entrada' && q! > f.amount + 0.05 ? `Só tem ${size(f.amount)}.` : way === 'entrada' && q! > room + 0.05 ? `Só cabem mais ${size(room)}.` : waste && reasonProblem(reason, note) ? reasonProblem(reason, note) : way === 'entrada' && priced && !((p ?? 0) > 0) ? `Informe quanto pagou no ${per}.` : (way === 'entrada' || sells) && price.trim() && !((p ?? 0) > 0) ? 'Confira o preço.' : way === 'entrada' && fromProblem(from, origins, note) ? fromProblem(from, origins, note) : way === 'saida' && targetProblem(t.tipo, to, note) ? targetProblem(t.tipo, to, note) : badYear(day) ? badYear(day) : !day || day > today() ? 'A data não pode ser no futuro.' : '';
   function send(e: FormEvent) {
     e.preventDefault();
     setTried(true);

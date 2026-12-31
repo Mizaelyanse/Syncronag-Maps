@@ -1,3 +1,4 @@
+import { truth } from './blame';
 import { Brand } from './Brand';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Confirm, Modal, values } from './Access';
@@ -130,7 +131,7 @@ export function PhonesDialog({ me, phones, forced, onChange, onClose }: { me: Pi
   const run = async (work: () => Promise<string | void>) => {
     setBusy(true);
     setError('');
-    try { setError((await work()) || ''); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    try { setError((await work()) || ''); } catch (e: any) { setError(truth(e.message)); } finally { setBusy(false); }
   };
   const copy = (text: string) => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {});
 

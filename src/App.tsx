@@ -1,3 +1,7 @@
+import { freeColor } from './cropColor';
+import { trimmed, under } from './overlap';
+import { useUnsaved } from './unsaved';
+import { truth } from './blame';
 import { Brand } from './Brand';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Feature, Polygon, Position } from 'geojson';
@@ -121,9 +125,11 @@ import { setFixes, fixesOf } from './linhas/book';
 import { RowsCard, RowsFieldInfo } from './linhas/RowsInfo';
 import { NO_CROP, NO_CROP_COLOR, uid, type Data, type Field, type Path, type Place, type Planting, type Tool } from './types';
 
-type Dialog = { title: string; label?: string; value?: string; text?: ReactNode; ok: string; run: (value: string) => void; alt?: { label: string; run: () => void }; /** Chave para não mostrar de novo. */ mute?: string };
+type Dialog = { title: string; label?: string; value?: string; text?: ReactNode; ok: string; run: (value: string) => void; alt?: { label: string; run: () => void }; /** O botão que não faz nada, quando "Cancelar" confunde. */ stay?: string; /** Por que este nome não serve. */ bad?: (value: string) => string; /** Chave para não mostrar de novo. */ mute?: string };
 type Toast = { text: string; /** Serviço finalizado: o relatório já está pronto. */ report?: string; undo?: boolean; /** Acabou de desfazer: oferece voltar atrás e ver as outras. */ redo?: boolean };
 
+/** Nome sem acento e sem maiúscula, para comparar. */
+const bare = (t: string) => t.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const nextNumber = (fields: Field[]) => String(fields.reduce((m, f) => Math.max(m, parseInt(f.number) || 0), 0) + 1);
 const byNumber = (a: Field, b: Field) => a.number.localeCompare(b.number, 'pt-BR', { numeric: true });
 
@@ -149,7 +155,7 @@ const HELP_TOUCH: Partial<Record<Tool, string>> = {
 };
 /** Ajuste da rede de energia. */
 const HELP_WIRE = ['', 'Arraste os pontos. Arraste um ponto branco para criar outro. Botão direito apaga.'];
-const SAVE: Record<string, [string, number]> = { draw: ['Salvar polígono', 3], edit: ['Salvar contorno', 3], split: ['Dividir talhão', 2], route: ['Salvar trajeto', 2], place: ['Salvar local', 1], zone: ['Salvar área', 3] };
+const SAVE: Record<string, [string, number]> = { draw: ['Salvar talhão', 3], edit: ['Salvar contorno', 3], split: ['Dividir talhão', 2], route: ['Salvar trajeto', 2], place: ['Salvar local', 1], zone: ['Salvar área', 3] };
 const NO_ROUTE: Path[] = [];
 const NO_CREW: Feature[] = [];
 const NO_TRACK: Path = [];
@@ -368,7 +374,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   const total = legend.reduce((s, c) => s + c.ha, 0);
   const saving = useMemo(() => ({ sync: store.sync, dirty: store.dirty, on: !!user }), [store.sync, store.dirty, !!user]);
   /** Culturas sem área ficam recolhidas: empurravam para baixo o satélite, o trajeto e a divisa. */
-  const [allCrops, setAllCrops] = useState(false), idleCrops = legend.filter((c) => !c.n && c.id !== NO_CROP).length;
+  const [allCrops, setAllCrops] = useState(false), /** Criadas agora: ficam à vista mesmo sem área. */ [newCrops, setNewCrops] = useState<string[]>([]), idleCrops = legend.filter((c) => !c.n && c.id !== NO_CROP && !newCrops.includes(c.id)).length;
 
   useEffect(() => {
     if (!toast) return;
@@ -403,13 +409,22 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   const wiring = (tool === 'zone' && placing === POWER && !powerArea) || (tool === 'edit' && !!place && !!wireOf(place));
   const free = tool === 'pan' || tool === 'erase' || (tool === 'rows' && !rowing), canUndo = free ? store.canUndo : trail[0], canRedo = free ? store.canRedo : trail[1];
 
+  /** Há canto marcado, ou contorno mexido, que ainda não foi salvo. */
+  const undrawn = tool === 'edit' ? trail[0] : ['draw', 'route', 'split', 'zone'].includes(tool) && points.length > 1;
+  useUnsaved(() => undrawn);
+  function leaveTool() {
+    const out = () => { setPlacing(null); setTool('pan'); };
+    if (!undrawn) return out();
+    setDialog({ title: 'Sair sem salvar?', text: tool === 'edit' ? 'O que você mudou no contorno ainda não foi guardado.' : 'Os pontos que você marcou ainda não foram guardados.', ok: 'Sair sem salvar', run: out, stay: tool === 'edit' ? 'Continuar ajustando' : 'Continuar desenhando' });
+  }
+
   const keys = useRef((_: KeyboardEvent) => {});
   keys.current = (e) => {
     if (dialog || document.querySelector('dialog[open]') || (tool === 'rows' && rowing)) return;
     if (e.key === 'Escape') {
       if (menu) setMenu(false);
       else if (versus) setVersus(null);
-      else if (tool !== 'pan') { if (!busy || tool === 'edit') setTool('pan'); }
+      else if (tool !== 'pan') { if (!busy || tool === 'edit') leaveTool(); }
       else { setSelectedId(null); setRoad(null); }
       return;
     }
@@ -435,6 +450,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     if (tool === 'route') {
       setRoute(addPath(route, points));
       setTool('pan');
+      setToast({ text: 'Trajeto salvo.', undo: true });
       return;
     }
     if (tool === 'split') return splitField(points);
@@ -445,14 +461,28 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     if (!geometry) return setToast({ text: 'O contorno cruza a si mesmo. Arraste os pontos para corrigir antes de salvar.' });
     if (tool === 'zone' && placing === EDGE) { setPlacing(null); setTool('pan'); return saveEdge(geometry); }
     if (tool === 'zone' || (tool === 'edit' && place)) return savePlace(geometry);
-    if (tool === 'edit' && selected) patchField(selected.id, { geometry });
-    else {
-      const id = uid();
-      change((d) => ({ ...startHere({ ...d, fields: [...d.fields, { id, farmId: d.farmId, number: nextNumber(everyField), name: '', soil: '', geometry }] }, [id], d.seasonId) }));
+    const own = (tool === 'edit' && selected) || undefined, below = under(geometry, fields.filter((f) => f.id !== own?.id));
+    if (!below.length) return keepField(geometry, own);
+    const cut = trimmed(geometry, below.map((x) => x.f)), twice = below.reduce((n, x) => n + x.m2, 0) / 10000, who = below.slice(0, 3).map((x) => x.f.number).join(', ').replace(/, ([^,]*)$/, ' e $1');
+    const anyway = () => keepField(geometry, own);
+    setDialog({
+      title: `Este desenho passa por cima do ${who}`, text: `São ${formatHa(twice)} repetidos. Salvando assim, a área da fazenda soma duas vezes.`, stay: 'Voltar ao desenho',
+      ...(cut ? { ok: 'Tirar a parte repetida', run: () => keepField(cut, own), alt: { label: 'Salvar assim mesmo', run: anyway } } : { ok: 'Salvar assim mesmo', run: anyway }),
+    });
+  }
+  /** Guarda o contorno mudado, ou cria o talhão, e diz o que ficou. */
+  function keepField(geometry: Polygon, own?: Field) {
+    if (own) {
+      patchField(own.id, { geometry });
+      setToast({ text: `Contorno do ${own.number} salvo: ${formatHa(hectares(geometry))}.`, undo: true });
+    } else {
+      const id = uid(), number = nextNumber(everyField);
+      change((d) => ({ ...startHere({ ...d, fields: [...d.fields, { id, farmId: d.farmId, number, name: '', soil: '', geometry }] }, [id], d.seasonId) }));
       setOnly(null);
       fresh.current = id;
       setSheet(narrow);
       setSelectedId(id);
+      setToast({ text: `Talhão ${number} criado: ${formatHa(hectares(geometry))}.`, undo: true });
     }
     setTool('pan');
   }
@@ -640,7 +670,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     setToast({ text: inHerd ? `${name} criado. Já dá para cadastrar os animais.` : 'Curral criado. Ele fica na Pecuária.' });
   }
   const askFarm = () => setDialog({
-    title: 'Nova fazenda', label: 'Nome da fazenda', ok: 'Criar fazenda',
+    title: 'Nova fazenda', label: 'Nome da fazenda', ok: 'Criar fazenda', bad: (v) => (data.farms.some((x) => bare(x.name) === bare(v)) ? 'Já existe uma propriedade com este nome.' : ''),
     run: createFarm,
   });
   function createFarm(name: string) {
@@ -660,7 +690,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       run: () => { change((d) => setFarmArchived(d, id, true)); if (id === data.farmId) openFarm(farms.find((f) => f.id !== id && f.tipo !== 'curral')!.id); setToast({ text: `${gone.name} arquivada.`, undo: true }); },
     });
     setDialog({
-      title: `Excluir ${gone.name}?`, text: pen ? 'O desenho das áreas e dos pontos dele será excluído. O histórico dos animais que passaram por ele deixa de aparecer.' : `Os ${ids.size} talhões dela, o trajeto, os locais e o histórico de safras serão excluídos.`, ok: pen ? 'Excluir curral' : 'Excluir fazenda',
+      title: `Excluir ${gone.name}?`, text: pen ? 'O desenho das áreas e dos pontos dele será excluído. O histórico dos animais que passaram por ele deixa de aparecer.' : `${!ids.size ? 'O' : ids.size === 1 ? 'O talhão dela, o' : `Os ${ids.size} talhões dela, o`} trajeto, os locais e o histórico de safras serão excluídos.`, ok: pen ? 'Excluir curral' : 'Excluir fazenda',
       run: () => {
         const rest = data.farms.filter((f) => f.id !== id);
         const next = id === data.farmId ? (rest.find((f) => f.tipo !== 'curral') ?? rest[0]).id : data.farmId;
@@ -674,15 +704,21 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     });
   };
   const newSeason = () => setDialog({
-    title: 'Nova safra', label: 'Nome da safra', ok: 'Criar safra',
+    title: 'Nova safra', label: 'Nome da safra', ok: 'Criar safra', bad: (v) => (data.seasons.some((x) => bare(x.name) === bare(v)) ? 'Já existe uma safra com este nome.' : ''),
     run: (name) => {
       const id = uid();
       change((d) => ({ ...d, seasons: [...d.seasons, { id, name }], seasonId: id }));
+      setToast({ text: `${name} criada e aberta.`, undo: true });
     },
   });
   const newCrop = () => setDialog({
-    title: 'Nova cultura', label: 'Nome da cultura', ok: 'Criar cultura',
-    run: (name) => change((d) => ({ ...d, crops: [...d.crops, { id: uid(), name, color: '#c94f7c', unit: 'sc/ha' }] })),
+    title: 'Nova cultura', label: 'Nome da cultura', ok: 'Criar cultura', bad: (v) => (data.crops.some((x) => bare(x.name) === bare(v)) ? 'Esta cultura já existe.' : ''),
+    run: (name) => {
+      const id = uid();
+      change((d) => ({ ...d, crops: [...d.crops, { id, name, color: freeColor(d.crops), unit: 'sc/ha' }] }));
+      setNewCrops((l) => [...l, id]);
+      setToast({ text: `${name} criada. Agora escolha em qual talhão ela vai.`, undo: true });
+    },
   });
 
   function download(name: string, type: string, text: string) {
@@ -758,7 +794,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
         if (!(await store.syncNow()) && !store.reader) return setToast({ text: 'Ainda há alterações não enviadas. Conecte-se à internet antes de sair.' });
         await onSignOut();
       } catch {
-        setToast({ text: 'Não consegui sair. Verifique a internet e tente de novo.' });
+        setToast({ text: truth('Não consegui sair. Verifique a internet e tente de novo.') });
       }
     },
   });
@@ -1005,7 +1041,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     ...(sector.both && !visitor ? [{ icon: inHerd ? 'route' : 'cow', label: `Ir para a ${SECTOR[sector.other]}`, run: () => setAsking(true) } as const] : []),
     ...(cropMenu || watching ? [{ icon: 'chart', label: 'Resumo da fazenda', run: () => setPanel('summary') } as const] : []),
     { icon: sun ? 'moon' : 'sun', label: sun ? 'Tela escura' : 'Tela clara', run: () => setSun(!sun) },
-    ...(narrow ? [{ icon: 'sync', label: 'Sincronizar agora', run: () => { store.syncNow().then((ok) => setToast({ text: ok ? 'Tudo sincronizado.' : 'Não consegui sincronizar. Verifique a internet.' })); } } as const] : []),
+    ...(narrow ? [{ icon: 'sync', label: 'Sincronizar agora', run: () => { store.syncNow().then((ok) => setToast({ text: ok ? 'Tudo sincronizado.' : truth('Não consegui sincronizar. Verifique a internet.') })); } } as const] : []),
     ...(isApp ? [{ icon: 'down', label: 'Procurar atualização', run: () => { findUpdate().then((r) => (r ? setRelease(r) : setToast({ text: 'Você já está na versão mais nova.' })), () => setToast({ text: 'Não consegui verificar. Confira a internet.' })); } } as const] : []),
     'line',
     ...(swap ? [{ icon: 'play', label: 'Vou trabalhar agora', run: () => swap(true) } as const] : []),
@@ -1094,7 +1130,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
             {route.length > 0 && <p className="track"><i />Trajeto de {formatMeters(routeLength(route))}{here && offRoute !== null && `, a ${formatMeters(offRoute)} de você`}</p>}
           </Fold>
   );
-  const noFields = adm && !isApp && store.reader ? 'Nenhum talhão ainda. Quem desenha é o Escritório. Você libera um em Usuários da empresa.' : reader ? 'Os talhões ainda não foram desenhados.' : away.length ? 'Nenhum talhão ativo nesta safra.' : 'Nenhum talhão ainda. Use Desenhar ou importe um KML em Arquivo.';
+  const noFields = store.first ? 'Baixando o mapa da fazenda. Com internet fraca pode demorar.' : adm && !isApp && store.reader ? 'Nenhum talhão ainda. Quem desenha é o Escritório. Você libera um em Usuários da empresa.' : reader ? 'Os talhões ainda não foram desenhados.' : away.length ? 'Nenhum talhão ativo nesta safra.' : 'Nenhum talhão ainda. Use Desenhar ou importe um KML em Arquivo.';
   /** Especiais, talhões, fora da safra e arquivados. No celular ficam na folha; no computador, em Talhões e áreas, no menu. */
   const lists = (close: () => void, whole = false) => <>
           {places.length > 0 && (
@@ -1206,14 +1242,14 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
           <div className="help" role="status">
             <p>{wiring ? (tool === 'edit' ? HELP_WIRE[1] : `${narrow ? 'Toque' : 'Clique'} de poste em poste, seguindo a rede. Arraste um ponto para corrigir.`) : placing === EDGE && tool === 'zone' ? `${narrow ? 'Toque' : 'Clique'} em volta da fazenda, canto por canto. Fica só a linha.` : (narrow && HELP_TOUCH[tool]) || HELP[tool]}</p>
             <div className="row">
-              {SAVE[tool] && <button className="primary" disabled={points.length < (wiring ? 2 : SAVE[tool][1])} onClick={saveSketch}>{wiring ? 'Salvar linha' : <>{handy && !operator && tool === 'draw' ? 'Salvar talhão' : placing === EDGE && tool === 'zone' ? 'Salvar divisa' : SAVE[tool][0]}</>}</button>}
+              {SAVE[tool] && <button className="primary" disabled={points.length < (wiring ? 2 : SAVE[tool][1])} onClick={saveSketch}>{wiring ? 'Salvar linha' : <>{placing === EDGE && tool === 'zone' ? 'Salvar divisa' : SAVE[tool][0]}</>}</button>}
               {picked && <button className="danger" onClick={() => map.current?.removePoint()}>Apagar ponto</button>}
               {!picked && trail[0] && tool !== 'place' && <button onClick={() => undo()}>Desfazer ponto</button>}
               {!picked && trail[1] && tool !== 'place' && <button onClick={redo}>Refazer ponto</button>}
               {tool === 'erase' ? <>
                 <button className="danger" onClick={() => { setRoute([]); setTool('pan'); setToast({ text: 'Trajeto apagado.', undo: true }); }}>Apagar tudo</button>
                 <button className="primary" onClick={() => setTool('pan')}>Concluir</button>
-              </> : <button onClick={() => { setPlacing(null); setTool('pan'); }}>Cancelar</button>}
+              </> : <button onClick={leaveTool}>Cancelar</button>}
             </div>
           </div>
         )}
@@ -1279,7 +1315,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
             <Panel live onWhole={wholeFarm} data={data} fields={fields} tanks={{ ...tanks, list: farmTanks }} working={nowWorking} services={services} orders={orders.on ? seasonOrders : undefined} plantingOf={plantingOf} on={eyed?.id} onField={(id) => goLive(id, 'menu')} onCosts={() => { setOrderField(undefined); setPanel('os-custos'); }} onOrders={() => { setOrderField(undefined); setPanel('os'); }} />
           </Sheet>
           : openWork && panel !== 'hoje' ? <Sheet title={`Talhão ${selected!.number}`} link="Ver a ficha" onLink={() => setSheet(true)}>{openWork}</Sheet>
-          : edits && !isPen && !fields.length && !panel && !sheet ? <div className="opbar visit hint"><span>Nenhum talhão ainda. Toque no botão laranja e em Desenhar talhão.</span></div> : null}
+          : edits && !isPen && !fields.length && !panel && !sheet ? <div className="opbar visit hint"><span role="status">{store.first ? <><b>Baixando o mapa da fazenda</b><br />Com internet fraca pode demorar. Não precisa mexer.</> : 'Nenhum talhão ainda. Toque no botão laranja e em Desenhar talhão.'}</span></div> : null}
       </PhoneHome>}
       {desk && <DeskNotice label={desk.label} onOpen={desk.run} onClose={() => setDesk(null)} />}
       {past && !drawing && <div className="recall" role="status"><KindArt kind={past.service.tipo} color={colorOf(past.service, data.crops)} /><span><b>Talhão {data.fields.find((f) => f.id === past.service.campo)?.number}{covers(past.service) && `, ${pct(past.service.feito)} feito`}</b><small>{titleOf(past.service)}, {daysOf(past.service)}{covers(past.service) && '. O que está claro ficou sem passar'}.</small></span>{past.shape.properties?.ruas && services.manage && !narrow && !streets && <button onClick={() => setStreets(past.service)}>Corrigir ruas</button>}<button onClick={() => { setPast(null); setStreets(null); }}>Fechar</button></div>}
@@ -1331,13 +1367,13 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
           <Fold on={narrow} id="culturas" title="Culturas" sum={`${formatHa(total)} em ${fields.length} ${fields.length === 1 ? 'talhão' : 'talhões'}`} head={<><h2>Culturas</h2><p className="total"><b>{formatHa(total)}</b> em {fields.length} {fields.length === 1 ? 'talhão' : 'talhões'}</p></>}>
             <RowsCard rows={farmRows} cropOf={(id) => { const f = fields.find((x) => x.id === id); return f && cropOf(f); }} />
             <ul className="legend">
-              {legend.filter((c) => c.n || (!narrow && allCrops && c.id !== NO_CROP) || !fields.length).map((c) => (
+              {legend.filter((c) => c.n || newCrops.includes(c.id) || (!narrow && allCrops && c.id !== NO_CROP) || !fields.length).map((c) => (
                 <li key={c.id} className={(only && only !== c.id ? 'off ' : '') + (c.n ? '' : 'unused')}>
                   {c.id === NO_CROP ? <i style={{ background: c.color }} /> : (
                     <input type="color" aria-label={`Cor de ${c.name}`} title={reader ? undefined : 'Trocar a cor'} disabled={reader} value={c.color} onChange={(e) => { const color = e.target.value; change((d) => ({ ...d, crops: d.crops.map((x) => (x.id === c.id ? { ...x, color } : x)) }), 'color' + c.id); }} />
                   )}
                   <button aria-pressed={only === c.id} disabled={!c.n} title="Destacar no mapa" onClick={() => setOnly(only === c.id ? null : c.id)}>
-                    <span>{rowCrops.has(c.id) && <i className="rt-stripe" style={{ ['--c' as string]: c.color }} />}{c.name}{rowCrops.has(c.id) ? ', com linhas' : ''}</span><span>{c.n ? formatHa(c.ha) : ''}</span>
+                    <span>{rowCrops.has(c.id) && <i className="rt-stripe" style={{ ['--c' as string]: c.color }} />}{c.name}{rowCrops.has(c.id) ? ', com linhas' : ''}</span><span>{c.n ? formatHa(c.ha) : newCrops.includes(c.id) ? 'nova' : ''}</span>
                   </button>
                 </li>
               ))}
@@ -1380,9 +1416,10 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {gate.dialog}
       {visitor && panel === 'anota' && <NoteForm notes={notes} fields={everyField.map((f) => ({ id: f.id, name: [f.number, f.name, cropOf(f)?.name.toLowerCase()].filter(Boolean).join(', ') }))} start={selected?.id} until={user!.venceEm ? whenNote(user!.venceEm) : 'o fim do prazo'} onNote={said} onBack={() => setPanel(null)} />}
       {selected && !visitor && panel === 'anotacoes' && <NotesPage title={`Talhão ${selected.number}`} list={notes.list.filter((n) => n.campo === selected.id)} notes={notes} canKeep={edits} onBack={() => setPanel(null)} />}
-      {reporting && user && <WorkReportView key={reporting.id} user={user} service={services.list.find((s) => s.id === reporting.id) ?? reporting} order={linked.orderOf?.(reporting)} place={reporting.local ?? `Talhão ${data.fields.find((f) => f.id === reporting.campo)?.number ?? 'excluído'}`} crops={data.crops} onChanged={canCare(user) || edits ? services.load : undefined} onSee={operator ? undefined : (s) => { setReporting(null); setPanel(null); recallWork(s).catch(() => setToast({ text: 'Não consegui abrir. Verifique a internet e tente de novo.' })); }} onClose={() => setReporting(null)} />}
+      {reporting && user && <WorkReportView key={reporting.id} user={user} service={services.list.find((s) => s.id === reporting.id) ?? reporting} order={linked.orderOf?.(reporting)} place={reporting.local ?? `Talhão ${data.fields.find((f) => f.id === reporting.campo)?.number ?? 'excluído'}`} crops={data.crops} onChanged={canCare(user) || edits ? services.load : undefined} onSee={operator ? undefined : (s) => { setReporting(null); setPanel(null); recallWork(s).catch(() => setToast({ text: truth('Não consegui abrir. Verifique a internet e tente de novo.') })); }} onClose={() => setReporting(null)} />}
       {closing && user && <CloseOrder user={user} order={closing} fits={fitsOf(closing)} field={closing.local ?? `Talhão ${data.fields.find((f) => f.id === closing.campo)?.number ?? 'excluído'}`} work={services.list.find((s) => s.ordem === closing.id)} onClose={() => setClosing(null)} onDone={async (text) => { const w = services.list.find((s) => s.ordem === closing.id); setClosing(null); setToast({ text, report: w && !w.bracal && !w.local && w.inicio_em ? w.id : undefined }); reloadSeedlings(); await Promise.all([orders.reload(), services.load()]); }} />}
-      {user && orders.on && (panel === 'os' || panel === 'os-custos') && <OrdersPage notes={notes.on ? notes : undefined} key={panel} costs={panel === 'os-custos'} data={data} user={user} orders={seasonOrders} every={orders.list} reload={orders.reload} field={orderField} services={linked} soil={soil.on ? soil.rows : undefined} onSoil={(id) => { setSoilField(id); setPanel(edits ? 'solo' : 'solo-ver'); }} onSee={recallWork} onNote={said} onBack={() => setPanel(null)} />}
+      {user && orders.on && (panel === 'os' || panel === 'os-custos') && store.first && !data.fields.length && <Page icon="file" title={panel === 'os' ? 'Histórico de OS' : 'Custos'} back="Mapa" onBack={() => setPanel(null)}><p className="solo-soft" role="status">Baixando o mapa da fazenda. Com internet fraca pode demorar.</p></Page>}
+      {user && orders.on && (panel === 'os' || panel === 'os-custos') && !(store.first && !data.fields.length) && <OrdersPage notes={notes.on ? notes : undefined} key={panel} costs={panel === 'os-custos'} data={data} user={user} orders={seasonOrders} every={orders.list} reload={orders.reload} field={orderField} services={linked} soil={soil.on ? soil.rows : undefined} onSoil={(id) => { setSoilField(id); setPanel(edits ? 'solo' : 'solo-ver'); }} onSee={recallWork} onNote={said} onBack={() => setPanel(null)} />}
       {user && orders.on && canCare(user) && panel === 'os-registro' && <RegisterPage key={fromChange?.id ?? fromGaps ?? 'novo'} seed={fromChange ? seedOf(fromChange) : fromGaps ? { campo: fromGaps, tipo: 'Replantio', observacao: '', local: '', hand: true } : undefined} onSeeded={(ordem) => { if (fromGaps) { setFromGaps(null); return; } const c = fromChange; setFromChange(null); if (c && ordem) cloud!.rpc('mudanca_os', { p_id: c.id, p_ordem: ordem }).then(hours.load); if (!ordem) setPanel('horario'); }} spots={tanks.list.map((t) => t.nome)} data={data} user={user} every={orders.list} reload={orders.reload} season={season.name} services={linked} routines={routines} onHistory={handy ? () => { setOrderField(undefined); setPanel('os'); } : undefined} onNote={said} onBack={() => setPanel(null)} />}
       {user && registers && panel === 'os-cadastros' && <Registers user={user} back="Mapa" onBack={() => setPanel(null)} />}
       {canLose && panel === 'perdas' && <LossesPage onBack={() => { setPanel(lossFrom); setLossFrom(null); }} />}
@@ -1390,7 +1427,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {user && canCare(user) && panel === 'estoque' && <Stock user={user} orders={new Map(orders.list.map((o) => [o.id, o.numero]))} back="Mapa" onBack={() => setPanel(null)} />}
       {selected && panel === 'servicos-talhao' && <PastWork list={fieldAll} services={linked} crops={data.crops} title={`Talhão ${selected.number}`} season={season.name} number={selected.number} onSee={recallWork} onBack={() => setPanel(null)} />}
       {edits && tanks.on && panel === 'toneis' && <TanksPage onLosses={() => { setLossFrom('toneis'); setPanel('perdas'); }} crops={data.crops.map((c) => c.name)} centers={farms.map((f) => ({ id: f.id, name: f.name, pen: f.tipo === 'curral' }))} here={data.farmId} cattle={withHerd} places={data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)} tanks={tanks} onNote={said} onBack={() => setPanel(null)} />}
-      {services.manage && panel === 'servicos' && <ServicesPage onOrder={joined ? newOrder : undefined} data={data} fields={fields} services={linked} planning={planning} onShow={(s) => (s.status === 'andando' && !s.bracal ? goLive(s.id, 'menu') : s.status === 'programado' || s.bracal ? showWork(s.campo) : recallWork(s).catch(() => setToast({ text: 'Não consegui abrir. Verifique a internet e tente de novo.' })))} onBack={() => setPanel(null)} />}
+      {services.manage && panel === 'servicos' && <ServicesPage onOrder={joined ? newOrder : undefined} data={data} fields={fields} services={linked} planning={planning} onShow={(s) => (s.status === 'andando' && !s.bracal ? goLive(s.id, 'menu') : s.status === 'programado' || s.bracal ? showWork(s.campo) : recallWork(s).catch(() => setToast({ text: truth('Não consegui abrir. Verifique a internet e tente de novo.') })))} onBack={() => setPanel(null)} />}
       {user && panel === 'where' && <Where farms={inHerd ? pens : fieldFarms} farmId={data.farmId} sum={(f) => { const of = data.fields.filter((x) => x.farmId === f.id && isHere(data, x.id, data.seasonId)); return f.tipo === 'curral' ? `Curral${herd.on ? `, ${heads(countHeads(f.id, herd.animals, herd.lots).total)}` : ''}` : of.length ? `${of.length} ${of.length === 1 ? 'talhão' : 'talhões'}, ${formatHa(of.reduce((n, x) => n + hectares(x.geometry), 0))}` : 'Nenhum talhão'; }} seasons={isPen ? [] : data.seasons} seasonId={data.seasonId} onFarm={openFarm} onSeason={(id) => store.view({ seasonId: id })} onNewFarm={reader ? undefined : newFarm} onNewSeason={reader || isPen ? undefined : newSeason} onClose={() => setPanel(null)} />}
       {user && panel === 'operador' && <OperatorAccount onChanges={operator && hours.changes.some((c) => c.pessoa === user.id) ? () => setPanel('mudancas') : undefined} role={role} onAct={swap && (handy || role) ? () => { setPanel(null); swap(!role); } : undefined} user={user} where={[farm.name, !isPen && data.seasons.find((x) => x.id === data.seasonId)?.name].filter(Boolean).join(', ')} onWhere={() => setPanel('where')} onProfile={() => setPanel('account')} onPassword={() => { setPanel(null); onPassword(); }} onForgot={() => { setPanel(null); setForgot(true); }} onNotices={() => setPanel('notices')} onExit={() => { setPanel(null); signOut(); }} onClose={() => setPanel(null)} />}
       {user && forgot && <div className="over-app"><RecoverForm company={user.empresaNome} known={user} onBack={() => setForgot(false)} /></div>}
@@ -1418,7 +1455,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
         if (t.curral !== data.farmId) store.view({ farmId: t.curral });
         setTimeout(() => { map.current?.fit([], [], both, 700); herd.showTurn(t); }, 120);
       }} />}
-      {panel === 'registry' && <Registry main={user?.principal ?? mainFarm(data) ?? ''} onRename={(id, name) => { change((d) => ({ ...d, farms: d.farms.map((f) => (f.id === id ? { ...f, name } : f)) })); setToast({ text: `Agora se chama ${name}.`, undo: true }); }} herd={withHerd} data={shownData} archived={data.farms.filter((f) => !farmAlive(f))} onRestore={(id) => { change((d) => setFarmArchived(d, id, false)); setToast({ text: `${data.farms.find((f) => f.id === id)?.name} voltou, com tudo guardado.`, undo: true }); }} recorded={recorded} change={change} onNewFarm={() => { setPanel(null); setTimeout(newFarm); }} onOpenFarm={(id) => { setPanel(null); openFarm(id); }} onDeleteFarm={(id) => { setPanel(null); deleteFarm(id); }} onClose={() => setPanel(null)} />}
+      {panel === 'registry' && <Registry onUndo={() => { store.undo(); }} main={user?.principal ?? mainFarm(data) ?? ''} onRename={(id, name) => { change((d) => ({ ...d, farms: d.farms.map((f) => (f.id === id ? { ...f, name } : f)) })); setToast({ text: `Agora se chama ${name}.`, undo: true }); }} herd={withHerd} data={shownData} archived={data.farms.filter((f) => !farmAlive(f))} onRestore={(id) => { change((d) => setFarmArchived(d, id, false)); setToast({ text: `${data.farms.find((f) => f.id === id)?.name} voltou, com tudo guardado.`, undo: true }); }} recorded={recorded} change={change} onNewFarm={() => { setPanel(null); setTimeout(newFarm); }} onOpenFarm={(id) => { setPanel(null); openFarm(id); }} onDeleteFarm={(id) => { setPanel(null); deleteFarm(id); }} onClose={() => setPanel(null)} />}
       {store.unsent && <AskDialog title="Você tem mudanças que não foram enviadas" text="Agora só o Escritório grava nos mapas. Baixe o arquivo com as suas mudanças e passe a quem é do Escritório, que pode importar em Arquivo." ok="Baixar" run={() => download('mudancas-nao-enviadas.json', 'application/json', JSON.stringify(store.unsent))} onClose={store.forgetUnsent} />}
       {store.guest && !isApp && !user?.trocarSenha && <AskDialog title="Levar seus desenhos?" text={`Talhões desenhados na demonstração deste navegador: ${store.guest.fields.length}. Eles podem ir para ${user?.empresaNome}.`} ok="Levar para a empresa" run={() => store.adoptGuest()} onClose={store.skipGuest} />}
       {dialog && <AskDialog key={dialog.title} {...dialog} onClose={() => setDialog(null)} />}
@@ -1448,21 +1485,23 @@ function Fold({ on, id, title, sum, head, children }: { /** No computador fica t
   );
 }
 
-function AskDialog({ title, label, value = '', text, ok, run, alt, mute, onClose }: Dialog & { onClose: () => void }) {
+function AskDialog({ title, label, value = '', text, ok, run, alt, stay, bad, mute, onClose }: Dialog & { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [v, setV] = useState(value);
-  const [quiet, setQuiet] = useState(false);
+  const [quiet, setQuiet] = useState(false), wrong = label && v.trim() ? bad?.(v) : '';
   useEffect(() => { ref.current?.showModal(); if (document.activeElement?.classList.contains('modal-x')) ref.current?.querySelector<HTMLElement>('form button')?.focus(); }, []);
   // fecha antes de agir: a ação pode abrir outra pergunta
   const go = (fn: () => void) => { if (mute && quiet) write(mute, true); onClose(); fn(); };
   return (
     <dialog ref={ref} onCancel={onClose}>
       <header><h2>{title}</h2><button type="button" className="modal-x" aria-label="Fechar" onClick={onClose}><Icon name="close" /></button></header>
-      <form onSubmit={(e) => { e.preventDefault(); if (label && !v.trim()) return; go(() => run(v.trim())); }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (label && (!v.trim() || wrong)) return; go(() => run(v.trim())); }}>
         {text && <p>{text}</p>}
         {label && <label>{label}<input autoFocus required maxLength={60} value={v} onChange={(e) => setV(e.target.value)} /></label>}
+        {wrong && <p className="warn" role="alert">{wrong}</p>}
         {mute && <label className="check"><input type="checkbox" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />Não mostrar de novo</label>}
-        <div className="row"><button className="primary">{ok}</button>{alt && <button type="button" onClick={() => go(alt.run)}>{alt.label}</button>}<button type="button" onClick={onClose}>Cancelar</button></div>
+        {stay ? <div className="choices">{alt && <button className="primary">{ok}</button>}<button type="button" className={alt ? undefined : 'primary'} onClick={onClose}>{stay}</button>{alt ? <button type="button" onClick={() => go(alt.run)}>{alt.label}</button> : <button>{ok}</button>}</div>
+          : <div className="row"><button className="primary">{ok}</button>{alt && <button type="button" onClick={() => go(alt.run)}>{alt.label}</button>}<button type="button" onClick={onClose}>Cancelar</button></div>}
       </form>
     </dialog>
   );

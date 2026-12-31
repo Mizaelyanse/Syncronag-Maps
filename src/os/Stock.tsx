@@ -1,3 +1,4 @@
+import { Failed } from '../Failed';
 import { useEffect, useState } from 'react';
 import { Confirm, Modal, useAction, values } from '../Access';
 import { cloud } from '../cloud';
@@ -8,7 +9,7 @@ import { br, num } from '../solo/store';
 import { Page } from './Page';
 import { Reason, reasonProblem } from '../painel/Reason';
 import { amount } from './Registers';
-import { CATEGORIES, check, FUEL, MEDICINE, money, today, typed, UNITS, useSetup, type Item, type Move } from './store';
+import { badYear, CATEGORIES, check, FUEL, MEDICINE, money, today, typed, UNITS, useSetup, type Item, type Move } from './store';
 
 const low = (i: Item) => i.ativo && (i.saldo <= 0 || (i.minimo !== null && i.saldo < i.minimo));
 
@@ -22,7 +23,7 @@ export function Stock({ user, orders, back, onBack }: { user: User; orders: Map<
   return (
     <Page icon="box" title="Estoque" back={back} onBack={onBack}>
       <div className="solo-title"><div><h2>Produtos da fazenda</h2><p className="solo-soft">{items.length ? `${items.length} ${items.length === 1 ? 'produto' : 'produtos'}, ${money(total)} em estoque` : 'Cadastre defensivos, adubos, sementes e o diesel do tanque.'}</p></div><button className="primary" disabled={!setup} onClick={() => setOpen({ what: 'item' })}>Cadastrar produto</button></div>
-      {failed && <p className="warn">Não consegui carregar. Verifique a internet.</p>}
+      {failed && <Failed onRetry={load} />}
       {error && <p className="warn" role="alert">{error}</p>}
       {few.length > 0 && <p className="warn">Acabando: {few.map((i) => `${i.nome} (${num(i.saldo)} ${i.unidade})`).join(', ')}.</p>}
       {!setup && !failed && <p className="solo-soft">Carregando.</p>}
@@ -80,6 +81,7 @@ function MoveForm({ kind, item, reload, onClose }: { kind: 'entrada' | 'ajuste';
       <form onSubmit={(e) => { e.preventDefault(); const v = values(e); act(async () => {
         const q = amount(v.quantidade, 'a quantidade'), price = entry ? amount(v.valor, 'o valor') : null;
         if (q === null || (entry && (!q || price === null))) throw new Error('Preencha a quantidade e o valor.');
+        if (badYear(v.data)) throw new Error(badYear(v.data));
         await move(id, item.id, kind, q, price, v.data ?? today(), v.observacao.trim());
         onClose();
       }, entry ? `Entrada de ${item.nome} registrada: ${v.quantidade} ${item.unidade}.` : `Saldo de ${item.nome} ajustado.`); }}>
@@ -105,6 +107,7 @@ function WasteForm({ item, reload, onClose }: { item: Item; reload: () => Promis
       <form onSubmit={(e) => { e.preventDefault(); setTried(true); const v = values(e), bad = reasonProblem(why, v.observacao); if (bad) return; act(async () => {
         const q = amount(v.quantidade, 'a quantidade');
         if (!q) throw new Error('Informe a quantidade.');
+        if (badYear(v.data)) throw new Error(badYear(v.data));
         if (q > item.saldo) throw new Error(`Só tem ${num(item.saldo)} ${item.unidade}.`);
         check((await cloud!.rpc('estoque_descartar', { p_id: id, p_item: item.id, p_quantidade: q, p_data: v.data, p_motivo: why, p_observacao: v.observacao.trim() })).error);
         onClose();

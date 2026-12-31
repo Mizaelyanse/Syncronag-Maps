@@ -284,6 +284,7 @@ function android({ ref, session, user }) {
     const sheet = async () => (await p.locator('.folha').innerText()).replace(/\s+/g, ' ');
     check('lista: abrir OS, rotina e serviços separados', /Abrir serviço/.test(await sheet()) && /Rotina de hoje/.test(await sheet()) && /Recolher os ovos/.test(await sheet()) && /Para você/.test(await sheet()), await sheet());
     await shot(p, 'op-lista');
+    { const size = p.viewportSize(); await p.setViewportSize({ width: 360, height: 640 }); await sleep(300); const seen = await p.evaluate(() => { const e = document.querySelector('.op-days .job'), r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && e.contains(h); }); check('com rotina, o serviço fica à vista em celular pequeno', seen); await p.setViewportSize(size); await sleep(200); }
     await net('off');
     await p.locator('.op-routine button').click();
     check('rotina: um toque em Feito, mesmo sem sinal', (await p.locator('.op-routine .done').count()) === 1);

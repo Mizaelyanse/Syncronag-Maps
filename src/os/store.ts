@@ -166,6 +166,8 @@ export function useSetup(user: User) {
   useEffect(() => { load(); }, [load]);
   return { setup, failed, load };
 }
+/** "26" no ano vira o ano 26: o lançamento sumia dos relatórios. */
+export const badYear = (d?: string | null) => (d && d < '2000-01-01' ? `Confira o ano: ${d.split('-').reverse().join('/')}.` : '');
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** O que o servidor vai sinalizar nesta ordem. A regra que vale é a de supabase/024_sinalizar.sql; aqui é o aviso antes de gravar. */

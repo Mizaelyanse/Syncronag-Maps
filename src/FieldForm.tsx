@@ -1,3 +1,5 @@
+import { badYear } from './os/store';
+import { NameInput } from './NameInput';
 import { SavedMark } from './SyncStatus';
 import { leading } from './num';
 import type { ReactNode } from 'react';
@@ -45,7 +47,7 @@ export function FieldForm({ field, planting, crops, season, history, duplicate, 
       <fieldset>
         <legend>Talhão</legend>
         <div className="two">
-          <label>Número<input maxLength={8} value={field.number} onChange={(e) => onField({ number: e.target.value }, field.id + 'number')} /></label>
+          <label>Número<NameInput maxLength={8} value={field.number} empty={(old) => `O talhão precisa de um número. Até escrever, continua ${old}.`} onSave={(number) => onField({ number }, field.id + 'number')} /></label>
           <label>Nome<input maxLength={60} value={field.name} onChange={(e) => onField({ name: e.target.value }, field.id + 'name')} /></label>
         </div>
         {duplicate && <p className="warn">Outro talhão desta fazenda já usa este número.</p>}
@@ -73,6 +75,9 @@ export function FieldForm({ field, planting, crops, season, history, duplicate, 
           <label>Colheita<input type="date" value={planting.harvest ?? ''} onChange={set('harvest')} /></label>
         </div>
         <label>Produtividade ({crop?.unit ?? 'sc/ha'})<input inputMode="decimal" maxLength={10} value={planting.yield ?? ''} onChange={set('yield')} /></label>
+        {(badYear(planting.planted) || badYear(planting.harvest)) && <p className="warn">{badYear(planting.planted) || badYear(planting.harvest)}</p>}
+        {planting.planted && planting.harvest && planting.harvest < planting.planted && <p className="warn">A colheita está antes do plantio. Confira as datas.</p>}
+        {!!planting.yield?.trim() && !/^\s*[\d.,]*\d/.test(planting.yield) && <p className="warn">Escreva a produtividade em número.</p>}
         {perHa > 0 && <p className="calc">Produção total: <b>{Math.round(perHa * ha).toLocaleString('pt-BR')} {(crop?.unit ?? 'sc/ha').split('/')[0]}</b></p>}
         <label>Observações<textarea rows={4} maxLength={2000} value={planting.notes ?? ''} onChange={set('notes')} /></label>
       </fieldset>

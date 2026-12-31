@@ -1,3 +1,4 @@
+import { truth } from '../blame';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Feature, Position } from 'geojson';
 import type * as maplibregl from 'maplibre-gl';
@@ -180,7 +181,7 @@ function Editor({ map, farm, pick, onSave, onClose, onNotice, ask }: Pick<Props,
       if (data?.length) { const { data: p, error: e } = await cloud!.from('servicos_pintura').select('servico,pintura').in('servico', data.map((x) => x.id)); if (e) throw e; for (const x of p as { servico: string; pintura: string }[]) { if (!x.pintura) continue; const g = makeGrid(data.find((d) => d.id === x.servico)!.contorno), l = longestPass(readPaint(x.pintura).strokes.map((s) => s.map((q) => to(toMap(g, q))))), n = l ? metersOf([l]) : 0; if (l && n > long) { best = l; long = n; } } }
       if (!best) return onNotice('Ainda não há caminho de trator gravado neste talhão.');
       make({ base: beside(best, w.dist / 2), curva: true });
-    } catch { onNotice('Não consegui buscar o caminho. Verifique a internet e tente de novo.'); } finally { setBusy(false); }
+    } catch { onNotice(truth('Não consegui buscar o caminho. Verifique a internet e tente de novo.')); } finally { setBusy(false); }
   };
 
   const names = [...chosen].sort((a, b) => a - b), run = names.length > 1 && names[names.length - 1] - names[0] === names.length - 1, bad = [...cross].find(([a]) => chosen.has(a)) ?? [...cross][0];

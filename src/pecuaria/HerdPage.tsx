@@ -1,3 +1,4 @@
+import { tabStrip } from '../tabStrip';
 import { cached, keptIn, launch, type Kept } from './outbox';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Confirm, useAction } from '../Access';
@@ -7,7 +8,7 @@ import { money } from '../os/store';
 import { Page } from '../os/Page';
 import { matches, Pick, type Option } from '../painel/Pick';
 import { Vessel } from '../painel/Vessel';
-import { tankOf } from '../painel/tanks';
+import { DENSITY, tankOf } from '../painel/tanks';
 import { holdsAnimals, placeTitle } from '../placeTypes';
 import { useOperators } from '../servico/store';
 import { br, num } from '../solo/store';
@@ -38,7 +39,7 @@ export function HerdPage({ back = 'Mapa', cow, queue, herd, pens, first, tab: st
       {asking && <Confirm title="Sair sem salvar?" text="O que você digitou ainda não foi lançado." ok="Sair sem salvar" onClose={() => setAsking(null)} onYes={async () => { dirty.current = false; asking(); }} />}
       {animal ? <AnimalCard key={animal.id} c={c} animal={animal} onOpen={setOpen} /> : lot ? <LotCard key={lot.id} c={c} lot={lot} onOpen={setOpen} /> : <>
         <div className="herd-head"><h2>{pens.length > 1 ? <select aria-label="Curral" value={pen.id} onChange={(e) => { setPenId(e.target.value); onPen(e.target.value); }}>{pens.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select> : pen.name}</h2>{herd.launch && herd.ready && countHeads(pen.id, herd.animals, herd.lots).total > 0 && <button className="turn-open" onClick={() => onTurn()}><Icon name="sync" />Girar animais</button>}
-          <div className="tabs" role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => safe(() => setTab(t))}>{HERD_TABS[t]}</button>)}</div></div>
+          <div className="tabs" role="tablist" ref={tabStrip}>{tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => safe(() => setTab(t))}>{HERD_TABS[t]}</button>)}</div></div>
         {!herd.ready ? <p className="solo-soft">Carregando.</p> : <div key={pen.id}>
           {tab === 'animais' && <Animals c={c} onOpen={setOpen} />}
           {tab === 'lotes' && <Lots c={c} onOpen={setOpen} />}
@@ -236,9 +237,12 @@ function Milk({ c, first }: { c: Ctx; /** Veio com o número da vaca. */ first?:
   useEffect(() => { loadRows(); }, [loadRows]);
   const target = dest || (each || !list.length ? 'medida' : 'tanque'), chosen = cows.find((a) => a.id === cow), stuck = target !== 'tanque' ? [] : each ? (chosen && held(chosen) ? [chosen.numero] : []) : [...cows.filter((a) => held(a) && (goal === 'todos' || a.lote === goal)).map((a) => a.numero), ...c.herd.lots.filter((l) => l.curral === c.pen.id && l.ativo && l.cabecas > 0 && held(l) && (goal === 'todos' || l.id === goal)).map((l) => `lote ${l.nome}`)], q = parseNum(amount);
   const { busy, error, act } = useAction(async () => { await Promise.all([tanks.load(), loadRows()]); }), wrong = !goals.length ? 'Nenhuma fêmea que dê leite neste curral. Cadastre os animais ou um lote antes.' : each && !chosen ? 'Escolha a vaca.' : !each && !goal ? 'Escolha o lote.' : !((q ?? 0) > 0) ? 'Digite quantos litros.' : each && stuck.length ? 'Esta vaca está em carência. O leite dela não pode ir para o tanque.' : stuck.length && !apart ? 'Confirme que as vacas em carência foram separadas.' : '';
+  /** Número que não combina: pede para conferir uma vez, e deixa registrar. */
+  const [sure, setSure] = useState(''), room = one ? Math.max(0, (one.capacidade - one.tem) / DENSITY.leite!) : 0, odd = !((q ?? 0) > 0) ? '' : target === 'tanque' && one && q! > room + 0.5 ? `Só cabem mais ${num(room, 0)} litros no ${one.nome}. Confira o número.` : each && q! > 100 ? 'É muito leite para uma vaca só. Confira o número.' : '', unsure = !!odd && sure !== amount;
   function send(e: FormEvent) {
     e.preventDefault(); setTried(true); setDone('');
     if (wrong) return;
+    if (unsure) return setSure(amount);
     act(async () => { const r = await launch({ id, name: 'pecuaria_ordenha', text: `Ordenha, ${num(q!, 1)} litros${each ? `, ${chosen!.numero}` : ''}`, args: { p_curral: c.pen.id, p_lote: !each && goal !== 'todos' ? goal : null, p_animal: each ? cow : null, p_data: farmDay(), p_turno: turn, p_litros: q, p_destino: target, p_tonel: target === 'tanque' ? one.id : null, p_separadas: apart } }); herdFail(r.error); setDone(`${num(q!, 1)} litros, ${each ? `${kindName(chosen!).toLowerCase()} ${chosen!.numero}` : goals.find((g) => g.id === goal)!.name}${r.kept ? KEPT : ''}`); setId(crypto.randomUUID()); setAmount(''); setCow(''); setApart(false); setTried(false); });
   }
   const days = useMemo(() => { const m = new Map<string, Milking[]>(); for (const r of rows ?? []) m.set(r.data, [...(m.get(r.data) ?? []), r]); return [...m]; }, [rows]), sum = (l: Milking[], d: Milking['destino']) => l.filter((r) => r.destino === d).reduce((n, r) => n + Number(r.litros), 0), who = (r: Milking) => { const a = c.herd.animals.find((x) => x.id === r.animal), l = c.herd.lots.find((x) => x.id === r.lote); return a ? `${kindName(a)} ${animalTitle(a)}` : r.animal ? 'Animal que já saiu' : l ? l.nome : 'Curral inteiro'; };
@@ -257,8 +261,8 @@ function Milk({ c, first }: { c: Ctx; /** Veio com o número da vaca. */ first?:
         <div className="herd-pick" role="group" aria-label="Para onde vai o leite">{(Object.keys(DEST) as Milking['destino'][]).filter((d) => d !== 'tanque' || list.length > 0).map((d) => <button type="button" key={d} aria-pressed={target === d} onClick={() => setDest(d)}>{DEST[d]}</button>)}</div>
         {each && target === 'medida' && list.length > 0 && <small>A medição não entra no tanque, para não contar o mesmo leite duas vezes com o total do lote.</small>}
         {stuck.length > 0 && <div className="herd-stop" role="alert"><b>Em carência: {stuck.join(', ')}</b><p>{each ? 'Escolha Descarte ou Só medição.' : 'O leite delas não pode ir para o tanque.'}</p>{!each && <label className="check"><input type="checkbox" checked={apart} onChange={(e) => setApart(e.target.checked)} />Separei o leite delas</label>}</div>}
-        {tried && wrong && <p className="warn" role="alert">{wrong}</p>}{error && <p className="warn" role="alert">{error}</p>}
-        <button className="primary big" disabled={busy}>{busy ? 'Registrando' : 'Registrar ordenha'}</button>
+        {odd && sure === amount && <p className="warn" role="alert">{odd}</p>}{tried && wrong && <p className="warn" role="alert">{wrong}</p>}{error && <p className="warn" role="alert">{error}</p>}
+        <button className="primary big" disabled={busy}>{busy ? 'Registrando' : odd && sure === amount ? 'Está certo, registrar' : 'Registrar ordenha'}</button>
       </form>
     </div>}
     {days.length > 0 ? <section><h3>Últimos 30 dias</h3>{days.map(([d, l], i) => <details key={d} className="milk-day" open={i === 0}><summary><b>{d === farmDay() ? 'Hoje' : br(d)}</b><span>{[sum(l, 'tanque') > 0 && `${num(sum(l, 'tanque'), 1)} litros no tanque`, sum(l, 'medida') > 0 && `${num(sum(l, 'medida'), 1)} medidos`, sum(l, 'descarte') > 0 && `${num(sum(l, 'descarte'), 1)} descartados`].filter(Boolean).join(', ')}</span></summary><ul className="os-list">{l.map((r) => <li key={r.id}><div><b>{num(Number(r.litros), 1)} litros, {who(r)}</b><span>{[TURNS[r.turno], r.destino === 'tanque' && !r.movimento ? 'a entrada foi excluída do tanque' : DEST[r.destino].toLowerCase(), r.por_nome && `por ${r.por_nome}`].filter(Boolean).join(', ')}</span></div>{c.herd.manage && <div className="acts"><More of={`ordenha de ${br(r.data)}`} disabled={busy} items={[{ label: 'Excluir', danger: true, run: () => setUndo(r) }]} /></div>}</li>)}</ul></details>)}</section> : rows && !c.herd.launch && <p className="empty">Nenhuma ordenha nos últimos 30 dias.</p>}
