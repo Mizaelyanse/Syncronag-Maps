@@ -1,0 +1,1 @@
+import{withPdf as e}from"./pdf-CPY1tBpC.js";var t=t=>e(t,async e=>e.numPages);export{t as pagesOf};
