@@ -78,7 +78,8 @@ const paint = (w, h, step, upTo) => {
     return p;
   };
   const text = async (p, q) => (await p.locator(q).allInnerTexts()).join(' ').replace(/\s+/g, ' ');
-  const menu = async (p, name) => { await p.click('.burger'); await p.locator('.side button', { hasText: name }).first().click(); };
+  // a tela pode ainda estar chegando: cada uma é um arquivo
+  const menu = async (p, name) => { await p.click('.burger'); await p.locator('.side button', { hasText: name }).first().click(); await sleep(60); await p.waitForFunction(() => !document.querySelector('.later')); };
 
   /** O servidor da cópia completa, de mentira, mas com as mesmas regras: selo por parte, ensaio antes, uma pessoa por cópia. */
   const vault = async (p, st) => p.route(/rpc\/(backup|restaurar)_/, async (r) => {
