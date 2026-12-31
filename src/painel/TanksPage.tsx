@@ -17,7 +17,7 @@ import { ELSEWHERE, goesTo, LOSS, Target, targetArgs, targetProblem, usual, useT
 import { tankFail } from './useTanks';
 import { Vessel } from './Vessel';
 
-type Tanks = { list: Tank[]; stock: Stocked[]; asked: Move[]; load: () => Promise<void> };
+type Tanks = { list: Tank[]; stock: Stocked[]; asked: Move[]; /** A internet não deixou carregar. */ failed?: boolean; load: () => Promise<void> };
 /** O Escritório cria os tonéis e registra o que entra e o que sai. A chefia vê no painel dele. */
 export function TanksPage({ tanks, crops, centers, here, cattle, places, onNote, onLosses, onBack }: { /** A tela de Perdas. */ onLosses: () => void; tanks: Tanks; /** Nomes das culturas da fazenda. */ crops: string[]; /** Fazendas e currais. */ centers: Center[]; /** A que está aberta no mapa. */ here: string; /** Com a Pecuária, a ração tem preço e aviso. */ cattle: boolean; /** Locais do mapa, para sugerir. */ places: string[]; onNote: (t: string) => void; onBack: () => void }) {
   const [form, setForm] = useState<{ tank?: Tank } | null>(null), [open, setOpen] = useState<string | null>(null), one = tanks.list.find((t) => t.id === open), { busy, error, act } = useAction(tanks.load);
@@ -29,7 +29,7 @@ export function TanksPage({ tanks, crops, centers, here, cattle, places, onNote,
         <div className="solo-title"><div><h2>Silos e tonéis</h2></div><div className="row"><button onClick={onLosses}>Perdas</button><button className="primary" onClick={() => setForm({})}>Adicionar</button></div></div>
         {error && <p className="warn" role="alert">{error}</p>}
         {tanks.asked.length > 0 && <section className="os-asked"><h2>{tanks.asked.length === 1 ? '1 lançamento para excluir' : `${tanks.asked.length} lançamentos para excluir`}</h2><ul>{tanks.asked.map((m) => { const t = tanks.list.find((x) => x.id === m.tonel); return <li key={m.id}><p><b>{m.motivo ? 'Descarte' : m.tipo === 'entrada' ? 'Entrada' : 'Saída'} de {t && sizeOf(Number(m.quantidade), t.tipo)}, {t?.nome}</b>{br(m.data)}{m.motivo && `, ${m.motivo.toLowerCase()}`}{m.observacao && `, ${m.observacao}`}</p><p>{m.exclusao!.nome} lançou errado e pediu para excluir. Se autorizar, a quantidade {m.tipo === 'entrada' ? 'sai do' : 'volta para o'} tonel.</p><div className="row"><button className="primary" disabled={busy} onClick={() => decide(m, true)}>Autorizar</button><button disabled={busy} onClick={() => decide(m, false)}>Recusar</button></div></li>; })}</ul></section>}
-        {tanks.list.length ? groups.map((g) => <section key={g.id} className="tank-group">{groups.length > 1 || g.id ? <h3>{g.name}</h3> : null}<div className="silos big">{g.list.map((t) => <TankCard key={t.id} filled={fillOf(t, tanks.stock)} onOpen={() => setOpen(t.id)} />)}</div></section>) : <p className="empty">Nenhum ainda. Enquanto não houver, o painel da fazenda fica sem esta parte.</p>}
+        {tanks.list.length ? groups.map((g) => <section key={g.id} className="tank-group">{groups.length > 1 || g.id ? <h3>{g.name}</h3> : null}<div className="silos big">{g.list.map((t) => <TankCard key={t.id} filled={fillOf(t, tanks.stock)} onOpen={() => setOpen(t.id)} />)}</div></section>) : tanks.failed ? <p className="warn retry" role="alert"><span>Não consegui carregar os silos. Verifique a internet. Nada foi perdido.</span><button disabled={busy} onClick={() => act(async () => {})}>Tentar de novo</button></p> : <p className="empty">Nenhum ainda. Enquanto não houver, o painel da fazenda fica sem esta parte.</p>}
         <Depots />
       </>}
       {form && <TankForm key={form.tank?.id ?? 'novo'} crops={crops} centers={centers} here={here} cattle={cattle} tank={form.tank} stock={tanks.stock} reload={tanks.load} onClose={() => setForm(null)} />}
@@ -98,7 +98,7 @@ function OneTank({ tank: t, cattle, owner, places, tanks, onNote, onEdit, onGone
     {fixing && <FixPlace move={fixing} tank={t} label={`${size(Number(fixing.quantidade))}, ${br(fixing.data)}`} origins={origins} targets={targets} onSaved={async () => { await load(); onNote('Corrigido. A quantidade não mudou.'); }} onClose={() => setFixing(null)} />}
     {pricing && <PriceForm move={pricing} label={`${amountOf(Number(pricing.quantidade), t.tipo)}, entrada de ${br(pricing.data)}`} per={per} onSaved={async () => { await Promise.all([tanks.load(), load()]); onNote('Preço gravado. O custo das saídas foi refeito.'); }} onClose={() => setPricing(null)} />}
     {asking === 'tank' && <Confirm title={`Excluir ${t.nome}?`} text="Ele sai do painel da fazenda, com todas as entradas e saídas. Não dá para desfazer." ok="Excluir" onClose={() => setAsking(null)} onYes={() => act(async () => { tankFail((await cloud!.from('toneis').delete().eq('id', t.id)).error); onGone(); onNote(`${t.nome} foi excluído.`); })} />}
-    {asking && asking !== 'tank' && <Confirm title={asking.motivo ? 'Excluir este descarte?' : `Excluir esta ${asking.tipo === 'entrada' ? 'entrada' : 'saída'}?`} text={`${size(Number(asking.quantidade))} ${asking.tipo === 'entrada' ? 'saem do' : 'voltam para o'} tonel.`} ok="Excluir" onClose={() => setAsking(null)} onYes={() => act(async () => tankFail((await cloud!.rpc('tonel_desfazer', { p_id: asking.id })).error))} />}
+    {asking && asking !== 'tank' && <Confirm title={asking.motivo ? 'Excluir este descarte?' : `Excluir esta ${asking.tipo === 'entrada' ? 'entrada' : 'saída'}?`} text={`${size(Number(asking.quantidade))} ${asking.tipo === 'entrada' ? 'saem do' : 'voltam para o'} tonel.`} ok="Excluir" onClose={() => setAsking(null)} onYes={() => act(async () => tankFail((await cloud!.rpc('tonel_desfazer', { p_id: asking.id })).error), `${asking.motivo ? 'Descarte excluído' : asking.tipo === 'entrada' ? 'Entrada excluída' : 'Saída excluída'}.`)} />}
   </>;
 }
 
@@ -154,7 +154,7 @@ function TankForm({ crops, centers, here, cattle, tank, stock, reload, onClose }
         if (!auto && q! > 0) tankFail((await cloud!.rpc('tonel_mover', { p_id: first, p_tonel: id, p_tipo: 'entrada', p_quilos: q, p_data: today(), p_observacao: '', p_origem: 'Quantidade inicial', p_preco: priced ? p : null })).error);
       }
       onClose();
-    });
+    }, `${nome.trim()} ${tank ? 'atualizado' : 'criado'}.`);
   }
   return (
     <Modal title={tank ? `Mudar ${tank.nome}` : 'Novo silo ou tonel'} onClose={busy ? undefined : onClose}>

@@ -1,3 +1,4 @@
+import { SavedMark } from './SyncStatus';
 import { useState, type ReactNode } from 'react';
 import type { Place } from './types';
 import { Modal } from './Access';
@@ -92,7 +93,7 @@ export function PlaceForm({ onPatch, onReshape, onDelete, pen = false, ...p }: F
         <button onClick={onReshape}>{wireOf(place) ? 'Ajustar a linha' : isArea(place) ? 'Ajustar contorno' : 'Mudar de lugar'}</button>
       </fieldset>
       {p.extra}
-      <div className="row foot"><span>Salvo automaticamente</span><button className="danger" onClick={onDelete}>Excluir</button></div>
+      <div className="row foot"><SavedMark /><button className="danger" onClick={onDelete}>Excluir</button></div>
     </div>
   );
 }

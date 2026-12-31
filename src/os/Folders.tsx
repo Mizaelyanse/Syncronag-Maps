@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Confirm, Modal, useAction } from '../Access';
+import { useMemo, useState, useRef } from 'react';
+import { Confirm, LeaveAsk, Modal, useAction } from '../Access';
 import { cloud } from '../cloud';
 import { formatHa, hectares } from '../geo';
 import { Icon } from '../Icon';
@@ -95,7 +95,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
   const nameOf = placeIn(data), full = (o: Order) => (o.local ? o.local : `talhão ${nameOf(o)}`), asked = adm ? closed.filter((o) => o.exclusao && !o.exclusao.recusou) : [];
   const answer = (o: Order, yes: boolean) => act(async () => { check((await cloud!.rpc('ordem_decidir_exclusao', { p_id: o.id, p_sim: yes })).error); onNote(yes ? `A OS ${o.numero} foi apagada.` : `Exclusão da OS ${o.numero} recusada. Ela continua no histórico.`); });
   const [seen, setSeen] = useState<Order | null>(null);
-  const acts: PastActs = { busy, open: setSeen, see: (s) => act(() => onSee(s)), report: services.report, ...(adm ? { decide: (o, yes) => (yes ? setOk(o) : answer(o, false)) } : canCare(user) ? { ask: setAsking, drop: (o) => act(async () => check((await cloud!.rpc('ordem_pedir_exclusao', { p_id: o.id, p_motivo: '' })).error)) } : {}) };
+  const acts: PastActs = { busy, open: setSeen, see: (s) => act(() => onSee(s)), report: services.report, ...(adm ? { decide: (o, yes) => (yes ? setOk(o) : answer(o, false)) } : canCare(user) ? { ask: setAsking, drop: (o) => act(async () => check((await cloud!.rpc('ordem_pedir_exclusao', { p_id: o.id, p_motivo: '' })).error), `Pedido retirado. A OS ${o.numero} continua no histórico.`) } : {}) };
   const [reporting, setReporting] = useState(false), report = closed.length > 0 && <button className="primary" onClick={() => setReporting(true)}><Icon name="down" />Exportar relatório</button>;
   const windows = <>
     {seen && <OrderView order={seen} work={workOf(seen)} place={full(seen)} crops={data.crops} costs={sums} onSee={(s) => { setSeen(null); acts.see(s); }} onReport={services.report && ((s) => { setSeen(null); services.report!(s); })} onClose={() => setSeen(null)} />}
@@ -195,7 +195,7 @@ export function RegisterPage({ seed, onSeeded, data, user, every, reload, season
   const ready = open.map((o) => ({ o, s: workOf(o) })).filter((x): x is { o: Order; s: Service } => !!!!x.s && situationOf(x.s, x.o) === 'conferir'), [passing, setPassing] = useState<Order | null>(null), [back, setBack] = useState<{ o: Order; s: Service } | null>(null);
   if (form) return <Editing seed={form.edit ? undefined : seed} lista={form.edit ? !!form.edit.por_dia : lista} data={data} user={user} edit={form.edit} day={form.day} spots={spots} folders={placeFolders(every)} season={season} orders={every} services={services} onCancel={() => { setForm(null); if (seed) onSeeded?.(); }} onSaved={saved} />;
   return (
-    <Page icon="tool" title={lista ? 'Novo serviço' : 'Registro de OS'} back="Mapa" onBack={onBack}>
+    <Page icon="tool" title={lista ? 'Serviços' : 'Registro de OS'} back="Mapa" onBack={onBack}>
       {sent && <div className="os-sent" role="status"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" /><path d="M14 27l8 8 16-17" /></svg><div><b>{sent.title}</b><p>{sent.text}</p></div><button onClick={() => setSent(null)}>Entendi</button></div>}
       <div className="solo-title">{services.on ? <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'table'} onClick={() => setTab('table')}>{lista ? 'Lista' : onHistory ? 'Em aberto' : 'Ordens em aberto'}{open.length > 0 && ` (${open.length})`}</button>{lista ? <button role="tab" aria-selected={tab === 'meet'} onClick={() => setTab('meet')}>{onHistory ? 'Reunião' : 'Reunião de sexta'}</button> : <button role="tab" aria-selected={tab === 'week'} onClick={() => setTab('week')}>{onHistory ? 'Semana' : 'Cronograma da semana'}</button>}{onHistory && <button role="tab" aria-selected={false} onClick={onHistory}>Histórico</button>}</div> : <h2>{open.length === 1 ? '1 ordem em aberto' : `${open.length} ordens em aberto`}</h2>}<button className="primary" onClick={() => { setSent(null); setForm({}); }}>{lista ? 'Novo serviço' : 'Nova OS'}</button></div>
       {error && <p className="warn" role="alert">{error}</p>}
@@ -209,7 +209,7 @@ export function RegisterPage({ seed, onSeeded, data, user, every, reload, season
       {routine && <RoutineForm edit={routine === 'new' ? undefined : routine} onSaved={async (text) => { setRoutine(null); await routines.reload(); onNote(text); }} onClose={() => setRoutine(null)} />}
       {passing && <PassDay order={passing} work={workOf(passing)} place={passing.local ?? `talhão ${nameOf(passing)}`} onDone={async (text) => { setPassing(null); await Promise.all([reload(), services.load()]); onNote(text); }} onClose={() => setPassing(null)} />}
       {back && <GiveBack order={back.o} onSend={async (why) => { check((await cloud!.rpc('servico_devolver', { p_id: back.s.id, p_motivo: why })).error); await services.load(); onNote('Serviço devolvido. Ele voltou para o cronograma do operador.'); }} onClose={() => setBack(null)} />}
-      {removing && <Confirm title={`Excluir a OS ${removing.numero}?`} text="Ela sai da tabela e do celular do operador, e o que tinha descontado volta para o estoque. Não dá para desfazer. A exclusão fica sinalizada na auditoria, com o seu nome." ok="Excluir OS" onYes={() => act(async () => check((await cloud!.rpc('ordem_excluir', { p_id: removing.id })).error))} onClose={() => setRemoving(null)} />}
+      {removing && <Confirm title={`Excluir a OS ${removing.numero}?`} text="Ela sai da tabela e do celular do operador, e o que tinha descontado volta para o estoque. Não dá para desfazer. A exclusão fica sinalizada na auditoria, com o seu nome." ok="Excluir OS" onYes={() => act(async () => check((await cloud!.rpc('ordem_excluir', { p_id: removing.id })).error), `OS ${removing.numero} excluída.`)} onClose={() => setRemoving(null)} />}
     </Page>
   );
 }
@@ -220,11 +220,14 @@ function Editing({ seed, lista, data, user, season, edit, day, spots, folders, o
   /** Cadastro aberto por cima: o que já foi digitado na ordem continua lá. */
   const [aside, setAside] = useState<'cadastros' | 'estoque' | null>(null);
   const back = () => { setAside(null); load(); };
+  /** Só pergunta quando há coisa preenchida. */
+  const dirty = useRef(false), [leaving, setLeaving] = useState(false), leave = () => (dirty.current ? setLeaving(true) : onCancel());
   const here = useMemo(() => ({ ...data, fields: data.fields.filter((f) => f.id === edit?.campo || (!f.arquivado && isHere(data, f.id, data.seasonId))) }), [data, edit]);
   return (
-    <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : lista ? 'Novo serviço' : 'Registro de OS'} back="Voltar" onBack={onCancel}>
+    <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : lista ? 'Novo serviço' : 'Registro de OS'} back="Voltar" onBack={leave}>
       <p className="solo-soft">Fica na {/^safr/i.test(season) ? season : `safra ${season}`}.</p>
-      {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <OrderForm seed={seed} lista={lista} data={here} setup={setup} day={day} spots={spots} folders={folders} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={onCancel} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} />}
+      {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <div onInput={() => { dirty.current = true; }} onChange={() => { dirty.current = true; }} onClick={(e) => { if ((e.target as Element).closest('form [aria-pressed]')) dirty.current = true; }}><OrderForm seed={seed} lista={lista} data={here} setup={setup} day={day} spots={spots} folders={folders} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={leave} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} /></div>}
+      {leaving && <LeaveAsk text="O que você preencheu nesta ordem ainda não foi guardado." onStay={() => setLeaving(false)} onLeave={onCancel} />}
       {aside === 'cadastros' && <Registers user={user} back="Voltar à ordem" onBack={back} />}
       {aside === 'estoque' && <Stock user={user} orders={new Map(orders.map((o) => [o.id, o.numero]))} back="Voltar à ordem" onBack={back} />}
     </Page>

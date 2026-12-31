@@ -191,7 +191,7 @@ function Folder({ dev, card, sizes, tasks, team, stamp, onVisit, money, me, comp
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const v = values(e);
-    act(async () => { await access({ acao: 'editar_empresa', empresa: c.codigo, ...v }); setSaved(true); });
+    act(async () => { await access({ acao: 'editar_empresa', empresa: c.codigo, ...v }); setSaved(true); }, 'Cadastro salvo.');
   }
 
   return <>
@@ -276,7 +276,7 @@ function SentNotices({ company, people }: { company: Company; people: Profile[] 
   const audience = (n: Sent) => people.filter((p) => n.para === 'TODOS' || p.papel === 'ADM').length;
   return <>
     {!company.excluida && (
-      <form className="sheet" onSubmit={(e) => { e.preventDefault(); act(async () => { await access({ acao: 'enviar_aviso', empresa: company.codigo, ...draft }); setDraft(blank); }); }}>
+      <form className="sheet" onSubmit={(e) => { e.preventDefault(); act(async () => { await access({ acao: 'enviar_aviso', empresa: company.codigo, ...draft }); setDraft(blank); }, 'Aviso enviado.'); }}>
         <div className="full chips" role="group" aria-label="Modelos prontos">{MODELS.map(({ label, ...m }) => <button key={label} type="button" onClick={() => setDraft(m)}>{label}</button>)}</div>
         <label>Assunto<select value={draft.categoria} onChange={set('categoria')}>{Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label>Para<select value={draft.para} onChange={set('para')}><option value="TODOS">Todas as pessoas</option><option value="ADM">Só Diretoria e Coordenadoria</option></select></label>
@@ -299,7 +299,7 @@ function WorkWay({ company: c, reload }: { company: Company; reload: () => Promi
       <p className="hint">{pick === 'lista' ? 'O Escritório ou a chefia escreve o que precisa ser feito. O operador encerra, e abre a própria OS quando surge outra coisa. Conta por dia, sem hora.' : 'O Escritório programa cada serviço por dia, com data, máquina e horas.'}</p>
       {pick !== now && pick === 'lista' && <label className="check"><input type="checkbox" checked={aware} onChange={(e) => setAware(e.target.checked)} />O dono da empresa está ciente: o operador abre e encerra ordens sem pedir</label>}
       {error && <p className="warn" role="alert">{error}</p>}
-      {pick !== now && <div className="row"><button className="primary" disabled={busy || (pick === 'lista' && !aware)} onClick={() => act(async () => { const { error: e } = await cloud!.rpc('definir_jeito', { p_empresa: c.codigo, p_jeito: pick }); if (e) throw new Error('Não consegui trocar. Tente de novo.'); })}>Trocar para {pick === 'lista' ? 'Lista de serviços' : 'Cronograma'}</button><span className="solo-soft">Nada do que já foi feito se perde.</span></div>}
+      {pick !== now && <div className="row"><button className="primary" disabled={busy || (pick === 'lista' && !aware)} onClick={() => act(async () => { const { error: e } = await cloud!.rpc('definir_jeito', { p_empresa: c.codigo, p_jeito: pick }); if (e) throw new Error('Não consegui trocar. Tente de novo.'); }, 'Jeito de trabalhar trocado.')}>Trocar para {pick === 'lista' ? 'Lista de serviços' : 'Cronograma'}</button><span className="solo-soft">Nada do que já foi feito se perde.</span></div>}
     </section>
   );
 }

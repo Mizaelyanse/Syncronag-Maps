@@ -36,7 +36,7 @@ function Out({ me, tank: t, places, load }: { me: string; tank: Tank; places: st
     return () => { cloud!.removeChannel(live); };
   }, [fetchMine, t.saiu]);
   const [wrongOne, setWrongOne] = useState<Move | null>(null), size = (m: Move) => `${amountOf(Number(m.quantidade), t.tipo)}${d ? `, cerca de ${l(Number(m.quantidade))}` : ''}`;
-  const ask = (m: Move, want: boolean) => act(async () => tankFail((await cloud!.rpc('tonel_pedir_exclusao', { p_id: m.id, p_quer: want })).error));
+  const ask = (m: Move, want: boolean) => act(async () => tankFail((await cloud!.rpc('tonel_pedir_exclusao', { p_id: m.id, p_quer: want })).error), want ? 'Pedido enviado. O Escritório decide.' : 'Pedido cancelado.');
   const { busy, error, act } = useAction(async () => { await Promise.all([load(), fetchMine()]); }), typed = parseNum(amount), kg = typed === null ? null : +(typed * (litres && d ? d : 1)).toFixed(1), l = (n: number) => `${Math.round(n / d!).toLocaleString('pt-BR')} litros`;
   const wrong = !((kg ?? 0) > 0) ? `Digite quanto ${enters ? 'entrou' : waste ? 'foi descartado' : 'saiu'}.` : enters ? (kg! > room + 0.05 ? `Só cabem mais ${amountOf(room, t.tipo)}${d ? `, cerca de ${l(room)}` : ''}.` : fromProblem(from, origins, note)) : kg! > f.amount + 0.05 ? `Só tem ${amountOf(f.amount, t.tipo)}${d ? `, cerca de ${l(f.amount)}` : ''}.` : waste ? reasonProblem(reason, note) : targetProblem(t.tipo, to, note);
   function send(e: FormEvent) {

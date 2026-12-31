@@ -57,7 +57,7 @@ export function PrintMapDialog(p: {
     }
   }
   return (
-    <Modal title="Imprimir mapa" onClose={busy ? undefined : p.onClose}>
+    <Modal loose title="Imprimir mapa" onClose={busy ? undefined : p.onClose}>
       <form onSubmit={(e) => { e.preventDefault(); const v = values(e); print(v.titulo.trim() || p.title, v.papel as keyof typeof PAPER, !!v.lista); }}>
         <p>Monta a folha com legenda, áreas, escala e norte. Na janela de impressão, dá para salvar em PDF.</p>
         <label>Título<input name="titulo" defaultValue={p.title} maxLength={60} /></label>

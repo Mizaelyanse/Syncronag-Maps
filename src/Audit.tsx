@@ -131,7 +131,7 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
             </li>
           ))}
         </ul>
-      ) : <p className="empty">Nenhum registro neste período.</p>)}
+      ) : <p className="empty">{isApp ? 'Nenhum registro neste período. Escolha outras datas.' : 'Nenhum registro neste período. Escolha outras datas para baixar a planilha ou imprimir.'}</p>)}
       {more && <button disabled={busy} onClick={() => run(async () => { const r = await query(rows!.length, PAGE); setRows([...rows!, ...r]); setMore(r.length === PAGE); })}>Mostrar mais</button>}
       {asking && <Reason title="Pedir auditoria com selo" text={`O suporte emite um documento com código de verificação, de ${br(from)} a ${br(to)}, e manda em PDF no seu WhatsApp. Você recebe uma notificação quando ele enviar.`} extra={<label>Seu WhatsApp, com DDD<input type="tel" value={phone} required minLength={14} placeholder="(00) 00000-0000" onChange={(e) => setPhone(formatPhone(e.target.value))} /></label>} label="Para que você precisa? (opcional)" ok="Enviar pedido" onClose={() => setAsking(false)}
         onSend={async (motivo) => { await access({ acao: 'pedir_selo', de: from, ate: to, motivo, whatsapp: phone }); setAsked(true); }} />}

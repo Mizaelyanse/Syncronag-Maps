@@ -60,10 +60,10 @@ export function LiveBar({ list, on, data, services, leave, onPick, onExit }: { /
     <div className={`live-bar${leave ? ' with-exit' : ''}`} role="toolbar" aria-label="Ao vivo">
       <div>
         {list.length ? <button aria-pressed={!on} onClick={() => onPick(null)}><i className="beat" />{list.length > 1 ? `Todas (${list.length})` : 'Ao vivo'}</button> : <span>Nenhuma operação ao vivo no momento</span>}
-        {list.length > 1 && list.map((s) => <button key={s.id} aria-pressed={on === s.id} onClick={() => onPick(s.id)}>{[data.fields.find((f) => f.id === s.campo)?.number, signalOf(s, services)].filter(Boolean).join(', ')}</button>)}
+        {list.length > 1 && list.map((s) => <button key={s.id} aria-pressed={on === s.id} onClick={() => onPick(s.id)} aria-label={[data.fields.find((f) => f.id === s.campo)?.number, signalOf(s, services)].filter(Boolean).join(', ')}><b className="short">{!whoIn(s, services) && <i className="mute" />}{data.fields.find((f) => f.id === s.campo)?.number ?? s.local}</b><span className="long">{[data.fields.find((f) => f.id === s.campo)?.number, signalOf(s, services)].filter(Boolean).join(', ')}</span></button>)}
         {list.length === 1 && quietFor(list[0]) > 0 && <span role="status">{signalOf(list[0], services)}</span>}
       </div>
-      <button className="primary" onClick={onExit}>Sair do ao vivo</button>
+      <button className="primary" aria-label="Sair do ao vivo" onClick={onExit}><span className="short">Sair</span><span className="long">Sair do ao vivo</span></button>
     </div>
   );
 }

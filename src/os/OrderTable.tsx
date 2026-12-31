@@ -24,7 +24,7 @@ export function OrderTable({ daily = false, list, workOf, nameOf, fresh, acts }:
     return up || (sort.down ? -by : by) || (a.o.prioridade ?? 9) - (b.o.prioridade ?? 9) || a.o.numero.localeCompare(b.o.numero);
   });
   const unsent = (r: (typeof rows)[number]) => !workOf(r.o) && !!acts?.send;
-  const buttons = (r: (typeof rows)[number]) => acts && <>{acts.close && <button type="button" className="close-os" disabled={acts.busy} onClick={() => acts.close!(r.o)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l5 5L19.500 7" /></svg>Finalizar</button>}<More of={`OS ${r.o.numero}`} disabled={acts.busy} items={[unsent(r) && { label: 'Enviar ao celular', run: () => acts.send!(r.o) }, acts.pass && !r.o.por_dia && { label: 'Passar de data', run: () => acts.pass!(r.o) }, { label: 'Corrigir', run: () => acts.edit(r.o) }, { label: 'Excluir', danger: true, run: () => acts.remove(r.o) }]} /></>;
+  const buttons = (r: (typeof rows)[number], wide = false) => { if (!acts) return null; const send = unsent(r) && { label: 'Enviar ao celular', run: () => acts.send!(r.o) }, rest = [acts.pass && !r.o.por_dia && { label: 'Passar de data', run: () => acts.pass!(r.o) }, { label: 'Corrigir', run: () => acts.edit(r.o) }, { label: 'Excluir', danger: true, run: () => acts.remove(r.o) }]; /* com quatro a linha não cabe na tela do notebook, e Excluir sumia */ const fold = wide && !!send && rest.filter(Boolean).length > 2; return <>{acts.close && <button type="button" className="close-os" disabled={acts.busy} onClick={() => acts.close!(r.o)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l5 5L19.500 7" /></svg>Finalizar</button>}<More of={`OS ${r.o.numero}`} disabled={acts.busy} items={fold ? [send] : [send, ...rest]} />{fold && <More label="Mais" of={`mais da OS ${r.o.numero}`} disabled={acts.busy} items={rest} />}</>; };
   const state = (r: (typeof rows)[number]) => <><span className={`state ${r.state.tone}`}>{r.state.text}</span>{r.state.note && <small>{r.state.note}</small>}{r.o.ordens_custos && <small>{money(sumCosts([r.o]).total)} até agora</small>}</>;
   return <>
     {list.length > 1 && <label className="os-find">Buscar<input id="os-find" type="search" value={find} maxLength={60} placeholder="Talhão, funcionário, serviço, número da OS" onChange={(e) => setFind(e.target.value)} /></label>}
@@ -38,7 +38,7 @@ export function OrderTable({ daily = false, list, workOf, nameOf, fresh, acts }:
         <tbody>{shown.map((r) => { const { o, cells } = r; return (
           <tr key={o.id} className={o.numero === fresh ? 'fresh' : undefined}>
             {cols.map((c) => <td key={c.key} data-name={c.name} className={c.key === 'horimetro' ? 'r' : c.key === 'maquina' || c.key === 'numero' ? 's' : undefined}>{c.key === 'prioridade' ? o.prioridade && <LevelTag n={o.prioridade} /> : c.key === 'situacao' ? state(r) : c.key === 'tipo' ? <><b>{jobName(o)}</b>{o.observacao && jobName(o) === o.tipo && <small title={o.observacao}>{o.observacao}</small>}</> : cells[c.key]}</td>)}
-            {acts && <td className="do">{buttons(r)}</td>}
+            {acts && <td className="do">{buttons(r, true)}</td>}
           </tr>); })}</tbody>
       </table></div>)}
   </>;

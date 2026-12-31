@@ -144,7 +144,7 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
           {note && <p className="warn" role="alert">{note}</p>}
           {error && <p className="warn" role="alert">{error}</p>}
           {lost.length > 0 && <section><h2>Sem talhão</h2><p className="solo-soft">O talhão destas amostras foi excluído ou dividido. Escolha outro para voltarem a aparecer no mapa.</p>
-            <ul className="solo-list">{lost.map((r) => <li key={r.id}><div><b>{r.descricao || 'Amostra'}</b><span>{br(r.data)}, de {r.de} a {r.ate} cm</span></div><FieldSelect data={data} value="" label="Novo talhão" onChange={(c) => act(async () => check((await cloud!.rpc('solo_vincular', { p_amostra: r.id, p_campo: c })).error))} /></li>)}</ul></section>}
+            <ul className="solo-list">{lost.map((r) => <li key={r.id}><div><b>{r.descricao || 'Amostra'}</b><span>{br(r.data)}, de {r.de} a {r.ate} cm</span></div><FieldSelect data={data} value="" label="Novo talhão" onChange={(c) => act(async () => check((await cloud!.rpc('solo_vincular', { p_amostra: r.id, p_campo: c })).error), 'Análise ligada ao talhão.')} /></li>)}</ul></section>}
           <section><h2>Talhões analisados</h2>
             {linked.length ? <ul className="solo-fields">{linked.map(({ f, l }) => { const s = status(l.main); return (
               <li key={f.id}><button className={`v-${s.tone}`} onClick={() => show(f.id)}><b>Talhão {f.number}</b><em>{s.title}</em><span>{s.text}</span><small>{[br(l.data), farmOf(f)].filter(Boolean).join(', ')}</small></button></li>); })}</ul>
@@ -158,7 +158,7 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
       </div></div>
       {pdf && <PdfView bytes={pdf.bytes} name={pdf.name} onClose={() => setPdf(null)} />}
       {removing && <Modal title="Excluir este laudo?" onClose={() => setRemoving(null)}><p>O PDF e os resultados saem da ficha dos talhões. Não dá para desfazer.</p>
-        <div className="row"><button className="danger" onClick={() => { const r = removing; setRemoving(null); act(async () => check((await cloud!.from('solo_laudos').delete().eq('id', r.id)).error)); }}>Excluir laudo</button><button onClick={() => setRemoving(null)}>Cancelar</button></div></Modal>}
+        <div className="row"><button className="danger" onClick={() => { const r = removing; setRemoving(null); act(async () => check((await cloud!.from('solo_laudos').delete().eq('id', r.id)).error), 'Laudo excluído.'); }}>Excluir laudo</button><button onClick={() => setRemoving(null)}>Cancelar</button></div></Modal>}
       {leaving && <Modal title="Sair sem salvar?" onClose={() => setLeaving(false)}><p>O que você conferiu deste laudo será perdido.</p>
         <div className="row"><button className="primary" onClick={() => setLeaving(false)}>Continuar conferindo</button><button onClick={() => { setLeaving(false); setDraft(null); }}>Sair sem salvar</button></div></Modal>}
     </dialog>

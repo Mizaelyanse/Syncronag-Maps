@@ -21,7 +21,7 @@ export function CompanyPlugins({ company, rows, reload }: { company: string; row
             <div>
               <b>{p.name}</b><span>{p.where}</span><p>{p.text}<small>{p.mix}</small></p><Pair id={p.id} />
               {row?.status === 'pedido' && <em>Pedido por {row.pedido_por || 'cliente'}</em>}
-              <button className={on ? '' : 'primary'} disabled={busy} onClick={() => act(() => access({ acao: 'definir_plugin', empresa: company, plugin: p.id, ativo: !on }))}>{`${on ? 'Desativar' : 'Ativar'}${p.pair ? ' os dois' : ''}`}</button>
+              <button className={on ? '' : 'primary'} disabled={busy} onClick={() => act(() => access({ acao: 'definir_plugin', empresa: company, plugin: p.id, ativo: !on }), `${p.name}: ${on ? 'desativado' : 'ativado'}.`)}>{`${on ? 'Desativar' : 'Ativar'}${p.pair ? ' os dois' : ''}`}</button>
             </div>
           </li>
         );

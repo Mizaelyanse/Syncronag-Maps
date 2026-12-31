@@ -1,6 +1,7 @@
+import { said } from './Said';
 import { formatPhone } from './doc';
 import { Brand } from './Brand';
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes } from 'react';
 import { cloud } from './cloud';
 import { APK, isMobile, SITE, VERSION } from './native';
 import { Icon } from './Icon';
@@ -49,7 +50,7 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
         {(error || notice) && <p className="warn" role="alert">{error || notice}</p>}
         <label>Empresa<input name="empresa" autoComplete="organization" defaultValue={company} onChange={(e) => setCompany(e.target.value)} required autoFocus /></label>
         <label>Usuário<input name="usuario" autoComplete="username" autoCapitalize="none" required /></label>
-        <label>Senha<input name="senha" type="password" autoComplete="current-password" required /></label>
+        <label>Senha<SecretInput name="senha" autoComplete="current-password" required /></label>
         <button className="primary" disabled={busy}>{busy ? 'Entrando' : 'Entrar'}</button>
         <button type="button" className="visit" onClick={() => setVisiting(company)}>Entrar como visitante</button>
         <button type="button" className="link" onClick={() => setRecovering(true)}>Esqueci a senha ou o usuário</button>
@@ -64,10 +65,34 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
   );
 }
 
-export function Modal({ title, onClose, children, wide = false }: { title: string; onClose?: () => void; children: ReactNode; /** Janela larga no computador: fecha também no X e clicando fora. */ wide?: boolean }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (!ref.current?.open) ref.current?.showModal(); }, []);
-  return <dialog ref={ref} onCancel={(e) => { if (!onClose) e.preventDefault(); }} onClose={() => onClose?.()} className={wide ? 'wide' : undefined} onPointerDown={(e) => { if (!wide || !onClose || e.target !== e.currentTarget) return; const b = e.currentTarget.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) onClose(); }}>{wide && onClose ? <header><h2>{title}</h2><button type="button" aria-label="Fechar" onClick={onClose}><Icon name="close" /></button></header> : <h2>{title}</h2>}{children}</dialog>;
+/** O que conta como coisa digitada: texto. Escolher uma data ou um filtro não é trabalho perdido. */
+const typedIn = (t: EventTarget) => t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && /^(text|tel|email|url|number)$/.test(t.type));
+/** Antes de jogar fora o que a pessoa preencheu. */
+export function LeaveAsk({ text = 'O que você preencheu ainda não foi guardado.', onStay, onLeave }: { text?: string; onStay: () => void; onLeave: () => void }) {
+  return <Modal title="Sair sem salvar?" onClose={onStay}><p>{text}</p><div className="row"><button type="button" className="primary" onClick={onStay}>Continuar preenchendo</button><button type="button" onClick={onLeave}>Sair sem salvar</button></div></Modal>;
+}
+export function Modal({ title, onClose, children, wide = false, loose = false }: { title: string; onClose?: () => void; children: ReactNode; /** Janela larga no computador: fecha também clicando fora. */ wide?: boolean; /** Só escolhas de tela: fecha sem perguntar. */ loose?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null), typed = useRef(false), sent = useRef(false), [asking, setAsking] = useState(false), shut = useRef(!!onClose);
+  if (onClose) shut.current = true;
+  useEffect(() => {
+    const d = ref.current!;
+    if (!d.open) d.showModal();
+    // o X vem antes no texto, mas quem começa com o cursor é o conteúdo
+    if (document.activeElement?.classList.contains('modal-x')) (d.querySelector<HTMLElement>(':scope > :not(header) :is(input:not([type=hidden], [type=file], [type=date]), select, textarea, button:not(:disabled), a[href])') ?? d.querySelector<HTMLElement>(':scope > button'))?.focus({ preventScroll: true });
+  }, []);
+  // mandou e deu erro: continua sem salvar
+  const losing = () => !loose && typed.current && (!sent.current || !!ref.current?.querySelector('.warn[role=alert]'));
+  const leave = () => { if (!onClose) return; if (losing()) setAsking(true); else onClose(); };
+  return <dialog ref={ref} className={wide ? 'wide' : undefined} onInput={(e) => { if ((e.target as Element).closest('dialog') === ref.current && typedIn(e.target) && (e.target as Element).closest('form')) { typed.current = true; sent.current = false; } }} onSubmitCapture={(e) => { if ((e.target as Element).closest('dialog') === ref.current) sent.current = true; }}
+    onCancel={(e) => { if (e.target !== ref.current) return; if (!onClose) e.preventDefault(); else if (losing()) { e.preventDefault(); setAsking(true); } }} onClose={(e) => { if (e.target === ref.current) onClose?.(); }} onPointerDown={(e) => { if (!wide || !onClose || e.target !== e.currentTarget) return; const b = e.currentTarget.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) leave(); }}>
+    {shut.current ? <header><h2>{title}</h2><button type="button" className="modal-x" aria-label="Fechar" disabled={!onClose} onClick={leave}><Icon name="close" /></button></header> : <h2>{title}</h2>}{children}
+    {asking && <LeaveAsk onStay={() => setAsking(false)} onLeave={() => { setAsking(false); onClose?.(); }} />}
+  </dialog>;
+}
+/** Campo de senha com o olho, para conferir o que digitou. */
+export function SecretInput(p: InputHTMLAttributes<HTMLInputElement>) {
+  const [seen, setSeen] = useState(false);
+  return <span className="secret"><input {...p} type={seen ? 'text' : 'password'} autoCapitalize="none" autoCorrect="off" spellCheck={false} /><button type="button" aria-label={seen ? 'Esconder a senha' : 'Mostrar a senha'} aria-pressed={seen} onClick={() => setSeen(!seen)}><Icon name={seen ? 'eyeOff' : 'eye'} /></button></span>;
 }
 
 export function PasswordDialog({ forced, onDone, onClose }: { forced: boolean; onDone: () => void; onClose?: () => void }) {
@@ -90,9 +115,9 @@ export function PasswordDialog({ forced, onDone, onClose }: { forced: boolean; o
     <Modal title={forced ? 'Crie a sua senha' : 'Trocar minha senha'} onClose={forced ? undefined : onClose}>
       <form onSubmit={submit}>
         <p>{forced ? 'A senha que você recebeu serve só para o primeiro acesso.' : 'Os outros aparelhos em que a sua conta está aberta vão precisar entrar de novo.'}</p>
-        {!forced && <label>Senha atual<input name="atual" type="password" autoComplete="current-password" required autoFocus /></label>}
-        <label>Nova senha<input name="senha" type="password" minLength={8} maxLength={72} autoComplete="new-password" required autoFocus={forced} /></label>
-        <label>Repita a senha<input name="repetir" type="password" autoComplete="new-password" required /></label>
+        {!forced && <label>Senha atual<SecretInput name="atual" autoComplete="current-password" required autoFocus /></label>}
+        <label>Nova senha<SecretInput name="senha" minLength={8} maxLength={72} autoComplete="new-password" required autoFocus={forced} /></label>
+        <label>Repita a senha<SecretInput name="repetir" autoComplete="new-password" required /></label>
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className="primary" disabled={busy}>Salvar senha</button>{!forced && <button type="button" onClick={onClose}>Cancelar</button>}</div>
       </form>
@@ -158,10 +183,11 @@ export function Reason({ title, text, label, ok, danger, required, extra, onSend
 export function useAction(reload: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  async function act(fn: () => Promise<void>) {
+  /** `done`: o que dizer quando der certo, por cima da tela. */
+  async function act(fn: () => Promise<void>, done?: string) {
     setBusy(true);
     setError('');
-    try { await fn(); await reload(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    try { await fn(); if (done) said(done); await reload(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   }
   return { busy, error, act };
 }
@@ -239,10 +265,10 @@ export function Users({ me, company, legacy, profiles, reload, only, onClose }: 
         {manage && !own && !visit && rolesOf(me).filter((x) => x !== 'VISITANTE').length > 1 && <label className="person-role">Função<RoleSelect short value={p.funcao} options={[...rolesOf(me).filter((x) => x !== 'VISITANTE'), ...(p.funcao === 'TECNICO' ? ['TECNICO'] : [])]} full={full} disabled={busy} onChange={(funcao) => run({ acao: 'mudar_funcao', id: p.id, funcao })} /></label>}
         {!visit && (manage || p.id === me.id) && <PhoneField id={p.id} value={p.telefone ?? ''} onSaved={reload} />}
         {!support && !visit && (me.papel === 'ADM' || me.papel === 'EDITOR') && <PhotoField id={p.id} name={p.nome} company={company.nome} />}
-        {!own && !visit && (support || me.plugins?.includes('pecuaria')) && (support || me.papel === 'ADM' || me.papel === 'EDITOR') && <label className="person-sector">Setor<select value={p.setor ?? 'completo'} disabled={busy} onChange={(e) => { const v = e.target.value; act(async () => { const { error: x } = await cloud!.rpc('pessoa_setor', { p_pessoa: p.id, p_setor: v }); if (x) throw new Error('Não consegui salvar. Verifique a internet e tente de novo.'); }); }}><option value="lavoura">Lavoura</option><option value="pecuaria">Pecuária</option><option value="completo">Os dois</option></select>{p.papel === 'TECNICO' && <small>{p.setor === 'pecuaria' ? 'Não recebe nenhum talhão no celular.' : p.setor === 'lavoura' ? 'Não recebe os animais.' : ''}</small>}</label>}
-        {(p.papel === 'ADM' || p.papel === 'EDITOR') && !own && (support || me.papel === 'ADM' || p.id === me.id) && <label className="check"><input type="checkbox" checked={!!p.opera} disabled={busy} onChange={(e) => { const yes = e.target.checked; act(async () => { const { error: x } = await cloud!.rpc('pessoa_opera', { p_pessoa: p.id, p_sim: yes }); if (x) throw new Error('Não consegui salvar. Verifique a internet e tente de novo.'); }); }} />Também trabalha no campo, com o mesmo login</label>}
+        {!own && !visit && (support || me.plugins?.includes('pecuaria')) && (support || me.papel === 'ADM' || me.papel === 'EDITOR') && <label className="person-sector">Setor<select value={p.setor ?? 'completo'} disabled={busy} onChange={(e) => { const v = e.target.value; act(async () => { const { error: x } = await cloud!.rpc('pessoa_setor', { p_pessoa: p.id, p_setor: v }); if (x) throw new Error('Não consegui salvar. Verifique a internet e tente de novo.'); }, `Setor de ${p.nome} salvo.`); }}><option value="lavoura">Lavoura</option><option value="pecuaria">Pecuária</option><option value="completo">Os dois</option></select>{p.papel === 'TECNICO' && <small>{p.setor === 'pecuaria' ? 'Não recebe nenhum talhão no celular.' : p.setor === 'lavoura' ? 'Não recebe os animais.' : ''}</small>}</label>}
+        {(p.papel === 'ADM' || p.papel === 'EDITOR') && !own && (support || me.papel === 'ADM' || p.id === me.id) && <label className="check"><input type="checkbox" checked={!!p.opera} disabled={busy} onChange={(e) => { const yes = e.target.checked; act(async () => { const { error: x } = await cloud!.rpc('pessoa_opera', { p_pessoa: p.id, p_sim: yes }); if (x) throw new Error('Não consegui salvar. Verifique a internet e tente de novo.'); }, yes ? `${p.nome} também trabalha no campo.` : `${p.nome} não trabalha mais no campo.`); }} />Também trabalha no campo, com o mesmo login</label>}
         {(manage || p.id === me.id) && !visit && <Safety person={p} version={safe} />}
-        {dev && p.papel === 'SUPORTE' && p.funcao !== 'DEV' && <label className="check"><input type="checkbox" checked={!!p.ve_valores} disabled={busy} onChange={(e) => { const yes = e.target.checked; act(async () => { const { error: x } = await cloud!.rpc('valores_liberar', { p_pessoa: p.id, p_sim: yes }); if (x) throw new Error('Não consegui salvar. Verifique a internet e tente de novo.'); }); }} />Vê valores, descontos e pagamentos dos clientes</label>}
+        {dev && p.papel === 'SUPORTE' && p.funcao !== 'DEV' && <label className="check"><input type="checkbox" checked={!!p.ve_valores} disabled={busy} onChange={(e) => { const yes = e.target.checked; act(async () => { const { error: x } = await cloud!.rpc('valores_liberar', { p_pessoa: p.id, p_sim: yes }); if (x) throw new Error('Não consegui salvar. Verifique a internet e tente de novo.'); }, yes ? `${p.nome} agora vê valores.` : `${p.nome} não vê mais valores.`); }} />Vê valores, descontos e pagamentos dos clientes</label>}
         <div className="person-acts">
           {manage && p.papel !== 'TECNICO' && <button disabled={busy} onClick={() => go(() => setZeroing(p))}><Icon name="lock" /><span>Zerar o código<small>Perdeu ou trocou de celular. Ativa outro ao entrar.</small></span></button>}
           {manage && <button disabled={busy} onClick={() => go(() => setCutting(p))}><Icon name="phone" /><span>Desligar o celular<small>Sai de todos os aparelhos. A pintura que está neles continua chegando.</small></span></button>}
@@ -288,8 +314,8 @@ export function Users({ me, company, legacy, profiles, reload, only, onClose }: 
       {error && <p className="warn" role="alert">{error}</p>}
       {shown && sheet(shown)}
       {zeroing && <ResetCode person={zeroing} phone={zeroing.telefone ?? undefined} support={support} onDone={async () => { setSafe((n) => n + 1); await reload(); }} onClose={() => setZeroing(null)} />}
-      {cutting && <Confirm title={`Desligar o celular de ${cutting.nome}?`} text="Sai da conta em todos os aparelhos, agora. Para voltar, entra de novo com a senha. A pintura que ainda está no celular continua chegando." ok="Desligar" onYes={() => { const p = cutting; act(async () => { const { error: x } = await cloud!.rpc('pessoa_desligar', { p_pessoa: p.id }); if (x) throw new Error('Não consegui desligar. Verifique a internet e tente de novo.'); }); }} onClose={() => setCutting(null)} />}
-      {handing && <HandOver name={handing.p.nome} list={handing.list} people={profiles.filter((x) => x.id !== handing.p.id && x.ativo && !x.excluir_em && (x.funcao === 'OPERADOR' || x.funcao === 'TECNICO'))} onClose={() => setHanding(null)} onYes={(to) => { const h = handing; setHanding(null); act(async () => { if (to !== 'deixar') { const { error: e } = await cloud!.rpc('servicos_repassar', { p_de: h.p.id, p_para: to || null }); if (e) throw new Error('Não consegui passar os serviços. Tente de novo.'); } await access(h.body); }); }} />}
+      {cutting && <Confirm title={`Desligar o celular de ${cutting.nome}?`} text="Sai da conta em todos os aparelhos, agora. Para voltar, entra de novo com a senha. A pintura que ainda está no celular continua chegando." ok="Desligar" onYes={() => { const p = cutting; act(async () => { const { error: x } = await cloud!.rpc('pessoa_desligar', { p_pessoa: p.id }); if (x) throw new Error('Não consegui desligar. Verifique a internet e tente de novo.'); }, `Celular de ${p.nome} desligado.`); }} onClose={() => setCutting(null)} />}
+      {handing && <HandOver name={handing.p.nome} list={handing.list} people={profiles.filter((x) => x.id !== handing.p.id && x.ativo && !x.excluir_em && (x.funcao === 'OPERADOR' || x.funcao === 'TECNICO'))} onClose={() => setHanding(null)} onYes={(to) => { const h = handing; setHanding(null); act(async () => { if (to !== 'deixar') { const { error: e } = await cloud!.rpc('servicos_repassar', { p_de: h.p.id, p_para: to || null }); if (e) throw new Error('Não consegui passar os serviços. Tente de novo.'); } await access(h.body); }, 'Pronto. Mudança feita.'); }} />}
       {!support && !only && <p className="hint">Outra pessoa na Diretoria ou na Coordenadoria? Peça ao suporte.</p>}
       {ticket && <TicketDialog ticket={ticket} onAnother={only ? undefined : () => { setTicket(null); setAdding(true); }} onClose={() => setTicket(null)} />}
       {asking && (manages(asking)
