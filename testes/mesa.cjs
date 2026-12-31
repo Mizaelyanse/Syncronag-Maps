@@ -334,6 +334,8 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       // sempre no meio da tarde: a noite não conta como hora perdida, e o teste não pode depender da hora em que roda
       const off = 14 - new Date().getUTCHours(), p = await open('editor', { extra, tz: off ? `Etc/GMT${off > 0 ? '-' : '+'}${Math.abs(off)}` : 'UTC' });
       check('ocorrência aberta aparece no mapa', /Trator azul, pneu furado/.test(await text(p, '.oc-alert')) && /talhão CA20, há 1h/.test(await text(p, '.oc-alert')), await text(p, '.oc-alert'));
+      // passou da meia-noite: diz desde quando, e nunca "há 0 min"
+      { const late = 0 - new Date().getUTCHours(), fix = late < -12 ? late + 24 : late, q = await open('editor', { extra, tz: fix ? `Etc/GMT${fix > 0 ? '-' : '+'}${Math.abs(fix)}` : 'UTC' }), said = await text(q, '.oc-alert'); check('ocorrência da noite diz desde quando', /desde ontem, \d+h/.test(said) && !/há 0 min/.test(said), said); await q.foto('ocorrencia-noite'); await q.locator('.oc-alert').click(); const inside = await text(q, 'dialog[open]'); check('lista de ocorrências também', /parado desde ontem, \d+h/.test(inside), inside.slice(0, 400)); await q.foto('ocorrencia-noite-lista'); await q.context().close(); }
       await p.locator('.oc-alert').click();
       const body = await text(p, 'dialog[open]');
       check('página de ocorrências: agora, conferir e horas perdidas', /Agora: 1/.test(body) && /Máquina para conferir/.test(body) && /Por motivo/.test(body) && /Por máquina/.test(body), body.slice(0, 700));

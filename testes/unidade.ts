@@ -60,7 +60,7 @@ import { delays } from '../src/os/reportPdf';
 import { weekList } from '../src/tv/Week';
 import { everyDay, falls } from '../src/lista/store';
 import { meetingOf } from '../src/lista/Meeting';
-import { clock, lost, lostBy, toCheck } from '../src/ocorrencia/store';
+import { clock, lost, lostBy, since, stoppedFor, toCheck } from '../src/ocorrencia/store';
 import { average, mark, markStop, newPace, speed, walk, type Span } from '../src/servico/pace';
 import { build, cut, without } from '../src/servico/workReport';
 import { write as writeLines } from '../src/servico/stroke';
@@ -882,3 +882,10 @@ test('Excel: colar 30 linhas, com e sem título, em qualquer ordem', () => {
 }
 
 test('linhas: número só no talhão aberto', () => { const e = (id: string, t: string): any => ({ type: 'Feature', properties: { id, t, five: true }, geometry: { type: 'Point', coordinates: [0, 0] } }), all = [e('a', '5'), e('b', '5'), e('b', '10')]; assert.equal(endsOf(all, []).length, 0); assert.equal(endsOf(all, [null, undefined]).length, 0); assert.deepEqual(endsOf(all, ['b', null]).map((x) => x.properties!.t), ['5', '10']); });
+
+test('ocorrência: de um dia para o outro diz desde quando', () => {
+  const t = (d: number, h: number, m = 0, mo = 11) => new Date(2026, mo, d, h, m), o = (a: Date, b: Date | null = null): any => ({ inicio_em: a.toISOString(), fim_em: b?.toISOString() ?? null, parado: true });
+  assert.equal(since(o(t(30, 23)), t(31, 0, 30).getTime()), 'desde ontem, 23h'); assert.equal(since(o(t(30, 22, 50)), t(31, 9).getTime()), 'desde ontem, 22h50'); assert.equal(since(o(t(28, 16, 5)), t(31, 9).getTime()), 'desde 28/12, 16h05');
+  assert.equal(since(o(t(31, 8)), t(31, 9, 20).getTime()), 'há 1h20'); assert.equal(since(o(t(31, 0, 10)), t(31, 0, 10).getTime()), 'há 1 min'); assert.equal(since(o(t(31, 23)), new Date(2027, 0, 1, 0, 5).getTime()), 'desde ontem, 23h');
+  assert.equal(stoppedFor(o(t(30, 22, 50), t(31, 0, 30))), 'parou só à noite'); assert.equal(stoppedFor(o(t(30, 16), t(31, 8))), 'parou por 4h00'); assert.equal(stoppedFor(o(t(30, 22), t(30, 22, 40))), 'parou por 40 min');
+});

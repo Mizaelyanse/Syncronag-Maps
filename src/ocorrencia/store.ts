@@ -30,6 +30,14 @@ export function lost(o: Pick<Occurrence, 'inicio_em' | 'fim_em' | 'parado'>, now
   return Math.round(sum / 6e4);
 }
 export const clock = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`);
+/** Desde quando está aberta. De um dia para o outro diz a hora em que começou: a noite não é hora perdida, e "há 0 min" enganaria. */
+export function since(o: Pick<Occurrence, 'inicio_em'>, now = Date.now()): string {
+  const a = Date.parse(o.inicio_em), t = new Date(a), hour = `${t.getHours()}h${t.getMinutes() ? String(t.getMinutes()).padStart(2, '0') : ''}`;
+  if (a >= day(now)) return `há ${clock(Math.max(1, Math.round((now - a) / 6e4)))}`;
+  return `desde ${a >= day(day(now) - 12 * H) ? 'ontem' : `${String(t.getDate()).padStart(2, '0')}/${String(t.getMonth() + 1).padStart(2, '0')}`}, ${hour}`;
+}
+/** Quanto parou, depois de resolvida. */
+export const stoppedFor = (o: Pick<Occurrence, 'inicio_em' | 'fim_em' | 'parado'>) => { const min = lost(o); return min || !o.fim_em || day(Date.parse(o.inicio_em)) === day(Date.parse(o.fim_em)) ? `parou por ${clock(min)}` : 'parou só à noite'; };
 /** Horas perdidas no mês, por motivo ou por máquina, da maior para a menor. */
 export function lostBy(list: Occurrence[], by: 'motivo' | 'maquina', now = Date.now()): { name: string; min: number; n: number }[] {
   const map = new Map<string, { min: number; n: number }>();
