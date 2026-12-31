@@ -1,0 +1,1 @@
+import{withPdf as e}from"./pdf-N_zucsx9.js";var t=t=>e(t,async e=>e.numPages);export{t as pagesOf};
