@@ -6,7 +6,7 @@ import { parseNum } from '../num';
 import { matches, Pick } from '../painel/Pick';
 import { placeTitle } from '../placeTypes';
 import type { Place } from '../types';
-import { ageOf, animalTitle, EVENTS, farmDay, fits, freeOn, HEALTH, held, MILKS, herdFail, kindName, SPECIES, type Animal, type EventKind, type Health, type Herd, type Lot, type Medicine, type Pen, type Species } from './store';
+import { bothNumbers, cleanOfficial, ageOf, animalTitle, EVENTS, farmDay, fits, freeOn, HEALTH, held, MILKS, herdFail, kindName, SPECIES, type Animal, type EventKind, type Health, type Herd, type Lot, type Medicine, type Pen, type Species } from './store';
 
 export type Goal = { animal: Animal } | { lot: Lot };
 export const goalName = (g: Goal) => ('animal' in g ? `${kindName(g.animal)} ${animalTitle(g.animal)}` : /^lote\b/i.test(g.lot.nome) ? g.lot.nome : `Lote ${g.lot.nome}`);
@@ -64,17 +64,17 @@ const Where = ({ pens, pen, onPen, areas, area, onArea, off }: { pens: Pen[]; pe
 
 export function AnimalForm({ animal, pens, here, areas, herd, onSaved, onMade, onClose }: { /** Terminou um cadastro novo: mostra o QR Code. */ onMade?: (a: Animal) => void; animal?: Animal; pens: Pen[]; here: string; /** Áreas em que ficam animais. */ areas: Place[]; herd: Herd; onSaved: (text: string) => Promise<void>; onClose: () => void }) {
   const mother = herd.animals.find((a) => a.id === animal?.mae);
-  const [id] = useState(() => animal?.id ?? crypto.randomUUID()), [v, setV] = useState({ numero: animal?.numero ?? '', nome: animal?.nome ?? '', raca: animal?.raca ?? '', nascimento: animal?.nascimento ?? '', peso: '', observacao: animal?.observacao ?? '' }), [kind, setKind] = useState<Species>(animal?.especie ?? 'bovino'), [sex, setSex] = useState(animal?.sexo ?? 'F'), [milk, setMilk] = useState(animal?.leite ?? false), [pen, setPen] = useState(animal?.curral ?? here), [lot, setLot] = useState(animal?.lote ?? ''), [area, setArea] = useState(animal?.area ?? ''), [mom, setMom] = useState(mother?.id ?? ''), [tried, setTried] = useState(false), { busy, error, act } = useAction(async () => {});
+  const [id] = useState(() => animal?.id ?? crypto.randomUUID()), [v, setV] = useState({ numero: animal?.numero ?? '', oficial: animal?.oficial ?? '', nome: animal?.nome ?? '', raca: animal?.raca ?? '', nascimento: animal?.nascimento ?? '', peso: '', observacao: animal?.observacao ?? '' }), [kind, setKind] = useState<Species>(animal?.especie ?? 'bovino'), [sex, setSex] = useState(animal?.sexo ?? 'F'), [milk, setMilk] = useState(animal?.leite ?? false), [pen, setPen] = useState(animal?.curral ?? here), [lot, setLot] = useState(animal?.lote ?? ''), [area, setArea] = useState(animal?.area ?? ''), [mom, setMom] = useState(mother?.id ?? ''), [tried, setTried] = useState(false), { busy, error, act } = useAction(async () => {});
   const put = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value }), kg = v.peso.trim() ? parseNum(v.peso) : null, lots = herd.lots.filter((l) => l.curral === pen && (l.ativo || l.id === lot) && fits(l, kind)), wrong = !v.numero.trim() ? 'Informe o número do brinco.' : v.nascimento > farmDay() ? 'O nascimento não pode ser no futuro.' : v.peso.trim() && !((kg ?? 0) > 0) ? 'Confira o peso.' : '';
   const save = (more: boolean) => {
     setTried(true);
     if (wrong) return;
     act(async () => {
-      const row = { curral: pen, lote: lot || null, area: lot ? (pen === animal?.curral ? animal.area : null) : area || null, numero: v.numero.trim(), nome: v.nome.trim(), especie: kind, raca: v.raca.trim(), sexo: sex, nascimento: v.nascimento || null, mae: mom || (animal?.mae && !mother && kind === animal.especie ? animal.mae : null), leite: sex === 'F' && MILKS.includes(kind) && milk, observacao: v.observacao.trim() };
+      const row = { curral: pen, lote: lot || null, area: lot ? (pen === animal?.curral ? animal.area : null) : area || null, numero: v.numero.trim(), oficial: cleanOfficial(v.oficial), nome: v.nome.trim(), especie: kind, raca: v.raca.trim(), sexo: sex, nascimento: v.nascimento || null, mae: mom || (animal?.mae && !mother && kind === animal.especie ? animal.mae : null), leite: sex === 'F' && MILKS.includes(kind) && milk, observacao: v.observacao.trim() };
       herdFail((animal ? await cloud!.from('animais').update(row).eq('id', id) : await cloud!.from('animais').upsert({ id: more ? crypto.randomUUID() : id, ...row, peso: kg }, { ignoreDuplicates: true })).error);
       await onSaved(animal ? 'Animal atualizado.' : `${kindName({ especie: kind, sexo: sex })} ${row.numero} no cadastro.`);
       if (!more) { onClose(); if (!animal) onMade?.({ id, numero: row.numero, nome: row.nome, especie: kind, sexo: sex, nascimento: row.nascimento } as Animal); return; }
-      setV({ ...v, numero: '', nome: '', peso: '', observacao: '' }); setTried(false); document.getElementById('herd-number')?.focus();
+      setV({ ...v, numero: '', oficial: '', nome: '', peso: '', observacao: '' }); setTried(false); document.getElementById('herd-number')?.focus();
     });
   };
   return (
@@ -84,10 +84,11 @@ export function AnimalForm({ animal, pens, here, areas, herd, onSaved, onMade, o
         <div className="herd-pick" role="group" aria-label="Sexo">{(['F', 'M'] as const).map((s) => <button type="button" key={s} aria-pressed={sex === s} onClick={() => setSex(s)}>{kindName({ especie: kind, sexo: s })}<small>{s === 'F' ? 'Fêmea' : 'Macho'}</small></button>)}</div>
         <div className="two"><label>Nome (opcional)<input maxLength={60} autoComplete="off" value={v.nome} onChange={put('nome')} /></label><label>Raça (opcional)<input maxLength={60} value={v.raca} onChange={put('raca')} placeholder={kind === 'bovino' ? 'Girolando' : ''} /></label></div>
         <div className="two"><label>Nascimento (opcional)<input type="date" max={farmDay()} value={v.nascimento} onChange={put('nascimento')} /></label>{!animal && <label>Peso em kg (opcional)<input inputMode="decimal" maxLength={7} value={v.peso} onChange={put('peso')} /></label>}</div>
+        {(kind === 'bovino' || kind === 'bufalo') && <label>Número oficial (opcional)<input id="herd-official" maxLength={40} autoComplete="off" inputMode="numeric" value={v.oficial} onChange={put('oficial')} /><small>O da identificação do governo, se o animal já tiver. Não é o brinco da fazenda.</small></label>}
         {sex === 'F' && MILKS.includes(kind) && <label className="check"><input type="checkbox" checked={milk} onChange={(e) => setMilk(e.target.checked)} />Está dando leite</label>}
         <div className="two"><Where pens={pens} pen={pen} onPen={(p) => { setPen(p); setLot(''); setArea(''); }} areas={areas} area={area} onArea={setArea} off={!!lot} />
           <label>Lote<select id="herd-lot" value={lot} onChange={(e) => setLot(e.target.value)}><option value="">Sem lote</option>{lots.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}</select></label></div>
-        <Pick id="herd-mom" label="Mãe (opcional)" placeholder="Número ou nome" none="Nenhuma fêmea com este número." list={herd.animals.filter((a) => a.sexo === 'F' && a.especie === kind && a.id !== id).map((a) => ({ id: a.id, name: animalTitle(a), hint: kindName(a), also: a.numero }))} value={mom} onChange={setMom} />
+        <Pick id="herd-mom" label="Mãe (opcional)" placeholder="Número ou nome" none="Nenhuma fêmea com este número." list={herd.animals.filter((a) => a.sexo === 'F' && a.especie === kind && a.id !== id).map((a) => ({ id: a.id, name: animalTitle(a), hint: kindName(a), also: bothNumbers(a) }))} value={mom} onChange={setMom} />
         <label>Observação (opcional)<input maxLength={500} value={v.observacao} onChange={put('observacao')} /></label>
         {tried && wrong && <p className="warn" role="alert">{wrong}</p>}
         {error && <p className="warn" role="alert">{error}</p>}
@@ -99,7 +100,7 @@ export function AnimalForm({ animal, pens, here, areas, herd, onSaved, onMade, o
 
 /** Quem está no lote: os cadastrados da espécie, neste curral. */
 function Members({ list, lots, id, value, onChange }: { list: Animal[]; lots: Lot[]; id: string; value: string[]; onChange: (v: string[]) => void }) {
-  const [text, setText] = useState(''), on = new Set(value), found = text.trim() ? new Set(matches(list.map((a) => ({ id: a.id, name: a.numero, hint: `${a.nome} ${a.raca} ${kindName(a)}`, also: a.numero })), text).map((o) => o.id)) : null, shown = list.filter((a) => !found || found.has(a.id)), all = shown.length > 0 && shown.every((a) => on.has(a.id));
+  const [text, setText] = useState(''), on = new Set(value), found = text.trim() ? new Set(matches(list.map((a) => ({ id: a.id, name: a.numero, hint: `${a.nome} ${a.raca} ${kindName(a)}`, also: bothNumbers(a) })), text).map((o) => o.id)) : null, shown = list.filter((a) => !found || found.has(a.id)), all = shown.length > 0 && shown.every((a) => on.has(a.id));
   return <div className="lot-pick" role="group" aria-label="Animais do lote">
     <div className="lot-pick-head"><b>{value.length ? `${value.length} ${value.length === 1 ? 'escolhido' : 'escolhidos'}` : 'Nenhum escolhido'}</b><button type="button" onClick={() => onChange(all ? value.filter((x) => !shown.some((a) => a.id === x)) : [...new Set([...value, ...shown.map((a) => a.id)])])}>{all ? 'Tirar todos' : found ? 'Marcar estes' : 'Marcar todos'}</button></div>
     {list.length > 8 && <input type="search" aria-label="Procurar animal" placeholder="Procurar pelo número ou nome" value={text} onChange={(e) => setText(e.target.value)} />}

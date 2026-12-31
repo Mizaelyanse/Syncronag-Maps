@@ -27,6 +27,7 @@ export function Plan({ sketch, color, report, picking, picked, onPick }: { sketc
     <svg xmlns="http://www.w3.org/2000/svg" className="work-plan" width={Math.round(w + 2 * pad)} height={Math.round(h + 2 * pad)} viewBox={`${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}`} role="img" aria-label={report ? 'O caminho do trator, por hora' : 'O que foi feito no talhão'}>
       <path d={sketch.field.map((r) => path(r)).join('')} fill="#8a6558" fillRule="evenodd" />
       <g fill={color} opacity={report || picking ? 0.22 : 1}>{sketch.shape.map((g, i) => <path key={i} d={g.map((r) => path(r)).join('')} fillRule="evenodd" />)}</g>
+      {!!sketch.faint?.length && <g fill={color} opacity={report || picking ? 0.12 : 0.45}>{sketch.faint.map((g, i) => <path key={i} d={g.map((r) => path(r)).join('')} />)}</g>}
       <path d={sketch.field.map((r) => path(r)).join('')} fill="none" stroke="#1d1a17" strokeWidth={2 * unit} />
       {report && <>
         <path d={report.plain.map((l) => path(l, false)).join('')} fill="none" stroke="#f7f1e8" strokeWidth={1.6 * unit} strokeLinejoin="round" strokeLinecap="round" />

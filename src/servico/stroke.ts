@@ -7,10 +7,12 @@ type P = [number, number];
 /** Uma pincelada: o meio do caminho, sem hora. */
 export type Stroke = P[];
 /** Tudo o que uma pessoa pintou. `old` são os quadradinhos de antes da 1.32. */
-export type Paint = { strokes: Stroke[]; old: string };
+export type Paint = { strokes: Stroke[]; old: string; /** A folha: de qual celular veio. Só na memória. */ who?: string };
+/** Marca de quem é a pintura que chegou do servidor. */
+export const signed = (text: string, who: string) => (text.startsWith('L|') ? `${text}|${who}` : text);
 
 export const toLocal = (g: Grid, p: Position): P => [(p[0] - g.west) * g.mx, (g.north - p[1]) * g.my];
-const toMap = (g: Grid, [x, y]: P): Position => [+(g.west + x / g.mx).toFixed(7), +(g.north - y / g.my).toFixed(7)];
+export const toMap = (g: Grid, [x, y]: P): Position => [+(g.west + x / g.mx).toFixed(7), +(g.north - y / g.my).toFixed(7)];
 const dist = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const toLine = (p: P, a: P, b: P) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
 
@@ -66,13 +68,13 @@ export function write(paint: Paint): string {
 }
 export function readPaint(text: string): Paint {
   if (!text.startsWith('L|')) return { strokes: [], old: text };
-  const [, lines, old = ''] = text.split('|'), out: Stroke[] = [];
+  const [, lines, old = '', who] = text.split('|'), out: Stroke[] = [];
   let s = '';
   try { s = atob(lines); } catch { return { strokes: [], old }; }
   let i = 0, x = 0, y = 0;
   const take = () => { let n = 0, k = 1, b: number; do { b = s.charCodeAt(i++) || 0; n += (b & 127) * k; k *= 128; } while (b & 128 && i < s.length); return n % 2 ? -(n + 1) / 2 : n / 2; };
   while (i < s.length) { const n = take(), line: Stroke = []; for (let k = 0; k < n && i < s.length; k++) { x += take(); y += take(); line.push([x / 10, y / 10]); } if (line.length) out.push(line); }
-  return { strokes: out, old };
+  return { strokes: out, old, ...(who && { who }) };
 }
 
 /** Os quadradinhos cobertos: servem para a porcentagem e para achar as falhas. */

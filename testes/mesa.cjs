@@ -616,6 +616,39 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       await d.locator('.sector-top').click(); check('volta ao início da Pecuária', (await d.locator('.herd-home').count()) === 1);
       const c = await open('adm', { extra: extra() }); await c.click('.burger'); await c.locator('.side button', { hasText: 'Resumo da fazenda' }).click(); check('chefia: resumo com os dois juntos', /Pecuária Animais 2/.test(await text(c, 'dialog[open]')) && /Área mapeada/.test(await text(c, 'dialog[open]')), await text(c, 'dialog[open]'));
     },
+    horario: async () => {
+      // 10h de uma quarta-feira, na fazenda
+      const DAY = '2026-12-30', noon = `${DAY}T13:00:00Z`, H = { fazenda: 'f1', dias: [0, 1, 2, 3, 4, 5, 6], inicio: '07:00:00', almoco: null, volta: null, saida: '23:59:00', tolerancia: 20, mudancas: true };
+      const today = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10), job = { ...services[0], id: uid(901), campo: 't1', dia: today, status: 'programado', feito: 0, inicio_em: null, fim_em: null, terminou_em: null, mudou_em: '2026-01-01T10:00:00Z', operador: id, nome: 'Trincha', ordem: uid(20), devolvido: null };
+      const span = { servico: uid(901), pessoa: uid(77), dia: '2026-12-29', ordem: uid(20), pessoa_nome: 'João Reis', comecou_em: '2026-12-29T10:00:00Z', sistema_fim: '2026-12-29T20:12:00Z', informado_fim: '2026-12-30T00:00:00Z', confirmado_fim: null, situacao: 'conferir', nota: '', conferido_por: null };
+      const change = { id: uid(910), origem: 'operador', servico: uid(901), ordem: uid(20), de: 'Trincha, talhão CA20', pessoa: uid(77), pessoa_nome: 'João Reis', quem: null, quem_nome: 'A administração', o_que: 'Roçada', campo: 't2', onde: 'Talhão 2', em: '2026-12-29T12:22:00Z', ate: null, situacao: 'aberta', respostas: [], recebida_em: null, nova_ordem: null };
+      const extra = (o = {}) => ({ user: { jeito: 'cronograma', ...o.user }, route: (at, q, u) => (at === 'horarios' ? o.hours ?? [H] : at === 'servicos_horas' ? o.spans ?? [] : at === 'mudancas' ? o.changes ?? [] : at === 'horario_avisos' ? [] : at === 'rpc/quem_manda' ? [{ id: uid(78), nome: 'Ana Prado' }] : at === 'rpc/servico_operadores' ? [{ id: uid(77), nome: 'João Reis' }] : at === 'rotinas' ? [] : at === 'servicos' ? (/contorno/.test(u.search) ? [{ id: job.id, contorno: box(0, 0) }] : [job]) : undefined) });
+      const e = await open('editor', { extra: extra({ spans: [span], changes: [change] }) });
+      await menu(e, 'Horário e conferência'); await e.locator('.hr-list li.open').first().waitFor();
+      const c = await text(e, '.hr-list li.open'); check('conferir: as horas que não batem, lado a lado', /O operador informou 21h00/.test(c) && /Último movimento do GPS 17h12 não bate/.test(c), c); await e.foto('horario-conferir');
+      await e.locator('button', { hasText: 'Contestar' }).click(); check('contestar pede o motivo', (await e.locator('dialog[open]').last().locator('[required]').count()) === 1); await e.locator('dialog[open]').last().getByRole('button', { name: 'Cancelar' }).click();
+      await e.locator('button', { hasText: 'Confirmar 21h00' }).click(); await sleep(300); check('confirmar vai para o servidor', e.db.calls.some((x) => x.at === 'rpc/hora_conferir' && x.body.p_confirma === true));
+      await e.locator('.tabs button', { hasText: 'Mudanças' }).click(); check('mudança: três respostas, sem julgar', /Fui eu/.test(await text(e, '.hr-list')) && /Foi outra pessoa/.test(await text(e, '.hr-list')) && /Não sei disso/.test(await text(e, '.hr-list'))); await e.foto('horario-mudancas');
+      await e.locator('button', { hasText: 'Fui eu' }).click(); await sleep(200); check('resposta vai para o servidor', e.db.calls.some((x) => x.at === 'rpc/mudanca_responder' && x.body.p_resposta === 'fui_eu'));
+      await e.locator('.tabs button', { hasText: 'Planejado' }).click(); check('planejado e feito', /Mudados pela chefia/.test(await text(e, '.tiles'))); await e.foto('horario-semana');
+      await e.locator('.tabs button', { hasText: 'Horário' }).click(); await e.foto('horario-form'); await e.locator('.hr-form button', { hasText: 'dom' }).first().click(); await e.locator('.hr-form button.primary').first().click(); await sleep(200); check('horário salvo por propriedade', e.db.calls.some((x) => x.at === 'rpc/horario_salvar' && x.body.p_fazenda === 'f1' && !x.body.p.dias.includes(0)));
+      const o = await open('operador', { phone: true, extra: extra({ hours: [{ ...H, inicio: '00:00:00', saida: '23:59:00', tolerancia: 5 }] }) });
+      await o.locator('dialog[open]', { hasText: 'Você ainda não iniciou' }).waitFor(); await o.foto('horario-nao-iniciou'); await o.getByRole('button', { name: 'Não, esqueci' }).click(); await sleep(300);
+      check('esqueci: fica anotado e não pergunta de novo', o.db.calls.some((x) => x.at === 'rpc/horario_ciente' && x.body.p_tipo === 'esqueci') && !(await o.locator('dialog[open]').count()));
+      const night = await open('operador', { phone: true, extra: extra({ hours: [{ ...H, dias: [(new Date(Date.now() - 3 * 36e5).getUTCDay() + 3) % 7] }] }) });
+      await night.locator('.go.start').first().click(); await night.locator('dialog[open]', { hasText: 'Fora do horário' }).waitFor(); await night.foto('horario-fora'); check('fora do horário: avisa e deixa trabalhar', /Pode trabalhar normalmente/.test(await text(night, 'dialog[open]')));
+      await night.getByRole('button', { name: 'Estou ciente, começar' }).click(); await sleep(500); check('ciente registrado', night.db.calls.some((x) => x.at === 'rpc/horario_ciente' && x.body.p_tipo === 'fora'));
+      const got = await open('operador', { phone: true, extra: extra({ hours: [], changes: [{ ...change, id: uid(911), origem: 'chefia', pessoa: id, quem_nome: 'Ana Prado' }] }) }); await got.locator('dialog[open]', { hasText: 'Mudaram o seu serviço' }).waitFor(); await got.foto('horario-recebi'); await got.getByRole('button', { name: 'Recebi' }).click(); await sleep(300); check('chefia muda, operador responde Recebi', got.db.calls.some((x) => x.at === 'rpc/mudanca_recebi'));
+      const off = await open('operador', { phone: true, extra: extra({ hours: [] }) }); await sleep(600); check('sem horário preenchido, nenhum aviso', !(await off.locator('dialog[open]').count()));
+      const li = await open('editor', { extra: extra({ user: { jeito: 'lista' } }) }); await li.click('.burger'); check('na Lista, nada de horário', !/Horário e conferência/.test(await text(li, '.side')) && !li.db.calls.some((x) => /horario/.test(x.at)));
+    },
+    oficial: async () => {
+      const cow = (k, x) => ({ id: uid(920 + k), curral: 'cur1', area: null, lote: null, numero: String(104 + k), nome: k ? 'Mimosa' : 'Estrela', especie: 'bovino', raca: '', sexo: 'F', nascimento: '2022-01-01', mae: null, peso: 480, saude: 'saudavel', prenhe: false, parto_previsto: null, leite: true, carencia_ate: null, carne_ate: null, observacao: '', situacao: 'ativo', baixa_em: null, ...x });
+      const p = await open('editor', { extra: { user: { meuSetor: 'pecuaria', setor: 'completo' }, route: (at, q) => (at === 'maps_items' && q.method() === 'GET' ? [...items(), { kind: 'farms', id: 'cur1', data: { id: 'cur1', name: 'Retiro', tipo: 'curral' }, deleted: false, created_at: now, updated_at: now }] : at === 'animais' ? [cow(0, { oficial: '076000000012345' }), cow(1, { oficial: '' })] : undefined) } });
+      await p.locator('#herd-n').fill('12345'); check('busca pelo número oficial abre a ficha certa', /104/.test(await text(p, '.herd-found')) && (await p.locator('.herd-found li').count()) === 1);
+      await p.locator('#herd-n').fill(''); await p.locator('.herd-links button', { hasText: 'Animais' }).click(); await p.locator('.chips button', { hasText: 'Sem número oficial (1)' }).click(); check('lista de quem ainda não tem', (await p.locator('.herd-list li').count()) === 1 && /105/.test(await text(p, '.herd-list')));
+      await p.locator('.herd-list button').first().click(); await p.locator('.beast').waitFor(); check('ficha com os dois números', /Número do brinco 105/.test(await text(p, '.beast-body')) && /Número oficial a preencher/.test(await text(p, '.beast-body')), await text(p, '.beast-body')); await p.foto('numero-oficial');
+    },
     codigo: async () => {
       const route = (at) => (at === 'rpc/codigo_prazo' ? { pede: true, tem: false, ate: new Date(Date.now() + 8.5 * 864e5).toISOString(), agora: false } : undefined);
       const p = await open('editor', { extra: { route } });
@@ -745,7 +778,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       check('perdas: total, tipo, motivo e o que está sem preço', /11\.520,00/.test(l) && /3\.700 L/.test(l) && /Falta o preço de 600 kg de colheita/.test(l) && /Remédio na vaca/.test(l) && /Glifosato/.test(l), l.slice(0, 900));
       await p.foto('perdas');
       const a = await open('adm', { extra: { route } });
-      await menu(a, 'Perdas');
+      await menu(a, 'Perdas'); await a.locator('.loss-total', { hasText: '11.520' }).waitFor().catch(() => {});
       check('a chefia abre Perdas pelo menu', /11\.520,00/.test(await text(a, '.loss-total')));
     },
     clara: async () => {
@@ -763,6 +796,109 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
     },
   };
   // seis telas de cada vez: com todas juntas a máquina atrasa, e o teste acusa o que não é erro
+  tests.linhas = async () => {
+    const p = await open('editor', { extra: { route: (at, q) => (at === 'maps_plugin_items' && q.method() === 'GET' ? [] : undefined) } });
+    await p.locator('.tools button', { hasText: 'Linhas' }).click();
+    const list = await text(p, '.rt-list'); check('linhas: só os perenes, com o que falta', /CA20/.test(list) && /Falta/.test(list) && !/Cana/.test(list) && /0 de 2 talhões prontos/.test(list), list);
+    await p.locator('.rt-list li button', { hasText: 'CA20' }).click(); await p.foto('linhas-1-escolher');
+    await p.locator('.rt-list .primary').click(); await p.locator('.rt-table tbody tr').first().waitFor(); await sleep(1300); await p.foto('linhas-2-gerar');
+    const bar = await text(p, '.rt-bar'); for (const b of ['Gerar', 'Escolher', 'Várias', 'Mover ponto', 'Pôr ponto', 'Tirar ponto', 'Curvar o final', 'Desfazer', 'Refazer', 'Voltar ao original', 'Salvar linhas', 'Cancelar']) check(`linhas: botão ${b}`, bar.includes(b), bar);
+    const many = await p.locator('.rt-table tbody tr').count(); check('linhas: gerou sozinho', many > 40, String(many));
+    const field = (l) => p.locator('.rt-form label', { hasText: l }).locator('input, select');
+    await field('Distância entre linhas').fill('4,00'); await field('Ângulo').fill('0'); await p.locator('.again').click(); await sleep(200);
+    const sum = await text(p, '.rt-sum'); check('linhas: 4 m entre linhas em 325 m', /8[01] linhas/.test(sum) && /mudas/.test(sum), sum);
+    await p.locator('.rt-table tbody tr[data-n="30"]').click(); check('linhas: clicar na tabela escolhe', /Linha 30 escolhida/.test(await text(p, '.rt-foot')), await text(p, '.rt-foot'));
+    await p.locator('.rt-table tbody tr[data-n="34"]').click({ modifiers: ['Shift'] }); check('linhas: com Shift, várias', /5 linhas escolhidas \(30 a 34\)/.test(await text(p, '.rt-foot')), await text(p, '.rt-foot'));
+    await p.locator('.rt-table tbody tr[data-n="30"]').click();
+    await p.locator('.rt-bar button', { hasText: 'Mover ponto' }).click(); await sleep(200);
+    // puxa um quadradinho: procura no mapa onde o cursor muda
+    const box = await p.locator('.map-canvas canvas').first().boundingBox(), y = box.y + box.height / 2; let x0 = 0;
+    await p.locator('.rt-bar button', { hasText: 'Escolher' }).click();
+    for (let x = box.x + 100; x < box.x + box.width - 60 && !x0; x += 2) { await p.mouse.click(x, y); if (/Linha 30 escolhida/.test(await text(p, '.rt-foot'))) x0 = x; }
+    check('linhas: clicar no mapa escolhe', x0 > 0);
+    await p.locator('.rt-bar button', { hasText: 'Pôr ponto' }).click(); await p.mouse.click(x0, y); await sleep(100);
+    await p.locator('.rt-bar button', { hasText: 'Mover ponto' }).click(); await p.mouse.move(x0, y); await p.mouse.down(); await p.mouse.move(x0 + 20, y, { steps: 4 }); await p.mouse.up(); await sleep(300);
+    const foot = await text(p, '.rt-foot'); check('linhas: cruzou, avisa', /A linha 30 cruza a 31/.test(foot), foot); check('linhas: a tabela marca', /Cruza a 31/.test(await text(p, '.rt-table tr[data-n="30"]')), await text(p, '.rt-table tr[data-n="30"]'));
+    await p.foto('linhas-3-cruzou');
+    await p.locator('.rt-bar button', { hasText: 'Desfazer' }).click(); check('linhas: desfazer', !/cruza/.test(await text(p, '.rt-foot'))); await p.locator('.rt-bar button', { hasText: 'Refazer' }).click(); check('linhas: refazer', /cruza/.test(await text(p, '.rt-foot')));
+    await p.locator('.rt-bar button', { hasText: 'Voltar ao original' }).click(); check('linhas: voltar ao original', !/cruza|Ajustada/.test(await text(p, '.rt-foot') + await text(p, '.rt-table')));
+    await p.locator('.rt-table tbody tr[data-n="60"]').click(); await p.locator('.rt-table tbody tr[data-n="78"]').click({ modifiers: ['Shift'] }); await p.locator('.rt-bar button', { hasText: 'Curvar o final' }).click();
+    await p.locator('.rt-bar button', { hasText: 'Salvar linhas' }).click(); await p.locator('.toast', { hasText: 'Linhas do CA20 salvas' }).waitFor();
+    check('linhas: volta para a lista, com Pronto', /Pronto/.test(await text(p, '.rt-list')) && /1 de 2 talhões prontos/.test(await text(p, '.rt-list')));
+    for (let i = 0; i < 40 && !p.db.calls.some((c) => c.at === 'maps_plugin_items'); i++) await sleep(250);
+    const sent = p.db.calls.filter((c) => c.at === 'maps_plugin_items').flatMap((c) => [c.body].flat()).find((x) => x.kind === 'rows'); check('linhas: vão para o servidor, curtas', sent?.id === 't1' && sent.data.dist === 4 && sent.data.l.length > 70 && JSON.stringify(sent.data).length < 20000, JSON.stringify(sent ?? null).slice(0, 200));
+    await p.locator('.rt-list button', { hasText: 'Fechar' }).click(); await sleep(600);
+    check('linhas: legenda e mudas', /Café, com linhas/.test(await text(p, '.legend')) && /Mudas de café que cabem/.test(await text(p, '.rt-card')), await text(p, 'aside')); await p.foto('linhas-4-final');
+    if (FOTOS) { const b = await p.locator('.map-canvas canvas').first().boundingBox(); await p.mouse.move(b.x + b.width * 0.42, b.y + b.height * 0.42); for (let i = 0; i < 9; i++) { await p.mouse.wheel(0, -500); await sleep(200); } await sleep(900); await p.foto('linhas-6-perto'); for (let i = 0; i < 9; i++) { await p.mouse.wheel(0, 500); await sleep(150); } }
+    await p.locator('.search input').fill('CA20'); await p.keyboard.press('Enter'); await p.locator('.rt-info').waitFor();
+    const info = await text(p, '.rt-info'); for (const w of ['Mudas que cabem', 'por hectare', 'Metros de linha', '4,00 m', 'Editar linhas', 'Abrir a pasta do talhão']) check(`ficha: ${w}`, info.includes(w), info);
+    await p.foto('linhas-5-ficha'); await p.locator('.rt-info button', { hasText: 'Editar linhas' }).click(); await p.locator('.rt-table tbody tr').first().waitFor(); check('ficha: Editar linhas abre o desenho salvo', /8[01] linhas/.test(await text(p, '.rt-sum')));
+    await p.locator('.rt-bar button', { hasText: 'Cancelar' }).click(); await p.locator('.rt-info').waitFor();
+    const v = await open('visitante'); check('visitante não tem a ferramenta', !(await v.locator('.tools button', { hasText: 'Linhas' }).filter({ visible: true }).count())); await v.context().close();
+    await p.context().close();
+  };
+  tests.ruas = async () => {
+    // 81 linhas de norte a sul, a cada 4 m; a 41 cai no carreador: 78 ruas. O trator fez da 1 à 10, pulou a 6
+    const o = [X, Y], put = (pts) => { let t = '', x = 0, y = 0; const one = (v) => { let k = v < 0 ? -v * 2 - 1 : v * 2; for (; k > 127; k = Math.floor(k / 128)) t += String.fromCharCode((k % 128) + 128); t += String.fromCharCode(k); }; one(pts.length); for (const [a, b] of pts) { const p = Math.round(a * 100), q = Math.round(b * 100); one(p - x); one(q - y); x = p; y = q; } return Buffer.from(t, 'latin1').toString('base64'); };
+    const set = { id: 't1', o, em: '2026-01-01T00:00:00Z', dist: 4, pes: 0.7, angulo: 0, l: Array.from({ length: 81 }, (_, i) => ({ n: i + 1, p: put([[2 + i * 4, -H + 1], [2 + i * 4, -1]]) })) };
+    const go = (ks) => { const bytes = [], push = (v) => { let k = v < 0 ? -v * 2 - 1 : v * 2; for (; k > 127; k = Math.floor(k / 128)) bytes.push((k % 128) + 128); bytes.push(k); }; const pts = ks.flatMap((k, i) => { const x = k * 4 + 0.7; return i % 2 ? [[x, H - 4], [x, 4]] : [[x, 4], [x, H - 4]]; }); push(pts.length); let a = 0, b = 0; for (const [x, y] of pts) { const p = Math.round(x * 10), q = Math.round(y * 10); push(p - a); push(q - b); a = p; b = q; } return `L|${Buffer.from(bytes).toString('base64')}|`; };
+    const job = { ...services[2], id: uid(950), status: 'parado', nome: 'Pulverização', largura: 3, feito: 12, fim_em: null, terminou_em: null, inicio_em: now, criado_em: now, mudou_em: now, safra: 's1', ordem: null, contorno: box(0, 0) }, fixed = [];
+    const route = (at, q, u) => (at === 'maps_plugin_items' && q.method() === 'GET' ? [{ kind: 'rows', id: 't1', data: set, deleted: false, created_at: now, updated_at: now }] : at === 'servicos' ? (/object\+json/.test(q.headers().accept ?? '') ? job : [job]) : at === 'servicos_pintura' ? [{ servico: job.id, por: id, pintura: go([1, 2, 3, 4, 5, 7, 8, 9, 10]) }] : at === 'servicos_ruas' ? fixed : undefined);
+    const p = await open('editor', { extra: { route } });
+    await p.locator('.search input').fill('CA20'); await p.keyboard.press('Enter'); await p.locator('.sv-line').first().waitFor(); await sleep(400);
+    const line = await text(p, '.sv-line'); check('ruas: conta por rua, e a pulada fica de fora', /9 de 78 ruas/.test(line) && /11%|11,/.test(line), line);
+    await p.locator('.sv-line button', { hasText: 'Ver as ruas' }).click(); await p.locator('.rt-streets tbody tr').first().waitFor(); await sleep(900);
+    const row = (k) => p.locator('.rt-streets tbody tr').nth(k - 1); check('ruas: a 6 aparece como não feita', /Não feita/.test(await row(6).innerText()) && /Feita/.test(await row(5).innerText()), await row(6).innerText()); await p.foto('ruas-1');
+    await row(6).locator('button', { hasText: 'Foi feita' }).click(); await sleep(300);
+    const c = p.db.calls.find((x) => x.at === 'rpc/ruas_corrigir'); check('ruas: corrigir manda só a rua, com a conta refeita', c?.body.p_marcas['6'] === true && c.body.p_feito === 12, JSON.stringify(c ?? null)); check('ruas: 10 de 78', /10 de 78 ruas/.test(await text(p, '.rt-head')), await text(p, '.rt-head'));
+    await row(6).locator('button', { hasText: 'Desfazer' }).click(); await sleep(200); check('ruas: desfaz a correção', /9 de 78 ruas/.test(await text(p, '.rt-head')));
+    await p.locator('.rt-streets .check input').check(); check('ruas: só as que faltam', (await p.locator('.rt-streets tbody tr').count()) === 69, String(await p.locator('.rt-streets tbody tr').count()));
+    await p.locator('.rt-streets button', { hasText: 'Voltar' }).click(); check('ruas: volta ao painel', !(await p.locator('.rt-streets').count()));
+    await p.context().close();
+    // fechar o plantio pergunta as mudas, com a conta das linhas
+    const plant = { ...orders.at(-1), id: uid(960), campo: 't1', tipo: 'Plantio', numero: '246299', aberta: true }, a = await open('editor', { extra: { route: (at, q, u) => (at === 'ordens' ? [plant] : at === 'servicos' || at === 'servicos_pintura' ? [] : route(at, q, u)) } });
+    await menu(a, 'Registro de OS'); await a.foto('mudas-0'); await a.locator('.close-os').first().click();
+    const m = a.locator('.os-close label', { hasText: 'Mudas plantadas' }); await m.waitFor(); check('mudas: já vem a conta das linhas', +(await m.locator('input').inputValue()) > 29000 && /cabem/.test(await m.innerText()), await m.locator('input').inputValue()); await a.foto('mudas');
+    await a.context().close();
+  };
+  tests.falhas = async () => {
+    const put = (pts) => { let t = '', x = 0, y = 0; const one = (v) => { let k = v < 0 ? -v * 2 - 1 : v * 2; for (; k > 127; k = Math.floor(k / 128)) t += String.fromCharCode((k % 128) + 128); t += String.fromCharCode(k); }; one(pts.length); for (const [a, b] of pts) { const p = Math.round(a * 100), q = Math.round(b * 100); one(p - x); one(q - y); x = p; y = q; } return Buffer.from(t, 'latin1').toString('base64'); };
+    // seis linhas de sul a norte, a cada 4 m
+    const set = { id: 't1', o: [X, Y], em: '2026-01-01T00:00:00Z', dist: 4, pes: 0.7, angulo: 0, l: Array.from({ length: 6 }, (_, i) => ({ n: i + 1, p: put([[2 + i * 4, -H + 1], [2 + i * 4, -1]]) })) };
+    const job = (nome, k) => ({ ...services[2], id: uid(k), tipo: 'outro', status: 'programado', nome, bracal: true, largura: 3, feito: 0, fim_em: null, terminou_em: null, inicio_em: null, criado_em: now, mudou_em: now, safra: 's1', ordem: null, dia: now.slice(0, 10), operador: id, equipe: [{ id, nome: 'João Reis' }], fazendo: null, contorno: box(0, 0) });
+    const all = [], lines = [{ servico: uid(970), linha: 3, pessoa: uid(99), nome: 'Pedro Dias', feita: false }, { servico: uid(970), linha: 4, pessoa: uid(99), nome: 'Pedro Dias', feita: false }]; let jobs = [job('Contar falhas', 970)];
+    const save = (b) => { for (const x of b.p_ops) { if (x.t === 'falha' && !all.some((g) => g.id === x.id)) all.push({ id: x.id, campo: 't1', linha: x.l, lng: x.lng, lat: x.lat, servico: b.p_servico, contada_nome: 'João Reis', contada_em: x.em, plantada_em: null, plantada_nome: null, plantio: null }); if (x.t === 'tira') all.splice(all.findIndex((g) => g.id === x.id), 1); if (x.t === 'planta') { const g = all.find((g) => g.id === x.id); if (g) Object.assign(g, { plantada_em: x.em, plantada_nome: 'João Reis', plantio: b.p_servico }); } if (x.t === 'linha') for (const l of x.ls) { const o = lines.find((y) => y.servico === b.p_servico && y.linha === l); if (o) o.feita ||= x.feita; else lines.push({ servico: b.p_servico, linha: l, pessoa: id, nome: 'João Reis', feita: x.feita }); } } return b.p_ops.length; };
+    const route = (at, q) => (at === 'maps_plugin_items' && q.method() === 'GET' ? [{ kind: 'rows', id: 't1', data: set, deleted: false, created_at: now, updated_at: now }] : at === 'servicos' ? (/object\+json/.test(q.headers().accept ?? '') ? jobs[0] : jobs) : at === 'servicos_pintura' ? [] : at === 'falhas' ? all : at === 'falhas_linhas' ? lines : at === 'rpc/falhas_gravar' ? save(q.postDataJSON()) : undefined);
+    const p = await open('operador', { phone: true, extra: { route } }), ctx = p.context(), at = (x, y) => ({ longitude: X + x / mx, latitude: Y + y / 110574, accuracy: 4 });
+    await ctx.grantPermissions(['geolocation']); await ctx.setGeolocation(at(4, -H + 8));
+    const start = async () => { await p.locator('.op-ball, .op-nav .ball, .op-nav button', { hasText: /Próximo|Iniciar/ }).first().click(); await sleep(800); if (!(await p.locator('.gc').count())) { const b = p.locator('.op-nav button', { hasText: /Iniciar|Continuar/ }).first(); if (await b.count()) await b.click(); } await p.locator('.gc').waitFor(); };
+    await start(); await sleep(600);
+    check('falhas: sugere a dupla mais perto', /1 e 2/.test(await text(p, '.gc-pick')), await text(p, '.gc')); await p.foto('falhas-1');
+    await p.locator('.gc-go').click(); await sleep(300); const big = () => p.locator('.gc-big button').allInnerTexts();
+    check('falhas: subindo, a 1 fica na esquerda', /Linha 1/.test((await big())[0]) && /Linha 2/.test((await big())[1]), (await big()).join('|'));
+    await ctx.setOffline(true);
+    await p.locator('.gc-big button').first().click(); await ctx.setGeolocation(at(4, -H + 20)); await sleep(300); await p.locator('.gc-big button').first().click(); await p.locator('.gc-big button').last().click(); await p.locator('.gc-big button').last().click(); await p.locator('.gc-two button', { hasText: 'Desfazer' }).click(); await sleep(200);
+    check('falhas: conta por linha, e desfaz', /2 falhas/.test((await big())[0]) && /1 falha$/.test((await big())[1].trim()), (await big()).join('|')); check('falhas: três ao todo', /3 falhas/.test(await text(p, '.gc header')), await text(p, '.gc header')); await p.foto('falhas-2');
+    await p.locator('.gc-two button', { hasText: 'Terminei' }).click(); await sleep(200); check('falhas: pula a dupla do Pedro', /5 e 6/.test(await text(p, '.gc-pick')), await text(p, '.gc-pick'));
+    await ctx.setGeolocation(at(20, -6)); await sleep(500); await p.locator('.gc-go').click(); await ctx.setGeolocation(at(20, -14)); await sleep(500);
+    check('falhas: voltando, a 6 fica na esquerda', /Linha 6/.test((await big())[0]) && /Linha 5/.test((await big())[1]), (await big()).join('|')); await p.locator('.gc-big button').first().click(); await sleep(200); await p.foto('falhas-3');
+    check('falhas: sem sinal, nada saiu', all.length === 0);
+    // fecha e abre sem sinal: continua onde estava
+    await ctx.setOffline(false); await p.route(/supabase\.co/, (r) => r.abort()); await p.reload(); await sleep(1500); check('falhas: sem internet, reabre com o que marcou', await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).queue.length, `syncronag-maps:falhas:${id}`) >= 7);
+    await p.unroute(/supabase\.co/); await p.context().close();
+    // o sinal voltou, e o Escritório vê
+    all.length = 0; let n = 0; const g = (linha, y) => ({ id: uid(800 + n++), campo: 't1', linha, lng: X + (2 + (linha - 1) * 4) / mx, lat: Y - y / 110574, servico: uid(970), contada_nome: n % 2 ? 'João Reis' : 'Pedro Dias', contada_em: now, plantada_em: null, plantada_nome: null, plantio: null }); all.push(...[20, 40, 80].map((y) => g(2, y)), g(5, 60), g(5, 90));
+    const e = await open('editor', { extra: { route } }); await e.locator('.search input').fill('CA20'); await e.keyboard.press('Enter'); await e.locator('.rt-info').waitFor(); check('ficha: mudas para repor', /5 em 2 linhas/.test(await text(e, '.rt-info')), await text(e, '.rt-info'));
+    await e.locator('.rt-info button', { hasText: 'Ver falhas' }).click(); await e.locator('.rt-gaps').waitFor(); await sleep(1300); const gap = await text(e, '.rt-gaps'); for (const w of ['Mudas para repor 5', 'em 2 de 6 linhas', 'Linha 2 3 falhas', 'com 10% de sobra 6 mudas', 'Contado por João e Pedro', 'Mandar replantio', 'Baixar lista']) check(`falhas no computador: ${w}`, gap.includes(w), gap); await e.foto('falhas-4');
+    const [file] = await Promise.all([e.waitForEvent('download'), e.locator('.rt-gaps button', { hasText: 'Baixar lista' }).click()]); check('falhas: lista para baixar', fs.readFileSync(await file.path(), 'utf8').trim().split('\r\n').length === 6);
+    await e.locator('.rt-gaps button', { hasText: 'Mandar replantio' }).click(); await e.locator('.os-form').waitFor(); check('falhas: a OS de replantio vem preenchida', (await e.locator('.os-hand [aria-pressed=true]').innerText()) === 'Replantio', await text(e, '.os-hand')); check('os: Contar falhas aparece no talhão com linhas', /Contar falhas/.test(await text(e, '.os-hand'))); await e.context().close();
+    // replantio: Plantei pega a falha mais perto da linha
+    jobs = [job('Replantio', 971)]; const r = await open('operador', { phone: true, extra: { route } }); await r.context().grantPermissions(['geolocation']); await r.context().setGeolocation(at(8, -78)); const old = p; void old;
+    await r.locator('.op-nav button', { hasText: /Próximo|Iniciar/ }).first().click(); await sleep(800); if (!(await r.locator('.gc').count())) await r.locator('.op-nav button', { hasText: 'Iniciar' }).first().click(); await r.locator('.gc').waitFor(); await sleep(500);
+    check('replantio: começa onde falta', /1 e 2|2 e 3/.test(await text(r, '.gc-pick')) && /faltam 5/.test(await text(r, '.gc header')), await text(r, '.gc')); await r.locator('.gc-go').click(); await sleep(400); check('replantio: Plantei no lugar do +1', /Plantei/.test(await text(r, '.gc-big')) && !/\+1/.test(await text(r, '.gc-big'))); await r.foto('replantio');
+    await r.locator('.gc-big button', { hasText: 'Linha 2' }).click(); for (let i = 0; i < 30 && !all.some((x) => x.plantada_em); i++) await sleep(250); check('replantio: a falha certa fica verde', all.filter((x) => x.plantada_em).map((x) => x.id).join() === all[2].id, JSON.stringify(all.filter((x) => x.plantada_em))); check('replantio: faltam 2 na linha 2', /faltam 2/.test(await text(r, '.gc-big')), await text(r, '.gc-big'));
+    await r.context().close();
+  };
   const queue = Object.entries(tests).filter(([k]) => !SO || SO.split(',').includes(k)), next = async () => { for (let t; (t = queue.shift());) await t[1]().catch((e) => check(t[0], false, e.message.split('\n').slice(0, 9).join(' ').slice(0, 700))); };
   await Promise.all(Array.from({ length: 6 }, next));
   await browser.close();

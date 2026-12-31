@@ -4,6 +4,9 @@ const PERENNIAL = /cafe|citros|laranja|limao|limoeiro|tangerina|mexerica|abacate
 /** Não é replantada todo ano. Vale o que foi marcado em Propriedades; sem marca, o nome diz. */
 export const isPerennial = (c: Crop) => c.perene ?? PERENNIAL.test(c.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
 
+/** Perene plantada em linhas, com ruas onde o trator passa. A cana e o pasto duram anos, mas não têm rua para acertar. */
+export const inRows = (c: Crop) => isPerennial(c) && !/cana|capim|pasto|pastagem|braquiaria|grama/.test(c.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+
 /** `herdada` é a safra de onde a cultura perene veio. Nunca é gravada. */
 export type Effective = Planting & { herdada?: string };
 

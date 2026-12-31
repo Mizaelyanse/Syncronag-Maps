@@ -13,7 +13,7 @@ type Field = {
   pronto(): Promise<Ready>; resolver(o: { item: Item }): Promise<void>;
   gravar(o: FieldJob): Promise<void>; pararGravacao(): Promise<void>; pintou(o: { ate: number; metros?: number; ms?: number }): Promise<void>; pontos(o: { desde: number }): Promise<{ pontos: [number, number, number, number][] }>;
   guardar(o: { nome: string; texto?: string }): Promise<void>; guardado(o: { nome: string }): Promise<{ texto?: string }>;
-  vigiar(o: { url?: string; apikey?: string; chave?: string }): Promise<void>; visto(o: { agora: string }): Promise<void>; avisar(o: { titulo: string; texto: string }): Promise<void>;
+  vigiar(o: { url?: string; apikey?: string; chave?: string }): Promise<void>; visto(o: { agora: string }): Promise<void>; avisar(o: { titulo: string; texto: string }): Promise<void>; lembretes(o: { itens: { id: string; em: number; titulo: string; texto: string }[] }): Promise<void>;
   addListener(event: 'ponto', fn: (f: Fix) => void): Promise<PluginListenerHandle>;
 };
 const field = registerPlugin<Field>('Campo');
@@ -42,6 +42,8 @@ export const missed = async (since: number): Promise<Fix[]> => (has() ? (await f
 export const painted = (until: number, metros = 0, ms = 0) => { if (has()) field.pintou({ ate: until, metros, ms }).catch(() => {}); };
 export const nativeField = has;
 /** Aviso de serviço novo com o aplicativo fechado. Sem dados, desliga. */
+/** Lembretes que o próprio celular toca, até sem internet. A versão antiga do aplicativo não conhece. */
+export const setReminders = (itens: { id: string; em: number; titulo: string; texto: string }[]) => { if (has()) field.lembretes({ itens }).catch(() => {}); };
 export const watchNews = (o?: { url: string; apikey: string; chave: string }) => { if (has()) field.vigiar(o ?? {}).catch(() => {}); };
 /** O aplicativo está na tela e já mostrou o que chegou: não precisa avisar de novo depois. Dois minutos de folga, para relógio adiantado não engolir um aviso. */
 export const newsSeen = () => { if (has() && document.visibilityState === 'visible') field.visto({ agora: new Date(Date.now() - 12e4).toISOString() }).catch(() => {}); };

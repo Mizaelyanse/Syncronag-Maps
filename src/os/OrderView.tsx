@@ -18,6 +18,7 @@ export function WorkSketch({ sketch, color, trail }: { sketch: Sketch; color: st
       <path d={sketch.field.map((r) => path(r)).join('')} fill="#e6dfd2" stroke="#8b837a" strokeWidth={1.6 * unit} fillRule="evenodd" />
       {/* uma forma de cada vez: juntas, onde duas se cruzam ficaria um buraco */}
       <g fill={color} opacity={trail ? 0.3 : 1}>{sketch.shape.map((g, i) => <path key={i} d={g.map((r) => path(r)).join('')} fillRule="evenodd" />)}</g>
+      {!!sketch.faint?.length && <g fill={color} opacity={trail ? 0.15 : 0.45}>{sketch.faint.map((g, i) => <path key={i} d={g.map((r) => path(r)).join('')} />)}</g>}
       {trail && <path d={sketch.lines.map((l) => path(l, false)).join('')} fill="none" stroke="#1d1a17" strokeWidth={1.3 * unit} strokeLinejoin="round" strokeLinecap="round" />}
       {trail && dots.map((l, i) => <g key={i}><circle cx={l[0][0]} cy={l[0][1]} r={2.6 * unit} fill="#1f9d4d" /><circle cx={l[l.length - 1][0]} cy={l[l.length - 1][1]} r={2.6 * unit} fill="#c0301c" /></g>)}
     </svg>

@@ -13,7 +13,7 @@ import { hasPlugin } from '../pluginCatalog';
 import { Costs } from './Costs';
 import { OrderView } from './OrderView';
 import { ReportDialog } from './ReportDialog';
-import { OrderForm, type Kept } from './OrderForm';
+import { OrderForm, type Kept, type Seed } from './OrderForm';
 import { OrderTable, type PastActs } from './OrderTable';
 import { Accounts, ImportAccounts } from '../contas/Accounts';
 import { useAccounts } from '../contas/store';
@@ -171,8 +171,8 @@ function GiveBack({ order: o, onSend, onClose }: { order: Order; onSend: (why: s
 }
 
 /** Registro de OS, do Escritório: abrir, enviar, acompanhar na tabela e fechar. Fechou, sai daqui e vai para o Histórico. */
-export function RegisterPage({ data, user, every, reload, season, services, routines, spots, onNote, onHistory, onBack }: { /** Só na Lista de serviços. */ routines: Routines; data: Data; user: User; every: Order[]; reload: () => Promise<void>; season: string; services: Services; /** Silos e tonéis, para sugerir onde é o serviço. */ spots: string[]; onNote: (text: string) => void; /** No celular, o histórico fica ao lado. */ onHistory?: () => void; onBack: () => void }) {
-  const open = every.filter((o) => o.aberta), [form, setForm] = useState<{ edit?: Order; day?: string } | null>(null), [sent, setSent] = useState<{ title: string; text: string; numero?: string } | null>(null), [removing, setRemoving] = useState<Order | null>(null), [fixing, setFixing] = useState<string | null>(null), { busy, error, act } = useAction(reload);
+export function RegisterPage({ seed, onSeeded, data, user, every, reload, season, services, routines, spots, onNote, onHistory, onBack }: { /** Mudança de serviço que vira OS. */ seed?: Seed; onSeeded?: (ordem?: string) => void; /** Só na Lista de serviços. */ routines: Routines; data: Data; user: User; every: Order[]; reload: () => Promise<void>; season: string; services: Services; /** Silos e tonéis, para sugerir onde é o serviço. */ spots: string[]; onNote: (text: string) => void; /** No celular, o histórico fica ao lado. */ onHistory?: () => void; onBack: () => void }) {
+  const open = every.filter((o) => o.aberta), [form, setForm] = useState<{ edit?: Order; day?: string } | null>(seed ? {} : null), [sent, setSent] = useState<{ title: string; text: string; numero?: string } | null>(null), [removing, setRemoving] = useState<Order | null>(null), [fixing, setFixing] = useState<string | null>(null), { busy, error, act } = useAction(reload);
   const lista = isLista(user), [routine, setRoutine] = useState<Routine | 'new' | null>(null), [tab, setTab] = useState<'table' | 'week' | 'meet'>('table'), [from, setFrom] = useState(() => monday(today())), workOf = (o: Order) => services.list.find((s) => s.ordem === o.id), drafts = open.filter((o) => isDraft(o) && !workOf(o));
   const nameOf = placeIn(data), old = every.find((o) => !o.aberta && o.numero === fixing?.trim());
   const saved = async (text: string, k?: Kept) => {
@@ -180,6 +180,7 @@ export function RegisterPage({ data, user, every, reload, season, services, rout
     setSent(k?.sent ? { title: `Ordem enviada para ${k.to} e registrada`, text: `A OS ${k.numero} fica na tabela até você finalizar. Depois ela vai para ${k.folder ? `a pasta ${k.folder.name}, no Histórico` : 'o Histórico'}.${k.folder?.fresh ? ' A pasta foi criada agora.' : ''}`, numero: k.numero } : null);
     if (!k?.sent) onNote(k ? `OS ${k.numero} guardada para ${br(k.dia)}. Falta enviar.${k.folder?.fresh ? ` A pasta ${k.folder.name} foi criada no Histórico.` : ''}` : text);
     if (k && !k.sent) { setTab('week'); setFrom(monday(k.dia)); }
+    if (seed && k) onSeeded?.(k.id);
     setFixing(null); setForm(null);
   };
   const send = (list: Order[]) => act(async () => {
@@ -192,7 +193,7 @@ export function RegisterPage({ data, user, every, reload, season, services, rout
   });
   /** Os que os operadores disseram que acabaram. */
   const ready = open.map((o) => ({ o, s: workOf(o) })).filter((x): x is { o: Order; s: Service } => !!!!x.s && situationOf(x.s, x.o) === 'conferir'), [passing, setPassing] = useState<Order | null>(null), [back, setBack] = useState<{ o: Order; s: Service } | null>(null);
-  if (form) return <Editing lista={form.edit ? !!form.edit.por_dia : lista} data={data} user={user} edit={form.edit} day={form.day} spots={spots} folders={placeFolders(every)} season={season} orders={every} services={services} onCancel={() => setForm(null)} onSaved={saved} />;
+  if (form) return <Editing seed={form.edit ? undefined : seed} lista={form.edit ? !!form.edit.por_dia : lista} data={data} user={user} edit={form.edit} day={form.day} spots={spots} folders={placeFolders(every)} season={season} orders={every} services={services} onCancel={() => { setForm(null); if (seed) onSeeded?.(); }} onSaved={saved} />;
   return (
     <Page icon="tool" title={lista ? 'Lista de serviços' : 'Registro de OS'} back="Mapa" onBack={onBack}>
       {sent && <div className="os-sent" role="status"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" /><path d="M14 27l8 8 16-17" /></svg><div><b>{sent.title}</b><p>{sent.text}</p></div><button onClick={() => setSent(null)}>Entendi</button></div>}
@@ -214,7 +215,7 @@ export function RegisterPage({ data, user, every, reload, season, services, rout
 }
 
 /** Tela de lançar ou corrigir, com os cadastros carregados na hora. */
-function Editing({ lista, data, user, season, edit, day, spots, folders, orders, services, onSaved, onCancel }: { /** Por dia, sem hora. */ lista: boolean; data: Data; user: User; season: string; edit?: Order; day?: string; spots: string[]; folders: Folder[]; orders: Order[]; services: Services; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
+function Editing({ seed, lista, data, user, season, edit, day, spots, folders, orders, services, onSaved, onCancel }: { seed?: Seed; /** Por dia, sem hora. */ lista: boolean; data: Data; user: User; season: string; edit?: Order; day?: string; spots: string[]; folders: Folder[]; orders: Order[]; services: Services; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
   const { setup, failed, load } = useSetup(user);
   /** Cadastro aberto por cima: o que já foi digitado na ordem continua lá. */
   const [aside, setAside] = useState<'cadastros' | 'estoque' | null>(null);
@@ -223,7 +224,7 @@ function Editing({ lista, data, user, season, edit, day, spots, folders, orders,
   return (
     <Page icon="tool" title={edit ? `Corrigir a OS ${edit.numero}` : lista ? 'Novo serviço' : 'Registro de OS'} back="Voltar" onBack={onCancel}>
       <p className="solo-soft">Fica na {/^safr/i.test(season) ? season : `safra ${season}`}.</p>
-      {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <OrderForm lista={lista} data={here} setup={setup} day={day} spots={spots} folders={folders} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={onCancel} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} />}
+      {failed && !setup ? <p className="warn">Não consegui carregar os cadastros. Verifique a internet.</p> : !setup ? <p className="solo-soft">Carregando.</p> : <OrderForm seed={seed} lista={lista} data={here} setup={setup} day={day} spots={spots} folders={folders} edit={edit} painting={services.on} linked={services.list.find((s) => s.ordem !== null && s.ordem === edit?.id)} onSaved={onSaved} onCancel={onCancel} onRegister={() => setAside('cadastros')} onStock={() => setAside('estoque')} />}
       {aside === 'cadastros' && <Registers user={user} back="Voltar à ordem" onBack={back} />}
       {aside === 'estoque' && <Stock user={user} orders={new Map(orders.map((o) => [o.id, o.numero]))} back="Voltar à ordem" onBack={back} />}
     </Page>

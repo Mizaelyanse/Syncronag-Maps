@@ -15,6 +15,7 @@ import { drop, read, write } from '../storage';
 import { plantingAt } from '../planting';
 import { NO_CROP_COLOR, type Data, type Field, type Path, type Planting } from '../types';
 import { KindArt } from '../servico/Kinds';
+import { rowBook, setBook, setFixes } from '../linhas/book';
 import { colorOf, covers, titleOf, pct as share, percentOf, workOf, type Service } from '../servico/store';
 import { call, defaults, pickNews, progress, TV_KEY, upcoming, type LiveReply, type LiveService, type Key, type News, type Reply, type Rhythm, type Screen, type Trouble, type Week, type WeekReply } from './api';
 import { AgendaScene, alertsOf, ListScene, TanksScene, weekList, WeekScene } from './Week';
@@ -88,6 +89,7 @@ function useLive(key: Key | null, on: boolean) {
             if (s.foto) call<string | null>('tv_foto', { p_segredo: key.segredo, p_servico: s.id }).then((img) => { if (live && img && asked.current[s.id] === s.foto) setFaces((f) => ({ ...f, [s.id]: img })); }, () => { asked.current[s.id] = ''; });
           }
           for (const s of r.servicos) if (s.contorno) areas.set(s.id, s.contorno);
+          setFixes(Object.fromEntries(r.servicos.filter((s) => s.marcas).map((s) => [s.id, { marcas: s.marcas! }])));
           setList(r.servicos.map((s) => ({ ...s, contorno: areas.get(s.id)! })));
           for (const id of areas.keys()) if (!r.servicos.some((s) => s.id === id && s.status !== 'feito')) areas.delete(id);
         }
@@ -176,7 +178,8 @@ function Show({ screen, tvKey, offline }: { screen: Screen; tvKey: Key | null; o
   const map = useRef<MapHandle>(null);
   const wide = useFull();
   const data = useMemo<Data>(() => {
-    const d = applyItems({ version: 1, farms: [], seasons: [], crops: [], fields: [], places: [], plantings: {}, farmId: '', seasonId: '' }, new Map(screen.itens.map((i) => [i.k, i.d])));
+    const d = applyItems({ version: 1, farms: [], seasons: [], crops: [], fields: [], places: [], plantings: {}, farmId: '', seasonId: '' }, new Map([...screen.itens.map((i) => [i.k, i.d] as const), ...(screen.linhas ?? []).map((r) => [`rows:${r.id}`, r] as const)]));
+    setBook(rowBook(d));
     const s = screen.ajustes;
     return { ...d, farmId: d.farms.some((f) => f.id === s.fazenda) ? s.fazenda! : d.farmId, seasonId: d.seasons.some((x) => x.id === s.safra) ? s.safra! : d.seasonId };
   }, [screen]);

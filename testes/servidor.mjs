@@ -496,6 +496,41 @@ async function main() {
     await rpc('servico_excluir', ed, { p_id: sv });
   }
 
+  // linhas de plantio, ruas, mudas, falhas, horário e número oficial
+  {
+    const novo = () => crypto.randomUUID(), le = async (t, x) => { const y = await req(`/rest/v1/${x}`, { t }); return Array.isArray(y.j) ? y.j : []; }, F = `lin${tag}`, item = (id, x = {}) => ({ empresa: A, kind: 'rows', id, data: { id, o: [-55, -12], dist: 3.6, pes: 0.7, angulo: 4, l: [{ n: 1, p: 'AAAA' }, { n: 2, p: 'AAAA' }], ...x } }), grava = (t, b) => req('/rest/v1/maps_plugin_items', { t, method: 'POST', body: b });
+    const ligados = await sql(`select plugin, status from public.plugins where empresa = '${A}'`);
+    await sql(`insert into public.plugins (empresa, plugin, status) values ('${A}', 'servico', 'ativo'), ('${A}', 'ordens', 'ativo'), ('${A}', 'pecuaria', 'ativo'), ('${A}', 'trajeto', 'ativo') on conflict (empresa, plugin) do update set status = 'ativo'; insert into public.maps_items (empresa, kind, id, data) values ('${A}', 'farms', '${F}', '{"id":"${F}","name":"Fz"}'), ('${A}', 'fields', '${F}t', '{"id":"${F}t","number":"L1","farmId":"${F}"}') on conflict do nothing`);
+    check('linhas: o Escritório salva, o operador só lê, outra empresa nada', (await grava(ed, item(`${F}t`))).s < 300 && (await grava(tec, item(`${F}x`))).s >= 400 && (await le(tec, `maps_plugin_items?select=id&kind=eq.rows&id=eq.${F}t`)).length === 1 && (await le(edB, `maps_plugin_items?select=id&id=eq.${F}t`)).length === 0);
+    const [T, V, R, O] = [novo(), novo(), novo(), novo()], eu = (await sql(`select id, nome from public.perfis where id = '${JSON.parse(Buffer.from(tec.split('.')[1], 'base64url').toString()).sub}'`))[0];
+    const sv = (i, nome, bracal, op = `'${eu.id}'`) => `('${i}', '${A}', '${F}t', 's1', '${bracal ? 'outro' : 'pulverizacao'}', '${nome}', 3, (now() at time zone 'America/Sao_Paulo')::date, 'andando', ${bracal ? 'true' : 'null'}, ${op}, now(), now(), now())`;
+    await sql(`insert into public.servicos (id, empresa, campo, safra, tipo, nome, largura, dia, status, bracal, operador, criado_em, mudou_em, inicio_em) values ${sv(T, 'Pulverização', false)}, ${sv(V, 'Contar falhas', true)}, ${sv(R, 'Replantio', true)}; insert into public.ordens (id, empresa, numero, campo, tipo, data, inicio, fim, funcionario_nome, aberta) values ('${O}', '${A}', 'zz${tag}', '${F}t', 'Plantio', (now() at time zone 'America/Sao_Paulo')::date, '07:00', '11:00', 'x', true)`);
+    const rua = (t, b) => rpc('ruas_corrigir', t, { p_servico: T, ...b });
+    check('ruas: o operador só confirma onde está; quem corrige é o Escritório', (await rua(tec, { p_marcas: { 3: true }, p_desvios: { a: 1 }, p_feito: 99 })).s < 300 && (await rua(ed, { p_marcas: { 4: false }, p_feito: 40 })).s < 300 && (await rua(edB, { p_marcas: { 5: true } })).s >= 400 && (await rua(vis, { p_desvios: { b: 1 } })).s >= 400);
+    const r = (await le(ed, `servicos_ruas?select=marcas,desvios&servico=eq.${T}`))[0]; check('ruas: ficou só o que cada um podia', JSON.stringify(r) === '{"marcas":{"4":false},"desvios":{"a":1}}', r);
+    check('mudas: a chefia e o Escritório informam, o operador não', (await rpc('mudas_informar', tec, { p_ordem: O, p_quantidade: 9 })).s >= 400 && (await rpc('mudas_informar', edB, { p_ordem: O, p_quantidade: 9 })).s >= 400 && (await rpc('mudas_informar', ed, { p_ordem: O, p_quantidade: 30000 })).s < 300 && (await le(ed, `mudas?select=quantidade&ordem=eq.${O}`))[0]?.quantidade === 30000);
+    const em = (m) => new Date(Date.now() - 36e5 + m * 6e4).toISOString(), manda = (t, s, ops) => rpc('falhas_gravar', t, { p_servico: s, p_ops: ops }), ids = Array.from({ length: 300 }, novo), dia = ids.map((id, i) => ({ t: 'falha', id, l: 1 + (i % 2), lng: -55, lat: -12, em: em(i / 10) }));
+    const vezes = await Promise.all([manda(tec, V, dia), manda(tec, V, dia)]), conta = async (w = '') => (await sql(`select count(*)::int n from public.falhas where empresa = '${A}' ${w}`))[0].n;
+    check('falhas: 300 marcadas sem sinal chegam uma vez só', vezes.every((x) => x.s < 300) && (await conta()) === 300, [vezes.map((x) => x.s), await conta()]);
+    check('falhas: visitante e outra empresa não gravam, e outra empresa não vê', (await manda(vis, V, dia.slice(0, 1))).s >= 400 && (await manda(edB, V, dia.slice(0, 1))).s >= 400 && (await le(edB, 'falhas?select=id')).length === 0 && (await le(ed, 'falhas?select=id&limit=5')).length === 5);
+    check('replantio: vira plantada, e desfazer volta', (await manda(tec, R, [{ t: 'planta', id: ids[0], em: em(50) }, { t: 'planta', id: ids[1], em: em(51) }, { t: 'desplanta', id: ids[1] }])).s < 300 && (await conta('and plantada_em is not null')) === 1);
+    check('falhas: ninguém grava direto na tabela', (await req('/rest/v1/falhas', { t: ed, method: 'POST', body: { id: novo(), empresa: A, campo: `${F}t`, linha: 1, lng: 0, lat: 0, contada_em: em(0) } })).s >= 400 && (await req(`/rest/v1/falhas_linhas?servico=eq.${V}`, { t: ed, method: 'DELETE' })).s >= 400);
+    // horário da propriedade, só no Cronograma
+    const jeito = (await sql(`select jeito from public.empresas where codigo = '${A}'`))[0].jeito, H = { dias: [1, 2, 3, 4, 5], inicio: '07:00', almoco: '11:00', volta: '12:30', saida: '17:00', tolerancia: 20 };
+    await sql(`update public.empresas set jeito = 'cronograma' where codigo = '${A}'; select 1`);
+    const nomes = (await sql(`select proargnames n from pg_proc where proname = 'horario_salvar'`))[0].n, monta = (h) => Object.fromEntries((Array.isArray(nomes) ? nomes : String(nomes).replace(/[{}]/g, '').split(',')).map((k, i) => [k, i ? h : F])), salva = (t, h = H) => rpc('horario_salvar', t, monta(h));
+    check('horário: Escritório configura; operador, outra empresa e horário errado não', (await salva(tec)).s >= 400 && (await salva(ed, { ...H, saida: '06:00' })).s >= 400 && (await salva(ed)).s < 300 && (await le(tec, 'horarios?select=fazenda')).length === 1 && (await le(edB, 'horarios?select=fazenda')).length === 0);
+    await sql(`update public.empresas set jeito = 'lista' where codigo = '${A}'; select 1`); check('horário: na Lista nada disso existe', (await salva(ed)).s >= 400 && (await le(tec, 'horarios?select=fazenda')).length === 0);
+    await sql(`update public.empresas set jeito = '${jeito}' where codigo = '${A}'; select 1`);
+    // número oficial do gado
+    const boi = (n, oficial) => req('/rest/v1/animais', { t: ed, method: 'POST', body: { id: novo(), curral: `bc${tag}`, numero: n, especie: 'bovino', sexo: 'F', oficial } });
+    await sql(`insert into public.maps_items (empresa, kind, id, data) values ('${A}', 'farms', 'bc${tag}', '{"id":"bc${tag}","name":"C","tipo":"curral"}')`);
+    const b1 = await boi('901', '076 9999-0001'), b2 = await boi('902', '07699990001'); check('número oficial: não repete, e diz de quem é', b1.s < 300 && b2.s >= 400 && /PEC_OFICIAL\|901/.test(JSON.stringify(b2.j)), [b1.s, b2]);
+    await sql(`delete from public.animais where empresa = '${A}' and numero in ('901', '902'); delete from public.falhas where empresa = '${A}'; delete from public.servicos where id in ('${T}', '${V}', '${R}'); delete from public.ordens where id = '${O}'; delete from public.horarios where empresa = '${A}'; delete from public.maps_plugin_items where empresa = '${A}' and kind = 'rows'; delete from public.maps_items where empresa = '${A}' and id in ('${F}', '${F}t', 'bc${tag}');
+      -- os plugins voltam a como estavam, para os testes seguintes
+      delete from public.plugins where empresa = '${A}'${ligados.length ? `; insert into public.plugins (empresa, plugin, status) values ${ligados.map((x) => `('${A}', '${x.plugin}', '${x.status}')`).join(', ')}` : ''}`);
+  }
+
   // ordens de serviço e estoque: o Escritório lança, a chefia assiste, os dois veem salário e custo, e o operador só vê a ordem
   const quem = crypto.randomUUID(), veneno = crypto.randomUUID(), os1 = crypto.randomUUID();
   const pessoa = (t) => req('/rest/v1/ordens_funcionarios', { t, method: 'POST', body: { id: quem, nome: 'Zz Tratorista' } });

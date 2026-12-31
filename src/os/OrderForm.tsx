@@ -10,6 +10,7 @@ import { cloud } from '../cloud';
 import { tellOperators } from '../servico/alerts';
 import { KindArt } from '../servico/Kinds';
 import { HAND_COLOR, kindOf, pct, remeasure, useHerdOnly, herdOnlyText, useOperators, type Service } from '../servico/store';
+import { GAP_JOBS } from '../linhas/gaps';
 import { plantingAt } from '../planting';
 import { Flags, useFuel } from './Fuel';
 import { LevelPick } from './Level';
@@ -21,22 +22,26 @@ const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n);
 const label = (m: Machine) => `${m.nome}${m.identificacao ? ` (${m.identificacao})` : ''}`;
 
 /** Abre uma ordem, só com o começo. Ao corrigir uma já fechada, mostra também o fim. O servidor dá o número, baixa o estoque e calcula o custo. */
-export type Kept = { /** Foi para o celular, ou ficou no cronograma. */ sent: boolean; numero: string; to: string; dia: string; /** Pasta do lugar, fora dos talhões. */ folder?: { name: string; fresh: boolean } };
-export function OrderForm({ lista = false, data, setup, field, edit, day, spots, folders, painting, linked, onRegister, onStock, onSaved, onCancel }: { /** Da Lista de serviços: por dia, sem data nem hora, e dá para deixar para quem puder. */ lista?: boolean; /** Dia tocado no cronograma. */ day?: string; /** Nomes de silos e tonéis, para sugerir o lugar. */ spots: string[]; /** Pastas de lugares que já existem. */ folders: Folder[]; data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
+/** O que já vem preenchido em uma ordem nova. */
+export type Seed = { campo?: string; tipo: string; observacao: string; local: string; hand: boolean };
+export type Kept = { id?: string; /** Foi para o celular, ou ficou no cronograma. */ sent: boolean; numero: string; to: string; dia: string; /** Pasta do lugar, fora dos talhões. */ folder?: { name: string; fresh: boolean } };
+export function OrderForm({ seed, lista = false, data, setup, field, edit, day, spots, folders, painting, linked, onRegister, onStock, onSaved, onCancel }: { seed?: Seed; /** Da Lista de serviços: por dia, sem data nem hora, e dá para deixar para quem puder. */ lista?: boolean; /** Dia tocado no cronograma. */ day?: string; /** Nomes de silos e tonéis, para sugerir o lugar. */ spots: string[]; /** Pastas de lugares que já existem. */ folders: Folder[]; data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
   const [id] = useState(() => edit?.id ?? crypto.randomUUID());
   const [paintId] = useState(() => crypto.randomUUID());
   const haOf = (c: string) => { const f = data.fields.find((x) => x.id === c); return f ? typed(+hectares(f.geometry).toFixed(1)) : ''; };
   const [v, setV] = useState(() => {
-    const campo = edit?.campo ?? field ?? '';
+    const campo = edit?.campo ?? field ?? (seed ? seed.campo ?? LOCAL : '');
     return {
-      campo, tipo: edit?.tipo ?? '', data: edit?.data ?? day ?? (lista ? today() : ''), inicio: edit?.inicio.slice(0, 5) ?? '', fim: edit?.fim.slice(0, 5) ?? '', area: edit ? typed(edit.area) : haOf(campo),
+      campo, tipo: edit?.tipo ?? seed?.tipo ?? '', data: edit?.data ?? day ?? (lista ? today() : ''), inicio: edit?.inicio.slice(0, 5) ?? '', fim: edit?.fim.slice(0, 5) ?? '', area: edit ? typed(edit.area) : haOf(campo),
       funcionario: edit?.funcionario ?? '', maquina: edit?.maquina ?? '', implemento: edit?.implemento ?? '', h1: typed(edit?.hor_inicial), h2: edit?.aberta ? '' : typed(edit?.hor_final), final: edit?.data_final ?? '', horas: typed(edit?.horas),
-      observacao: edit?.observacao ?? '', local: edit?.local ?? '',
+      observacao: edit?.observacao ?? seed?.observacao ?? '', local: edit?.local ?? seed?.local ?? '',
     };
   });
   /** Braçal: sem máquina, com quantas pessoas precisar. */
-  const [hand, setHand] = useState(edit ? !!edit.bracal : lista), [level, setLevel] = useState<Level | null>(edit ? edit.prioridade ?? null : 2), [team, setTeam] = useState<string[]>(() => (edit ? [edit.funcionario, ...(edit.equipe ?? []).map((x) => x.id)].filter((x): x is string => !!x) : []));
+  const [hand, setHand] = useState(edit ? !!edit.bracal : seed ? seed.hand : lista), [level, setLevel] = useState<Level | null>(edit ? edit.prioridade ?? null : 2), [team, setTeam] = useState<string[]>(() => (edit ? [edit.funcionario, ...(edit.equipe ?? []).map((x) => x.id)].filter((x): x is string => !!x) : []));
   const outside = hand && v.campo === LOCAL;
+  /** Contar falhas e Replantio só existem em talhão com linhas de plantio. */
+  const ruled = !!data.rows?.some((r) => r.id === v.campo && r.l.length);
   const [lines, setLines] = useState<Line[]>(() => edit?.ordens_produtos.map((p) => ({ item: p.item, total: typed(p.quantidade) })) ?? []);
   const [tried, setTried] = useState(false);
   const { busy, error, act } = useAction(async () => {});
@@ -78,6 +83,7 @@ export function OrderForm({ lista = false, data, setup, field, edit, day, spots,
     if (!v.campo) return hand ? 'Escolha onde vai ser o serviço.' : 'Escolha o talhão.';
     if (outside && !v.local.trim()) return 'Escreva o lugar, como Silo 2 ou Curral.';
     if (!v.tipo) return 'Escolha o serviço.';
+    if (hand && GAP_JOBS.includes(v.tipo) && !ruled) return `${v.tipo} precisa das linhas de plantio. Desenhe antes as linhas deste talhão, na ferramenta Linhas.`;
     if (!v.data) return 'Escolha a data de início.';
     if (stage === 'antiga' && (!v.inicio || !v.fim)) return 'Preencha a hora de início e a hora final.';
     if (stage === 'fechada' && !(v.final >= v.data && v.final <= today())) return 'Confira a data final: ela não pode ser antes do início nem no futuro.';
@@ -128,7 +134,7 @@ export function OrderForm({ lista = false, data, setup, field, edit, day, spots,
       } });
       check(error);
       if (program && sending) tellOperators([begun ? linked!.id : paintId]);
-      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program && sending ? ` e enviada para ${goesTo}` : ''}.`, program ? { sent: sending, numero, to: goesTo!, dia: v.data, folder: place } : undefined);
+      await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program && sending ? ` e enviada para ${goesTo}` : ''}.`, program ? { id, sent: sending, numero, to: goesTo!, dia: v.data, folder: place } : undefined);
     });
   }
   const line = (i: number, patch: Partial<Line>) => setLines((l) => l.map((x, k) => (k === i ? { ...x, ...patch } : x)));
@@ -143,7 +149,7 @@ export function OrderForm({ lista = false, data, setup, field, edit, day, spots,
         {outside ? <PlacePick value={v.local} folders={folders} ideas={[...spots, ...data.places.filter((p) => p.farmId === data.farmId).map(placeTitle)]} onChange={(local) => set({ local })} />
           : <label>Talhão<FieldSelect data={data} value={v.campo} label="Talhão" onChange={(campo) => { if (!begun) set({ campo, area: haOf(campo) }); }} /></label>}
         {hand && stage === 'aberta' && <button type="button" className="os-link" onClick={() => set({ campo: outside ? '' : LOCAL })}>{outside ? 'É em um talhão' : 'Outro lugar, fora dos talhões'}</button>}
-        {hand ? <div className="os-wide"><span className="os-label">Serviço</span><div className="os-hand">{[...HAND, ...(v.tipo && !HAND.includes(v.tipo) ? [v.tipo] : [])].map((x) => <button type="button" key={x} aria-pressed={v.tipo === x} onClick={() => set({ tipo: x })}>{x}</button>)}</div></div> : <div className="os-wide"><span className="os-label">Serviço</span><div className="sv-kinds os-kinds">{SERVICES.map((g) => <button type="button" key={g.kind} aria-pressed={group === g} disabled={begun && group !== g} onClick={() => { if (group !== g) set({ tipo: g.list[0] }); }}><KindArt kind={g.kind} color={g.kind === 'outro' ? '#6b7280' : kindOf(g.kind).color} /><b>{g.name}</b></button>)}</div></div>}
+        {hand ? <div className="os-wide"><span className="os-label">Serviço</span><div className="os-hand">{[...HAND, ...(ruled || GAP_JOBS.includes(v.tipo) ? GAP_JOBS : []), ...(v.tipo && !HAND.includes(v.tipo) && !GAP_JOBS.includes(v.tipo) ? [v.tipo] : [])].map((x) => <button type="button" key={x} aria-pressed={v.tipo === x} onClick={() => set({ tipo: x })}>{x}</button>)}</div></div> : <div className="os-wide"><span className="os-label">Serviço</span><div className="sv-kinds os-kinds">{SERVICES.map((g) => <button type="button" key={g.kind} aria-pressed={group === g} disabled={begun && group !== g} onClick={() => { if (group !== g) set({ tipo: g.list[0] }); }}><KindArt kind={g.kind} color={g.kind === 'outro' ? '#6b7280' : kindOf(g.kind).color} /><b>{g.name}</b></button>)}</div></div>}
         {!hand && group && group.list.length > 1 && <label>Qual, exatamente<select {...text('tipo')}>{group.list.map((x) => <option key={x}>{x}</option>)}</select></label>}
         {!(lista && stage === 'aberta') && <label>{stage === 'antiga' ? 'Data' : 'Data de início'}<input type="date" max={stage === 'aberta' ? ahead(60) : today()} {...text('data')} /></label>}
         {stage === 'fechada' && <label>Data final<input type="date" min={v.data} max={today()} {...text('final')} /></label>}

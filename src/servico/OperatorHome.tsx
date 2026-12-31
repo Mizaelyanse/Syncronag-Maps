@@ -8,7 +8,8 @@ import { firsts, today, type Order } from '../os/store';
 import { Icon } from '../Icon';
 import { TaskOrder } from './TaskOrder';
 import { REASONS, SITUATION, situationOf, unanswered } from './situation';
-import { covers, handsOn, titleOf, pct, type Service, type Working } from './store';
+import { StreetAsk } from '../linhas/StreetsPanel';
+import { covers, handsOn, titleOf, pct, streetText, type Service, type Working } from './store';
 import { useDrag, useSheetTop } from '../phone/sheet';
 import { MyOccurrence, OpenOccurrence, type NewOccurrence } from '../ocorrencia/Operator';
 import type { Occurrence, Phone } from '../ocorrencia/store';
@@ -33,7 +34,10 @@ const rest = () => (matchMedia(COMPACT).matches ? 'off' : 'mid');
 export type ListKit = { routines: { r: Routine; done: boolean; pending: boolean }[]; onRoutine: (r: Routine, done: boolean) => void; places: string[]; support: Support; onOpen: (o: Opening) => void; onUsed: (s: Service, l: UsedLine[]) => void };
 /** O botão vermelho: o que houve, a que está aberta e para quem ligar. */
 export type TroubleKit = { mine: Occurrence | null; machines: { id: string; nome: string }[]; machineOf: (s?: Service) => string | null; phones: Phone[]; onOpen: (o: NewOccurrence, s?: Service) => void; onDone: (o: Occurrence, back: boolean) => void; onSwap: (o: Occurrence, machine: string) => void };
-export function OperatorHome({ kit, trouble, on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onSay, onMark, onOut, onHerd, onAccount, onWhole, onRoute, onReport }: {
+export function OperatorHome({ counts, street, kit, trouble, on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onSay, onMark, onOut, onHerd, onAccount, onWhole, onRoute, onReport, onChanged, askHour }: {
+  /** Contar falhas e Replantio abrem a tela das linhas. */ counts?: (s: Service) => { label: string; open: () => void } | undefined;
+  /** Talhão com linhas: a primeira rua, para ele confirmar. */ street?: { k: number; last: number; onSay: (k: number) => void };
+  /** Cronograma: a chefia mudou o serviço dele. Vazio quando a fazenda não usa. */ onChanged?: (s?: Service) => void; /** Respondeu sobre outro dia: pergunta a hora em que parou. */ askHour?: (s: Service) => void;
   /** O relatório do próprio serviço. */ onReport?: (s: Service) => void;
   /** Vazio no Cronograma. */ kit?: ListKit; trouble?: TroubleKit; /** Com o Acompanhamento ativo. */ on: boolean; list: Service[]; fields: Field[]; crops: Crop[]; working: Working | null; selected: string | null; me: string; /** Serviço aberto. */ task: string | null; /** Como se chama o lançamento de tonel. Vazio quando não há nenhum liberado. */ out: string;
   /** A ordem que mandou o serviço. */ orderOf: (s: Service) => Order | undefined; /** Abre o serviço, e leva o mapa até o talhão. */ onPick: (s: Service | null) => void; /** Braçal: começa, para, pede para finalizar ou desiste do pedido. */ onMark: (s: Service, what: 'inicio' | 'pausa' | 'fim' | 'desiste') => void;
@@ -73,6 +77,7 @@ export function OperatorHome({ kit, trouble, on, list, fields, crops, working, s
     sheet = open ? <div {...drag(() => {}, () => setOpen(false))}>
       {handle('Voltar para o mapa', () => setOpen(false))}
       <div className="op-one"><Folder s={s} onClick={() => setReading(s)} /><div><h2>{titleOf(s)}</h2><p>{where(s)}{!kit && <>, <When s={s} /></>}</p></div>{covers(s) && <strong>{pct(working.percent)}</strong>}</div>
+      {working.lanes && <p className="op-with">Rua feita: {streetText(working.lanes)}</p>}
       {bar}{line}
       {s.recado && <p className="op-note"><b>Recado para você</b>{s.recado}</p>}
       <div className="op-acts two"><button className="done" onClick={() => { setOpen(false); onStop(); onSay(s, true); finished(s); }}><Icon name="check" />Terminei</button><button className="halt" onClick={() => setLater({ s, running: true })}>Continuo depois</button></div>
@@ -81,7 +86,9 @@ export function OperatorHome({ kit, trouble, on, list, fields, crops, working, s
       {handle('Abrir o serviço', () => setOpen(true))}
       <button className="op-going" onClick={() => setOpen(true)}><i />Serviço em andamento</button>
       <div className="op-now"><b>{titleOf(s)}, {where(s).replace(/^Talhão/, 'talhão')}</b>{covers(s) && <strong>{pct(working.percent)}</strong>}</div>
+      {working.lanes && <p className="op-with">Rua feita: {streetText(working.lanes)}</p>}
       {line}{bar}
+      {street && <StreetAsk key={s.id + working.folha} k={street.k} last={street.last} onSay={street.onSay} />}
     </div>;
   } else if (one) {
     const with_ = mates(one), f = fields.find((x) => x.id === one.campo), at = f && labelPoint(f.geometry);
@@ -122,6 +129,7 @@ export function OperatorHome({ kit, trouble, on, list, fields, crops, working, s
       </header>
       {kit && !here.length && <div className="op-list-top"><button className="open-own" onClick={() => setOpening(true)}><b>+</b> Abrir OS</button>
         {kit.routines.length > 0 && <><h3>Rotina de hoje</h3><ul className="op-routine">{kit.routines.map(({ r, done, pending }) => <li key={r.id} className={done ? 'done' : ''}><span><b>{r.nome}</b>{r.local && <small>{r.local}</small>}</span><button aria-pressed={done} onClick={() => kit.onRoutine(r, !done)}>{done ? <><Icon name="check" />Feito</> : 'Feito'}{pending && <small>vai quando houver sinal</small>}</button></li>)}</ul></>}</div>}
+      {onChanged && !here.length && <div className="op-links"><button onClick={() => onChanged()}>Mudaram o meu serviço</button></div>}
       {shown.length > 0 && <div className="op-days">{days.map((d) => { const of = shown.filter((s) => group(s) === d).sort((a, b) => +over(a) - +over(b)), show = isOpen(d, of); return (
         <div key={d} className="day">
           <button className="day-head" aria-expanded={show} onClick={() => setShut({ ...shut, [d]: show })}><b>{d}</b><span>{of.length}</span><Icon name={show ? 'down' : 'next'} /></button>
@@ -146,6 +154,7 @@ export function OperatorHome({ kit, trouble, on, list, fields, crops, working, s
   /** Um botão só: leva ao próximo serviço, começa o que está aberto, e depois para ou finaliza. */
   const now = one && !over(one) ? one : null, came = useRef(0);
   const ball = working ? { icon: open ? 'close' : 'stop', label: open ? 'Fechar' : 'Parar', cls: open ? '' : ' stop', run: () => setOpen(!open) } as const
+    : now && mine(now) && counts?.(now) ? { icon: 'play', label: counts(now)!.label, cls: ' go start', run: () => counts(now)!.open() } as const
     : now && mine(now) ? { icon: 'check', label: 'Terminei', cls: ' go', run: () => setAsking(now) } as const
     // dois toques seguidos no próximo serviço não podem começar sem querer
     : now ? { icon: 'play', label: situationOf(now) === 'parado' ? 'Continuar' : 'Iniciar', cls: ' go start', run: () => { if (Date.now() - came.current < 600) return; if (now.bracal) onMark(now, 'inicio'); else onStart(now); } } as const
@@ -170,11 +179,11 @@ export function OperatorHome({ kit, trouble, on, list, fields, crops, working, s
       {bad && trouble && <OpenOccurrence about={doing ? `${titleOf(doing)}, ${where(doing).replace(/^Talhão/, 'talhão')}` : ''} machines={trouble.machines} machine={trouble.machineOf(doing)} phones={trouble.phones} onSend={(o) => { setBad(false); setOpen(false); trouble.onOpen(o, doing); }} onClose={() => setBad(false)} />}
       {opening && kit && <OpenOs fields={fields} places={kit.places} support={kit.support} onOpen={(o) => { setOpening(false); kit.onOpen(o); }} onClose={() => setOpening(false)} />}
       {using && kit && <AskProducts title={`${titleOf(using)}, ${where(using).replace(/^Talhão/, 'talhão')}`} list={kit.support.produtos} onSave={(l) => { kit.onUsed(using, l); setUsing(null); }} onSkip={() => setUsing(null)} />}
-      {later && <Later title={`${titleOf(later.s)}, ${where(later.s).replace(/^Talhão/, 'talhão')}`} onPick={(why) => { setLater(null); setOpen(false); if (later.running) onStop(); else if (later.s.bracal) onMark(later.s, 'pausa'); onSay(later.s, false, why); }} onClose={() => setLater(null)} />}
+      {later && <Later onChanged={onChanged && (() => { const s = later.s; setLater(null); setOpen(false); if (later.running) onStop(); else if (s.bracal) onMark(s, 'pausa'); onChanged(s); })} title={`${titleOf(later.s)}, ${where(later.s).replace(/^Talhão/, 'talhão')}`} onPick={(why) => { setLater(null); setOpen(false); if (later.running) onStop(); else if (later.s.bracal) onMark(later.s, 'pausa'); onSay(later.s, false, why); if (later.s === old) askHour?.(later.s); }} onClose={() => setLater(null)} />}
       {old && !asking && !later && !reading && !opening && !using && (
         <Modal title="Terminou?" onClose={() => setSkipped([...skipped, old.id])}>
           <p>{dayAgo(old)} você começou <b>{titleOf(old)}, {where(old).replace(/^Talhão/, 'talhão')}</b>{covers(old) && !old.bracal && old.feito > 0 && `, com ${pct(old.feito)} feito`}.</p>
-          <div className="choices"><button className="primary" onClick={() => { if (old.bracal) onMark(old, 'fim'); onSay(old, true, null, old.mudou_em); finished(old); }}>Sim, terminei</button><button onClick={() => setLater({ s: old, running: false })}>Não terminei</button></div>
+          <div className="choices"><button className="primary" onClick={() => { if (old.bracal) onMark(old, 'fim'); onSay(old, true, null, old.mudou_em); finished(old); askHour?.(old); }}>Sim, terminei</button><button onClick={() => setLater({ s: old, running: false })}>Não terminei</button></div>
         </Modal>
       )}
       {asking && (
@@ -190,6 +199,6 @@ export function OperatorHome({ kit, trouble, on, list, fields, crops, working, s
 const dayOfIso = (iso: string) => new Date(Date.parse(iso) - 3 * 36e5).toISOString().slice(0, 10);
 const dayAgo = (s: Service) => { const d = new Date(Date.parse(s.mudou_em) - 3 * 36e5).toISOString().slice(0, 10), y = new Date(Date.parse(`${today()}T12:00`) - 864e5).toISOString().slice(0, 10); return d === y ? 'Ontem' : `No dia ${d.slice(8)}/${d.slice(5, 7)}`; };
 /** Por que fica para depois. Um toque só, e dá para não dizer. */
-function Later({ title, onPick, onClose }: { title: string; onPick: (why: string | null) => void; onClose: () => void }) {
-  return <Modal title="Por que não terminou?" onClose={onClose}><p>{title}. O serviço continua na sua lista, com o que já foi feito.</p><div className="choices reasons">{REASONS.map((x) => <button key={x} onClick={() => onPick(x)}>{x}</button>)}<button onClick={() => onPick(null)}>Outro motivo</button></div><div className="row"><button onClick={onClose}>Voltar</button></div></Modal>;
+function Later({ title, onPick, onChanged, onClose }: { onChanged?: () => void; title: string; onPick: (why: string | null) => void; onClose: () => void }) {
+  return <Modal title="Por que não terminou?" onClose={onClose}><p>{title}. O serviço continua na sua lista, com o que já foi feito.</p><div className="choices reasons">{REASONS.map((x) => <button key={x} onClick={() => onPick(x)}>{x}</button>)}{onChanged && <button onClick={onChanged}>Mudaram o meu serviço</button>}<button onClick={() => onPick(null)}>Outro motivo</button></div><div className="row"><button onClick={onClose}>Voltar</button></div></Modal>;
 }
