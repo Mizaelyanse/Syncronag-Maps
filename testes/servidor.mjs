@@ -701,7 +701,7 @@ async function main() {
   if (sp) {
     await sql(`update public.servicos set bracal = false, largura = 3 where id = '${sp}'; select 1`);
     const f1 = crypto.randomUUID(), pinta = (t, folha, txt, n) => call(t, 'servico_enviar', { p_id: sp, p_pintura: txt, p_feito: n, p_estado: 'andando', p_lng: -47, p_lat: -22, p_folha: folha }), tudo = async () => (await sql(`select coalesce(string_agg(pintura, ',' order by pintura), '') t from public.servicos_pintura where servico = '${sp}'`))[0].t;
-    await pinta(tec, f1, 'L|AgAA|', 30); const passou = await transfere(adm, zeca, pint), d = await dono(pint);
+    await pinta(tec, f1, 'L|AgAA|', 30); const passou = await transfere(ed, zeca, pint), d = await dono(pint);
     check('transferir: a pintura e a porcentagem ficam, e o serviço para', passou.s < 300 && d.operador === zeca && d.feito === 30 && d.status === 'parado' && (await tudo()).includes('L|AgAA|') && !(await req(`/rest/v1/servicos_posicao?select=por&servico=eq.${sp}`, { t: ed })).j.length, [passou, d, await tudo()]);
     check('transferir: o celular antigo sem sinal entrega o que pintou, e não retoma', (await pinta(tec, f1, 'L|BgAA|', 90)).j === 'outro' && (await tudo()).includes('L|BgAA|') && (await dono(pint)).status === 'parado' && (await dono(pint)).operador === zeca, [await tudo(), await dono(pint)]);
     check('transferir: quem recebeu continua', (await pinta(zt, crypto.randomUUID(), 'L|CgAA|', 40)).s < 300 && (await dono(pint)).status === 'andando' && (await dono(pint)).feito === 40, await dono(pint));

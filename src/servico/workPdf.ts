@@ -5,18 +5,19 @@ import { clean, png } from '../sealPdf';
 import { clock } from '../ocorrencia/store';
 import { fingerprint, type Seal } from '../os/reportPdf';
 import { hourText, type WorkReport } from './workReport';
+import type { OrderPart } from '../os/orderRows';
 
-export type PaperInfo = { company: string; companyName: string; by: string; title: string; state: string; facts: [string, string][]; extra: string[]; /** Desenhos prontos, em SVG. */ map: string; /** Só com a folha 2. */ trail: string | null; report: WorkReport; days: boolean; /** Ordem finalizada: o documento sai com chave de autenticidade. */ order?: string };
+export type PaperInfo = { company: string; companyName: string; by: string; title: string; state: string; facts: [string, string][]; extra: string[]; /** A ordem inteira, em uma folha só dela, antes das outras. */ parts?: OrderPart[]; /** Os valores saem: só para quem os vê, e nunca na folha do mapa sozinha. */ costs?: boolean; /** Desenhos prontos, em SVG. Vazio: ordem sem pintura. */ map: string | null; /** Só com a folha 2. */ trail: string | null; report?: WorkReport; days: boolean; /** Ordem finalizada: o documento sai com chave de autenticidade. */ order?: string };
 const image = (svg: string) => png(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, 1100);
 const km = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`);
 
 /** Uma ou duas folhas A4 em pé. */
 export async function workPdf(p: PaperInfo): Promise<Uint8Array> {
   // sem a chave o documento sai do mesmo jeito, só que sem o código de conferência
-  const seal = p.order ? ((await cloud!.rpc('relatorio_emitir', { p_ids: [p.order], p_filtros: `Relatório do serviço, ${p.title}`, p_custos: false })).data as Seal | null) : null;
-  const [{ jsPDF }, { autoTable }, brand, mark, map, trail] = await Promise.all([import('jspdf'), import('jspdf-autotable'), fetchLogo(p.company).catch(() => null), png('./marca-clara.svg', 240), image(p.map), p.trail ? image(p.trail) : null]);
-  if (!map) throw new Error('Não consegui montar o mapa. Tente de novo.');
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }), W = 210, M = 12, sheets = p.trail ? 2 : 1, logo = brand && (await png(brand, 300));
+  const seal = p.order ? ((await cloud!.rpc('relatorio_emitir', { p_ids: [p.order], p_filtros: `${p.map ? 'Relatório do serviço' : 'Ordem de serviço'}, ${p.title}`, p_custos: !!p.costs })).data as Seal | null) : null;
+  const [{ jsPDF }, { autoTable }, brand, mark, map, trail] = await Promise.all([import('jspdf'), import('jspdf-autotable'), fetchLogo(p.company).catch(() => null), png('./marca-clara.svg', 240), p.map ? image(p.map) : null, p.trail ? image(p.trail) : null]);
+  if (p.map && !map) throw new Error('Não consegui montar o mapa. Tente de novo.');
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }), W = 210, M = 12, sheets = +!!p.parts?.length + +!!p.map + +!!p.trail, logo = brand && (await png(brand, 300));
   const say = (t: string, x: number, y: number, size: number, bold = false, color = 40) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(color); doc.text(clean(t), x, y); };
   doc.setProperties({ title: `Relatório do serviço, ${clean(p.title)}`, author: 'Syncronag', subject: clean(p.companyName) });
   const head = (title: string, n: number) => {
@@ -31,16 +32,29 @@ export async function workPdf(p: PaperInfo): Promise<Uint8Array> {
   const draw = (img: { data: string; ratio: number }, top: number, maxH: number) => { const w = Math.min(W - 2 * M, maxH * img.ratio), h = w / img.ratio; doc.addImage(img.data, 'PNG', (W - w) / 2, top, w, h); return top + h; };
   const styles = { font: 'helvetica', fontSize: 9, cellPadding: 1.7, lineColor: 215, textColor: 40 } as const, headStyles = { fillColor: [240, 138, 26] as [number, number, number], textColor: [31, 18, 6] as [number, number, number] };
   const last = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
-  head('Mapa pintado', 1);
-  let y = draw(map, 38, 135) + 6;
+  let y = 38, sheet = 0;
+  if (p.parts?.length) {
+    head('Ordem de serviço', ++sheet);
+    for (const part of p.parts) {
+      autoTable(doc, { startY: y, margin: { left: M, right: M, top: 16, bottom: 18 }, theme: 'grid', styles, headStyles, rowPageBreak: 'avoid', head: [[{ content: clean(part.title), colSpan: 2 }]], body: part.rows.map(([k, v]) => [clean(k), v.split('\n').map(clean).join('\n')]), columnStyles: { 0: { cellWidth: 46, textColor: 110 }, 1: { fontStyle: 'bold' } } });
+      y = last() + 4;
+    }
+    y += 4; if (y > 275) { doc.addPage(); y = 20; }
+    say(p.state, M, y, 11, true, 60);
+  }
+  if (map) {
+  if (sheet) doc.addPage();
+  head('Mapa pintado', ++sheet);
+  y = draw(map, 38, 135) + 6;
   autoTable(doc, { startY: y, margin: { left: M, right: M, bottom: 18 }, theme: 'grid', styles, body: p.facts.reduce<string[][]>((l, [k, v], i) => { if (i % 2) l[l.length - 1].push(clean(k), clean(v)); else l.push([clean(k), clean(v)]); return l; }, []), columnStyles: { 0: { cellWidth: 32, textColor: 110 }, 1: { cellWidth: 61, fontStyle: 'bold' }, 2: { cellWidth: 32, textColor: 110 }, 3: { fontStyle: 'bold' } } });
   y = last() + 7;
   if (p.extra.length) { autoTable(doc, { startY: y - 2, margin: { left: M, right: M, bottom: 18 }, theme: 'grid', styles, headStyles, head: [['Ocorrências, tempo parado e mudanças'].map(clean)], body: p.extra.map((x) => [clean(x)]) }); y = last() + 7; }
   if (y > 275) { doc.addPage(); y = 20; }
   say(p.state, M, y, 11, true, 60);
-  if (trail) {
+  }
+  if (trail && p.report) {
     const r = p.report;
-    doc.addPage(); head('O caminho do trator', 2);
+    doc.addPage(); head('O caminho do trator', ++sheet);
     y = draw(trail, 38, 125) + 6;
     if (r.trips.length) {
       autoTable(doc, { startY: y, margin: { left: M, right: M, bottom: 18 }, theme: 'grid', styles, headStyles, head: [['', 'Trecho', 'Distância', 'Pontos', 'Precisão'].map(clean)], columnStyles: { 0: { cellWidth: 9 } },

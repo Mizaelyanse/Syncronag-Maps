@@ -1,17 +1,16 @@
+import { beforeText, troubleText } from '../os/orderRows';
+import { motiveName } from '../ocorrencia/store';
 import { cloud } from '../cloud';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Modal } from '../Access';
 import { Icon } from '../Icon';
 import { COMPACT, isApp } from '../native';
 import { plain } from '../find';
-import { save } from '../sealPdf';
-import { PdfView } from '../solo/PdfView';
 import { br, num, type SoilRow } from '../solo/store';
 import type { Crop } from '../types';
 import type { User } from '../session';
 import { colorOf, covers, fetchSketch, fetchSketches, isOpen, pct, titleOf, type Service, type Sketch } from '../servico/store';
 import { WorkSketch } from '../os/OrderView';
-import { reportFile, sealedReport } from '../os/reportPdf';
 import { hours, jobName, money, span, stateOf, sumCosts, teamOf, beforeOf, type Order } from '../os/store';
 import { cents, isSoil } from '../contas/store';
 import type { PastActs } from '../os/OrderTable';
@@ -105,15 +104,14 @@ export function FolderSheet(p: Props) {
   );
 }
 
-function Detail({ row: r, index, crops, costs, acts, user, name, placeOf }: Props & { row: Row; index?: number }) {
-  const work = painted(r), o = r.order, [sketch, setSketch] = useState<Sketch | null>(null), [bad, setBad] = useState(''), [trail, setTrail] = useState(false), [busy, setBusy] = useState(false), [pdf, setPdf] = useState<Uint8Array | null>(null);
+function Detail({ row: r, index, crops, costs, acts, name }: Props & { row: Row; index?: number }) {
+  const work = painted(r), o = r.order, [sketch, setSketch] = useState<Sketch | null>(null), [bad, setBad] = useState(''), [trail, setTrail] = useState(false);
   useEffect(() => { if (!work) return; let live = true; fetchSketch(work).then((s) => live && setSketch(s), (e) => live && setBad((e as Error).message)); return () => { live = false; }; }, [work?.id]);
   /** Plantio de cultura perene: quantas mudas, ditas ao fechar. */
   const [plants, setPlants] = useState(0);
   useEffect(() => { if (!o || !/^plantio/i.test(o.tipo)) return; let live = true; cloud?.from('mudas').select('quantidade').eq('ordem', o.id).then(({ data }) => { if (live && data?.[0]) setPlants(data[0].quantidade); }); return () => { live = false; }; }, [o?.id]);
-  const facts = ([['Data', `${br(r.date)}${r.end ? ` até ${br(r.end)}` : ''}`], ['Quem', r.who], ['Situação', o && [stateOf(o, r.work).text, stateOf(o, r.work).note].filter(Boolean).join(', ')], ['Mudas plantadas', plants ? plants.toLocaleString('pt-BR') : ''], ['Terminou', o?.terminou_em && day(o.terminou_em).split('-').reverse().join('/')], ['Conferido', o && !o.aberta && (o.conferida_em ? `${br(day(o.conferida_em))}${o.conferida_por ? `, por ${o.conferida_por}` : ''}` : '')], ['Mudou de dia', o?.mudancas?.map((m) => `de ${br(m.de).slice(0, 5)} para ${br(m.para).slice(0, 5)}${m.motivo ? `, ${m.motivo.toLowerCase()}` : ''}`).join('; ')], ['Ficou para depois', r.work?.paradas?.filter((x) => x.motivo).map((x) => `${br(day(x.em)).slice(0, 5)}, ${x.motivo!.toLowerCase()}`).join('; ')], ['Máquina', r.gear], ['Horas', r.hours > 0 && span(r.hours)], ['Horímetro', o && !o.aberta && o.hor_inicial !== null && `${num(o.hor_inicial, 1)} a ${num(o.hor_final ?? o.hor_inicial, 1)}`], ['Diesel', r.fuel > 0 && `${num(r.fuel, 1)} L`], ['Produtos', o?.ordens_produtos.map((x) => `${x.nome}, ${num(x.quantidade)} ${x.unidade}`).join('; ')], ['Custo', costs && r.cost !== null && money(r.cost)], ['Recado', r.work?.recado], ['Observação', o ? o.observacao : r.detail]] as [string, string | false | null | undefined][]).filter((x): x is [string, string] => !!x[1]);
-  const say = [`${r.what}, ${name}${r.os ? `, OS ${r.os}` : ''}`, ...facts.filter(([k]) => k !== 'Custo').map(([k, v]) => `${k}: ${v}`), work && covers(work) && `Feito: ${pct(work.feito)}`].filter(Boolean).join('\n');
-  const print = async () => { setBusy(true); try { const rep = { company: user.empresa, companyName: user.empresaNome, by: user.nome, costs, orders: [o!], placeOf, filters: [`OS ${o!.numero}`] }, { bytes } = await sealedReport(rep); if (isApp) setPdf(bytes); else save(bytes, reportFile(rep, 'pdf')); } catch (e) { setBad((e as Error).message); } setBusy(false); };
+  const events = o ? acts.troublesOf?.(o) ?? [] : [], facts = ([['Data', `${br(r.date)}${r.end ? ` até ${br(r.end)}` : ''}`], ['Quem', r.who], ['Operador anterior', o && beforeText(o).join(' ')], [events.length > 1 ? 'Ocorrências' : 'Ocorrência', events.map((x) => `${motiveName(x.motivo)}, ${troubleText(x)}`).join(' ')], ['Situação', o && [stateOf(o, r.work).text, stateOf(o, r.work).note].filter(Boolean).join(', ')], ['Mudas plantadas', plants ? plants.toLocaleString('pt-BR') : ''], ['Terminou', o?.terminou_em && day(o.terminou_em).split('-').reverse().join('/')], ['Conferido', o && !o.aberta && (o.conferida_em ? `${br(day(o.conferida_em))}${o.conferida_por ? `, por ${o.conferida_por}` : ''}` : '')], ['Mudou de dia', o?.mudancas?.map((m) => `de ${br(m.de).slice(0, 5)} para ${br(m.para).slice(0, 5)}${m.motivo ? `, ${m.motivo.toLowerCase()}` : ''}`).join('; ')], ['Ficou para depois', r.work?.paradas?.filter((x) => x.motivo).map((x) => `${br(day(x.em)).slice(0, 5)}, ${x.motivo!.toLowerCase()}`).join('; ')], ['Máquina', r.gear], ['Horas', r.hours > 0 && span(r.hours)], ['Horímetro', o && !o.aberta && o.hor_inicial !== null && `${num(o.hor_inicial, 1)} a ${num(o.hor_final ?? o.hor_inicial, 1)}`], ['Diesel', r.fuel > 0 && `${num(r.fuel, 1)} L`], ['Produtos', o?.ordens_produtos.map((x) => `${x.nome}, ${num(x.quantidade)} ${x.unidade}`).join('; ')], ['Custo', costs && r.cost !== null && money(r.cost)], ['Recado', r.work?.recado], ['Observação', o ? o.observacao : r.detail]] as [string, string | false | null | undefined][]).filter((x): x is [string, string] => !!x[1]);
+  const say = [`${r.what}, ${name}${r.os ? `, OS ${r.os}` : ''}`, ...facts.filter(([k]) => !/^(Custo|Ocorrência|Operador anterior)/.test(k)).map(([k, v]) => `${k}: ${v}`), work && covers(work) && `Feito: ${pct(work.feito)}`].filter(Boolean).join('\n');
   const wait = o?.exclusao && !o.exclusao.recusou;
   return <>
     <header>{index && <small>Linha {index}</small>}<h3>{r.what}{r.os && `, OS ${r.os}`}</h3></header>
@@ -127,14 +125,12 @@ function Detail({ row: r, index, crops, costs, acts, user, name, placeOf }: Prop
     {r.extra}
     <div className="fs-acts">
       <button className="zap" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(say)}`, '_blank', 'noopener')}>WhatsApp</button>
-      {o && !o.aberta && <button disabled={busy} onClick={print}>{busy ? 'Montando' : 'PDF'}</button>}
-      {work && acts.report && <button onClick={() => acts.report!(work)}>Relatório do serviço</button>}
+      {o ? acts.print && <button onClick={() => acts.print!(o, r.work)}>Imprimir ou PDF</button> : work && acts.report && <button onClick={() => acts.report!(work)}>Relatório do serviço</button>}
       {work && <button onClick={() => acts.see(work)}>Ver no mapa grande</button>}
     </div>
     {wait && <p className="solo-soft">{acts.decide ? `${o!.exclusao!.nome} pediu para apagar: ${o!.exclusao!.motivo}` : 'Esperando a Diretoria ou Coordenadoria autorizar a exclusão.'}</p>}
     {o && acts.decide && wait && <div className="fs-acts"><button className="danger" disabled={acts.busy} onClick={() => acts.decide!(o, true)}>Autorizar</button><button disabled={acts.busy} onClick={() => acts.decide!(o, false)}>Recusar</button></div>}
     {o && !o.aberta && acts.ask && <div className="fs-acts">{wait ? <button disabled={acts.busy} onClick={() => acts.drop!(o)}>Desistir de apagar</button> : <button disabled={acts.busy} onClick={() => acts.ask!(o)}>Apagar esta OS</button>}</div>}
-    {pdf && <PdfView bytes={pdf} name={`OS ${r.os}`} onClose={() => setPdf(null)} />}
   </>;
 }
 
