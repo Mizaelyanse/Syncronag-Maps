@@ -96,7 +96,7 @@ function android({ ref, session, user }) {
       if (u.pathname.endsWith('/rpc/meu_perfil')) return say({ ...user, ...over });
       if (/rpc\/(ordem_minha|rotina_marcar|ordem_produtos_usados|ocorrencia_abrir|ocorrencia_fechar|servico_trocar_maquina)$/.test(u.pathname)) { (db.calls ??= []).push({ at: u.pathname.split('/').pop(), ...q.postDataJSON() }); return say('246400'); }
       if (u.pathname.endsWith('/rpc/lista_apoio')) return say({ produtos: [{ id: 'pp', nome: 'Glifosato', unidade: 'L' }], implementos: [], maquinas: [{ id: 'm1', nome: 'Trator azul' }, { id: 'm2', nome: 'Trator verde' }] });
-      if (u.pathname.endsWith('/ocorrencias')) return say((db.calls ?? []).filter((c) => c.at === 'ocorrencia_abrir').map((c) => ({ id: c.p_id, motivo: c.p.motivo, gravidade: c.p.motivo === 'acidente' ? 'acidente' : 'simples', texto: null, parado: c.p.parado, servico: c.p.servico, ordem: null, maquina: c.p.maquina, maquina_nome: 'Trator azul', campo: 't1', local: null, pessoa: id, pessoa_nome: 'João', inicio_em: c.p.em, fim_em: db.calls.find((x) => x.at === 'ocorrencia_fechar' && x.p_id === c.p_id)?.p_em ?? null, fim_por: null, conferida_em: null, conferida_por: null, notas: [] })));
+      if (u.pathname.endsWith('/ocorrencias')) return say((Date.now() < (db.slow ?? 0) ? [] : db.calls ?? []).filter((c) => c.at === 'ocorrencia_abrir').map((c) => ({ id: c.p_id, motivo: c.p.motivo, gravidade: c.p.motivo === 'acidente' ? 'acidente' : 'simples', texto: null, parado: c.p.parado, servico: c.p.servico, ordem: null, maquina: c.p.maquina, maquina_nome: 'Trator azul', campo: 't1', local: null, pessoa: id, pessoa_nome: 'João', inicio_em: c.p.em, fim_em: db.calls.find((x) => x.at === 'ocorrencia_fechar' && x.p_id === c.p_id)?.p_em ?? null, fim_por: null, conferida_em: null, conferida_por: null, notas: [] })));
       if (u.pathname.endsWith('/rpc/telefones_da_chefia')) return say([{ nome: 'Ana Prado', funcao: 'ADM', telefone: '19900000000' }]);
       if (u.pathname.endsWith('/ordens')) return say(ordens);
       if (u.pathname.endsWith('/rotinas')) return say(rotinas);
@@ -330,8 +330,11 @@ function android({ ref, session, user }) {
     check('ocorrência aberta fica à vista, e a pintura para', /Pneu furado/.test(await p.locator('.oc-bar').innerText()) && (await p.evaluate(() => window.__gps(0, 0))) === 0);
     check('nada tapa a faixa da ocorrência, nem o recado', await p.evaluate(() => { const e = document.querySelector('.oc-bar'), r = e.getBoundingClientRect(), h = document.elementFromPoint(r.right - 30, r.top + r.height / 2); return !!h && e.contains(h); }));
     await shot('oc-aberta');
+    // o sinal volta e a lista do servidor ainda vem sem ela: a faixa não pode piscar nem sumir
+    db.slow = Date.now() + 1800; await p.evaluate(() => { window.__sumiu = 0; const t = setInterval(() => { if (!document.querySelector('.oc-bar')) window.__sumiu++; }, 30); setTimeout(() => clearInterval(t), 4200); });
     await net('ok');
-    await sleep(2500);
+    await sleep(4300);
+    check('o sinal volta: a faixa da ocorrência não some', (await p.evaluate(() => window.__sumiu)) === 0, String(await p.evaluate(() => window.__sumiu)));
     const a = db.calls?.find((c) => c.at === 'ocorrencia_abrir'), size = db.total, sheets = Object.keys(db.sheets).length;
     check('sem sinal: chega depois, com a hora certa e o serviço', a?.p.motivo === 'pneu' && a.p.parado === true && a.p.servico === sv && Date.now() - Date.parse(a.p.em) > 2000 && db.said?.at(-1).p_motivo === 'Pneu furado', JSON.stringify(a));
     await p.locator('.oc-bar').click();
