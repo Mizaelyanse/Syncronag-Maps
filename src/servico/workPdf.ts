@@ -2,6 +2,7 @@ import { isMobile } from '../native';
 import { fetchLogo } from '../logo';
 import { cloud } from '../cloud';
 import { linkOf, modules } from '../Seal';
+import { PAPER_BRAND, paperName } from '../paperBrand';
 import { clean, png } from '../sealPdf';
 import { clock } from '../ocorrencia/store';
 import { fingerprint, type Seal } from '../os/reportPdf';
@@ -16,17 +17,17 @@ const km = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toLoc
 export async function workPdf(p: PaperInfo): Promise<Uint8Array> {
   // sem a chave o documento sai do mesmo jeito, só que sem o código de conferência
   const seal = p.order ? ((await cloud!.rpc('relatorio_emitir', { p_ids: [p.order], p_filtros: `${p.map || p.planta ? 'Relatório do serviço' : 'Ordem de serviço'}, ${p.title}`, p_custos: !!p.costs })).data as Seal | null) : null;
-  const [{ jsPDF }, { autoTable }, brand, mark, map, planta] = await Promise.all([import('jspdf'), import('jspdf-autotable'), fetchLogo(p.company).catch(() => null), png('./marca-clara.svg', 240), p.map ? image(p.map) : null, p.planta ? png(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.planta)}`, isMobile ? 1754 : 2480) : null]);
+  const [{ jsPDF }, { autoTable }, brand, mark, map, planta] = await Promise.all([import('jspdf'), import('jspdf-autotable'), fetchLogo(p.company).catch(() => null), PAPER_BRAND ? png('./marca-clara.svg', 240) : null, p.map ? image(p.map) : null, p.planta ? png(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.planta)}`, isMobile ? 1754 : 2480) : null]);
   if ((p.map && !map) || (p.planta && !planta)) throw new Error('Não consegui montar o mapa. Tente de novo.');
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true }), W = 210, M = 12, sheets = +!!p.parts?.length + +!!p.map + +!!p.planta, logo = brand && (await png(brand, 300));
   const say = (t: string, x: number, y: number, size: number, bold = false, color = 40) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(color); doc.text(clean(t), x, y); };
-  doc.setProperties({ title: `Relatório do serviço, ${clean(p.title)}`, author: 'Syncronag', subject: clean(p.companyName) });
+  doc.setProperties({ title: `Relatório do serviço, ${clean(p.title)}`, author: PAPER_BRAND ? 'Syncronag' : clean(p.companyName), creator: PAPER_BRAND ? 'Syncronag' : clean(p.companyName), subject: clean(p.companyName) });
   const head = (title: string, n: number) => {
     const w = logo ? Math.min(24, 20 * logo.ratio) : 0, x = logo ? M + w + 5 : M;
     if (logo) doc.addImage(logo.data, 'PNG', M, 10, w, w / logo.ratio);
     say(p.companyName, x, 17, 15, true, 25); say(title, x, 24, 12, true, 60);
     say(`${p.title}, folha ${n} de ${sheets}`, x, 29.5, 9, false, 100);
-    if (seal) { const code = modules(linkOf(seal.codigo)), q = 19 / code.length; doc.setFillColor(0, 0, 0); code.forEach((l, y) => l.forEach((on, k) => { if (on) doc.rect(W - M - 19 + k * q, 9 + y * q, q + 0.02, q + 0.02, 'F'); })); doc.setFont('courier', 'bold'); doc.setFontSize(7); doc.setTextColor(40); doc.text(seal.codigo, W - M - 9.5, 31, { align: 'center' }); }
+    if (seal && PAPER_BRAND) { const code = modules(linkOf(seal.codigo)), q = 19 / code.length; doc.setFillColor(0, 0, 0); code.forEach((l, y) => l.forEach((on, k) => { if (on) doc.rect(W - M - 19 + k * q, 9 + y * q, q + 0.02, q + 0.02, 'F'); })); doc.setFont('courier', 'bold'); doc.setFontSize(7); doc.setTextColor(40); doc.text(seal.codigo, W - M - 9.5, 31, { align: 'center' }); }
     doc.setDrawColor(200); doc.line(M, 34, W - M, 34);
   };
   /** O desenho inteiro dentro da caixa. */
@@ -68,7 +69,7 @@ export async function workPdf(p: PaperInfo): Promise<Uint8Array> {
   let wide = 0;
   if (planta) { if (sheet) doc.addPage('a4', 'landscape'); else { doc.addPage('a4', 'landscape'); doc.deletePage(1); } doc.addImage(planta.data, 'PNG', 0, 0, 297, 210, undefined, 'FAST'); wide = doc.getNumberOfPages(); }
   const pages = doc.getNumberOfPages(), at = new Date(seal?.gerado_em ?? Date.now()).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-  for (let n = 1; n <= pages; n++) { if (n === wide) continue; doc.setPage(n); if (mark) doc.addImage(mark.data, 'PNG', M, 285.6, 4.6, 4.6); say(`Emitido em ${at} por ${p.by}, Syncronag Maps${seal ? `. Chave ${seal.codigo}` : ''}`, M + 6.5, 289, 8, false, 110); say(`Página ${n} de ${pages}`, W - M - 20, 289, 8, false, 110); }
+  for (let n = 1; n <= pages; n++) { if (n === wide) continue; doc.setPage(n); if (mark) doc.addImage(mark.data, 'PNG', M, 285.6, 4.6, 4.6); say(`Emitido em ${at} por ${p.by}${paperName()}${seal ? `. Chave ${seal.codigo}` : ''}`, mark ? M + 6.5 : M, 289, 8, false, 110); say(`Página ${n} de ${pages}`, W - M - 20, 289, 8, false, 110); }
   const bytes = new Uint8Array(doc.output('arraybuffer'));
   if (seal) { const { data: ok } = await cloud!.rpc('relatorio_selar', { p_codigo: seal.codigo, p_arquivo: await fingerprint(bytes) }); if (!ok) throw new Error('Não consegui registrar a chave do relatório. Verifique a internet e tente de novo.'); }
   return bytes;
@@ -78,7 +79,7 @@ export async function consentPdf(company: string, person: string): Promise<Uint8
   const { jsPDF } = await import('jspdf'), doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const say = (t: string, y: number, size = 12, bold = false) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); const l = doc.splitTextToSize(clean(t), 170) as string[]; doc.text(l, 20, y); return y + l.length * size * 0.45 + 5; };
   let y = say('Autorização de uso de foto na TV da fazenda', 30, 17, true) + 6;
-  y = say(`Eu, ${person}, autorizo ${company} a mostrar a minha foto na TV da fazenda, no Syncronag Maps, enquanto eu estiver fazendo um serviço.`, y);
+  y = say(`Eu, ${person}, autorizo ${company} a mostrar a minha foto na TV da fazenda${paperName(', no ')}, enquanto eu estiver fazendo um serviço.`, y);
   y = say('A foto aparece só na tela da TV, ao lado do serviço que está em andamento. Meu nome, meu salário e o custo do serviço não aparecem. A foto não será usada para outra finalidade.', y);
   y = say('Eu autorizo por vontade própria e posso cancelar quando quiser, sem prejuízo: basta avisar o Escritório, que retira a foto na hora.', y) + 16;
   y = say('Local e data: ______________________________________________', y) + 14;

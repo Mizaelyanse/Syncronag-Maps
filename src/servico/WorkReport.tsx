@@ -25,18 +25,18 @@ const path = (r: P[], close = true) => (r.length ? `M${r.map(([x, y]) => `${x.to
 const km = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km`);
 
 /** O talhão visto de cima, com o norte para cima. As cores vão no próprio desenho: é o mesmo que sai no papel. */
-export function Plan({ sketch, color, report, picking, picked, onPick }: { sketch: Sketch; color: string; /** Com ele, o caminho por hora. Sem ele, a pintura. */ report?: WorkReport; /** Riscos para escolher, com o nome de cada um. */ picking?: { id: string; line: P[] }[]; picked?: string[]; onPick?: (id: string) => void }) {
-  const all = sketch.field.flat(), w = Math.max(...all.map((p) => p[0])), h = Math.max(...all.map((p) => p[1])), pad = Math.max(w, h) * 0.03, unit = Math.max(w, h) / 320;
+export function Plan({ sketch, color, wide = 0, report, picking, picked, onPick }: { sketch: Sketch; color: string; /** Largura do implemento, em metros: o caminho fica mais fino do que a faixa, e a pintura aparece dos lados. */ wide?: number; /** Com ele, o caminho por hora. Sem ele, a pintura. */ report?: WorkReport; /** Riscos para escolher, com o nome de cada um. */ picking?: { id: string; line: P[] }[]; picked?: string[]; onPick?: (id: string) => void }) {
+  const all = sketch.field.flat(), w = Math.max(...all.map((p) => p[0])), h = Math.max(...all.map((p) => p[1])), pad = Math.max(w, h) * 0.03, unit = Math.max(w, h) / 320, thin = wide ? Math.min(1, Math.max(0.3, (wide * 0.42) / (3.6 * unit))) : 1;
   return (
     <svg xmlns="http://www.w3.org/2000/svg" className="work-plan" width={Math.round(w + 2 * pad)} height={Math.round(h + 2 * pad)} viewBox={`${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}`} role="img" aria-label={report ? 'O que foi feito no talhão, com o caminho do trator por cima' : 'O que foi feito no talhão'}>
       <path d={sketch.field.map((r) => path(r)).join('')} fill="#8a6558" fillRule="evenodd" />
-      <g fill={color} opacity={picking ? 0.22 : report ? 0.6 : 1}>{sketch.shape.map((g, i) => <path key={i} d={g.map((r) => path(r)).join('')} fillRule="evenodd" />)}</g>
+      <g fill={color} opacity={picking ? 0.22 : report ? 0.85 : 1}>{sketch.shape.map((g, i) => <path key={i} d={g.map((r) => path(r)).join('')} fillRule="evenodd" />)}</g>
       {!!sketch.faint?.length && <g fill={color} opacity={picking ? 0.12 : report ? 0.3 : 0.45}>{sketch.faint.map((g, i) => <path key={i} d={g.map((r) => path(r)).join('')} />)}</g>}
       <path d={sketch.field.map((r) => path(r)).join('')} fill="none" stroke="#1d1a17" strokeWidth={2 * unit} />
       {report && <>
-        <path d={report.trips.flatMap((t) => t.lines).map((l) => path(l, false)).join('')} fill="none" stroke="#fff" strokeWidth={3.6 * unit} strokeLinejoin="round" strokeLinecap="round" />
+        <path d={report.trips.flatMap((t) => t.lines).map((l) => path(l, false)).join('')} fill="none" stroke="#fff" strokeWidth={3.6 * unit * thin} strokeLinejoin="round" strokeLinecap="round" />
         <path d={report.plain.map((l) => path(l, false)).join('')} fill="none" stroke="#f7f1e8" strokeWidth={1.6 * unit} strokeLinejoin="round" strokeLinecap="round" />
-        {report.trips.map((t, i) => <path key={i} d={t.lines.map((l) => path(l, false)).join('')} fill="none" stroke={t.color} strokeWidth={1.9 * unit} strokeLinejoin="round" strokeLinecap="round" />)}
+        {report.trips.map((t, i) => <path key={i} d={t.lines.map((l) => path(l, false)).join('')} fill="none" stroke={t.color} strokeWidth={2.2 * unit * thin} strokeLinejoin="round" strokeLinecap="round" />)}
         {report.holes.filter((x) => x.kind === 'falha' && x.line.length).map((x, i) => <g key={i}><path d={path(x.line, false)} fill="none" stroke="#ffffff" strokeWidth={2 * unit} strokeDasharray={`${5 * unit} ${4 * unit}`} /><circle cx={x.line[0][0]} cy={x.line[0][1]} r={5 * unit} fill="none" stroke="#e2301c" strokeWidth={2 * unit} /></g>)}
       </>}
       {picking?.map((s) => { const on = picked!.includes(s.id), one = s.line.length < 2 ? [s.line[0], [s.line[0][0] + 0.5, s.line[0][1]] as P] : s.line; return <g key={s.id} onClick={() => onPick!(s.id)} style={{ cursor: 'pointer' }}><path d={path(one, false)} fill="none" stroke="transparent" strokeWidth={14 * unit} /><path d={path(one, false)} fill="none" stroke={on ? '#e2301c' : '#f7f1e8'} strokeWidth={(on ? 4 : 1.8) * unit} strokeLinejoin="round" strokeLinecap="round" /></g>; })}
@@ -112,7 +112,7 @@ export function WorkReportView({ user, service: s, order: o, place, crops, ready
         <div className="rep-sheets">
           {on.ordem && <section aria-label="Folha da ordem" className="rep-order"><div className="rep-head"><h3>Ordem de serviço</h3><small>{no('ordem')}</small></div><div className="paper"><PartsView parts={parts} /></div></section>}
           {on.mapa && <section aria-label="Mapa pintado"><div className="rep-head"><h3>{on.trajeto ? 'Mapa pintado e trajeto' : 'Mapa pintado'}</h3><small>{no('mapa')}</small></div>
-            <div className="rep-two"><div ref={one}><Plan sketch={d.sketch} color={color} report={on.trajeto ? r : undefined} /></div><Facts rows={info} /></div>
+            <div className="rep-two"><div ref={one}><Plan sketch={d.sketch} color={color} wide={Number(s.largura)} report={on.trajeto ? r : undefined} /></div><Facts rows={info} /></div>
             {on.trajeto && (timed ? <div className="rep-path">
                 <ul className="rep-trips">{r.trips.slice(0, 14).map((t, i) => <li key={i}><i style={{ background: t.color }} />{hourText(t.a, t.b, days)}<span>{km(t.m)}</span></li>)}{r.trips.length > 14 && <li>e mais {r.trips.length - 14} trechos, no PDF</li>}{r.plainM > 0 && <li><i style={{ background: '#d9d0c3' }} />Sem hora guardada<span>{km(r.plainM)}</span></li>}</ul>
                 <Facts rows={[['Precisão média', `${Math.round(r.acc)} m`], ['Pontos', r.points.toLocaleString('pt-BR')]]} />

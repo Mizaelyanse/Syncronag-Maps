@@ -1,3 +1,4 @@
+import { PAPER_BRAND, paperName } from '../paperBrand';
 import type { Polygon, Position } from 'geojson';
 import { fitLabel } from '../label';
 import type { RowField } from '../linhas/book';
@@ -125,7 +126,7 @@ export function plantaSheet(i: PlantaInput): { svg: string; scale: number; perim
   const halves = (t: string) => { const w = t.split(' '); let k = 1; while (k < w.length - 1 && w.slice(0, k + 1).join(' ').length <= 28) k++; return [w.slice(0, k).join(' '), w.slice(k).join(' ')]; };
   side += `<rect x="${SIDE}" y="${cy0}" width="${SIDE_W}" height="28.500" fill="#fff" stroke="#111" stroke-width=".4"/><path d="M${SIDE} ${cy0 + 13}h${SIDE_W}M${SIDE} ${cy0 + 20.7}h${SIDE_W}M${half} ${cy0 + 13}v15.500" stroke="#777" stroke-width=".25"/>${S(cut(head, SIDE_W - 4, small), SIDE + 2, cy0 + 3.8, small)}${S(num, SIDE + 2, cy0 + 11, +big.toFixed(2), 'font-weight="700"')}`;
   ([['Propriedade', i.farm], ['Safra', i.season], ['Escala', `1:${n(scale)}`], ['Data', i.day]] as const).forEach(([a, b], c) => { const xx = (c % 2 ? half : SIDE) + 2, yy = cy0 + 13 + (c > 1 ? 7.7 : 0); side += S(a, xx, yy + 3, 2.4, 'fill="#555"') + (cut(b, SIDE_W / 2 - 3, 2.8) === b ? S(b, xx, yy + 6.3, 2.8, 'font-weight="700"') : halves(b).map((t, q) => S(cut(t, SIDE_W / 2 - 3, 2), xx, yy + 5.1 + q * 2.1, 2, 'font-weight="700"')).join('')); });
-  side += S('Desenho para o trabalho na fazenda, sobre satélite e GPS.', SIDE, 199.6, 2.1, 'fill="#555"') + S('Não vale como levantamento topográfico. Syncronag Maps.', SIDE, 202.3, 2.1, 'fill="#555"');
+  side += S('Desenho para o trabalho na fazenda, sobre satélite e GPS.', SIDE, 199.6, 2.1, 'fill="#555"') + S(`Não vale como levantamento topográfico.${paperName(' ')}${PAPER_BRAND ? '.' : ''}`, SIDE, 202.3, 2.1, 'fill="#555"');
   const perimeter = lengthOf(ring);
   return { scale, perimeter, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 297 210" width="297mm" height="210mm" font-family="${FONT}" fill="#1a1714"><rect width="297" height="210" fill="#fff"/><rect x="5" y="5" width="287" height="200" fill="none" stroke="#111" stroke-width=".6"/><path d="M${SIDE - 4} 9V205" stroke="#111" stroke-width=".4"/><clipPath id="quadro"><rect width="${W}" height="${H}"/></clipPath><g transform="translate(${LEFT} ${TOP})"><g clip-path="url(#quadro)">${m}</g>${grid}<g clip-path="url(#quadro)">${tags}${bar}</g><rect width="${W}" height="${H}" fill="none" stroke="#111" stroke-width=".5"/></g>${side}</svg>` };
 }

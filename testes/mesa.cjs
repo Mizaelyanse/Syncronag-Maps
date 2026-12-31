@@ -538,6 +538,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       await p.foto('relatorio');
       const down = p.waitForEvent('download').catch(() => null); await p.locator('dialog[open] button', { hasText: 'Baixar PDF' }).click(); const f = await down; if (!f) return check('relatório: PDF', false, (await text(p, 'dialog[open]')).slice(-900)); const bytes = fs.readFileSync(await f.path());
       check('relatório: PDF com a ordem, o mapa com o trajeto e a planta', bytes.length > 20000 && (bytes.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length === 3, String(bytes.length));
+      { const all = [bytes.toString('latin1')]; for (const m of all[0].matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) try { all.push(require('zlib').inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1')); } catch {} const t = all.join('\n'); check('relatório: só a fazenda no papel, sem a marca nem o endereço do sistema', /Emitido em/.test(t) && !/syncronag|github|whatsapp/i.test(t), (t.match(/.{30}(syncronag|github|whatsapp).{30}/i) ?? [''])[0]); }
       if (FOTOS) fs.writeFileSync(path.join(FOTOS, 'relatorio.pdf'), bytes);
       for (const x of ['Ordem de serviço', 'Trajeto do trator', 'Planta do talhão']) await p.locator('.rep-choice label', { hasText: x }).click();
       const again = p.waitForEvent('download').catch(() => null); await p.locator('dialog[open] button', { hasText: 'Baixar PDF' }).click(); const g = fs.readFileSync(await (await again).path());

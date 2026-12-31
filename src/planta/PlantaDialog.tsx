@@ -3,6 +3,7 @@ import { Modal } from '../Access';
 import { isApp, isMobile } from '../native';
 import { el, printSheet } from '../Seal';
 import { png, save } from '../sealPdf';
+import { PAPER_BRAND } from '../paperBrand';
 import { plantaSheet, type PlantaInput } from './sheet';
 import './planta.css';
 
@@ -14,7 +15,7 @@ export function PlantaDialog({ input, onClose }: { input: PlantaInput; onClose: 
   const print = () => run(async () => { const img = el('img', { src: url, alt: '' }); await (img as HTMLImageElement).decode(); await printSheet(el('div', { class: 'print-sheet planta-print' }, img), 'size: A4 landscape; margin: 0'); });
   const pdf = () => run(async () => {
     const [{ jsPDF }, img] = await Promise.all([import('jspdf'), png(url, isMobile ? 1754 : 2480)]); if (!img) throw new Error();
-    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }); doc.setProperties({ title: `Planta do talhão ${input.field.number}`, author: 'Syncronag' }); doc.addImage(img.data, 'PNG', 0, 0, 297, 210, undefined, 'FAST');
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }); doc.setProperties({ title: `Planta do talhão ${input.field.number}`, author: PAPER_BRAND ? 'Syncronag' : input.farm }); doc.addImage(img.data, 'PNG', 0, 0, 297, 210, undefined, 'FAST');
     save(new Uint8Array(doc.output('arraybuffer')), name);
   });
   return (

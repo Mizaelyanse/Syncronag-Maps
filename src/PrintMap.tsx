@@ -5,6 +5,7 @@ import { formatHa, hectares } from './geo';
 import type { Snapshot } from './MapView';
 import { CREDIT } from './satellite';
 import { el, printSheet } from './Seal';
+import { PAPER_BRAND, paperName } from './paperBrand';
 import type { CropTotal } from './Summary';
 import type { Crop, Field, Planting } from './types';
 
@@ -41,7 +42,7 @@ export function PrintMapDialog(p: {
         el('h1', {}, title), el('p', {}, p.season),
         el('ul', {}, ...crops.map((c) => el('li', {}, swatch(c.color), el('span', {}, c.name), el('b', {}, formatHa(c.ha))))),
         el('p', {}, el('b', {}, formatHa(total)), ` em ${p.fields.length} ${p.fields.length === 1 ? 'talhão' : 'talhões'}`),
-        el('p', { class: 'pm-foot' }, el('img', { src: './marca-clara.svg', alt: '', class: 'pm-mark' }), `Emitido em ${new Date().toLocaleDateString('pt-BR')} no Syncronag Maps. ${CREDIT}.`));
+        el('p', { class: 'pm-foot' }, ...(PAPER_BRAND ? [el('img', { src: './marca-clara.svg', alt: '', class: 'pm-mark' })] : []), `Emitido em ${new Date().toLocaleDateString('pt-BR')}${paperName(' no ')}. ${CREDIT}.`));
       side.style.width = `${k.side}mm`;
       const sheet = el('div', { class: 'print-sheet print-map' }, el('div', { class: 'pm-page' }, map, side));
       if (list) {
