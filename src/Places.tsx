@@ -68,7 +68,7 @@ export function PlaceInfo(p: CardProps) {
       <Head {...p} />
       {p.onEdit && <div className="row edit-row"><button onClick={p.onEdit}>Editar</button></div>}
       <dl>
-        {!!place.cabe && <div><dt>Cabem</dt><dd>{place.cabe.toLocaleString('pt-BR')} animais</dd></div>}
+        {!!place.cabe && <div><dt>Cabem</dt><dd>{place.cabe === 1 ? '1 animal' : `${place.cabe.toLocaleString('pt-BR')} animais`}</dd></div>}
         {place.phone && <div><dt>Telefone</dt><dd><a href={`tel:${tel(place.phone)}`}>{place.phone}</a></dd></div>}
         {place.notes && <div><dt>Observações</dt><dd>{place.notes}</dd></div>}
       </dl>

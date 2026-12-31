@@ -24,8 +24,10 @@ export function isData(d: any): d is Data {
 }
 
 /** Ponto de partida de uma empresa. Ids fixos: dois aparelhos começando juntos não duplicam nada. */
+/** Julho em diante já é a safra seguinte. */
+export const seasonNow = (d = new Date()) => { const y = d.getFullYear() - (d.getMonth() < 6 ? 1 : 0); return `Safra ${y}/${String(y + 1).slice(2)}`; };
 const blank = (user: User): Data => ({
-  version: 1, farms: [{ id: 'principal', name: user.empresaNome }], seasons: [{ id: 's1', name: 'Safra 2026/27' }],
+  version: 1, farms: [{ id: 'principal', name: user.empresaNome }], seasons: [{ id: 's1', name: seasonNow() }],
   crops: CROPS, fields: [], places: [], plantings: {}, farmId: 'principal', seasonId: 's1',
 });
 
@@ -206,7 +208,9 @@ export function useStore(user: User | null) {
     syncNow();
     const wake = () => { if (document.visibilityState === 'visible') syncNow(); };
     const every = setInterval(wake, 60000);
+    const down = () => setSync('offline');
     addEventListener('online', wake);
+    addEventListener('offline', down);
     document.addEventListener('visibilitychange', wake);
     // aviso imediato de mudanças feitas em outro aparelho
     let t = 0;
@@ -227,6 +231,7 @@ export function useStore(user: User | null) {
       clearTimeout(timer.current);
       clearInterval(every);
       removeEventListener('online', wake);
+      removeEventListener('offline', down);
       document.removeEventListener('visibilitychange', wake);
       cloud!.removeChannel(channel);
     };
@@ -245,6 +250,7 @@ export function useStore(user: User | null) {
   }
 
   return {
+    /** Aparelho novo: o mapa da empresa ainda está chegando. */ first: !!user && !!cloud && !box.current.cursor,
     data, saved, reader, unsent, forgetUnsent: () => setUnsent(null), change, view, sync, dirty, syncNow, guest, adoptGuest, skipGuest: () => setGuest(null),
     undo: () => step(past, future, false), redo: () => step(future, past, true), /** Da mais nova para a mais velha. */ steps: [...past.current].reverse(),
     canUndo: past.current.length > 0, canRedo: future.current.length > 0,

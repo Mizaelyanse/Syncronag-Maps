@@ -39,3 +39,5 @@
 .from-links { justify-content: flex-start; flex-wrap: wrap; gap: 4px 22px; margin-top: 4px; } .from-links button { padding: 6px 0; border: 0; background: none; color: var(--link); font-weight: 600; }
 .tank-form label.check { display: flex; align-items: center; gap: 10px; }
 @media (min-width: 761px) { .live-bar.with-exit { left: 112px; } }
+
+.tank-way:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }

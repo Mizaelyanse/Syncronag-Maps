@@ -1,3 +1,5 @@
+import { truth } from '../blame';
+import { Failed } from '../Failed';
 import { parseNum } from '../num';
 import { seasonOf } from '../presence';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -88,7 +90,7 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
       const { readPdf } = await import('./pdf');
       setDraft({ file: { name: f.name, bytes }, report: await readPdf(bytes) });
     } catch (e: any) {
-      setNote(e?.name === 'PasswordException' ? 'Este PDF tem senha. Peça ao laboratório uma versão sem senha.' : 'Não consegui abrir este PDF. Verifique a internet e o arquivo.');
+      setNote(e?.name === 'PasswordException' ? 'Este PDF tem senha. Peça ao laboratório uma versão sem senha.' : truth('Não consegui abrir este PDF. Verifique a internet e o arquivo.'));
     } finally { setReading(false); }
   }
 
@@ -151,7 +153,7 @@ export function SoilPage({ data, rows, reload, first, onShow, onClose }: { data:
               : <p className="solo-soft">Nenhum nesta safra. Os laudos das outras aparecem ao trocar a safra no mapa.</p>}
             {data.fields.length > 0 && <label className="solo-other">Abrir outro talhão<FieldSelect data={data} value="" label="Abrir outro talhão" onChange={(id) => show(id)} /></label>}</section>
           <section><h2>Laudos enviados</h2>
-            {offline ? <p className="warn">Não consegui carregar os laudos. Verifique a internet.</p> : sent?.length ? <ul className="solo-list">{sent.map((r) => (
+            {offline ? <Failed text="Não consegui carregar os laudos. Verifique a internet." onRetry={load} /> : sent?.length ? <ul className="solo-list">{sent.map((r) => (
               <li key={r.id}><div><b>{r.laboratorio || 'Laudo'}{r.numero && ` nº ${r.numero}`}</b><span>{br(r.data)}, enviado por {r.por_nome}</span></div><div className="acts"><button disabled={busy} onClick={() => openPdf(r)}>Ver PDF</button><More of={r.laboratorio || 'Laudo'} disabled={busy} items={[{ label: 'Excluir', danger: true, run: () => setRemoving(r) }]} /></div></li>))}</ul>
               : <p className="solo-soft">{reports ? 'Nenhum laudo nesta safra.' : 'Carregando.'}</p>}</section>
         </>}

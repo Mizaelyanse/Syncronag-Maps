@@ -1,3 +1,4 @@
+import { truth } from './blame';
 import { Brand } from './Brand';
 import { useState } from 'react';
 import { Modal } from './Access';
@@ -82,7 +83,7 @@ export function TermsScreen({ onDone, onExit }: { onDone: () => Promise<void>; o
     setBusy(true);
     setError('');
     const { error } = await cloud!.rpc('registrar_aceite', { versao: EDITION });
-    if (error) setError('Não consegui registrar. Verifique a internet e tente de novo.');
+    if (error) setError(truth('Não consegui registrar. Verifique a internet e tente de novo.'));
     else await onDone();
     setBusy(false);
   }

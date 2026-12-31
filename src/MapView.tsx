@@ -347,8 +347,8 @@ export function MapView(props: Props) {
     raw: () => map.current,
     fit: (fields, route = [], places = [], duration = 900, near = 16) => soon(() => {
       const b = boundsOf(fields, route, places), c = covered();
-      const edge = c.top ? 20 : matchMedia(COMPACT).matches ? 34 : 56;
-      if (b) map.current!.fitBounds(b, { padding: { top: edge + c.top, left: edge + c.left, bottom: edge + c.bottom, right: edge + c.right }, maxZoom: near, duration });
+      const edge = c.top ? 20 : matchMedia(COMPACT).matches ? 34 : 56, bar = document.querySelector('.tools')?.getBoundingClientRect(), /** A barra de ferramentas fica por cima do mapa. */ tools = bar?.width ? bar.right - box.current!.getBoundingClientRect().left + 14 : 0;
+      if (b) map.current!.fitBounds(b, { padding: { top: edge + c.top, left: Math.max(edge, tools) + c.left, bottom: edge + c.bottom, right: edge + c.right }, maxZoom: near, duration });
     }),
     reveal: (at) => soon(() => {
       const m = map.current!, c = covered(), size = box.current!.getBoundingClientRect();

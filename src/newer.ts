@@ -1,3 +1,4 @@
+import { anyUnsaved } from './unsaved';
 import { useEffect, useState } from 'react';
 import { isApp, VERSION } from './native';
 
@@ -18,7 +19,7 @@ export function useNewer(idle: boolean): boolean {
   useEffect(() => {
     if (!found || !idle) return;
     // uma vez por versão: se o navegador insistir na antiga, fica só o aviso
-    const t = setTimeout(() => { try { if (sessionStorage.getItem(TRIED) === found) return; sessionStorage.setItem(TRIED, found); } catch { return; } location.reload(); }, 4000);
+    const t = setTimeout(() => { if (anyUnsaved()) return; try { if (sessionStorage.getItem(TRIED) === found) return; sessionStorage.setItem(TRIED, found); } catch { return; } location.reload(); }, 4000);
     return () => clearTimeout(t);
   }, [found, idle]);
   return !!found;

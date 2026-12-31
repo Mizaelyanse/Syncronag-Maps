@@ -1,3 +1,4 @@
+import { truth } from './blame';
 import { Brand } from './Brand';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Confirm, Modal, newPassword, TicketDialog, useAction, values, type Profile, type Ticket } from './Access';
@@ -18,7 +19,7 @@ export function RecoverForm({ company, known, onBack }: { company: string; /** J
     const v = values(e);
     setBusy(true);
     setError('');
-    try { await access({ acao: 'recuperar_acesso', ...v }); setSent(true); } catch (err: any) { setError(err.message); } finally { setBusy(false); }
+    try { await access({ acao: 'recuperar_acesso', ...v }); setSent(true); } catch (err: any) { setError(truth(err.message)); } finally { setBusy(false); }
   }
   if (sent) return (
     <div className="login">

@@ -33,7 +33,7 @@ export async function sealPdf(s: SealRow): Promise<Uint8Array> {
   doc.setProperties({ title: `Auditoria com selo ${s.codigo}`, author: 'Syncronag Maps' });
   if (mark) doc.addImage(mark.data, 'PNG', M, 11, 13, 13);
   say('Auditoria com selo de verificação', M + 17, 17, 16, true);
-  say(`${s.empresa_nome}. Período de ${day(s.de)} a ${day(s.ate)}. ${s.qtd} registros.`, M + 17, 23, 10, false, 90);
+  say(`${s.empresa_nome}. Período de ${day(s.de)} a ${day(s.ate)}. ${s.qtd === 1 ? '1 registro' : `${s.qtd} registros`}.`, M + 17, 23, 10, false, 90);
   const logo = brand && await png(brand, 240);
   if (logo) { const h = Math.min(14, 46 / logo.ratio); doc.addImage(logo.data, 'PNG', W - M - h * logo.ratio, 10, h * logo.ratio, h); }
 

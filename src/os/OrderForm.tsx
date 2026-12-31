@@ -15,7 +15,7 @@ import { plantingAt } from '../planting';
 import { Flags, useFuel } from './Fuel';
 import { LevelPick } from './Level';
 import { PlacePick } from './PlacePick';
-import { check, firsts, FUEL, MEDICINE, HAND, isDraft, kindOfService, LOCAL, tidy, hours, parseNum, SERVICES, span, SPRAY, today, typed, WITH_PRODUCT, type Folder, type Level, type Machine, type Order, type Setup } from './store';
+import { badYear, check, firsts, FUEL, MEDICINE, HAND, isDraft, kindOfService, LOCAL, tidy, hours, parseNum, SERVICES, span, SPRAY, today, typed, WITH_PRODUCT, type Folder, type Level, type Machine, type Order, type Setup } from './store';
 
 type Line = { item: string; total: string };
 const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -85,6 +85,7 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit, day, 
     if (!v.tipo) return 'Escolha o serviço.';
     if (hand && GAP_JOBS.includes(v.tipo) && !ruled) return `${v.tipo} precisa das linhas de plantio. Desenhe antes as linhas deste talhão, na ferramenta Linhas.`;
     if (!v.data) return 'Escolha a data de início.';
+    if (badYear(v.data)) return badYear(v.data);
     if (stage === 'antiga' && (!v.inicio || !v.fim)) return 'Preencha a hora de início e a hora final.';
     if (stage === 'fechada' && !(v.final >= v.data && v.final <= today())) return 'Confira a data final: ela não pode ser antes do início nem no futuro.';
     if (v.data > (stage === 'aberta' ? ahead(60) : today())) return stage === 'aberta' ? 'Programe para no máximo 60 dias à frente.' : 'A data não pode ser no futuro.';

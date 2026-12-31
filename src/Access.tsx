@@ -1,3 +1,6 @@
+import { useUnsaved } from './unsaved';
+import { truth } from './blame';
+import { Failed } from './Failed';
 import { said } from './Said';
 import { formatPhone } from './doc';
 import { Brand } from './Brand';
@@ -66,10 +69,23 @@ export function LoginScreen({ notice, onDemo }: { notice: string; onDemo: () => 
 }
 
 /** O que conta como coisa digitada: texto. Escolher uma data ou um filtro não é trabalho perdido. */
-const typedIn = (t: EventTarget) => t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && /^(text|tel|email|url|number)$/.test(t.type));
+export const typedIn = (t: EventTarget) => t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && /^(text|tel|email|url|number)$/.test(t.type));
 /** Antes de jogar fora o que a pessoa preencheu. */
 export function LeaveAsk({ text = 'O que você preencheu ainda não foi guardado.', onStay, onLeave }: { text?: string; onStay: () => void; onLeave: () => void }) {
   return <Modal title="Sair sem salvar?" onClose={onStay}><p>{text}</p><div className="row"><button type="button" className="primary" onClick={onStay}>Continuar preenchendo</button><button type="button" onClick={onLeave}>Sair sem salvar</button></div></Modal>;
+}
+/** Formulário solto na tela, fora de janela: diz se há coisa digitada e pergunta antes de sair. */
+export function useDraft() {
+  const typed = useRef(false), sent = useRef(false), box = useRef<HTMLDivElement>(null), [next, setNext] = useState<(() => void) | null>(null);
+  const mine = (t: EventTarget) => !(t as Element).closest('dialog') && !!(t as Element).closest('form');
+  const losing = () => typed.current && (!sent.current || !!box.current?.querySelector('.warn[role=alert]'));
+  const clear = () => { typed.current = false; };
+  useUnsaved(losing);
+  return {
+    clear, ask: (go: () => void) => (losing() ? setNext(() => go) : (clear(), go())),
+    wrap: (children: ReactNode) => <div className="draft" ref={box} onInput={(e) => { if (mine(e.target) && typedIn(e.target)) { typed.current = true; sent.current = false; } }} onSubmitCapture={(e) => { if (mine(e.target)) sent.current = true; }}>{children}</div>,
+    asking: next && <LeaveAsk onStay={() => setNext(null)} onLeave={() => { clear(); setNext(null); next(); }} />,
+  };
 }
 export function Modal({ title, onClose, children, wide = false, loose = false }: { title: string; onClose?: () => void; children: ReactNode; /** Janela larga no computador: fecha também clicando fora. */ wide?: boolean; /** Só escolhas de tela: fecha sem perguntar. */ loose?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null), typed = useRef(false), sent = useRef(false), [asking, setAsking] = useState(false), shut = useRef(!!onClose);
@@ -82,6 +98,7 @@ export function Modal({ title, onClose, children, wide = false, loose = false }:
   }, []);
   // mandou e deu erro: continua sem salvar
   const losing = () => !loose && typed.current && (!sent.current || !!ref.current?.querySelector('.warn[role=alert]'));
+  useUnsaved(losing);
   const leave = () => { if (!onClose) return; if (losing()) setAsking(true); else onClose(); };
   return <dialog ref={ref} className={wide ? 'wide' : undefined} onInput={(e) => { if ((e.target as Element).closest('dialog') === ref.current && typedIn(e.target) && (e.target as Element).closest('form')) { typed.current = true; sent.current = false; } }} onSubmitCapture={(e) => { if ((e.target as Element).closest('dialog') === ref.current) sent.current = true; }}
     onCancel={(e) => { if (e.target !== ref.current) return; if (!onClose) e.preventDefault(); else if (losing()) { e.preventDefault(); setAsking(true); } }} onClose={(e) => { if (e.target === ref.current) onClose?.(); }} onPointerDown={(e) => { if (!wide || !onClose || e.target !== e.currentTarget) return; const b = e.currentTarget.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) leave(); }}>
@@ -187,7 +204,7 @@ export function useAction(reload: () => Promise<void>) {
   async function act(fn: () => Promise<void>, done?: string) {
     setBusy(true);
     setError('');
-    try { await fn(); if (done) said(done); await reload(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    try { await fn(); if (done) said(done); await reload(); } catch (e: any) { setError(truth(e.message)); } finally { setBusy(false); }
   }
   return { busy, error, act };
 }
@@ -353,7 +370,7 @@ export function PersonSheet({ me, id, onClose }: { me: User; id: string; onClose
   const [profiles, setProfiles] = useState<Profile[] | null>(null), [failed, setFailed] = useState(false);
   const reload = useCallback(async () => { const { data, error } = await cloud!.from('perfis').select(PROFILE_COLUMNS).order('nome'); setFailed(!!error); if (data) setProfiles(data as unknown as Profile[]); }, []);
   useEffect(() => { reload(); }, []);
-  if (failed && !profiles) return <Modal title="Acesso e celular" onClose={onClose}><p className="warn">Não consegui carregar. Verifique a internet.</p><div className="row"><button onClick={onClose}>Fechar</button></div></Modal>;
+  if (failed && !profiles) return <Modal title="Acesso e celular" onClose={onClose}><Failed onRetry={reload} /><div className="row"><button onClick={onClose}>Fechar</button></div></Modal>;
   return profiles && <Users only={id} onClose={onClose} me={me} company={{ codigo: me.empresa, nome: code(me.empresaNome) === me.empresa ? me.empresaNome : me.empresa }} profiles={profiles} reload={reload} />;
 }
 
@@ -368,7 +385,7 @@ export function TeamDialog({ me, onClose }: { me: User; onClose: () => void }) {
   useEffect(() => { reload(); }, []);
   return (
     <Modal title="Usuários da empresa" onClose={onClose}>
-      {failed ? <p className="warn">Não consegui carregar os usuários. Verifique a internet.</p> : profiles && <Users me={me} company={{ codigo: me.empresa, nome: code(me.empresaNome) === me.empresa ? me.empresaNome : me.empresa }} profiles={profiles} reload={reload} />}
+      {!profiles ? failed ? <Failed text="Não consegui carregar os usuários. Verifique a internet." onRetry={reload} /> : <p role="status">Carregando.</p> : <Users me={me} company={{ codigo: me.empresa, nome: code(me.empresaNome) === me.empresa ? me.empresaNome : me.empresa }} profiles={profiles} reload={reload} />}
       <div className="row"><button onClick={onClose}>Fechar</button></div>
     </Modal>
   );

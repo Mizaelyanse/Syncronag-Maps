@@ -23,7 +23,6 @@ export function useSector(user: User | null, denied: boolean) {
 }
 export const SectorIcon = ({ of }: { of: Sector }) => <Icon name={of === 'lavoura' ? 'route' : 'cow'} />;
 /** O botão redondo da direita. Quem trabalha em um setor só não vê. */
-export const SectorButton = ({ to, onClick }: { to: Sector; onClick: () => void }) => <button className={`sector-go to-${to}`} aria-label={`Ir para a ${SECTOR[to]}`} title={`Ir para a ${SECTOR[to]}`} onClick={onClick}><SectorIcon of={to} /></button>;
 export function SectorAsk({ to, running, onGo, onClose }: { to: Sector; /** "O serviço do talhão 7". */ running?: string; onGo: () => void; onClose: () => void }) {
   const from: Sector = to === 'lavoura' ? 'pecuaria' : 'lavoura';
   return <Modal title={`Você está saindo da ${SECTOR[from]} e vai entrar na ${SECTOR[to]}.`} onClose={onClose}>

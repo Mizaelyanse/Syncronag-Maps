@@ -1,3 +1,4 @@
+import { Failed } from '../Failed';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Modal, useAction } from '../Access';
 import { cloud } from '../cloud';
@@ -13,8 +14,8 @@ type Props = { order: Order; /** Como se chama o talhão. */ field: string; /** 
 
 /** Segunda etapa da ordem: a chefia confere o que foi feito e põe só a data e o horímetro finais. */
 export function CloseOrder({ user, ...p }: Props & { user: User }) {
-  const { setup, failed } = useSetup(user);
-  return <Modal title={`Finalizar a OS ${p.order.numero}`} onClose={p.onClose}>{setup ? <Body {...p} setup={setup} /> : failed ? <><p className="warn">Não consegui carregar. Verifique a internet.</p><div className="row"><button onClick={p.onClose}>Voltar</button></div></> : <p>Carregando.</p>}</Modal>;
+  const { setup, failed, load } = useSetup(user);
+  return <Modal title={`Finalizar a OS ${p.order.numero}`} onClose={p.onClose}>{setup ? <Body {...p} setup={setup} /> : failed ? <><Failed onRetry={load} /><div className="row"><button onClick={p.onClose}>Voltar</button></div></> : <p>Carregando.</p>}</Modal>;
 }
 
 function Body({ order: o, field, work, fits, setup, onDone, onClose }: Props & { setup: Setup }) {

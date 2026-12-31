@@ -67,7 +67,7 @@ export function Notices({ user, quiet, open, setOpen }: { user: User; quiet: boo
   };
   const shown = popup ? fresh : list;
   return <>
-    <button className="bell" aria-label={fresh.length ? `Notificações, ${fresh.length} novas` : 'Notificações'} onClick={() => setOpen(true)}><Icon name="bell" />{fresh.length > 0 && <i>{fresh.length}</i>}</button>
+    <button className="bell" aria-label={fresh.length ? `Notificações, ${fresh.length} ${fresh.length === 1 ? 'nova' : 'novas'}` : 'Notificações'} onClick={() => setOpen(true)}><Icon name="bell" />{fresh.length > 0 && <i>{fresh.length}</i>}</button>
     {cards.length > 0 && <BellCard list={cards} onHide={hide} onRead={() => { hide(); setOpen(true); }} />}
     {activating && <Activate user={user} onClose={() => { setActivating(false); loadDuty(); }} />}
     {(open || popup) && (

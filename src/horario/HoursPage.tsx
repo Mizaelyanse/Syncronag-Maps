@@ -1,3 +1,4 @@
+import { tabStrip } from '../tabStrip';
 import { useState } from 'react';
 import { Modal, Reason, useAction } from '../Access';
 import { cloud } from '../cloud';
@@ -39,7 +40,7 @@ export function HoursPage({ kit, farms, fields, services, orders, troubles, peop
     <dl><div><dt>O operador informou</dt><dd>{hour(s.informado_fim)}</dd></div><div><dt>Último movimento do GPS</dt><dd>{hour(s.sistema_fim)}{open && <> <em>não bate</em></>}</dd></div>{meter !== null && <div><dt>Horímetro marcou</dt><dd>{meter} min no serviço</dd></div>}{s.confirmado_fim && <div><dt>Hora confirmada</dt><dd>{hour(s.confirmado_fim)}</dd></div>}</dl>
     {open ? <div className="row"><button className="primary" disabled={busy} onClick={() => act(async () => { hoursFail((await cloud!.rpc('hora_conferir', { p_servico: s.servico, p_pessoa: s.pessoa, p_dia: s.dia, p_confirma: true })).error); onNote('Hora confirmada.'); })}>Confirmar {hour(s.informado_fim)}</button><button disabled={busy} onClick={() => setContest(s)}>Contestar</button></div> : <small>{s.situacao === 'certa' ? 'Bateu com o GPS' : s.situacao === 'aberta' ? 'Em andamento, ou ainda não informada' : `${s.situacao === 'confirmada' ? 'Confirmada' : 'Contestada'} por ${s.conferido_por}${s.nota ? `: ${s.nota}` : ''}`}</small>}</li>; };
   return <Page icon="eye" title="Horário e conferência" back="Mapa" onBack={onBack}>
-    <div className="tabs" role="tablist">{(Object.keys(TABS) as (keyof typeof TABS)[]).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}{t === 'conferir' && waiting.length > 0 && ` (${waiting.length})`}{t === 'mudancas' && asking.length > 0 && ` (${asking.length})`}</button>)}</div>
+    <div className="tabs" role="tablist" ref={tabStrip}>{(Object.keys(TABS) as (keyof typeof TABS)[]).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}{t === 'conferir' && waiting.length > 0 && ` (${waiting.length})`}{t === 'mudancas' && asking.length > 0 && ` (${asking.length})`}</button>)}</div>
     {error && <p className="warn" role="alert">{error}</p>}
     {tab === 'conferir' && <>{!kit.hours.length && <p className="empty">Nenhuma propriedade tem horário. Preencha na aba Horário: sem ele, nada disto funciona.</p>}
       {idle.length > 0 && <section><h3>Em observação</h3><ul className="hr-list">{idle.map(({ p, list }) => { const s = list.find((x) => x.dia <= day)!; return <li key={p.id} className="open"><b>{p.nome} ainda não iniciou</b><span>{titleOf(s)}, {whereOf(s)}. Não respondeu ao aviso.</span></li>; })}</ul></section>}

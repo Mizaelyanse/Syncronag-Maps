@@ -1,3 +1,4 @@
+import { Failed } from './Failed';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal } from './Access';
 import { when } from './auditLog';
@@ -22,7 +23,7 @@ export function ErrorsDialog({ names, onClose }: { names: Record<string, string>
   return (
     <Modal title="Erros do sistema" onClose={onClose}>
       <p>Falhas nos aparelhos dos clientes, sem dados da fazenda. Ao pedir uma correção, copie o texto técnico.</p>
-      {failed && <p className="warn" role="alert">Não consegui carregar. Verifique a internet.</p>}
+      {failed && <Failed onRetry={load} />}
       {list && (list.length ? (
         <ul className="log errors">
           {list.map((e) => (

@@ -57,6 +57,9 @@ import { readWidth, sameWidth, thinOf, widthOf, withRoute, withWidth } from '../
 import { alive, continueWith, mainFarm, oldOne, plantedIn, sameNumber, setArchived } from '../src/archive';
 import { SITUATION, situationOf, unanswered } from '../src/servico/situation';
 import { delays } from '../src/os/reportPdf';
+import { noteDown, noteReply, truth } from '../src/blame';
+import { trimmed, under } from '../src/overlap';
+import { freeColor } from '../src/cropColor';
 import { weekList } from '../src/tv/Week';
 import { everyDay, falls } from '../src/lista/store';
 import { meetingOf } from '../src/lista/Meeting';
@@ -888,4 +891,26 @@ test('ocorrência: de um dia para o outro diz desde quando', () => {
   assert.equal(since(o(t(30, 23)), t(31, 0, 30).getTime()), 'desde ontem, 23h'); assert.equal(since(o(t(30, 22, 50)), t(31, 9).getTime()), 'desde ontem, 22h50'); assert.equal(since(o(t(28, 16, 5)), t(31, 9).getTime()), 'desde 28/12, 16h05');
   assert.equal(since(o(t(31, 8)), t(31, 9, 20).getTime()), 'há 1h20'); assert.equal(since(o(t(31, 0, 10)), t(31, 0, 10).getTime()), 'há 1 min'); assert.equal(since(o(t(31, 23)), new Date(2027, 0, 1, 0, 5).getTime()), 'desde ontem, 23h');
   assert.equal(stoppedFor(o(t(30, 22, 50), t(31, 0, 30))), 'parou só à noite'); assert.equal(stoppedFor(o(t(30, 16), t(31, 8))), 'parou por 4h00'); assert.equal(stoppedFor(o(t(30, 22), t(30, 22, 40))), 'parou por 40 min');
+});
+
+test('falha: diz a verdade sobre a internet e o servidor', () => {
+  const t = 'Não consegui carregar. Verifique a internet.', now = Date.now();
+  assert.equal(truth(t, now, true), t);
+  noteReply('https://x.supabase.co/rest/v1/estoque_itens?select=id', { status: 500, ok: false });
+  assert.match(truth(t, now, true), /defeito é no servidor/); assert.doesNotMatch(truth(t, now, true), /Verifique/);
+  assert.equal(truth(t, now, false), t); assert.equal(truth(t, now + 60000, true), t);
+  assert.equal(truth('Informe a quantidade.', now, true), 'Informe a quantidade.');
+  noteDown(); assert.equal(truth(t, now, true), t);
+});
+test('talhão em cima de outro: acha a parte repetida e tira', () => {
+  const box = (x: number, y: number, w: number, h: number): any => ({ type: 'Polygon', coordinates: [[[x, y], [x + w, y], [x + w, y - h], [x, y - h], [x, y]]] }), f = (g: any): any => ({ id: 'a', number: '1', geometry: g }), a = f(box(-50, -10, 0.003, 0.003));
+  assert.equal(under(box(-49.99, -10, 0.003, 0.003), [a]).length, 0);
+  assert.equal(under(box(-49.99701, -10, 0.003, 0.003), [a]).length, 0); // encostado na cerca
+  const over = box(-49.9985, -10, 0.003, 0.003), u = under(over, [a]); assert.equal(u.length, 1); assert.ok(u[0].m2 > 40000);
+  const cut = trimmed(over, [a])!; assert.ok(cut); assert.equal(under(cut, [a]).length, 0);
+  assert.equal(trimmed(box(-49.999, -10.001, 0.001, 0.001), [a]), null); // inteiro dentro do outro
+  assert.equal(trimmed(box(-50.002, -10.001, 0.007, 0.001), [a]), null); // cortaria em dois
+});
+test('cultura nova ganha cor que ainda não está no mapa', () => {
+  const crops: any[] = []; for (let i = 0; i < 6; i++) { const color = freeColor(crops); assert.ok(!crops.some((c) => c.color === color)); crops.push({ color }); }
 });

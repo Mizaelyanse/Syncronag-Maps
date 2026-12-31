@@ -1,3 +1,5 @@
+import { truth } from './blame';
+import { Failed } from './Failed';
 import { useCallback, useEffect, useState } from 'react';
 import { cloud } from './cloud';
 import { isApp } from './native';
@@ -45,6 +47,7 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
     return data as Entry[];
   }, [company.codigo, from, to, who, flagged]);
 
+  const [lost, setLost] = useState(false), [again, setAgain] = useState(0);
   const loadSeals = useCallback(async () => {
     const [s, p] = await Promise.all([
       cloud!.from('auditoria_selos').select('*').eq('empresa', company.codigo).order('gerado_em', { ascending: false }).limit(50),
@@ -57,15 +60,15 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
 
   useEffect(() => {
     let on = true;
-    setError('');
+    setError(''); setLost(false);
     query(0, PAGE).then((r) => {
       if (!on) return;
       setRows(r);
       setMore(r.length === PAGE);
       setNames((n) => [...new Set([...n, ...r.map((x) => x.por_nome)])].sort());
-    }, () => on && setError('Não consegui carregar a auditoria. Verifique a internet.'));
+    }, () => on && setLost(true));
     return () => { on = false; };
-  }, [query]);
+  }, [query, again]);
 
   async function all() {
     const out: Entry[] = [];
@@ -78,7 +81,7 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     setError('');
-    try { await fn(); } catch (e: any) { setError(e instanceof Error && e.name === 'Error' && e.message ? e.message : 'Não consegui concluir. Verifique a internet.'); } finally { setBusy(false); }
+    try { await fn(); } catch (e: any) { setError(e instanceof Error && e.name === 'Error' && e.message ? e.message : truth('Não consegui concluir. Verifique a internet.')); } finally { setBusy(false); }
   }
   const csv = () => run(async () => {
     // o apóstrofo impede que o Excel execute um texto que comece como fórmula
@@ -90,7 +93,7 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
   });
   const print = () => run(async () => {
     const [list, brand] = await Promise.all([all(), fetchLogo(company.codigo).catch(() => null)]);
-    await printAudit({ brand, title: 'Auditoria', intro: `${company.nome}. Período de ${br(from)} a ${br(to)}${who ? `, usuário ${who}` : ''}${flagged ? ', só os sinalizados' : ''}. ${list.length} registros. Emitido em ${when(new Date().toISOString())}. Documento sem selo de verificação.`, rows: list });
+    await printAudit({ brand, title: 'Auditoria', intro: `${company.nome}. Período de ${br(from)} a ${br(to)}${who ? `, usuário ${who}` : ''}${flagged ? ', só os sinalizados' : ''}. ${list.length === 1 ? '1 registro' : `${list.length} registros`}. Emitido em ${when(new Date().toISOString())}. Documento sem selo de verificação.`, rows: list });
   });
   const seal = () => run(async () => {
     const { codigo } = await access({ acao: 'emitir_selo', empresa: company.codigo, de: from, ate: to, enviar: true });
@@ -116,10 +119,10 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
           <button disabled={busy || !rows?.length} onClick={print}>Imprimir sem selo</button>
         </>}
       </div>
-      {error && <p className="warn" role="alert">{error}</p>}
+      {error && <p className="warn" role="alert">{error}</p>}{!error && lost && <Failed text="Não consegui carregar a auditoria. Verifique a internet." onRetry={() => setAgain((n) => n + 1)} />}
       {seals.length > 0 && (
         <ul className="seals">
-          {seals.map((s) => <li key={s.codigo}><div><b>{s.codigo}</b><span>{new Date(s.de).toLocaleDateString('pt-BR')} a {new Date(s.ate).toLocaleDateString('pt-BR')}, {s.qtd} registros. Emitido em {when(s.gerado_em)}</span></div><div className="acts"><button disabled={busy} onClick={() => run(async () => setViewing({ bytes: await sealPdf(s), name: 'Auditoria com selo' }))}>Ver</button>{!isApp && <button disabled={busy} onClick={() => run(async () => save(await sealPdf(s), sealFile(s)))}>Baixar PDF</button>}{support && <button disabled={busy} onClick={() => setSending(s)}>Enviar</button>}</div></li>)}
+          {seals.map((s) => <li key={s.codigo}><div><b>{s.codigo}</b><span>{new Date(s.de).toLocaleDateString('pt-BR')} a {new Date(s.ate).toLocaleDateString('pt-BR')}, {s.qtd === 1 ? '1 registro' : `${s.qtd} registros`}. Emitido em {when(s.gerado_em)}</span></div><div className="acts"><button disabled={busy} onClick={() => run(async () => setViewing({ bytes: await sealPdf(s), name: 'Auditoria com selo' }))}>Ver</button>{!isApp && <button disabled={busy} onClick={() => run(async () => save(await sealPdf(s), sealFile(s)))}>Baixar PDF</button>}{support && <button disabled={busy} onClick={() => setSending(s)}>Enviar</button>}</div></li>)}
         </ul>
       )}
       {rows && (rows.length ? (

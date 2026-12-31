@@ -1,3 +1,4 @@
+import { Failed } from './Failed';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal } from './Access';
 import { when } from './auditLog';
@@ -43,7 +44,7 @@ export function DevicesDialog({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
       )}
-      {failed && <p className="warn" role="alert">Não consegui concluir. Verifique a internet.</p>}
+      {failed && <Failed text="Não consegui concluir. Verifique a internet." onRetry={load} />}
       <div className="row">
         {others.length > 1 && <button className="danger" disabled={busy} onClick={() => run(() => cloud!.auth.signOut({ scope: 'others' }))}>Encerrar todos os outros</button>}
         <button onClick={onClose}>Fechar</button>

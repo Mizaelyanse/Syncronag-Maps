@@ -1,3 +1,4 @@
+import { truth } from './blame';
 import { useState } from 'react';
 import { Modal, values } from './Access';
 import { formatHa, hectares } from './geo';
@@ -52,7 +53,7 @@ export function PrintMapDialog(p: {
       await printSheet(sheet, `size: ${size} landscape; margin: 8mm`);
       p.onClose();
     } catch {
-      setError('Não consegui montar o mapa. Verifique a internet e tente de novo.');
+      setError(truth('Não consegui montar o mapa. Verifique a internet e tente de novo.'));
       setBusy(false);
     }
   }
