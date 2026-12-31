@@ -633,7 +633,7 @@ dialog > header:has(> .modal-x) { gap: 12px; } dialog > header:has(> .modal-x) h
 /* resumo: o nome da cultura inteiro */
 .bars:not(.keys) { display: grid; grid-template-columns: fit-content(46%) minmax(24px, 1fr) max-content max-content; } .bars:not(.keys) li { grid-column: 1 / -1; grid-template-columns: subgrid; } .bars:not(.keys) li > span { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.2; }
 .legend button > span:first-child { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; } .legend button > span:last-child { flex: none; white-space: nowrap; padding-left: 8px; }
-.import-list li { flex-wrap: wrap; } .import-list b { flex: 1 1 120px; } .import-list select { flex: 1 1 260px; width: auto; }
+.import-list li { flex-wrap: wrap; } .import-list b { flex: 1 1 120px; } .import-list select { flex: 1 0 240px; width: auto; max-width: 100%; }
 /* ficha do talhão no celular: cada botão no seu lugar */
 @media (max-width: 760px) { .field-head .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .field-head .row > button { justify-content: center; width: auto; min-width: max-content; padding-inline: 12px; white-space: nowrap; } .field-head .row > :is(button:only-of-type, a) { grid-column: 1 / -1; } .field-head .row > a { justify-self: start; } }
 @media (max-width: 330px) { .field-head .row > button { min-width: 0; white-space: normal; } }

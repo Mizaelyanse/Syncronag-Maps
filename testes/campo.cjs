@@ -232,7 +232,8 @@ function android({ ref, session, user }) {
     await p.evaluate(() => { window.__asleep = false; window.__screen(true); });
     // o vaivém do teste pula de linha, e cada pulo espera 10 segundos: só acordado, daria no máximo 230 m
     await walk(8500);
-    await sleep(1500);
+    // parado a partir daqui: esperar mais não cria pintura nova, só dá tempo de a máquina ocupada enviar a que já existe
+    for (let k = 0; k < 60 && !(db.total > before + 260 && !(job.folha in db.sheets)); k++) await sleep(250);
     check('acordou: pinta tudo o que o Android guardou', db.total > before + 260, `${before} para ${db.total} m`);
     check('a folha do Android sai quando a página já cobriu', !(job.folha in db.sheets), Object.keys(db.sheets).join());
     check('a chave do aparelho foi registrada', db.key.length === 1 && db.key[0] === job.chave);
@@ -327,6 +328,7 @@ function android({ ref, session, user }) {
     await p.locator('dialog[open] button.primary', { hasText: 'Sim, parei' }).click();
     await p.locator('.oc-bar').waitFor();
     check('ocorrência aberta fica à vista, e a pintura para', /Pneu furado/.test(await p.locator('.oc-bar').innerText()) && (await p.evaluate(() => window.__gps(0, 0))) === 0);
+    check('nada tapa a faixa da ocorrência, nem o recado', await p.evaluate(() => { const e = document.querySelector('.oc-bar'), r = e.getBoundingClientRect(), h = document.elementFromPoint(r.right - 30, r.top + r.height / 2); return !!h && e.contains(h); }));
     await shot('oc-aberta');
     await net('ok');
     await sleep(2500);

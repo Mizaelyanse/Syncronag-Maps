@@ -92,3 +92,6 @@
 .oc-bar { position: absolute; z-index: 6; left: 14px; right: 72px; top: calc(72px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 11px; padding: 9px 14px; border: 0; border-radius: 14px; background: #cc2f1d; color: #fff; text-align: left; box-shadow: var(--float); } .oc-bar span { flex: 1; } .oc-bar b { display: block; } .oc-bar em { font-style: normal; font-weight: 700; text-decoration: underline; } @media (min-width: 761px) { .oc-bar { left: 456px; right: auto; min-width: 300px; } }
 
 @media (max-width: 360px) { .task-os > div { grid-template-columns: 32% minmax(0, 1fr); } .task-os dd :is(.when, i) { white-space: normal; } }
+
+/* a faixa da ocorrência fica sempre livre: o pedido de permissão espera, e o recado nasce embaixo dela */
+.phone-ui:has(.oc-bar) .ask-alerts { display: none; } .phone-ui:has(.oc-bar) .toast.high { top: calc(142px + env(safe-area-inset-top)); }
