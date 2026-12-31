@@ -708,12 +708,14 @@ async function main() {
   } else check('transferir: montou a ordem com talhão', false, [monta, lugar]);
   // o histórico do operador: só as dele, só finalizadas, com relatório e sem custo
   const minhas = async (t) => { const x = await call(t, 'minhas_ordens', {}); return Array.isArray(x.j) ? x.j : [x]; }, emite = (t, ids) => call(t, 'relatorio_emitir', { p_ids: ids, p_filtros: 'zz', p_custos: true }), outro = await newcomer(ed, A, 'zzoutro'), ot = await signIn(A, 'zzoutro', S);
-  check('meu histórico: aberta ainda não aparece', !(await minhas(zt)).includes(semana[0]));
-  await call(zt, 'servico_enviar', { p_id: (await dono()).id, p_pintura: '', p_feito: 100, p_estado: 'parado' }); const fechou = await call(ed, 'ordem_fechar', { p_id: semana[0], p: { data_final: dia, horas: 2 } });
-  check('meu histórico: finalizada aparece para quem fez, e para mais ninguém', fechou.s < 300 && (await minhas(zt)).includes(semana[0]) && !(await minhas(ot)).includes(semana[0]) && !(await minhas(vis)).includes(semana[0]) && !(await minhas(edB)).includes(semana[0]), [fechou, await minhas(zt), await minhas(ot)]);
-  const dele = await emite(zt, [semana[0]]), total = (await sql(`select total from public.relatorios where codigo = '${dele.j?.codigo ?? ''}'`))[0]?.total;
-  check('meu histórico: ele emite o relatório da dele, e o custo não entra', dele.s < 300 && !!dele.j?.codigo && total === null && !(await req(`/rest/v1/ordens_custos?select=ordem&ordem=eq.${semana[0]}`, { t: zt })).j.length, [dele, total]);
-  check('meu histórico: ninguém emite a de outro, nem misturada com a sua', (await emite(ot, [semana[0]])).s >= 400 && (await emite(zt, [semana[0], semana[1]])).s >= 400 && (await emite(vis, [semana[0]])).s >= 400 && (await emite(edB, [semana[0]])).s >= 400);
+  // uma ordem só para isto: finalizada, ela não se apaga sem a chefia
+  const hist = crypto.randomUUID(); await guarda(ed, hist); await call(ed, 'ordens_enviar', { p_ids: [hist] }); await transfere(ed, zeca, hist);
+  check('meu histórico: aberta ainda não aparece', !(await minhas(zt)).includes(hist));
+  await call(zt, 'servico_enviar', { p_id: (await dono(hist)).id, p_pintura: '', p_feito: 100, p_estado: 'parado' }); const fechou = await call(ed, 'ordem_fechar', { p_id: hist, p: { data_final: dia, horas: 2 } });
+  check('meu histórico: finalizada aparece para quem fez, e para mais ninguém', fechou.s < 300 && (await minhas(zt)).includes(hist) && !(await minhas(ot)).includes(hist) && !(await minhas(vis)).includes(hist) && !(await minhas(edB)).includes(hist), [fechou, await minhas(zt), await minhas(ot)]);
+  const dele = await emite(zt, [hist]), total = (await sql(`select total from public.relatorios where codigo = '${dele.j?.codigo ?? ''}'`))[0]?.total;
+  check('meu histórico: ele emite o relatório da dele, e o custo não entra', dele.s < 300 && !!dele.j?.codigo && total === null && !(await req(`/rest/v1/ordens_custos?select=ordem&ordem=eq.${hist}`, { t: zt })).j.length, [dele, total]);
+  check('meu histórico: ninguém emite a de outro, nem misturada com a sua', (await emite(ot, [hist])).s >= 400 && (await emite(zt, [hist, semana[1]])).s >= 400 && (await emite(vis, [hist])).s >= 400 && (await emite(edB, [hist])).s >= 400);
   await call(ed, 'ordem_excluir', { p_id: pint });
   }
   for (const id of semana) await call(ed, 'ordem_excluir', { p_id: id });
