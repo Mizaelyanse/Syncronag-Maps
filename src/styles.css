@@ -599,3 +599,4 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; backgrou
 dialog:has(.map-lists) { width: min(860px, calc(100vw - 80px)); max-width: none; }
 .map-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 28px; align-items: start; } .map-lists section { padding: 0; border: 0; } .log li .primary { margin-top: 6px; }
 .power-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 14px; } .power-pick button { display: grid; justify-items: center; gap: 4px; padding: 14px 8px; } .power-pick svg { width: 100%; max-width: 120px; } .power-pick span { color: var(--soft); font-size: 13.500px; }
+.road-look { margin: 12px 0 6px; } .road-form .switch button { display: grid; justify-items: center; gap: 4px; padding: 9px 6px; }

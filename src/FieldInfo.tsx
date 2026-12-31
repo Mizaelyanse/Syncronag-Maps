@@ -6,12 +6,12 @@ import { NO_CROP_COLOR } from './types';
 import { formatHa, hectares, labelPoint } from './geo';
 import { Icon } from './Icon';
 
-type Props = { field: Field; planting: Effective; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose?: () => void; onNavigate?: () => void; /** Só para o Escritório, no celular. */ edit?: { form: () => void; shape: () => void; split: () => void }; /** Partes que vêm de plugins. */ extra?: ReactNode };
+type Props = { field: Field; planting: Effective; crop?: Crop; season: string; history: { season: string; crop: Crop; yield?: string }[]; onClose?: () => void; onNavigate?: () => void; /** A planta do talhão, em uma folha. */ onPrint?: () => void; /** Só para o Escritório, no celular. */ edit?: { form: () => void; shape: () => void; split: () => void }; /** Partes que vêm de plugins. */ extra?: ReactNode };
 
 const date = (v?: string) => v?.split('-').reverse().join('/');
 
 /** Ficha do talhão para consulta: de quem não edita, e do Escritório no celular, onde um toque sem querer não pode mudar nada. */
-export function FieldInfo({ field, planting: p, crop, season, history, onClose, onNavigate, edit, extra }: Props) {
+export function FieldInfo({ field, planting: p, crop, season, history, onClose, onNavigate, onPrint, edit, extra }: Props) {
   const ha = hectares(field.geometry);
   const perHa = leading(p.yield);
   const unit = crop?.unit ?? 'sc/ha';
@@ -29,6 +29,7 @@ export function FieldInfo({ field, planting: p, crop, season, history, onClose, 
         <p>{field.name ? `${field.name} · ` : ''}{formatHa(ha)} · {season}</p>
         <div className="row">
           {onNavigate && <button className="primary" onClick={onNavigate}>Navegar pelo trajeto</button>}
+          {onPrint && <button onClick={onPrint}><Icon name="print" />Imprimir</button>}
           <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Abrir no Google Maps</a>
         </div>
       </div>

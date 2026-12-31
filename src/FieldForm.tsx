@@ -21,10 +21,10 @@ type Props = {
   onClose: () => void;
   onDelete: () => void;
   /** Partes que vêm de plugins. */
-  extra?: ReactNode;
+  extra?: ReactNode; /** A planta do talhão, em uma folha. */ onPrint?: () => void;
 };
 
-export function FieldForm({ field, planting, crops, season, history, duplicate, older, onNavigate, onField, onPlanting, onClose, onDelete, extra }: Props) {
+export function FieldForm({ field, planting, crops, season, history, duplicate, older, onNavigate, onPrint, onField, onPlanting, onClose, onDelete, extra }: Props) {
   const crop = crops.find((c) => c.id === planting.cropId);
   const ha = hectares(field.geometry);
   const perHa = leading(planting.yield);
@@ -38,7 +38,7 @@ export function FieldForm({ field, planting, crops, season, history, duplicate, 
         <h2>Talhão {field.number}</h2>
         <p>{formatHa(ha)} · {crop?.name ?? 'Sem cultura'}</p>
         <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Abrir no Google Maps</a>
-        {onNavigate && <button onClick={onNavigate}>Navegar pelo trajeto</button>}
+        {(onNavigate || onPrint) && <div className="row">{onNavigate && <button onClick={onNavigate}>Navegar pelo trajeto</button>}{onPrint && <button onClick={onPrint}><Icon name="print" />Imprimir</button>}</div>}
       </div>
       {extra}
       <fieldset>

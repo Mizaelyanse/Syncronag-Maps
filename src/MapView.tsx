@@ -62,6 +62,8 @@ const rowWidth = (lat: number): any => ['interpolate', ['exponential', 2], ['zoo
 const REACH = matchMedia('(pointer: coarse)').matches ? 26 : 14;
 /** Tocar na linha do trajeto: mais justo, para não roubar o toque do talhão. */
 const LINE_REACH = REACH > 20 ? 12 : 7;
+/** Estrada desenhada por inteiro. */
+const FULL: any = ['!=', ['get', 'only'], true];
 const role = (r: string): any => ['==', ['get', 'role'], r];
 
 /** Áreas especiais: transparentes e por baixo dos talhões, para não disputar com as culturas. Por cima, só a mata e a que fica dentro de um talhão. */
@@ -142,12 +144,15 @@ const BASE: maplibregl.StyleSpecification = {
     ...areaLayers(true),
     { id: 'selected', type: 'line', source: 'fields', filter: ['==', ['get', 'id'], ''], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 5 } },
     // a estrada na largura de verdade: onde passa por um talhão, é o carreador
-    { id: 'road-edge', type: 'line', source: 'route', minzoom: 12, layout: round, paint: { 'line-color': '#a98b62', 'line-width': roadWidth(-20, 0.5) } },
-    { id: 'road', type: 'line', source: 'route', minzoom: 12, layout: round, paint: { 'line-color': '#dcc6a2', 'line-width': roadWidth(-20) } },
-    { id: 'route-edge', type: 'line', source: 'route', maxzoom: 12, layout: round, paint: { 'line-color': '#8a7047', 'line-width': wide(2.6, 5) } },
-    { id: 'route', type: 'line', source: 'route', maxzoom: 12, layout: round, paint: { 'line-color': '#dcc6a2', 'line-width': wide(1.5, 3) } },
+    { id: 'road-edge', type: 'line', source: 'route', filter: FULL, minzoom: 12, layout: round, paint: { 'line-color': '#a98b62', 'line-width': roadWidth(-20, 0.5) } },
+    { id: 'road', type: 'line', source: 'route', filter: FULL, minzoom: 12, layout: round, paint: { 'line-color': '#dcc6a2', 'line-width': roadWidth(-20) } },
+    { id: 'route-edge', type: 'line', source: 'route', filter: FULL, maxzoom: 12, layout: round, paint: { 'line-color': '#8a7047', 'line-width': wide(2.6, 5) } },
+    { id: 'route', type: 'line', source: 'route', filter: FULL, maxzoom: 12, layout: round, paint: { 'line-color': '#dcc6a2', 'line-width': wide(1.5, 3) } },
     // no meio da estrada, um risco vermelho fino, só para ela aparecer bem na foto
-    { id: 'route-thin', type: 'line', source: 'route', layout: round, paint: { 'line-color': RED, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 14, 1, 17, 1.4, 20, 1.8], 'line-opacity': 0.9 } },
+    { id: 'route-thin', type: 'line', source: 'route', filter: FULL, layout: round, paint: { 'line-color': RED, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 14, 1, 17, 1.4, 20, 1.8], 'line-opacity': 0.9 } },
+    // quem escolheu só a linha: vermelho mais forte, com uma borda clara para não sumir na terra
+    { id: 'route-only-edge', type: 'line', source: 'route', filter: ['==', ['get', 'only'], true], layout: round, paint: { 'line-color': '#fff', 'line-width': wide(2.2, 4.2), 'line-opacity': 0.75 } },
+    { id: 'route-only', type: 'line', source: 'route', filter: ['==', ['get', 'only'], true], layout: round, paint: { 'line-color': RED, 'line-width': wide(1.3, 2.4) } },
     // ao desenhar ou apagar o trajeto, ele engrossa, para mirar
     { id: 'route-axis', type: 'line', source: 'route', layout: { ...round, visibility: 'none' }, paint: { 'line-color': RED, 'line-width': wide(1.5, 2.8) } },
     { id: 'route-on', type: 'line', source: 'route', filter: ['==', ['get', 'n'], -1], layout: round, paint: { 'line-color': '#2f7fd6', 'line-width': wide(4, 7), 'line-opacity': 0.8 } },
@@ -205,6 +210,8 @@ type Props = {
   powerArea?: boolean;
   /** Linhas de plantio já salvas, e o número nas pontas. */
   rows?: { lines: Feature[]; ends: Feature[] };
+  /** Estradas que aparecem só como linha vermelha. */
+  thins?: boolean[];
   /** Linha escolhida para mudar a largura. */
   lineOn?: number | null;
   onLine?: (line: number) => void;
@@ -409,7 +416,7 @@ export function MapView(props: Props) {
     setData('fields', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: seen(i) })));
     const tag = (i: MapField) => { const l = fitLabel(seen(i), i.field.number); return { type: 'Feature' as const, properties: { ...p(i), fit: l.fit }, geometry: { type: 'Point' as const, coordinates: l.at } }; };
     setData('labels', shown.map(tag));
-    const roads = route.map((coordinates, n) => ({ type: 'Feature' as const, properties: { n, w: live.current.widths?.[n] ?? 4 }, geometry: { type: 'LineString' as const, coordinates } }));
+    const roads = route.map((coordinates, n) => ({ type: 'Feature' as const, properties: { n, w: live.current.widths?.[n] ?? 4, only: !!live.current.thins?.[n] }, geometry: { type: 'LineString' as const, coordinates } }));
     setData('route', alone ? [] : roads);
     const { rows } = live.current; setData('rows', alone || !rows ? [] : rows.lines); setData('row-ends', alone || !rows ? [] : rows.ends); plantsNow();
     if (route.length) for (const [id, more] of [['road', 0], ['road-edge', 0.5]] as const) m.setPaintProperty(id, 'line-width', roadWidth(route[0][0][1], more));
@@ -654,7 +661,7 @@ export function MapView(props: Props) {
     glide(live.current.crew ?? []);
   }
   useEffect(syncWork, [props.work, props.crew, props.places, props.tool, props.selectedId]);
-  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.widths, props.lineOn, props.guide, props.sun, props.compare, props.ground, props.rows]);
+  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.widths, props.thins, props.lineOn, props.guide, props.sun, props.compare, props.ground, props.rows]);
   // segundo mapa, preso ao primeiro, para comparar duas safras
   const comparing = !!props.compare;
   useEffect(() => {

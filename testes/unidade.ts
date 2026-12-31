@@ -1,4 +1,6 @@
 import './navegador';
+import { dms, plantaSheet } from '../src/planta/sheet';
+import { plantaInput } from '../src/planta/input';
 import { fitLabel } from '../src/label';
 import { fold as foldLine, isPower, powerLine, wireOf } from '../src/power';
 import { angleOf, clip, crossings, cutRoads, finished, generate, grab, handles, keep as keepRows, lengthOf, openRows, pack as packRows, plants, pull, straightAt, totals, unpack as unpackRows, type P } from '../src/linhas/rows';
@@ -51,7 +53,7 @@ import { addPath, guideTo, mergeTracks, nearest, pathLength, removeSegment, rout
 import { advice, lime, readings, status } from '../src/solo/interpret';
 import { complete, describe, parseReport, problems, type Piece } from '../src/solo/parse';
 import { backTo, flip, isStep, joinSteps, stepOf, undoStep } from '../src/steps';
-import { readWidth, sameWidth, widthOf, withRoute, withWidth } from '../src/width';
+import { readWidth, sameWidth, thinOf, widthOf, withRoute, withWidth } from '../src/width';
 import { alive, continueWith, mainFarm, oldOne, plantedIn, sameNumber, setArchived } from '../src/archive';
 import { SITUATION, situationOf, unanswered } from '../src/servico/situation';
 import { delays } from '../src/os/reportPdf';
@@ -861,4 +863,20 @@ test('Excel: colar 30 linhas, com e sem título, em qualquer ordem', () => {
   test('número do talhão: cabe dentro, e diminui em nome comprido', () => { const g = poly([[0, 0], [200, 0], [200, 100], [0, 100]]), a = fitLabel(g, '2'), b = fitLabel(g, 'CA20-1'); assert.ok(px(a.fit, 16) * mpp(16) <= 125 && px(b.fit, 16) < px(a.fit, 16)); assert.ok(px(b.fit, 16) * 3.6 * mpp(16) <= 200, String(px(b.fit, 16) * mpp(16))); assert.deepEqual(a.at.map((v) => Math.round(v / k)), [100, 50]); });
   test('número do talhão: em L, vai para onde há espaço', () => { const g = poly([[0, 0], [300, 0], [300, 20], [40, 20], [40, 0.5], [39, 0.5], [39, 20], [120, 21], [120, 200], [0, 200]]), l = fitLabel(g, 'CA20'); assert.ok(l.at[0] / k < 120 && l.at[1] * 110574 > 20, JSON.stringify(l.at.map((v) => v / k))); });
   test('número do talhão: faixa fina ganha letra pequena', () => { const g = poly([[0, 0], [400, 0], [400, 6], [0, 6]]); assert.ok(px(fitLabel(g, '29').fit, 16) * mpp(16) < 7.5); });
+}
+
+{
+  const d = demoData(), f = d.fields[0], input = plantaInput(d, f, { here: d.fields }), s = plantaSheet(input), big = (g: any) => plantaSheet({ ...input, field: { ...f, geometry: g } });
+  test('planta: folha completa, com norte, escala e os dados', () => { for (const w of ['>N<', '>S<', '>L<', '>O<', 'Escala 1:', 'Localização na propriedade', 'Limite do talhão', 'Propriedade', 'Perímetro']) assert.ok(s.svg.includes(w), w); assert.ok(s.scale >= 250); assert.ok(!/NaN|undefined|Infinity/.test(s.svg)); assert.ok(!/R\$/.test(s.svg)); });
+  test('planta: a escala é de verdade', () => { const k = 1 / 111320, c = Math.cos((-20 * Math.PI) / 180), g = { type: 'Polygon', coordinates: [[[-47, -20], [-47 + (300 * k) / c, -20], [-47 + (300 * k) / c, -20 - 200 / 110574], [-47, -20 - 200 / 110574], [-47, -20]]] }, x = big(g), m = x.svg.match(/fill="none" fill-rule|<path d="M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)L[^"]*Z" fill="#efe6d8"/)!; assert.ok(Math.abs(Math.hypot(+m[3] - +m[1], +m[4] - +m[2]) * x.scale / 1000 - 300) < 0.5, m.slice(1).join()); assert.ok(x.svg.includes('300,0 m') && x.svg.includes('200,0 m')); assert.ok(Math.abs(x.perimeter - 1000) < 1); });
+  test('planta: nome com sinal não vira código', () => { const x = plantaSheet({ ...input, farm: 'A <b>&"', field: { ...f, number: '<script>', name: '"><img>' }, facts: [['Variedade', '<svg onload=1>']] }).svg; assert.ok(!/<script|<img|<svg onload|<b>/.test(x)); assert.ok(x.includes('&lt;script&gt;')); });
+  test('planta: coordenada em graus, minutos e segundos', () => { assert.equal(dms(-50.5043, 'L', 'O'), "50°30'15,5\"O"); assert.equal(dms(-21.99999999, 'N', 'S'), "22°00'00,0\"S"); assert.equal(dms(0.5, 'N', 'S'), "0°30'00,0\"N"); });
+}
+
+{
+  const a: any = [[-47, -20], [-47.001, -20]], b: any = [[-47, -20.01], [-47.001, -20.01]], f: any = { id: 'f', name: 'F', route: [a, b] };
+  test('estrada: só a linha vermelha guarda a largura', () => { const x = withWidth(f, a, 5, true); assert.equal(widthOf(x, a), 5); assert.equal(thinOf(x, a), true); assert.equal(thinOf(x, b), false); const y = withWidth(x, a, 5, false); assert.equal(thinOf(y, a), false); assert.equal(widthOf(y, a), 5); });
+  test('estrada: mudar só a largura não muda a aparência', () => { const x = withWidth(withWidth(f, a, 5, true), a, 6); assert.equal(thinOf(x, a), true); assert.equal(widthOf(x, a), 6); });
+  test('estrada: todas de uma vez, e uma fora da regra', () => { const x = sameWidth(f, 5, true); assert.ok(thinOf(x, a) && thinOf(x, b)); const y = withWidth(x, b, 5, false); assert.ok(thinOf(y, a) && !thinOf(y, b)); assert.ok(!thinOf(sameWidth(y, 4, false), a)); });
+  test('estrada: a escolha segue quando o trajeto muda', () => { const x = withRoute(withWidth(f, a, 5, true), [a]); assert.equal(thinOf(x, a), true); assert.equal(widthOf(x, a), 5); });
 }

@@ -94,7 +94,7 @@ export function merge(d: Data, base: Record<string, string>, rows: Row[], remote
     else if (r.kind === 'farms' && !r.deleted && here && here !== there && there !== (base[key] ?? '')) {
       const mine = items.get(key) as Farm, theirs = r.data as Farm;
       const route = mergeRoute(routes[r.id] ?? [], mine.route ?? [], theirs.route ?? []);
-      if (routes[r.id] && hash(route) !== hash(mine.route ?? [])) changes.set(key, { ...mine, route, ...(theirs.larguras || mine.larguras ? { larguras: { ...theirs.larguras, ...mine.larguras } } : {}) });
+      if (routes[r.id] && hash(route) !== hash(mine.route ?? [])) changes.set(key, { ...mine, route, ...(theirs.larguras || mine.larguras ? { larguras: { ...theirs.larguras, ...mine.larguras } } : {}), ...(theirs.soLinhas || mine.soLinhas ? { soLinhas: { ...theirs.soLinhas, ...mine.soLinhas } } : {}) });
     }
     next[key] = there;
   }
