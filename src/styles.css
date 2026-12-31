@@ -122,7 +122,7 @@ dialog p { margin-top: 8px; color: var(--soft); }
 .nav p { display: grid; }
 .nav b { font-size: 20px; }
 .track { display: flex; align-items: center; gap: 9px; margin-top: 12px; }
-.track i { width: 26px; height: 7px; border-radius: 3px; background: #dcc6a2; border: 1px solid #a98b62; }
+.track i { width: 26px; height: 8px; border-radius: 3px; background: linear-gradient(#dcc6a2 0 2.500px, #ff1a1a 2.500px 3.500px, #dcc6a2 3.500px); border: 1px solid #a98b62; }
 dialog .check { display: flex; }
 dialog .row { flex-wrap: wrap; }
 .burger { display: grid; place-items: center; padding: 7px 9px; flex: none; }

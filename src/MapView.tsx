@@ -145,7 +145,9 @@ const BASE: maplibregl.StyleSpecification = {
     { id: 'road', type: 'line', source: 'route', minzoom: 12, layout: round, paint: { 'line-color': '#dcc6a2', 'line-width': roadWidth(-20) } },
     { id: 'route-edge', type: 'line', source: 'route', maxzoom: 12, layout: round, paint: { 'line-color': '#8a7047', 'line-width': wide(2.6, 5) } },
     { id: 'route', type: 'line', source: 'route', maxzoom: 12, layout: round, paint: { 'line-color': '#dcc6a2', 'line-width': wide(1.5, 3) } },
-    // a linha vermelha do meio só aparece ao desenhar ou apagar o trajeto, para mirar
+    // no meio da estrada, um risco vermelho fino, só para ela aparecer bem na foto
+    { id: 'route-thin', type: 'line', source: 'route', layout: round, paint: { 'line-color': RED, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 14, 1, 17, 1.4, 20, 1.8], 'line-opacity': 0.9 } },
+    // ao desenhar ou apagar o trajeto, ele engrossa, para mirar
     { id: 'route-axis', type: 'line', source: 'route', layout: { ...round, visibility: 'none' }, paint: { 'line-color': RED, 'line-width': wide(1.5, 2.8) } },
     { id: 'route-on', type: 'line', source: 'route', filter: ['==', ['get', 'n'], -1], layout: round, paint: { 'line-color': '#2f7fd6', 'line-width': wide(4, 7), 'line-opacity': 0.8 } },
     { id: 'edge-on', type: 'line', source: 'edges', filter: ['==', ['get', 'selected'], true], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 8, 'line-opacity': 0.75 } },
