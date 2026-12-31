@@ -134,11 +134,10 @@ export function OperatorHome({ onHistory, counts, street, kit, trouble, on, list
         <div key={d} className="day">
           <button className="day-head" aria-expanded={show} onClick={() => setShut({ ...shut, [d]: show })}><b>{d}</b><span>{of.length}</span><Icon name={show ? 'down' : 'next'} /></button>
           {show && <ul>{of.map((s) => (
-            <li key={s.id} className={over(s) ? 'over' : ''}>
+            <li key={s.id} className={over(s) ? 'given' : ''}>
               <Folder s={s} onClick={() => setReading(s)} />
               <button className="job" onClick={() => onPick(s)}>
-                <span className="what"><b>{titleOf(s)} {!kit && <When s={s} />}</b><span>{where(s)}{mates(s) && `, com ${mates(s)}`}</span>{s.devolvido && !over(s) ? <small className="returned">Devolvido pelo Escritório</small> : s.recado && <small>Tem recado</small>}</span>
-                {situationOf(s) === 'esperando' ? null : <em className="situa" style={{ color: SITUATION[situationOf(s)].color }}>{over(s) ? 'Aguardando conferência' : SITUATION[situationOf(s)].name}{!over(s) && !s.bracal && covers(s) && s.feito > 0 && `, ${pct(s.feito)}`}</em>}
+                <span className="what"><b>{titleOf(s)} {!kit && <When s={s} />}</b><span>{where(s)}{mates(s) && `, com ${mates(s)}`}</span>{s.devolvido && !over(s) ? <small className="returned">Devolvido pelo Escritório</small> : s.recado && <small>Tem recado</small>}{situationOf(s) !== 'esperando' && <em className="situa"><i style={{ background: SITUATION[situationOf(s)].color }} />{over(s) ? 'Aguardando conferência' : SITUATION[situationOf(s)].name}{!over(s) && !s.bracal && covers(s) && s.feito > 0 && `, ${pct(s.feito)}`}</em>}</span>
                 {s.prioridade && <LevelTag n={s.prioridade} />}
               </button>
             </li>))}</ul>}
@@ -163,7 +162,7 @@ export function OperatorHome({ onHistory, counts, street, kit, trouble, on, list
     // dois toques seguidos no próximo serviço não podem começar sem querer
     : now ? { icon: 'play', label: situationOf(now) === 'parado' ? 'Continuar' : 'Iniciar', cls: ' go start', run: () => { if (Date.now() - came.current < 600) return; if (now.bracal) onMark(now, 'inicio'); else onStart(now); } } as const
     : next ? { icon: mine(next) ? 'check' : 'play', label: mine(next) ? 'Abrir' : 'Próximo', cls: '', run: () => { came.current = Date.now(); onPick(next); } } as const
-    : kit ? { icon: 'list', label: 'Abrir serviço', cls: '', run: () => setOpening(true) } as const
+    : kit ? { icon: 'list', label: 'Abrir', cls: '', run: () => setOpening(true) } as const
     : { icon: 'play', label: 'Próximo', cls: '', run: () => setSize('mid') } as const;
   const inList = !!(working ? open : one || size === 'high');
   return (
@@ -174,8 +173,8 @@ export function OperatorHome({ onHistory, counts, street, kit, trouble, on, list
       <nav className="op-nav" aria-label="Menu">
         <button aria-current={!inList || undefined} onClick={map}><Icon name="map" />Mapa</button>
         {on && trouble ? <button className="op-bad" onClick={() => setBad(true)}><span className="kind line"><Icon name="alert" /></span>Ocorrência</button> : on && <button className="op-list" aria-current={inList || undefined} onClick={services}><Icon name="list" />Serviços</button>}
-{on && <button className={`op-go play${ball.cls}`} aria-label={now || working || !next ? undefined : `${ball.label}: ${titleOf(next)}, ${where(next)}`} onClick={ball.run}><span className="kind line"><Icon name={ball.icon} /></span>{ball.label}</button>}
-        {out && <button className="op-tanks" onClick={onOut}><Icon name="silo" />{out}</button>}
+{on && <button className={`op-go play${ball.cls}`} aria-label={ball.label === 'Abrir' ? 'Abrir serviço' : now || working || !next ? undefined : `${ball.label}: ${titleOf(next)}, ${where(next)}`} onClick={ball.run}><span className="kind line"><Icon name={ball.icon} /></span>{ball.label}</button>}
+        {out && <button className="op-tanks" aria-label={`${out} de tonel`} onClick={onOut}><Icon name="silo" />Tonéis</button>}
         <button className="op-me" onClick={onAccount}><Icon name="user" />Conta</button>
       </nav>
       {reading && <TaskOrder s={list.find((x) => x.id === reading.id) ?? reading} order={orderOf(reading)} where={where(reading)} crop={crops.find((c) => c.id === reading.cultura)?.name} onReport={onReport && !reading.bracal && !reading.local && reading.inicio_em && working?.service.id !== reading.id ? () => { const x = reading; setReading(null); onReport(x); } : undefined} onClose={() => setReading(null)} />}

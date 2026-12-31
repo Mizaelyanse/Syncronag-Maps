@@ -94,7 +94,9 @@ export function Modal({ title, onClose, children, wide = false, loose = false }:
     const d = ref.current!;
     if (!d.open) d.showModal();
     // o X vem antes no texto, mas quem começa com o cursor é o conteúdo
-    if (document.activeElement?.classList.contains('modal-x')) (d.querySelector<HTMLElement>(':scope > :not(header) :is(input:not([type=hidden], [type=file], [type=date]), select, textarea, button:not(:disabled), a[href])') ?? d.querySelector<HTMLElement>(':scope > button'))?.focus({ preventScroll: true });
+    // no toque ninguém começa com o cursor: no iPhone, a lista de escolhas abria sozinha por cima da tela
+    if (matchMedia('(pointer: coarse)').matches) { if (document.activeElement?.classList.contains('modal-x')) { d.tabIndex = -1; d.focus({ preventScroll: true }); } }
+    else if (document.activeElement?.classList.contains('modal-x')) (d.querySelector<HTMLElement>(':scope > :not(header) :is(input:not([type=hidden], [type=file], [type=date]), select, textarea, button:not(:disabled), a[href])') ?? d.querySelector<HTMLElement>(':scope > button'))?.focus({ preventScroll: true });
   }, []);
   // mandou e deu erro: continua sem salvar
   const losing = () => !loose && typed.current && (!sent.current || !!ref.current?.querySelector('.warn[role=alert]'));
