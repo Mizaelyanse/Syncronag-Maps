@@ -99,7 +99,7 @@ const textureSvg = (t: Texture) => `<svg xmlns="http://www.w3.org/2000/svg" view
 /** Todas as figuras usadas pelo mapa, com nome, desenho e tamanho. */
 export const placeImages = (): { id: string; svg: string; w: number; h: number }[] => [
   ...PLACE_TYPES.map((t) => ({ id: `pin-${t.id}`, svg: pinSvg(t), w: 52, h: 66 })),
-  { id: 'power-dash', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 7" width="18" height="7"><rect x="1" y="1.100" width="10" height="4.800" rx="1.200" fill="#ffd21f" stroke="#3a2a00" stroke-width="1.200"/></svg>', w: 18, h: 7 },
+  { id: 'power-dash', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 3" width="12" height="3"><rect x="0" y="0" width="8" height="3" rx=".6" fill="#3a2a00"/><rect x=".5" y=".5" width="7" height="2" rx=".4" fill="#ffd21f"/></svg>', w: 12, h: 3 },
   { id: 'edge-dash', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 6" width="26" height="6"><rect x="1" y="1.100" width="17" height="3.800" fill="#fff" stroke="#1d1712" stroke-width="1.100"/></svg>', w: 26, h: 6 },
   ...(Object.keys(TEXTURES) as Texture[]).map((t) => ({ id: `texture-${t}`, svg: textureSvg(t), w: 24, h: 24 })),
 ];
