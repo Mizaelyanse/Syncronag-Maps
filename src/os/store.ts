@@ -53,6 +53,8 @@ export const HAND = ['Capina', 'Cerca e porteira', 'Pintura', 'Limpeza', 'Roçad
 /** Como a ordem é chamada: em "Outro serviço", vale o que foi escrito. */
 export const jobName = (o: Pick<Order, 'tipo' | 'observacao'>) => (o.tipo === 'Outro serviço' && o.observacao.trim() ? o.observacao.trim() : o.tipo);
 /** Todo mundo que está na ordem. */
+/** Quem já esteve com a ordem, e passou para outro. */
+export const beforeOf = (o: Pick<Order, 'transferencias' | 'funcionario_nome'>) => [...new Set((o.transferencias ?? []).map((t) => t.de))].filter((n) => n !== 'quem puder' && n !== o.funcionario_nome);
 export const teamOf = (o: Pick<Order, 'funcionario_nome' | 'equipe'>) => [o.funcionario_nome || 'Quem puder', ...(o.equipe ?? []).map((e) => e.nome)];
 /** "João, Júlia e Pedro", só com o primeiro nome. */
 export const firsts = (names: string[]) => { const n = names.map((x) => (x === 'Quem puder' ? x : x.split(' ')[0])); return n.length > 1 ? `${n.slice(0, -1).join(', ')} e ${n.at(-1)}` : n[0] ?? ''; };

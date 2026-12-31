@@ -850,14 +850,15 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     if (field && !(await store.syncNow()) && store.dirty) return setToast({ text: 'Ainda há alterações não enviadas. Espere sincronizar e tente de novo.' });
     onAct(field);
   });
-  const linked = useMemo<Services>(() => ({ ...services, orderOf: (s) => (s.ordem ? orders.list.find((o) => o.id === s.ordem) : undefined), closeOrder: canCare(user) ? setClosing : undefined, report: setReporting, streets: !narrow && canCare(user) ? (s) => { setSelectedId(null); setPanel(null); setStreets(s); const f = data.fields.find((x) => x.id === s.campo); if (f) setTimeout(() => map.current?.fit([f], [], [], 700, 19), 250); } : undefined }), [narrow, services, orders.list, user]);
+  const occ = useOccurrences(user);
+  const linked = useMemo<Services>(() => ({ ...services, orderOf: (s) => (s.ordem ? orders.list.find((o) => o.id === s.ordem) : undefined), troublesOf: (o) => { const w = services.list.find((s) => s.ordem === o.id)?.id; return occ.list.filter((x) => x.ordem === o.id || (!!w && x.servico === w)); }, closeOrder: canCare(user) ? setClosing : undefined, report: setReporting, streets: !narrow && canCare(user) ? (s) => { setSelectedId(null); setPanel(null); setStreets(s); const f = data.fields.find((x) => x.id === s.campo); if (f) setTimeout(() => map.current?.fit([f], [], [], 700, 19), 250); } : undefined }), [narrow, services, orders.list, occ.list, user]);
   const seasonOrders = useMemo(() => orders.list.filter((o) => seasonOf(data, o) === data.seasonId), [orders.list, data.seasons, data.seasonId]);
   const recorded = useMemo(() => new Set([...soil.rows, ...orders.list].map((x) => seasonOf(data, x))), [soil.rows, orders.list, data.seasons]);
   /** Vazio mostra as ordens de todos os talhões. */
   const [orderField, setOrderField] = useState<string>();
   const [forgot, setForgot] = useState(false);
   /** Pela Lista de serviços: por dia, e o operador abre a própria OS. */
-  const lista = isLista(user), routines = useRoutines(user), support = useSupport(worker), occ = useOccurrences(user), chiefs = useChiefs(worker && services.on);
+  const lista = isLista(user), routines = useRoutines(user), support = useSupport(worker), chiefs = useChiefs(worker && services.on);
   const spoken = useSettled(work.queued, ['ocorrencia_abrir', 'ocorrencia_fechar', 'rotina_marcar'], (q) => (q.name === 'rotina_marcar' ? !!routines.marks.find((m) => m.rotina === q.args.p_rotina && m.dia === q.args.p_dia)?.feita === q.args.p_feita : occ.list.some((o) => o.id === q.args.p_id && (q.name === 'ocorrencia_abrir' || !!o.fim_em))), () => { occ.reload(); routines.reload(); });
   /** Tela própria: sem menu, só a conta dele. Técnico é o nome antigo. */
   const operator = worker;

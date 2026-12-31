@@ -8,7 +8,7 @@ import { KindArt } from '../servico/Kinds';
 import { covers, HAND_COLOR, handsOn, kindOf, pct, quietFor, quietText, type Service } from '../servico/store';
 import { Flags, useFuel } from './Fuel';
 import { UsedLines, usedOf } from '../lista/ProductsUsed';
-import { check, FUEL, jobName, MEDICINE, days, firsts, parseNum, span, teamOf, today, useSetup, type Order, type Setup } from './store';
+import { check, FUEL, jobName, MEDICINE, days, firsts, parseNum, span, beforeOf, teamOf, today, useSetup, type Order, type Setup } from './store';
 import { farmDate } from '../zone';
 
 type Props = { order: Order; /** Como se chama o talhão. */ field: string; /** A pintura desta ordem. */ work?: Service; /** Plantio de cultura perene: quantas mudas cabem no talhão, pelas linhas. Zero: o talhão não tem linhas. */ fits?: number; onDone: (text: string) => Promise<void>; onClose: () => void };
@@ -50,7 +50,7 @@ function Body({ order: o, field, work, fits, setup, onDone, onClose }: Props & {
   return (
     <form className="os-close" onSubmit={send} noValidate>
       {work && quietFor(work) > 0 && <p className="warn">O celular do operador está {quietText(quietFor(work))}. Pode finalizar: a pintura que faltar entra sozinha quando o sinal voltar.</p>}
-      <p>{field}, {jobName(o).toLowerCase()}, com {teamOf(o).join(', ')}. {began && !work?.bracal ? `Começou em ${br(start)}.` : `Programada para ${br(o.data)}.`}</p>
+      <p>{field}, {jobName(o).toLowerCase()}, com {teamOf(o).join(', ')}{beforeOf(o).length > 0 && ` (antes ${beforeOf(o).join(', ')})`}. {began && !work?.bracal ? `Começou em ${br(start)}.` : `Programada para ${br(o.data)}.`}</p>
       {work && <p className="os-work"><KindArt kind={work.tipo} hand={work.bracal} color={work.bracal ? HAND_COLOR : kindOf(work.tipo).color} /><span>{work.bracal ? (work.feito >= 100 ? `${work.pediu ?? 'O operador'} terminou em ${br(ended || began)}. Confira e finalize.` : `${handsOn(work).length ? `${firsts(handsOn(work).map((x) => x.nome))} ${handsOn(work).length > 1 ? 'ainda estão' : 'ainda está'} fazendo.` : 'Ninguém disse que terminou ainda.'} Finalizar tira o serviço do cronograma deles.`) : work.status === 'programado' ? 'O operador não iniciou. O serviço sai da lista dele.' : `${covers(work) ? `Pintura ${pct(work.feito)} feita.` : 'O operador executou.'} ${work.status === 'andando' ? 'O operador ainda está trabalhando: finalizar encerra para ele.' : 'Ela fica guardada como está.'}`}</span></p>}
       <label>Data final<input type="date" min={began ? start : undefined} max={today()} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       {byMeter ? <label>Horímetro final{daily && ' (opcional)'}<input inputMode="decimal" maxLength={10} value={meter} placeholder={`Começou em ${num(o.hor_inicial!, 1)}`} onChange={(e) => setMeter(e.target.value)} /></label>

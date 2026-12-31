@@ -5,7 +5,7 @@ import { plain } from '../find';
 import { br, num } from '../solo/store';
 import type { Service } from '../servico/store';
 import { LevelTag } from './Level';
-import { jobName, money, stateOf, sumCosts, teamOf, type Order } from './store';
+import { jobName, money, stateOf, sumCosts, teamOf, beforeOf, type Order } from './store';
 
 type Key = 'numero' | 'prioridade' | 'talhao' | 'tipo' | 'pessoa' | 'maquina' | 'data' | 'horimetro' | 'situacao';
 const COLUMNS: { key: Key; name: string }[] = [{ key: 'prioridade', name: 'Prioridade' }, { key: 'tipo', name: 'Serviço' }, { key: 'talhao', name: 'Talhão' }, { key: 'pessoa', name: 'Funcionário' }, { key: 'maquina', name: 'Máquina' }, { key: 'horimetro', name: 'Horímetro' }, { key: 'data', name: 'Início' }, { key: 'situacao', name: 'Situação' }, { key: 'numero', name: 'OS' }];
@@ -15,7 +15,7 @@ export type Acts = { busy: boolean; close?: (o: Order) => void; /** Mudar a orde
 /** As ordens em aberto em linhas e colunas: buscar, ordenar pelo título da coluna e fechar na própria linha. */
 export function OrderTable({ daily = false, list, workOf, nameOf, fresh, acts }: { /** Na Lista: sem data nem horímetro. */ daily?: boolean; list: Order[]; workOf: (o: Order) => Service | undefined; nameOf: (o: Order) => string; /** Número da que acabou de ser enviada. */ fresh?: string; /** Vazio: só consulta. */ acts?: Acts }) {
   const [find, setFind] = useState(''), [sort, setSort] = useState<{ key: Key; down: boolean }>({ key: 'data', down: false });
-  const rows = list.map((o) => { const state = stateOf(o, workOf(o)); return { o, state, cells: { numero: o.numero, prioridade: o.prioridade ? String(o.prioridade) : '', talhao: nameOf(o), tipo: jobName(o), pessoa: teamOf(o).join(', '), maquina: o.bracal ? 'Braçal' : [o.maquina_nome, o.implemento_nome].filter(Boolean).join(', '), data: br(o.data), horimetro: o.hor_inicial === null ? '' : num(o.hor_inicial, 1), situacao: `${state.text} ${state.note}` } as Record<Key, string> }; });
+  const rows = list.map((o) => { const state = stateOf(o, workOf(o)); return { o, state, cells: { numero: o.numero, prioridade: o.prioridade ? String(o.prioridade) : '', talhao: nameOf(o), tipo: jobName(o), pessoa: `${teamOf(o).join(', ')}${beforeOf(o).length ? ` (antes ${beforeOf(o).join(', ')})` : ''}`, maquina: o.bracal ? 'Braçal' : [o.maquina_nome, o.implemento_nome].filter(Boolean).join(', '), data: br(o.data), horimetro: o.hor_inicial === null ? '' : num(o.hor_inicial, 1), situacao: `${state.text} ${state.note}` } as Record<Key, string> }; });
   const cols = daily ? COLUMNS.filter((c) => c.key !== 'horimetro' && c.key !== 'data').map((c) => (c.key === 'talhao' ? { ...c, name: 'Onde' } : c)) : COLUMNS;
   const small = useCompact(), words = plain(find).split(/\s+/).filter(Boolean);
   const shown = rows.filter((r) => { const all = plain([...Object.values(r.cells), r.o.observacao].join(' ')); return words.every((w) => all.includes(w)); }).sort((a, b) => {
