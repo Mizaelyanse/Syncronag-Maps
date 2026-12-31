@@ -76,6 +76,7 @@ import { write as writeLines } from '../src/servico/stroke';
 import { lossBy, sizes } from '../src/painel/losses';
 import { draftsOf, parseDate, parseMoney, readSheet, twice } from '../src/contas/store';
 import { csvCell } from '../src/csv';
+import { formOf, mixForms, takeTheirs } from '../src/os/clash';
 import { chunks, merge as mix, newest, oneByOne, since as asked } from '../src/fresh';
 import type { Data } from '../src/types';
 
@@ -985,4 +986,13 @@ test('listas ao vivo: troca só o que mudou, e nada se perde', () => {
 test('uma busca por vez: dez pedidos juntos viram duas buscas', async () => {
   let n = 0; const go = oneByOne(async () => { n++; await new Promise((ok) => setTimeout(ok, 5)); }); await Promise.all(Array.from({ length: 10 }, go)); assert.equal(n, 2); await go(); assert.equal(n, 3);
   let k = 0; const bad = oneByOne(async () => { k++; if (k === 1) throw new Error('x'); }); await bad().catch(() => {}); await bad(); assert.equal(k, 2, 'uma falha não trava a próxima');
+});
+
+test('duas pessoas na mesma OS: junta o que não bate de frente, e pergunta o resto', () => {
+  const o = { id: 'x', campo: 't1', local: null, tipo: 'Adubação de cobertura', data: '2027-01-04', inicio: '07:00:00', fim: '07:00:00', area: 8, aberta: true, funcionario: 'w1', equipe: null, maquina: 'm1', implemento: null, hor_inicial: 100, hor_final: 100, data_final: null, horas: null, observacao: '', prioridade: 2, bracal: null, ordens_produtos: [{ item: 'i1', nome: 'Ureia', unidade: 'kg', quantidade: 50 }], diesel_gasto: null, abastecido: null, tanque: null, diesel_preco: null } as any;
+  const n = { place: (c: string) => `Talhão ${c}`, people: [{ id: 'w1', nome: 'Ana' }, { id: 'w2', nome: 'Rui' }] as any, machines: [{ id: 'm1', nome: 'Trator azul' }] as any, items: [{ id: 'i1', nome: 'Ureia', unidade: 'kg' }] as any }, base = formOf(o), me = (p: object) => ({ ...base, v: { ...base.v, ...p } });
+  let m = mixForms(base, me({ area: '5' }), formOf({ ...o, observacao: 'ANA ESCREVEU' }), n); assert.equal(m.clash.length, 0); assert.deepEqual(m.joined, [{ name: 'Observação', to: 'ANA ESCREVEU' }]); assert.equal(m.form.v.area, '5'); assert.equal(m.form.v.observacao, 'ANA ESCREVEU');
+  m = mixForms(base, me({ area: '5' }), formOf({ ...o, area: 6.5, funcionario: 'w2' }), n); assert.deepEqual(m.clash, [{ key: 'area', name: 'Área', mine: '5 ha', theirs: '6,5 ha' }]); assert.equal(m.form.v.area, '5', 'sem escolher, fica o meu'); assert.equal(m.form.v.funcionario, 'w2'); assert.deepEqual(m.joined, [{ name: 'Quem faz', to: 'Rui' }]); assert.equal(takeTheirs(m.form, formOf({ ...o, area: 6.5 }), ['area']).v.area, '6,5');
+  m = mixForms(base, base, formOf({ ...o, ordens_produtos: [{ item: 'i1', nome: 'Ureia', unidade: 'kg', quantidade: 70 }] }), n); assert.deepEqual(m.joined, [{ name: 'Produtos', to: 'Ureia 70 kg' }]); assert.equal(m.form.lines[0].total, '70');
+  m = mixForms(base, me({ area: '6' }), formOf({ ...o, area: 6, mudou_em: 'z', enviada_em: 'y' }), n); assert.deepEqual([m.joined, m.clash], [[], []], 'os dois puseram o mesmo, ou só o operador começou: não pergunta');
 });

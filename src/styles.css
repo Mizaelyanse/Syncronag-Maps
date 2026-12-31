@@ -666,3 +666,4 @@ dialog > header:has(> .modal-x) { gap: 12px; } dialog > header:has(> .modal-x) h
 @media (min-width: 761px) and (max-width: 1440px) { .app header:has(.use-ring) { gap: 8px; } .app header:has(.use-ring) .search { flex: 0 6 200px; width: 200px; min-width: 104px; } .app header:has(.use-ring) .use-ring { padding: 6px 7px; } }
 @media (min-width: 761px) and (max-width: 1300px) { .app header:has(.use-ring) .status.ok span { display: none; } }
 @media (max-width: 760px) { .use-bars li { grid-template-columns: 1fr auto; gap: 5px 12px; } .use-bars i, .use-bars em { grid-column: 1 / -1; grid-row: 2; } }
+.show-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 0; color: var(--soft); }

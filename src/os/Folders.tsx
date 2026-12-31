@@ -35,7 +35,7 @@ import { BlueFolder } from './PlacePick';
 import { Registers } from './Registers';
 import { Stock } from './Stock';
 import { canCare, money, jobName, monday, firsts, isDraft, folderOf, placeFolders, teamOf, type Folder, today, check, hours, span, useSetup, type Order } from './store';
-import { type Service, type Services } from '../servico/store';
+import { useOldWorks, type Service, type Services } from '../servico/store';
 import { plain } from '../find';
 import { FolderSheet, type Row } from '../pasta/FolderSheet';
 import { plantingAt } from '../planting';
@@ -94,7 +94,8 @@ function AskRemoval({ order: o, place, onDone, onClose }: { order: Order; place:
 export function OrdersPage({ data, user, orders, every, reload, costs = false, field: first, services, soil = NO_SOIL, notes, onSoil, onSee, onNote, onBack }: { data: Data; user: User; /** As que os visitantes escreveram. */ notes?: Notes; /** Análises, para a pasta do talhão. */ soil?: SoilRow[]; onSoil?: (campo: string) => void; onNote: (text: string) => void; /** Só as da safra aberta, para os custos. */ orders: Order[]; /** De todas as safras. */ every: Order[]; reload: () => Promise<void>; /** Já abre nos custos. */ costs?: boolean; field?: string; services: Services; /** Mostra no mapa o que foi pintado. */ onSee: (s: Service) => Promise<void>; onBack: () => void }) {
   const [field, setField] = useState(first), [find, setFind] = useState('');
   const adm = user.papel === 'ADM', /** Custo e salário também são do Escritório. Autorizar exclusão, não. */ sums = seesCosts(user), [tab, setTab] = useState<'list' | 'costs' | 'fleet'>(costs ? 'costs' : 'list'), { busy, error, act } = useAction(reload), [asking, setAsking] = useState<Order | null>(null), [ok, setOk] = useState<Order | null>(null);
-  const closed = every.filter((o) => !o.aberta), workOf = (o: Order) => services.list.find((s) => s.ordem === o.id), f = data.fields.find((x) => x.id === field), known = new Set(data.fields.map((x) => x.id)), places = placeFolders(every);
+  const f = data.fields.find((x) => x.id === field), places = placeFolders(every), deep = useOldWorks(services.list, f?.id, field && !f ? every.filter((o) => (field === GONE ? !o.local && !data.fields.some((x) => x.id === o.campo) : folderOf(o) === field)).map((o) => o.id) : []);
+  const closed = every.filter((o) => !o.aberta), workOf = (o: Order) => deep.find((s) => s.ordem === o.id), known = new Set(data.fields.map((x) => x.id));
   const nameOf = placeIn(data), full = (o: Order) => (o.local ? o.local : `talhão ${nameOf(o)}`), asked = adm ? closed.filter((o) => o.exclusao && !o.exclusao.recusou) : [];
   const answer = (o: Order, yes: boolean) => act(async () => { check((await cloud!.rpc('ordem_decidir_exclusao', { p_id: o.id, p_sim: yes })).error); onNote(yes ? `A OS ${o.numero} foi apagada.` : `Exclusão da OS ${o.numero} recusada. Ela continua no histórico.`); });
   const [seen, setSeen] = useState<Order | null>(null);
@@ -111,7 +112,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
   const books = sums, accounts = useAccounts(books), [importing, setImporting] = useState(false);
   const barn = field?.startsWith(BARN) ? data.farms.find((x) => x.id === field.slice(BARN.length)) : undefined;
   if (field) {
-    const mine = (o: Order) => (field === GONE ? !known.has(o.campo) && !o.local : folderOf(o) === field), own = every.filter(mine), works = services.list.filter((s) => own.some((o) => o.id === s.ordem) || (!s.local && (field === GONE ? !known.has(s.campo) : s.campo === field)));
+    const mine = (o: Order) => (field === GONE ? !known.has(o.campo) && !o.local : folderOf(o) === field), own = every.filter(mine), works = deep.filter((s) => own.some((o) => o.id === s.ordem) || (!s.local && (field === GONE ? !known.has(s.campo) : s.campo === field)));
     const bills = accounts.list.filter((a) => (barn ? a.fazenda === barn.id : !!f && a.campo === f.id)), wrote = f && notes ? notes.list.filter((n) => n.campo === f.id) : [], title = barn ? (data.farms.length > 1 ? `Fazenda ${barn.name}` : 'Fazenda') : '', place = { campo: f?.id ?? null, fazenda: barn?.id ?? null };
     const firms = [...new Set(accounts.list.map((a) => a.quem).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const more: Row[] = [...(books ? bills.map((a): Row => ({ key: a.id, date: a.data, sort: 'conta', what: a.descricao, who: a.quem, os: '', gear: '', hours: 0, fuel: 0, detail: [a.nota && `Nota ${a.nota}`, !sums && money(a.valor)].filter(Boolean).join(', '), cost: sums ? a.valor : null })) : []),

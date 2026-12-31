@@ -15,6 +15,17 @@ export const cloud = URL && KEY ? createClient(URL, KEY, { global: { fetch: asyn
   try { const r = await throughApp(a, b); noteReply(url, r); return watchReply(r); } catch (e) { if ((e as Error)?.name !== 'AbortError') noteDown(); throw e; }
 } } }) : null;
 
+/** As primeiras `n` linhas, em páginas: acima de 1.000 o servidor cortava sem avisar. */
+export async function upTo<T>(n: number, page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<{ data: T[] | null; error: { message: string } | null }> {
+  const all: T[] = [];
+  while (all.length < n) {
+    const size = Math.min(1000, n - all.length), { data, error } = await page(all.length, all.length + size - 1);
+    if (error || !Array.isArray(data)) return { data: null, error };
+    all.push(...(data as T[]));
+    if (data.length < size) break;
+  }
+  return { data: all, error: null };
+}
 /** O servidor devolve no máximo mil linhas por vez: busca página por página. `null` quando a internet falha no meio. */
 export async function every<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[] | null> {
   const all: T[] = [];

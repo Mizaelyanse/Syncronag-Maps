@@ -1,7 +1,7 @@
 import { Failed } from '../Failed';
 import { useEffect, useState } from 'react';
 import { Confirm, Modal, useAction, values } from '../Access';
-import { cloud } from '../cloud';
+import { cloud, upTo } from '../cloud';
 import { hasPlugin } from '../pluginCatalog';
 import type { User } from '../session';
 import { br, num } from '../solo/store';
@@ -10,6 +10,7 @@ import { Page } from './Page';
 import { Reason, reasonProblem } from '../painel/Reason';
 import { amount } from './Registers';
 import { badYear, CATEGORIES, check, FUEL, MEDICINE, money, today, typed, UNITS, useSetup, type Item, type Move } from './store';
+import { ShowMore, STEP } from '../ShowMore';
 
 const low = (i: Item) => i.ativo && (i.saldo <= 0 || (i.minimo !== null && i.saldo < i.minimo));
 
@@ -21,7 +22,7 @@ export function Stock({ user, orders, back, onBack }: { user: User; orders: Map<
   const { busy, error, act } = useAction(load);
   const items = setup?.items ?? [], total = items.reduce((s, i) => s + i.saldo * i.custo, 0), few = items.filter(low), [last, setLast] = useState<Map<string, string>>(new Map());
   // a última compra de cada produto, para achar por data
-  useEffect(() => { if (!setup) return; let live = true; cloud!.from('estoque_movimentos').select('item,data').eq('tipo', 'entrada').order('data', { ascending: false }).limit(1000).then(({ data }) => { if (!live || !Array.isArray(data)) return; const m = new Map<string, string>(); for (const x of data as { item: string; data: string }[]) if (!m.has(x.item)) m.set(x.item, x.data); setLast(m); }); return () => { live = false; }; }, [setup]);
+  useEffect(() => { if (!setup) return; let live = true; cloud!.rpc('estoque_ultimas').then(({ data }) => { if (live && data && typeof data === 'object' && !Array.isArray(data)) setLast(new Map(Object.entries(data as Record<string, string>))); }); return () => { live = false; }; }, [setup]);
   const stateOf = (i: Item) => (!i.ativo ? 'Desativado' : i.saldo <= 0 ? 'Acabou' : low(i) ? 'Acabando' : 'Em dia');
   const cols: Col<Item>[] = [{ key: 'nome', name: 'Produto', v: (i) => i.nome }, { key: 'categoria', name: 'Categoria', v: (i) => i.categoria, pick: true }, { key: 'saldo', name: 'Em estoque', right: true, v: (i) => i.saldo, text: (i) => `${num(i.saldo)} ${i.unidade}` }, { key: 'minimo', name: 'Mínimo', right: true, v: (i) => i.minimo, text: (i) => (i.minimo === null ? '' : `${num(i.minimo)} ${i.unidade}`) }, { key: 'estado', name: 'Situação', v: stateOf, pick: true, show: (i) => <span className={`st-${stateOf(i).split(' ')[0].toLowerCase()}`}>{stateOf(i)}</span> }, { key: 'custo', name: 'Custo médio', right: true, v: (i) => i.custo || null, text: (i) => (i.custo > 0 ? `${money(i.custo)}/${i.unidade}` : '') }, { key: 'valor', name: 'Valor em estoque', right: true, v: (i) => i.saldo * i.custo, text: (i) => (i.saldo * i.custo ? money(i.saldo * i.custo) : ''), sum: money }, { key: 'entrou', name: 'Última entrada', date: true, v: (i) => last.get(i.id) }, { key: 'desde', name: 'Cadastrado em', date: true, v: (i) => i.criado_em?.slice(0, 10) }];
   return (
@@ -131,7 +132,8 @@ const NAME = { entrada: 'Entrada', saida: 'Saída', ajuste: 'Ajuste' };
 function History({ item, orders, reload, onClose }: { item: Item; orders: Map<string, string>; reload: () => Promise<void>; onClose: () => void }) {
   const [list, setList] = useState<Move[] | null>(null);
   const [undoing, setUndoing] = useState<Move | null>(null);
-  const load = async () => { const { data, error } = await cloud!.from('estoque_movimentos').select('id,tipo,quantidade,valor,data,ordem,observacao,por_nome,motivo').eq('item', item.id).order('criado_em', { ascending: false }).limit(200); check(error); setList(data as Move[]); };
+  const [limit, setLimit] = useState(STEP);
+  const load = async (n = limit) => { const { data, error } = await upTo<Move>(n, (x, y) => cloud!.from('estoque_movimentos').select('id,tipo,quantidade,valor,data,ordem,observacao,por_nome,motivo').eq('item', item.id).order('criado_em', { ascending: false }).order('id').range(x, y)); check(error); setList(data); setLimit(n); };
   const { busy, error, act } = useAction(async () => { await load(); await reload(); });
   useEffect(() => { act(async () => {}); }, []);
   return (
@@ -139,6 +141,7 @@ function History({ item, orders, reload, onClose }: { item: Item; orders: Map<st
       {!list ? !error && <p>Carregando.</p> : !list.length ? <p>Nenhum movimento.</p> : <ul className="os-list os-moves">{list.map((m) => (
         <li key={m.id}><div><b>{m.motivo ? 'Descarte' : NAME[m.tipo]}: {m.quantidade > 0 ? '+' : ''}{num(m.quantidade)} {item.unidade}</b><span>{[br(m.data), m.ordem && `OS ${orders.get(m.ordem) ?? ''}`, m.tipo === 'entrada' && `${money(m.valor)} por ${item.unidade}`, m.motivo, m.observacao, m.por_nome].filter(Boolean).join(', ')}</span></div>
           {m.tipo === 'entrada' && <div className="acts"><button className="danger" disabled={busy} onClick={() => setUndoing(m)}>Desfazer</button></div>}</li>))}</ul>}
+      {list && <ShowMore shown={list.length} limit={limit} onMore={() => load(limit + STEP)} />}
       {error && <p className="warn" role="alert">{error}</p>}
       <div className="row"><button onClick={onClose}>Fechar</button></div>
       {undoing && <Confirm title="Desfazer esta entrada?" text={`Saem ${num(undoing.quantidade)} ${item.unidade} do estoque. Isso fica sinalizado na auditoria, com o seu nome.`} ok="Desfazer entrada" onYes={() => act(async () => check((await cloud!.rpc('estoque_desfazer', { p_id: undoing.id })).error), 'Entrada desfeita. O saldo foi refeito.')} onClose={() => setUndoing(null)} />}

@@ -2,7 +2,7 @@ import { tabStrip } from '../tabStrip';
 import { cached, keptIn, launch, type Kept } from './outbox';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Confirm, useAction } from '../Access';
-import { cloud } from '../cloud';
+import { cloud, every } from '../cloud';
 import { parseNum } from '../num';
 import { money } from '../os/store';
 import { Page } from '../os/Page';
@@ -158,8 +158,8 @@ function Care({ c, onOpen }: { c: Ctx; onOpen: (id: string) => void }) {
   useEffect(() => {
     // pelo animal, e não pelo curral do registro: quem mudou de curral leva a dose marcada junto
     let on = true; const base = () => cloud!.from('animais_eventos').select(EVENT_COLUMNS);
-    base().gte('proxima', farmDay(-30)).order('proxima').limit(1000).then(async ({ data }) => {
-      const list = (data as unknown as HerdEvent[] | null) ?? [], since = list.map((e) => e.data).sort()[0], after = since ? ((await base().in('tipo', ['vacina', 'medicacao']).gte('data', since).order('data', { ascending: false }).limit(1000)).data as unknown as HerdEvent[] | null) ?? [] : [];
+    every<HerdEvent>((x, y) => base().gte('proxima', farmDay(-30)).order('proxima').order('id').range(x, y)).then(async (data) => {
+      const list = data ?? [], since = list.map((e) => e.data).sort()[0], after = since ? (await every<HerdEvent>((x, y) => base().in('tipo', ['vacina', 'medicacao']).gte('data', since).order('data', { ascending: false }).order('id').range(x, y))) ?? [] : [];
       if (on) { setGiven(after); setNext(list); }
     });
     base().eq('tipo', 'receita').order('data', { ascending: false }).limit(200).then(({ data }) => { if (on) setRecipes((data as unknown as HerdEvent[] | null) ?? []); });
@@ -229,23 +229,43 @@ function Feeding({ c }: { c: Ctx }) {
   </>;
 }
 
+type MilkDay = { data: string; n: number; tanque: number; medida: number; descarte: number };
 const DEST: Record<Milking['destino'], string> = { tanque: 'Tanque', medida: 'Só medição', descarte: 'Descarte' };
 function Milk({ c, first }: { c: Ctx; /** Veio com o número da vaca. */ first?: string }) {
   const tanks = useHerdTanks('leite', c.tanksOn, c.queue), list = useMemo(() => mineFirst(tanks.list ?? [], c.pen.id), [tanks.list, c.pen.id]), [tank, setTank] = useState(''), one = list.find((t) => t.id === tank) ?? list[0], goals = targets(c, true), cows = c.herd.animals.filter((a) => a.curral === c.pen.id && a.sexo === 'F' && MILKS.includes(a.especie)).sort((a, b) => +b.leite - +a.leite);
   const [each, setEach] = useState(!!first), [to, setTo] = useState(''), goal = goals.length === 1 ? goals[0].id : goals.some((g) => g.id === to) ? to : '', [cow, setCow] = useState(first ?? ''), [turn, setTurn] = useState<Milking['turno']>(() => (new Date().getHours() < 12 ? 'manha' : 'tarde')), [amount, setAmount] = useState(''), [dest, setDest] = useState<Milking['destino'] | ''>(''), [apart, setApart] = useState(false), [id, setId] = useState(() => crypto.randomUUID()), [tried, setTried] = useState(false), [done, setDone] = useState(''), [rows, setRows] = useState<Milking[] | null>(null), [undo, setUndo] = useState<Milking | null>(null);
-  const loadRows = useCallback(async () => { const { data } = await cloud!.from('ordenhas').select('id,animal,lote,data,turno,litros,destino,movimento,por_nome').eq('curral', c.pen.id).gte('data', farmDay(-30)).order('data', { ascending: false }).order('criado_em', { ascending: false }).limit(1000); if (data) setRows(data as Milking[]); }, [c.pen.id]);
+  /** As ordenhas dos dias abertos na tela. A soma de cada dia vem pronta do servidor: com medição por vaca, 1.000 linhas não davam 3 dias. */
+  const [sums, setSums] = useState<MilkDay[] | null>(null), opened = useRef(new Set<string>());
+  const loadDay = useCallback((day: string) => every<Milking>((x, y) => cloud!.from('ordenhas').select('id,animal,lote,data,turno,litros,destino,movimento,por_nome').eq('curral', c.pen.id).eq('data', day).order('criado_em', { ascending: false }).order('id').range(x, y)), [c.pen.id]);
+  const loadRows = useCallback(async () => {
+    const { data } = await cloud!.rpc('pecuaria_leite_dias', { p_curral: c.pen.id, p_desde: farmDay(-30) });
+    if (!Array.isArray(data)) return;
+    const list = data as MilkDay[];
+    if (list.length && !opened.current.size) opened.current.add(list[0].data);
+    if (list[0]?.data === farmDay()) opened.current.add(list[0].data);
+    const got = await Promise.all([...opened.current].filter((d) => list.some((x) => x.data === d)).map(loadDay));
+    setSums(list); setRows(got.flatMap((l) => l ?? []));
+  }, [c.pen.id, loadDay]);
+  const showDay = async (day: string) => { if (opened.current.has(day)) return; opened.current.add(day); const l = await loadDay(day); if (l) setRows((old) => [...(old ?? []).filter((r) => r.data !== day), ...l]); else opened.current.delete(day); };
   useEffect(() => { loadRows(); }, [loadRows]);
   const target = dest || (each || !list.length ? 'medida' : 'tanque'), chosen = cows.find((a) => a.id === cow), stuck = target !== 'tanque' ? [] : each ? (chosen && held(chosen) ? [chosen.numero] : []) : [...cows.filter((a) => held(a) && (goal === 'todos' || a.lote === goal)).map((a) => a.numero), ...c.herd.lots.filter((l) => l.curral === c.pen.id && l.ativo && l.cabecas > 0 && held(l) && (goal === 'todos' || l.id === goal)).map((l) => `lote ${l.nome}`)], q = parseNum(amount);
   const { busy, error, act } = useAction(async () => { await Promise.all([tanks.load(), loadRows()]); }), wrong = !goals.length ? 'Nenhuma fêmea que dê leite neste curral. Cadastre os animais ou um lote antes.' : each && !chosen ? 'Escolha a vaca.' : !each && !goal ? 'Escolha o lote.' : !((q ?? 0) > 0) ? 'Digite quantos litros.' : each && stuck.length ? 'Esta vaca está em carência. O leite dela não pode ir para o tanque.' : stuck.length && !apart ? 'Confirme que as vacas em carência foram separadas.' : '';
   /** Número que não combina: pede para conferir uma vez, e deixa registrar. */
-  const [sure, setSure] = useState(''), room = one ? Math.max(0, (one.capacidade - one.tem) / DENSITY.leite!) : 0, odd = !((q ?? 0) > 0) ? '' : target === 'tanque' && one && q! > room + 0.5 ? `Só cabem mais ${num(room, 0)} litros no ${one.nome}. Confira o número.` : each && q! > 100 ? 'É muito leite para uma vaca só. Confira o número.' : '', unsure = !!odd && sure !== amount;
+  const [twice, setTwice] = useState(''), whom = each ? cow : goal;
+  useEffect(() => {
+    setTwice(''); if (!whom) return;
+    let on = true; const q0 = cloud!.from('ordenhas').select('litros,por_nome').eq('curral', c.pen.id).eq('data', farmDay()).eq('turno', turn), of = each ? q0.eq('animal', whom) : whom === 'todos' ? q0.is('animal', null).is('lote', null) : q0.is('animal', null).eq('lote', whom);
+    of.limit(20).then(({ data }) => { if (!on || !Array.isArray(data) || !data.length) return; const l = data as { litros: number; por_nome: string }[]; setTwice(`${each ? 'Esta vaca' : whom === 'todos' ? 'O curral' : 'Este lote'} já tem ${num(l.reduce((n, x) => n + Number(x.litros), 0), 1)} litros hoje, no turno da ${TURNS[turn].toLowerCase()}${l[0].por_nome ? `, por ${l[0].por_nome}` : ''}. Se for outra ordenha, registre: os dois valores somam.`); });
+    return () => { on = false; };
+  }, [each, whom, turn, id, c.pen.id]);
+  const [sure, setSure] = useState(''), room = one ? Math.max(0, (one.capacidade - one.tem) / DENSITY.leite!) : 0, odd = !((q ?? 0) > 0) ? '' : target === 'tanque' && one && q! > room + 0.5 ? `Só cabem mais ${num(room, 0)} litros no ${one.nome}. Confira o número.` : each && q! > 100 ? 'É muito leite para uma vaca só. Confira o número.' : twice, unsure = !!odd && sure !== amount;
   function send(e: FormEvent) {
     e.preventDefault(); setTried(true); setDone('');
     if (wrong) return;
     if (unsure) return setSure(amount);
     act(async () => { const r = await launch({ id, name: 'pecuaria_ordenha', text: `Ordenha, ${num(q!, 1)} litros${each ? `, ${chosen!.numero}` : ''}`, args: { p_curral: c.pen.id, p_lote: !each && goal !== 'todos' ? goal : null, p_animal: each ? cow : null, p_data: farmDay(), p_turno: turn, p_litros: q, p_destino: target, p_tonel: target === 'tanque' ? one.id : null, p_separadas: apart } }); herdFail(r.error); setDone(`${num(q!, 1)} litros, ${each ? `${kindName(chosen!).toLowerCase()} ${chosen!.numero}` : goals.find((g) => g.id === goal)!.name}${r.kept ? KEPT : ''}`); setId(crypto.randomUUID()); setAmount(''); setCow(''); setApart(false); setTried(false); });
   }
-  const days = useMemo(() => { const m = new Map<string, Milking[]>(); for (const r of rows ?? []) m.set(r.data, [...(m.get(r.data) ?? []), r]); return [...m]; }, [rows]), sum = (l: Milking[], d: Milking['destino']) => l.filter((r) => r.destino === d).reduce((n, r) => n + Number(r.litros), 0), who = (r: Milking) => { const a = c.herd.animals.find((x) => x.id === r.animal), l = c.herd.lots.find((x) => x.id === r.lote); return a ? `${kindName(a)} ${animalTitle(a)}` : r.animal ? 'Animal que já saiu' : l ? l.nome : 'Curral inteiro'; };
+  const linesOf = (day: string) => (rows ?? []).filter((r) => r.data === day), who = (r: Milking) => { const a = c.herd.animals.find((x) => x.id === r.animal), l = c.herd.lots.find((x) => x.id === r.lote); return a ? `${kindName(a)} ${animalTitle(a)}` : r.animal ? 'Animal que já saiu' : l ? l.nome : 'Curral inteiro'; };
   useEffect(() => { c.dirty.current = !!amount.trim(); return () => { c.dirty.current = false; }; }, [amount]);
   if (!tanks.list) return <p className="solo-soft">Carregando.</p>;
   return <>
@@ -265,7 +285,7 @@ function Milk({ c, first }: { c: Ctx; /** Veio com o número da vaca. */ first?:
         <button className="primary big" disabled={busy}>{busy ? 'Registrando' : odd && sure === amount ? 'Está certo, registrar' : 'Registrar ordenha'}</button>
       </form>
     </div>}
-    {days.length > 0 ? <section><h3>Últimos 30 dias</h3>{days.map(([d, l], i) => <details key={d} className="milk-day" open={i === 0}><summary><b>{d === farmDay() ? 'Hoje' : br(d)}</b><span>{[sum(l, 'tanque') > 0 && `${num(sum(l, 'tanque'), 1)} litros no tanque`, sum(l, 'medida') > 0 && `${num(sum(l, 'medida'), 1)} medidos`, sum(l, 'descarte') > 0 && `${num(sum(l, 'descarte'), 1)} descartados`].filter(Boolean).join(', ')}</span></summary><ul className="os-list">{l.map((r) => <li key={r.id}><div><b>{num(Number(r.litros), 1)} litros, {who(r)}</b><span>{[TURNS[r.turno], r.destino === 'tanque' && !r.movimento ? 'a entrada foi excluída do tanque' : DEST[r.destino].toLowerCase(), r.por_nome && `por ${r.por_nome}`].filter(Boolean).join(', ')}</span></div>{c.herd.manage && <div className="acts"><More of={`ordenha de ${br(r.data)}`} disabled={busy} items={[{ label: 'Excluir', danger: true, run: () => setUndo(r) }]} /></div>}</li>)}</ul></details>)}</section> : rows && !c.herd.launch && <p className="empty">Nenhuma ordenha nos últimos 30 dias.</p>}
+    {sums && sums.length > 0 ? <section><h3>Últimos 30 dias</h3>{sums.map((d, i) => <details key={d.data} className="milk-day" open={i === 0} onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) showDay(d.data); }}><summary><b>{d.data === farmDay() ? 'Hoje' : br(d.data)}</b><span>{[Number(d.tanque) > 0 && `${num(Number(d.tanque), 1)} litros no tanque`, Number(d.medida) > 0 && `${num(Number(d.medida), 1)} medidos`, Number(d.descarte) > 0 && `${num(Number(d.descarte), 1)} descartados`].filter(Boolean).join(', ')}</span></summary>{!linesOf(d.data).length && <p className="solo-soft">Carregando.</p>}<ul className="os-list">{linesOf(d.data).map((r) => <li key={r.id}><div><b>{num(Number(r.litros), 1)} litros, {who(r)}</b><span>{[TURNS[r.turno], r.destino === 'tanque' && !r.movimento ? 'a entrada foi excluída do tanque' : DEST[r.destino].toLowerCase(), r.por_nome && `por ${r.por_nome}`].filter(Boolean).join(', ')}</span></div>{c.herd.manage && <div className="acts"><More of={`ordenha de ${br(r.data)}`} disabled={busy} items={[{ label: 'Excluir', danger: true, run: () => setUndo(r) }]} /></div>}</li>)}</ul></details>)}</section> : sums && !c.herd.launch && <p className="empty">Nenhuma ordenha nos últimos 30 dias.</p>}
     {undo && <Confirm title="Excluir esta ordenha?" text={`${num(Number(undo.litros), 1)} litros, ${who(undo)}.${undo.movimento ? ' O leite também sai do tanque.' : ''}`} ok="Excluir" onYes={() => act(async () => herdFail((await cloud!.rpc('pecuaria_ordenha_desfazer', { p_id: undo.id })).error), 'Ordenha excluída.')} onClose={() => setUndo(null)} />}
   </>;
 }
