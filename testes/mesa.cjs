@@ -148,7 +148,7 @@ const paint = (w, h, step, upTo) => {
       await p.foto('celular-linha');
     },
     desfazer: async () => {
-      const p = await open('editor'), pick = async (n) => { await p.locator('.list button', { hasText: n }).first().click(); };
+      const p = await open('editor'), pick = async (n) => { await menu(p, 'Talhões e áreas'); await p.locator('.map-lists .list button', { hasText: n }).first().click(); };
       await pick('CA20');
       await p.locator('aside label', { hasText: 'Cultura' }).locator('select').selectOption('c2');
       await p.locator('.tools button', { hasText: 'Desfazer' }).click();
@@ -178,12 +178,13 @@ const paint = (w, h, step, upTo) => {
     },
     arquivar: async () => {
       const p = await open('editor');
-      await p.locator('.list button', { hasText: 'CA20' }).first().click();
+      await menu(p, 'Talhões e áreas'); await p.locator('.map-lists .list button', { hasText: 'CA20' }).first().click();
       await p.locator('aside button.danger', { hasText: /excluir/i }).click();
       check('com histórico, a pergunta é arquivar', /Arquivar o talhão CA20/.test(await text(p, 'dialog[open]')) && /5 ordens de serviço/.test(await text(p, 'dialog[open]')), await text(p, 'dialog[open]'));
       await p.foto('arquivar');
       await p.locator('dialog[open] button', { hasText: /^Arquivar$/ }).click();
-      check('sai do mapa e entra em Arquivados', /Arquivados/.test(await text(p, 'aside')) && /em 3 talhões/.test(await text(p, 'aside')));
+      check('sai do mapa, e o lado do computador fica limpo', /em 3 talhões/.test(await text(p, 'aside')) && !/Arquivados|Especiais/.test(await text(p, 'aside')), await text(p, 'aside'));
+      await menu(p, 'Talhões e áreas'); check('Arquivados fica em Talhões e áreas', /Arquivados/.test(await text(p, '.map-lists')) && /CA20/.test(await text(p, '.kept-list')), await text(p, '.map-lists')); await p.foto('talhoes-e-areas');
       await p.locator('.kept-list button', { hasText: 'Abrir' }).click();
       await p.locator('.fs-grid tbody tr').first().waitFor();
       check('a pasta do arquivado continua com tudo', /Talhão CA20/.test(await text(p, '.fs-head')) && (await p.locator('.fs-grid tbody tr').count()) === 6);
@@ -194,8 +195,8 @@ const paint = (w, h, step, upTo) => {
       await p.foto('importar');
       await p.locator('dialog[open] button.primary', { hasText: 'Importar' }).click();
       check('atualizou o contorno sem dobrar', /1 talhão novo e 2 contornos atualizados/.test(await text(p, '.toast')) && /em 5 talhões/.test(await text(p, 'aside')), await text(p, '.toast'));
-      check('o arquivado voltou com o número dele', !/Arquivados/.test(await text(p, 'aside')));
-      await p.locator('.list button', { hasText: /^9/ }).first().click();
+      await menu(p, 'Talhões e áreas'); check('o arquivado voltou com o número dele', !/Arquivados/.test(await text(p, '.map-lists')) && /CA20/.test(await text(p, '.map-lists'))); await p.keyboard.press('Escape');
+      if (!(await p.locator('.map-lists').count())) await menu(p, 'Talhões e áreas'); await p.locator('.map-lists .list button', { hasText: /^9/ }).first().click();
       await p.locator('aside button.danger', { hasText: /excluir/i }).click();
       check('sem histórico, pode excluir', /Excluir o talhão 9/.test(await text(p, 'dialog[open]')));
       await p.locator('dialog[open] button', { hasText: 'Cancelar' }).click();
@@ -222,7 +223,9 @@ const paint = (w, h, step, upTo) => {
       await p.foto('divisa-conferir');
       await p.locator('dialog[open] button', { hasText: 'Salvar divisa' }).click();
       await sleep(1500);
+      await menu(p, 'Talhões e áreas');
       check('a divisa não vira talhão nem soma área', /34,7 ha em 4 talhões/.test(await text(p, 'aside')) && /Divisa da propriedade/.test(await text(p, '.spots')) && !/ha/.test(await text(p, '.spots')), await text(p, '.spots'));
+      await p.keyboard.press('Escape');
       await p.foto('divisa-mapa');
       const m = await p.locator('.map-canvas').boundingBox();
       await p.mouse.click(m.x + m.width * 0.42, m.y + m.height * 0.36);
@@ -653,16 +656,14 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       await p.locator('.herd-list button').first().click(); await p.locator('.beast').waitFor(); check('ficha com os dois números', /Número do brinco 105/.test(await text(p, '.beast-body')) && /Número oficial a preencher/.test(await text(p, '.beast-body')), await text(p, '.beast-body')); await p.foto('numero-oficial');
     },
     codigo: async () => {
-      const route = (at) => (at === 'rpc/codigo_prazo' ? { pede: true, tem: false, ate: new Date(Date.now() + 2.5 * 864e5).toISOString(), agora: false } : undefined);
-      const p = await open('editor', { extra: { route } });
-      await p.locator('.code-duty').waitFor();
-      check('código: avisa os dias que faltam', /Faltam 3 dias/.test(await text(p, '.code-duty')), await text(p, '.code-duty'));
-      await p.foto('codigo-aviso');
-      await p.locator('.code-duty button', { hasText: 'Depois' }).click();
-      check('código: dá para deixar para depois', !(await p.locator('.code-duty').count()));
-      const v = await open('adm', { extra: { route: (at) => (at === 'rpc/codigo_prazo' ? { pede: true, tem: false, ate: new Date(Date.now() - 9 * 864e5).toISOString(), agora: false } : undefined) } }); await v.locator('.code-duty.late').waitFor(); check('código: vencido só lembra, sem bloquear', /sem a verificação em duas etapas/.test(await text(v, '.code-duty')) && !(await v.locator('.login').count()) && (await v.locator('.map-canvas').isVisible())); await v.foto('codigo-vencido'); await v.context().close();
+      const day = (d) => (at) => (at === 'rpc/codigo_prazo' ? { pede: true, tem: false, ate: new Date(Date.now() + d * 864e5).toISOString(), agora: false } : undefined);
+      const p = await open('editor', { extra: { route: day(2.5) } }); await p.locator('.bell-card').waitFor();
+      check('duas etapas: avisa embaixo do sino, com os dias', /Faltam 3 dias/.test(await text(p, '.bell-card')) && !(await p.locator('dialog[open]').count()) && (await text(p, '.bell i')) === '1', await text(p, '.bell-card')); await p.foto('codigo-aviso');
+      await p.locator('.bell-card .shut').click(); await p.locator('.bell').click(); check('duas etapas: dá para deixar para depois, e o sino guarda', /Ative a verificação/.test(await text(p, 'dialog[open]')) && /Ativar/.test(await text(p, 'dialog[open]'))); await p.locator('dialog[open] button', { hasText: 'Entendi' }).click(); check('duas etapas: o número continua no sino até ativar', (await text(p, '.bell i')) === '1');
+      await p.reload(); await p.locator('.bell').waitFor(); await sleep(1500); check('duas etapas: no mesmo dia não aparece de novo', !(await p.locator('.bell-card').count())); await p.locator('.bell').click(); await p.locator('dialog[open] button', { hasText: 'Ativar' }).click(); await p.locator('dialog[open]', { hasText: /celular/i }).waitFor(); check('duas etapas: Ativar abre a janela do celular', true); await p.context().close();
+      const v = await open('adm', { extra: { route: day(-9) } }); await v.locator('.bell-card').waitFor(); check('duas etapas: vencido só lembra, sem bloquear', /sem a verificação em duas etapas/.test(await text(v, '.bell-card')) && (await v.locator('.map-canvas').isVisible())); await v.context().close();
       const o = await open('operador', { phone: true });
-      check('operador não recebe aviso de código', !(await o.locator('.code-duty').count()) && !o.db.calls.some((c) => c.at === 'rpc/codigo_prazo'));
+      check('operador não recebe aviso de código', !(await o.locator('.bell-card').count()) && !o.db.calls.some((c) => c.at === 'rpc/codigo_prazo'));
     },
     cargos: async () => {
       const people = [['ADM', 'ADM', 'Ana Prado', id], ['ADM', 'DIRETOR', 'Rui Prado', uid(701)], ['EDITOR', 'EDITOR', 'Marcos Lima', uid(702)], ['EDITOR', 'EDITOR', 'Lia Sá', uid(703)], ['TECNICO', 'OPERADOR', 'João Reis', uid(704)], ['TECNICO', 'VISITANTE', 'Paulo Reis', uid(705)]].map(([papel, funcao, nome, i]) => ({ id: i, empresa: 'zz-mesa', login: nome.split(' ')[0].toLowerCase(), nome, papel, funcao, ativo: true, excluir_em: null, visto_em: null, versao: null, aplicativo: null, aceitou_em: null, vence_em: funcao === 'VISITANTE' ? new Date(Date.now() + 9e7).toISOString() : null, telefone: null, opera: false }));
@@ -927,14 +928,14 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
     await sleep(900); await p.foto('visual-1-mapa');
     check('mostrar: divisa separada das áreas especiais', (await box('Divisa da propriedade').isChecked()) && (await box('Áreas especiais').isChecked()) && (await box('Trajeto').first().isChecked()), await side());
     await box('Divisa da propriedade').uncheck(); await sleep(300); check('desligar a divisa não mexe no resto', (await box('Áreas especiais').isChecked()) && (await box('Trajeto').first().isChecked())); await p.foto('visual-2-sem-divisa'); await box('Divisa da propriedade').check();
-    await p.locator('.spots button', { hasText: 'Energia' }).click(); await p.locator('.place-title').waitFor(); const head = await text(p, '.field-head'); check('rede: medida em metros, e não em hectares', /\d m\b|km/.test(head) && !/ ha\b/.test(head), head); check('rede: ajusta a linha', /Ajustar a linha/.test(await side()));
+    check('lado do computador sem as listas', !/Especiais|Talhões|Arquivados/.test((await p.locator('aside h2, aside h3').allInnerTexts()).join()), (await p.locator('aside h2, aside h3').allInnerTexts()).join()); await menu(p, 'Talhões e áreas'); await p.foto('visual-11-listas'); await p.locator('.spots button', { hasText: 'Energia' }).click(); await p.locator('.place-title').waitFor(); const head = await text(p, '.field-head'); check('rede: medida em metros, e não em hectares', /\d m\b|km/.test(head) && !/ ha\b/.test(head), head); check('rede: ajusta a linha', /Ajustar a linha/.test(await side()));
     await p.locator('aside button', { hasText: 'Ajustar a linha' }).click(); await p.locator('.help').waitFor(); check('rede: no ajuste, Salvar linha', /Salvar linha/.test(await text(p, '.help')), await text(p, '.help')); await sleep(600); await p.foto('visual-3-ajuste'); await p.locator('.help .primary').click(); await sleep(600);
     let sent = null; for (let i = 0; i < 30 && !sent; i++) { sent = p.db.calls.filter((c) => c.at === 'maps_plugin_items').flatMap((c) => [c.body].flat()).find((x) => x.id === 'e1'); await sleep(200); }
     const r = sent?.data.geometry.coordinates[0] ?? []; check('rede: fica guardada como linha que vai e volta', sent?.data.geometry.type === 'Polygon' && r.length % 2 === 1 && r.every((c, i) => c[0] === r[r.length - 1 - i][0] && c[1] === r[r.length - 1 - i][1]), JSON.stringify(sent?.data.geometry ?? null).slice(0, 200));
     // desenhar uma nova, de poste em poste
     await p.keyboard.press('Escape'); await p.locator('.tools button', { hasText: 'Especiais' }).click(); await p.locator('.picker button', { hasText: 'Energia' }).click(); const b = await p.locator('.map-canvas canvas').first().boundingBox();
     check('rede: explica o desenho', /poste em poste/.test(await text(p, '.help')) && (await p.locator('.help .primary').isDisabled())); for (const [x, y] of [[0.3, 0.75], [0.5, 0.6], [0.7, 0.72]]) { await p.mouse.click(b.x + b.width * x, b.y + b.height * y); await sleep(150); }
-    await p.foto('visual-4-desenho'); await p.locator('.help .primary').click(); await sleep(700); check('rede: a nova entra na lista', (await p.locator('.place-title', { hasText: 'Energia' }).count()) > 0 || /Energia elétrica.*Energia elétrica/.test(await side())); await p.foto('visual-5-nova');
+    await p.foto('visual-4-desenho'); await p.locator('.help .primary').click(); await sleep(700); check('rede: a nova entra na lista', (await p.locator('.place-title', { hasText: 'Energia' }).count()) > 0); await p.foto('visual-5-nova');
     // trajeto: vermelho só ao desenhar
     await p.locator('aside button', { hasText: 'Voltar' }).first().click().catch(() => {}); await p.locator('.tools button', { hasText: 'Trajeto' }).click(); await p.locator('dialog[open] button', { hasText: 'Desenhar mesmo assim' }).click(); await sleep(600); await p.foto('visual-6-trajeto'); await p.locator('.help button', { hasText: 'Cancelar' }).click();
     // aviso embaixo do sino, sem janela no meio

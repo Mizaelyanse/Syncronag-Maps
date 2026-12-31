@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cloud } from './cloud';
-import { Icon } from './Icon';
 import { PhonesDialog, usePhones } from './Phone';
 import type { User } from './session';
 
@@ -13,17 +12,17 @@ export function useDuty(user: User | null) {
   return { duty: on ? duty : null, load };
 }
 export const daysLeft = (iso: string, now = Date.now()) => Math.max(0, Math.ceil((Date.parse(iso) - now) / 864e5));
-/** Fechou: volta amanhã. */
-const LATER = 'syncronag-maps:codigo-depois';
-/** Três dias para ativar. Depois disso a chefia e o Escritório continuam entrando, e a faixa lembra que a conta está sem a proteção. No suporte, o prazo vale. */
-export function CodeDuty({ user }: { user: User }) {
-  const { duty, load } = useDuty(user), [open, setOpen] = useState(false), [later, setLater] = useState(() => Number(localStorage.getItem(LATER) ?? 0));
-  if (!duty?.pede || duty.tem) return null;
-  const n = daysLeft(duty.ate!), forced = user.papel === 'SUPORTE', quiet = !(forced && n <= 3) && Date.now() - later < 864e5;
-  return <>
-    {!quiet && !open && <div className={`code-duty${n === 0 ? ' late' : ''}`} role="status"><Icon name="lock" /><p><b>{n === 0 && !forced ? 'Sua conta está sem a verificação em duas etapas' : 'Ative a verificação em duas etapas'}</b><span>{forced ? (n === 0 ? 'O prazo termina hoje.' : `Faltam ${n} ${n === 1 ? 'dia' : 'dias'}. Depois disso, a conta só abre com ela.`) : n === 0 ? 'Quem descobrir a sua senha consegue entrar e ver os dados da fazenda. Leva um minuto para ativar.' : `Faltam ${n} ${n === 1 ? 'dia' : 'dias'} do prazo. Com ela, ninguém entra só com a sua senha.`}</span></p><div><button className="primary" onClick={() => setOpen(true)}>Ativar</button>{!(forced && n <= 3) && <button onClick={() => { localStorage.setItem(LATER, String(Date.now())); setLater(Date.now()); }}>Depois</button>}</div></div>}
-    {open && <Activate user={user} onClose={() => { setOpen(false); load(); }} />}
-  </>;
+/** O lembrete que fica no sino até ativar. Diretoria, Coordenadoria e Escritório têm 3 dias e continuam entrando depois; no suporte, o prazo vale. */
+export function dutyText(d: Duty | null, forced: boolean): { titulo: string; texto: string; hard: boolean } | null {
+  if (!d?.pede || d.tem || !d.ate) return null;
+  const n = daysLeft(d.ate), left = `Faltam ${n} ${n === 1 ? 'dia' : 'dias'}`;
+  if (forced) return { titulo: 'Ative a verificação em duas etapas', texto: n ? `${left}. Depois disso, a conta só abre com ela.` : 'O prazo termina hoje.', hard: n <= 3 };
+  return n ? { titulo: 'Ative a verificação em duas etapas', texto: `${left} do prazo. Com ela, ninguém entra só com a sua senha.`, hard: false } : { titulo: 'Sua conta está sem a verificação em duas etapas', texto: 'Quem descobrir a sua senha consegue entrar e ver os dados da fazenda. Leva um minuto para ativar.', hard: false };
+}
+/** No suporte, o prazo aparece no Início, junto das outras pendências. */
+export function SupportDuty({ user }: { user: User }) {
+  const { duty, load } = useDuty(user), [open, setOpen] = useState(false), t = dutyText(duty, true);
+  return <>{t && <p className="notice duty-line">{t.titulo}. {t.texto} <button className="primary" onClick={() => setOpen(true)}>Ativar</button></p>}{open && <Activate user={user} onClose={() => { setOpen(false); load(); }} />}</>;
 }
 /** A janela de celulares, para qualquer cargo que precisa do código. */
 export function Activate({ user, onClose }: { user: Pick<User, 'nome' | 'login'>; onClose: () => void }) {
