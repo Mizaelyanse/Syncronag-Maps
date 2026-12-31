@@ -32,5 +32,7 @@ export function powerLine(g: Polygon): Position[] | null {
   const line = out.filter((_, i) => keep.has(i));
   return line.map((p) => [+(x + p[0] / mx).toFixed(7), +(y + p[1] / my).toFixed(7)]);
 }
-/** Para o mapa: a linha, ou a volta da área. */
-export const powerFeatures = (places: Place[], selectedId: string | null): Feature[] => places.filter(isPower).map((p) => { const g = p.geometry as Polygon; return { type: 'Feature', properties: { id: p.id, selected: p.id === selectedId }, geometry: { type: 'LineString', coordinates: powerLine(g) ?? g.coordinates[0] } }; });
+/** O caminho de um local de energia. Nulo: é área, ou não é energia. */
+export const wireOf = (p: Pick<Place, 'type' | 'geometry' | 'forma'>): Position[] | null => (isPower(p) && p.forma !== 'area' ? powerLine(p.geometry as Polygon) : null);
+/** Para o mapa: a linha, ou a área de painel e transformador. */
+export const powerFeatures = (places: Place[], selectedId: string | null): Feature[] => places.filter(isPower).map((p) => { const l = wireOf(p); return { type: 'Feature', properties: { id: p.id, area: !l, selected: p.id === selectedId }, geometry: l ? { type: 'LineString', coordinates: l } : p.geometry }; });

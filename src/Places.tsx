@@ -3,7 +3,7 @@ import type { Place } from './types';
 import { Modal } from './Access';
 import { Icon } from './Icon';
 import { formatHa, hectares } from './geo';
-import { isPower, powerLine } from './power';
+import { isPower, wireOf } from './power';
 import { formatMeters, pathLength } from './route';
 import { PLACE_LINES } from './placeLines';
 import { EDGE, holdsAnimals, isArea, isEdge, PLACE_TYPES, placeCenter, placeTitle, placeType, typesFor } from './placeTypes';
@@ -26,6 +26,20 @@ export function PlacePicker({ pen = false, onPick, onClose }: { /** Mapa de curr
   );
 }
 
+/** Energia pode ser a rede, de poste em poste, ou a área de um painel. */
+export function PowerPicker({ onPick, onClose }: { onPick: (area: boolean) => void; onClose: () => void }) {
+  return (
+    <Modal title="Energia elétrica" onClose={onClose}>
+      <p>O que você vai marcar?</p>
+      <div className="power-pick">
+        <button onClick={() => onPick(false)}><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M8 46L44 18L80 34L112 12" fill="none" stroke="#ffd21f" strokeWidth="4" strokeDasharray="9 6" /></svg><b>Linha</b><span>A rede, de poste em poste</span></button>
+        <button onClick={() => onPick(true)}><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M26 12H88L98 48H18Z" fill="#ffd21f" fillOpacity=".4" stroke="#ffd21f" strokeWidth="3" /></svg><b>Área</b><span>Painel, transformador, subestação</span></button>
+      </div>
+      <div className="row"><button onClick={onClose}>Cancelar</button></div>
+    </Modal>
+  );
+}
+
 type CardProps = { place: Place; onClose?: () => void; onNavigate?: () => void; /** Só para o Escritório, no celular. */ onEdit?: () => void; /** Animais que estão na área. */ extra?: ReactNode };
 
 function Head({ place, onClose, onNavigate }: CardProps) {
@@ -34,7 +48,7 @@ function Head({ place, onClose, onNavigate }: CardProps) {
     <div className="field-head" style={{ borderColor: t.color }}>
       {onClose && <button onClick={onClose}><Icon name="back" /> Voltar</button>}
       <div className="place-title"><PlaceIcon type={place.type} size={42} /><h2>{placeTitle(place)}</h2></div>
-      <p>{isEdge(place) ? 'Só uma linha, para o seu controle. Não vale como documento.' : `${t.name}${isPower(place) && powerLine(place.geometry as never) ? ` · ${formatMeters(pathLength(powerLine(place.geometry as never)!))}` : place.geometry.type === 'Polygon' ? ` · ${formatHa(hectares(place.geometry))}` : ''}`}</p>
+      <p>{isEdge(place) ? 'Só uma linha, para o seu controle. Não vale como documento.' : `${t.name}${wireOf(place) ? ` · ${formatMeters(pathLength(wireOf(place)!))}` : place.geometry.type === 'Polygon' ? ` · ${formatHa(hectares(place.geometry))}` : ''}`}</p>
       {!isEdge(place) && <div className="row">
         {onNavigate && <button className="primary" onClick={onNavigate}>Navegar pelo trajeto</button>}
         <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Abrir no Google Maps</a>
@@ -75,7 +89,7 @@ export function PlaceForm({ onPatch, onReshape, onDelete, pen = false, ...p }: F
         {pen && holdsAnimals(place) && <label>Quantos animais cabem<input inputMode="numeric" maxLength={6} value={place.cabe ?? ''} onChange={(e) => onPatch({ cabe: Number(e.target.value.replace(/\D/g, '')) || undefined }, place.id + 'cabe')} /></label>}
         {!pen && !isEdge(place) && <label>Telefone<input type="tel" maxLength={30} value={place.phone} onChange={(e) => onPatch({ phone: e.target.value }, place.id + 'phone')} /></label>}
         <label>Observações<textarea rows={4} maxLength={2000} value={place.notes} onChange={(e) => onPatch({ notes: e.target.value }, place.id + 'notes')} /></label>
-        <button onClick={onReshape}>{isPower(place) ? 'Ajustar a linha' : isArea(place) ? 'Ajustar contorno' : 'Mudar de lugar'}</button>
+        <button onClick={onReshape}>{wireOf(place) ? 'Ajustar a linha' : isArea(place) ? 'Ajustar contorno' : 'Mudar de lugar'}</button>
       </fieldset>
       {p.extra}
       <div className="row foot"><span>Salvo automaticamente</span><button className="danger" onClick={onDelete}>Excluir</button></div>

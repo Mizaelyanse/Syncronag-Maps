@@ -5,7 +5,8 @@ import type { Feature, FeatureCollection, Polygon, Position } from 'geojson';
 import type { Field, Path, Place, Tool } from './types';
 import { machineSvg } from './servico/Kinds';
 import { KINDS } from './servico/store';
-import { forestCutter, isForest, labelOf } from './forest';
+import { forestCutter, isForest } from './forest';
+import { fitLabel, numberSize } from './label';
 import { EDGE, placeFeatures, placeImages, placeType } from './placeTypes';
 import { boundsOf } from './geo';
 import { Icon } from './Icon';
@@ -14,7 +15,7 @@ import { blocked, nearest } from './route';
 import { walkers } from './pecuaria/walk';
 import { onSatellite, refreshSatellite, satelliteKey, satelliteSources } from './satellite';
 import { report } from './errors';
-import { isPower, powerLine } from './power';
+import { wireOf } from './power';
 import { Sketch } from './sketch';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -153,8 +154,10 @@ const BASE: maplibregl.StyleSpecification = {
     { id: 'edge-on', type: 'line', source: 'edges', filter: ['==', ['get', 'selected'], true], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 8, 'line-opacity': 0.75 } },
     { id: 'edge', type: 'line', source: 'edges', layout: { 'line-join': 'round' }, paint: { 'line-pattern': 'edge-dash', 'line-width': 5 } },
     // rede de energia: por cima da mata, dos talhões e das estradas
-    { id: 'power-on', type: 'line', source: 'power', filter: ['==', ['get', 'selected'], true], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 11, 'line-opacity': 0.7 } },
-    { id: 'power', type: 'line', source: 'power', layout: { 'line-join': 'round' }, paint: { 'line-pattern': 'power-dash', 'line-width': 6 } },
+    { id: 'power-on', type: 'line', source: 'power', filter: ['==', ['get', 'selected'], true], layout: round, paint: { 'line-color': '#ff7a00', 'line-width': 8, 'line-opacity': 0.7 } },
+    { id: 'power-fill', type: 'fill', source: 'power', filter: ['==', ['get', 'area'], true], paint: { 'fill-color': '#ffd21f', 'fill-opacity': 0.4 } },
+    { id: 'power-area', type: 'line', source: 'power', filter: ['==', ['get', 'area'], true], layout: round, paint: { 'line-color': '#ffd21f', 'line-width': 2 } },
+    { id: 'power', type: 'line', source: 'power', filter: ['==', ['get', 'area'], false], layout: { 'line-join': 'round' }, paint: { 'line-pattern': 'power-dash', 'line-width': 3 } },
     { id: 'guide-edge', type: 'line', source: 'guide', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(4.6, 9) } },
     { id: 'guide', type: 'line', source: 'guide', layout: round, paint: { 'line-color': RED, 'line-width': wide(3.2, 6.4) } },
     { id: 'track-edge', type: 'line', source: 'track', layout: round, paint: { 'line-color': '#fff', 'line-width': wide(4, 7) } },
@@ -169,7 +172,7 @@ const BASE: maplibregl.StyleSpecification = {
     { id: 'row-all', type: 'symbol', source: 'row-ends', minzoom: 18.5, layout: { 'text-field': ['get', 't'], 'text-font': ['Arial Bold'], 'text-size': 13, 'text-allow-overlap': true }, paint: { 'text-color': '#1f1206', 'text-halo-color': '#fff', 'text-halo-width': 2 } },
     {
       id: 'number', type: 'symbol', source: 'labels', minzoom: 9.5,
-      layout: { 'text-field': ['get', 'number'], 'text-font': ['Arial Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12, 15, 24], 'text-allow-overlap': true },
+      layout: { 'text-field': ['get', 'number'], 'text-font': ['Arial Bold'], 'text-size': numberSize(12, 24), 'text-allow-overlap': true },
       paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(25,18,12,.85)', 'text-halo-width': 1.8, 'text-opacity': ['case', ['get', 'dim'], 0.4, 1] },
     },
     // área especial: só o nome, e só quando cabe nela. O desenho e a textura já dizem o que é
@@ -198,6 +201,8 @@ type Props = {
   route: Path[];
   /** Largura de cada linha do trajeto, em metros. Sem valor, 4. */
   widths?: number[];
+  /** Energia desenhada como área, e não como rede. */
+  powerArea?: boolean;
   /** Linhas de plantio já salvas, e o número nas pontas. */
   rows?: { lines: Feature[]; ends: Feature[] };
   /** Linha escolhida para mudar a largura. */
@@ -358,7 +363,7 @@ export function MapView(props: Props) {
         m.setPaintProperty('fill', 'fill-opacity', Math.max(live.current.opacity, 0.35));
         m.setPaintProperty('line', 'line-opacity', 0.95);
         m.setPaintProperty('number', 'text-opacity', 1);
-        m.setLayoutProperty('number', 'text-size', 30);
+        m.setLayoutProperty('number', 'text-size', numberSize(30, 30, 0, 15));
         // e nunca onde alguém está
         for (const id of ['guide', 'track', 'erase', 'sketch', 'crew']) (m.getSource(id) as maplibregl.GeoJSONSource).setData(empty);
         for (let i = 0; !(m.loaded() && m.areTilesLoaded()); i++) {
@@ -402,7 +407,8 @@ export function MapView(props: Props) {
     const p = (i: MapField) => ({ id: i.field.id, number: i.field.number, color: i.color, dim: i.dim });
     const around = alone ? [] : places.filter((p) => !((tool === 'edit' || tool === 'place') && p.id === selectedId)), wood = woodOf(around), seen = (i: MapField) => wood.cut(i.field.geometry) ?? i.field.geometry;
     setData('fields', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: seen(i) })));
-    setData('labels', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: { type: 'Point', coordinates: labelOf(seen(i)) } })));
+    const tag = (i: MapField) => { const l = fitLabel(seen(i), i.field.number); return { type: 'Feature' as const, properties: { ...p(i), fit: l.fit }, geometry: { type: 'Point' as const, coordinates: l.at } }; };
+    setData('labels', shown.map(tag));
     const roads = route.map((coordinates, n) => ({ type: 'Feature' as const, properties: { n, w: live.current.widths?.[n] ?? 4 }, geometry: { type: 'LineString' as const, coordinates } }));
     setData('route', alone ? [] : roads);
     const { rows } = live.current; setData('rows', alone || !rows ? [] : rows.lines); setData('row-ends', alone || !rows ? [] : rows.ends); plantsNow();
@@ -428,14 +434,14 @@ export function MapView(props: Props) {
         x.setPaintProperty('sat', 'raster-contrast', sun ? 0.12 : 0);
         x.setPaintProperty('sat', 'raster-saturation', sun ? 0.25 : 0);
       }
-      x.setLayoutProperty('number', 'text-size', ['interpolate', ['linear'], ['zoom'], 11, sun ? 16 : 12, 15, sun ? 30 : 24]);
+      x.setLayoutProperty('number', 'text-size', numberSize(sun ? 16 : 12, sun ? 30 : 24));
     }
     const second = other.current?.map;
     if (compare && second?.getLayer('bg')) {
       second.setPaintProperty('fill', 'fill-opacity', fill);
+      (second.getSource('labels') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: compare.items.map(tag) });
       const put = (id: string, of: (i: MapField) => any) => (second.getSource(id) as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: compare.items.map((i) => ({ type: 'Feature', properties: p(i), geometry: of(i) })) });
       put('fields', seen);
-      put('labels', (i) => ({ type: 'Point', coordinates: labelOf(seen(i)) }));
       for (const [id, features] of [['route', roads], ['areas', marked.areas], ['icons', marked.icons], ['edges', marked.edges], ['power', marked.power]] as const) (second.getSource(id) as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features });
     }
     paintGround();
@@ -494,7 +500,7 @@ export function MapView(props: Props) {
     if (tool === 'draw') sketch.current = new Sketch(m, { shape: 'polygon', color: '#ff7a00', points: [], append: true, drag: true, onChange, onPick });
     if (tool === 'split') sketch.current = new Sketch(m, { shape: 'line', color: '#ff7a00', points: [], append: true, drag: true, onChange, onPick });
     if (tool === 'route') sketch.current = new Sketch(m, { shape: 'line', color: RED, points: [], append: true, drag: false, accept: acceptRoute, onChange, onPick });
-    const wire = placing === 'energia' && tool === 'zone';
+    const wire = placing === 'energia' && tool === 'zone' && !live.current.powerArea;
     if (wire) sketch.current = new Sketch(m, { shape: 'line', color: YELLOW, points: [], append: true, drag: true, onChange, onPick });
     else if (tool === 'zone') sketch.current = new Sketch(m, { shape: 'polygon', color: hollow ? '#ff7a00' : placeType(placing ?? '').color, hollow, points: [], append: true, drag: true, onChange, onPick });
     if (tool === 'place') {
@@ -505,7 +511,7 @@ export function MapView(props: Props) {
     if (tool === 'edit') {
       const shape = items.find((i) => i.field.id === selectedId)?.field.geometry ?? (place?.geometry.type === 'Polygon' ? place.geometry : null);
       if (!shape) return;
-      const line = place && isPower(place) ? powerLine(shape) : null;
+      const line = place ? wireOf(place) : null;
       if (line) { sketch.current = new Sketch(m, { shape: 'line', color: YELLOW, points: line, append: false, drag: true, onChange, onPick }); onChange(line); return; }
       const points = shape.coordinates[0].slice(0, -1);
       sketch.current = new Sketch(m, { shape: 'polygon', color: '#ff7a00', hollow, points, append: false, drag: true, onChange, onPick });
@@ -580,7 +586,7 @@ export function MapView(props: Props) {
     const pick = (p: maplibregl.Point): string | null => {
       if (!m.getLayer('icon-pin')) return null;
       const near: [maplibregl.PointLike, maplibregl.PointLike] = [[p.x - 5, p.y - 5], [p.x + 5, p.y + 5]];
-      const hit = m.queryRenderedFeatures(near, { layers: ['icon-pin', 'icon-area'] })[0] ?? m.queryRenderedFeatures(near, { layers: ['power'] })[0] ?? m.queryRenderedFeatures(p, { layers: ['area-over'] })[0] ?? m.queryRenderedFeatures(p, { layers: ['fill'] })[0] ?? m.queryRenderedFeatures(p, { layers: ['area'] })[0];
+      const hit = m.queryRenderedFeatures(near, { layers: ['icon-pin', 'icon-area'] })[0] ?? m.queryRenderedFeatures(near, { layers: ['power', 'power-fill'] })[0] ?? m.queryRenderedFeatures(p, { layers: ['area-over'] })[0] ?? m.queryRenderedFeatures(p, { layers: ['fill'] })[0] ?? m.queryRenderedFeatures(p, { layers: ['area'] })[0];
       return (hit?.properties.id as string) ?? null;
     };
     m.on('click', (e) => {

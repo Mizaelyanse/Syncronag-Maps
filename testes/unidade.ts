@@ -1,5 +1,6 @@
 import './navegador';
-import { fold as foldLine, isPower, powerLine } from '../src/power';
+import { fitLabel } from '../src/label';
+import { fold as foldLine, isPower, powerLine, wireOf } from '../src/power';
 import { angleOf, clip, crossings, cutRoads, finished, generate, grab, handles, keep as keepRows, lengthOf, openRows, pack as packRows, plants, pull, straightAt, totals, unpack as unpackRows, type P } from '../src/linhas/rows';
 import { makeStreets, onStreets, streetsDone } from '../src/linhas/streets';
 import { applied, gapReport, gapJob } from '../src/linhas/gaps';
@@ -851,5 +852,13 @@ test('Excel: colar 30 linhas, com e sem título, em qualquer ordem', () => {
   const k = 1 / 111320, at = (x: number, y: number) => [x * k, y * k], ring = (l: number[][]) => ({ type: 'Polygon' as const, coordinates: [[...l, l[0]]] }), long = (l: number[][]) => l.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0) / k;
   test('energia: a linha guardada volta igual', () => { const l = [at(0, 0), at(50, 80), at(200, 90)].map((p) => p.map((v) => +v.toFixed(7))); assert.deepEqual(powerLine(foldLine(l)), l); assert.deepEqual(powerLine(foldLine(l.slice(0, 2))), l.slice(0, 2)); });
   test('energia: a faixa antiga vira a linha do meio, com o mesmo comprimento', () => { const up = [at(0, 0), at(300, 40), at(600, 0), at(950, 120)], down = up.map((p) => [p[0], p[1] + 5 * k]).reverse(), l = powerLine(ring([...up, ...down]))!; assert.ok(l); assert.ok(Math.abs(long(l) - long(up)) < 12, String(long(l))); assert.ok(l.every((p) => p[1] > -1 * k && p[1] < 126 * k)); });
+  test('energia: marcada como área, nem a estreita vira linha', () => { const g = ring([at(0, 0), at(200, 0), at(200, 3), at(0, 3)]); assert.ok(wireOf({ type: 'energia', geometry: g })); assert.equal(wireOf({ type: 'energia', geometry: g, forma: 'area' }), null); assert.equal(wireOf({ type: 'mata', geometry: g }), null); });
   test('energia: área de verdade, como subestação, continua área', () => { assert.equal(powerLine(ring([at(0, 0), at(69, 0), at(69, 34), at(0, 34)])), null); assert.ok(isPower({ type: 'energia', geometry: ring([at(0, 0), at(9, 0), at(9, 9)]) })); assert.ok(!isPower({ type: 'mata', geometry: ring([at(0, 0), at(9, 0), at(9, 9)]) })); });
+}
+
+{
+  const k = 1 / 111320, poly = (l: number[][]) => ({ type: 'Polygon' as const, coordinates: [[...l, l[0]].map(([x, y]) => [x * k, y * (1 / 110574)])] }), px = (f: number, z: number) => f * 2 ** z, mpp = (z: number) => 40075016.686 / (512 * 2 ** z);
+  test('número do talhão: cabe dentro, e diminui em nome comprido', () => { const g = poly([[0, 0], [200, 0], [200, 100], [0, 100]]), a = fitLabel(g, '2'), b = fitLabel(g, 'CA20-1'); assert.ok(px(a.fit, 16) * mpp(16) <= 125 && px(b.fit, 16) < px(a.fit, 16)); assert.ok(px(b.fit, 16) * 3.6 * mpp(16) <= 200, String(px(b.fit, 16) * mpp(16))); assert.deepEqual(a.at.map((v) => Math.round(v / k)), [100, 50]); });
+  test('número do talhão: em L, vai para onde há espaço', () => { const g = poly([[0, 0], [300, 0], [300, 20], [40, 20], [40, 0.5], [39, 0.5], [39, 20], [120, 21], [120, 200], [0, 200]]), l = fitLabel(g, 'CA20'); assert.ok(l.at[0] / k < 120 && l.at[1] * 110574 > 20, JSON.stringify(l.at.map((v) => v / k))); });
+  test('número do talhão: faixa fina ganha letra pequena', () => { const g = poly([[0, 0], [400, 0], [400, 6], [0, 6]]); assert.ok(px(fitLabel(g, '29').fit, 16) * mpp(16) < 7.5); });
 }

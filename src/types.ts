@@ -9,7 +9,7 @@ export type Crop = { id: string; name: string; color: string; unit: string; /** 
 export type Field = { id: string; farmId: string; number: string; name: string; soil: string; geometry: Polygon; /** Dia em que saiu do mapa. O histórico continua: src/archive.ts. */ arquivado?: string };
 
 /** Local ou área especial da fazenda, do plugin Locais. `type` é um id de PLACE_TYPES. */
-export type Place = { id: string; farmId: string; type: string; name: string; phone: string; notes: string; /** Quantos animais cabem, nas áreas do curral. */ cabe?: number; geometry: Point | Polygon };
+export type Place = { id: string; farmId: string; type: string; name: string; phone: string; notes: string; /** Quantos animais cabem, nas áreas do curral. */ cabe?: number; /** Energia desenhada como área: painel, transformador. Sem valor, é a rede, em linha. */ forma?: 'area'; geometry: Point | Polygon };
 
 /** Lugar do curral só com o nome, sem desenho: o giro de animais funciona igual. */
 export type Spot = { id: string; farmId: string; type: string; name: string; cabe?: number };

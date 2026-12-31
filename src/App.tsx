@@ -7,8 +7,8 @@ import { Icon } from './Icon';
 import { SyncStatus } from './SyncStatus';
 import { MyAccount, SideMenu, type MenuItem } from './Menu';
 import { hasPlugin } from './pluginCatalog';
-import { PlaceForm, PlaceIcon, PlaceInfo, PlacePicker } from './Places';
-import { fold as foldLine, isPower, POWER, powerLine } from './power';
+import { PlaceForm, PlaceIcon, PlaceInfo, PlacePicker, PowerPicker } from './Places';
+import { fold as foldLine, POWER, wireOf } from './power';
 import { EDGE, isArea, isEdge, placeCenter, placeTitle, placeType, spotPlace } from './placeTypes';
 import { SECTOR, SectorAsk, useSector, type Sector } from './setor';
 import { HerdHome, useChecks } from './pecuaria/Home';
@@ -220,14 +220,14 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   const [opacity, setOpacity] = useState(0.8);
   const [names, setNames] = useState(false);
   const [ground, setGround] = useState<Ground>(() => GROUNDS.find(([g]) => g === read(GROUND))?.[0] ?? 'satelite');
-  const [showRoute, setShowRoute] = useState(true);
+  const [showRoute, setShowRoute] = useState(true), /** Energia: desenhando a área de um painel, e não a rede. */ [powerArea, setPowerArea] = useState(false);
   const [showPlaces, setShowPlaces] = useState(true), /** A divisa liga e desliga sozinha, sem as outras áreas. */ [showEdge, setShowEdge] = useState(true);
   /** Símbolo escolhido para o local que está sendo marcado. */
   const [placing, setPlacing] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [panel, setPanel] = useState<'lists' | 'anota' | 'anotacoes' | 'perdas' | 'menu' | 'notices' | 'team' | 'audit' | 'account' | 'registry' | 'horario' | 'mudancas' | 'novo-curral' | 'picker' | 'terms' | 'summary' | 'print' | 'toneis' | 'saida' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'where' | 'hoje' | 'os-registro' | 'os-cadastros' | 'frota' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | 'pecuaria' | 'novo-mapa' | 'divisa' | 'ocorrencias' | null>(() => (LINK_TV ? 'tv' : null));
+  const [panel, setPanel] = useState<'lists' | 'energia' | 'anota' | 'anotacoes' | 'perdas' | 'menu' | 'notices' | 'team' | 'audit' | 'account' | 'registry' | 'horario' | 'mudancas' | 'novo-curral' | 'picker' | 'terms' | 'summary' | 'print' | 'toneis' | 'saida' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'where' | 'hoje' | 'os-registro' | 'os-cadastros' | 'frota' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | 'pecuaria' | 'novo-mapa' | 'divisa' | 'ocorrencias' | null>(() => (LINK_TV ? 'tv' : null));
   const logo = useLogo(user);
   /** Quem trabalha no campo: a tela dele é clara, a menos que ele escureça. */
   const worker = user?.funcao === 'OPERADOR' || user?.funcao === 'TECNICO';
@@ -393,7 +393,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     if (text) setToast({ text });
   }
   /** Desenhando ou ajustando a rede de energia, que é linha. */
-  const wiring = (tool === 'zone' && placing === POWER) || (tool === 'edit' && !!place && isPower(place) && !!powerLine(place.geometry as Polygon));
+  const wiring = (tool === 'zone' && placing === POWER && !powerArea) || (tool === 'edit' && !!place && !!wireOf(place));
   const free = tool === 'pan' || tool === 'erase' || (tool === 'rows' && !rowing), canUndo = free ? store.canUndo : trail[0], canRedo = free ? store.canRedo : trail[1];
 
   const keys = useRef((_: KeyboardEvent) => {});
@@ -432,7 +432,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     }
     if (tool === 'split') return splitField(points);
     if (tool === 'place') return savePlace({ type: 'Point', coordinates: points[0].map((n) => +n.toFixed(7)) });
-    if ((tool === 'zone' && placing === POWER) || (tool === 'edit' && place && isPower(place) && powerLine(place.geometry as Polygon))) return savePlace(foldLine(points));
+    if (wiring) return savePlace(foldLine(points));
     const ring = [...points, points[0]];
     const geometry = cleanPolygon({ type: 'Polygon', coordinates: tool === 'edit' && selected ? [ring, ...selected.geometry.coordinates.slice(1)] : [ring] });
     if (!geometry) return setToast({ text: 'O contorno cruza a si mesmo. Arraste os pontos para corrigir antes de salvar.' });
@@ -455,7 +455,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     if (place) patchPlace(place.id, { geometry });
     else {
       const id = uid();
-      change((d) => ({ ...d, places: [...d.places, { id, farmId: d.farmId, type: placing ?? 'outro', name: '', phone: '', notes: '', geometry }] }));
+      change((d) => ({ ...d, places: [...d.places, { id, farmId: d.farmId, type: placing ?? 'outro', ...(placing === POWER && powerArea && geometry.type === 'Polygon' && { forma: 'area' as const }), name: '', phone: '', notes: '', geometry }] }));
       setShowPlaces(true);
       fresh.current = id;
       setSheet(narrow);
@@ -981,7 +981,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     ...(registers && (inHerd || !canCare(user)) ? [registerItem] : []),
     ...(cropMenu && edits && soil.on ? [{ icon: 'soil', label: 'Análise de solo', run: () => { setSoilField(undefined); setPanel('solo'); } } as const] : []),
     ...(inHerd && canCare(user) ? [{ icon: 'box', label: 'Estoque', run: () => setPanel('estoque') } as const] : []),
-    ...(cropMenu && canCare(user) ? ['line', { title: lista ? 'Serviços' : 'Ordem de serviço' }, { icon: 'tool', label: lista ? 'Abrir serviço' : 'Registro de OS', count: orders.list.filter((o) => o.aberta).length, run: newOrder }, { icon: 'file', label: lista ? 'Histórico de trabalho' : 'Histórico de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, ...(services.manage && joined ? [{ icon: 'eye', label: 'Serviços em aberto', run: () => { setPlanning(false); setPanel('servicos'); } } as const] : []), registerItem, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }, ...(seesCosts(user!) ? [{ icon: 'money', label: 'Custos por talhão', run: () => { setOrderField(undefined); setPanel('os-custos'); } } as const] : []), 'line'] as const : []),
+    ...(cropMenu && canCare(user) ? ['line', { title: lista ? 'Serviços' : 'Ordem de serviço' }, { icon: 'tool', label: lista ? 'Novo serviço' : 'Registro de OS', count: orders.list.filter((o) => o.aberta).length, run: newOrder }, { icon: 'file', label: lista ? 'Histórico de trabalho' : 'Histórico de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, ...(services.manage && joined ? [{ icon: 'eye', label: 'Serviços em aberto', run: () => { setPlanning(false); setPanel('servicos'); } } as const] : []), registerItem, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }, ...(seesCosts(user!) ? [{ icon: 'money', label: 'Custos por talhão', run: () => { setOrderField(undefined); setPanel('os-custos'); } } as const] : []), 'line'] as const : []),
     ...(edits && hasPlugin(user, 'tv') ? [{ icon: 'tv', label: 'TV da fazenda', desk: true, run: () => setPanel('tv') } as const] : []),
     ...(cropMenu && boss ? [{ icon: 'alert', label: 'Ocorrências', count: openOcc.length + checkOcc.length, run: () => setPanel('ocorrencias') } as const] : []),
     ...(cropMenu && boss && hours.on ? [{ icon: 'eye', label: 'Horário e conferência', count: hourWait, run: () => setPanel('horario') } as const] : []),
@@ -1086,7 +1086,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
               <ul className="list spots">
                 {places.map((p) => (
                   <li key={p.id}><button onClick={() => { close(); setShowPlaces(true); setSelectedId(p.id); map.current?.fit([], [], [p]); }}>
-                    <PlaceIcon type={p.type} size={26} /><span>{placeTitle(p)}</span><span>{p.geometry.type === 'Polygon' && !isEdge(p) && !isPower(p) ? formatHa(hectares(p.geometry)) : ''}</span>
+                    <PlaceIcon type={p.type} size={26} /><span>{placeTitle(p)}</span><span>{p.geometry.type === 'Polygon' && !isEdge(p) && !wireOf(p) ? formatHa(hectares(p.geometry)) : ''}</span>
                   </button></li>
                 ))}
               </ul>
@@ -1154,7 +1154,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       </header>
 
       <main>
-        <MapView walk={isPen ? walk : null} ref={map} items={close && nowWorking.length ? items.map((i) => ((eyed ? [eyed] : nowWorking).some((s) => s.campo === i.field.id) ? i : { ...i, dim: true })) : items} rows={rowLines} work={shown} crew={past ? NO_CREW : crewDots} ground={ground} plain={plain} sun={sun && worker} compare={tool === 'pan' ? compare : null} route={showRoute || tool === 'route' || tool === 'rows' || tool === 'erase' || target ? route : NO_ROUTE} widths={widths} lineOn={road} onLine={withRoutes && !isPen && !reader && !rec && !target && !close && !past ? (n) => { setSelectedId(null); setRoad(n); setSheet(narrow); } : undefined} onTrail={onTrail} placing={placing} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={rowing ? Math.min(opacity, 0.3) : opacity} names={names} places={close ? NO_PLACES : seenPlaces} onSelect={(id) => {
+        <MapView walk={isPen ? walk : null} ref={map} items={close && nowWorking.length ? items.map((i) => ((eyed ? [eyed] : nowWorking).some((s) => s.campo === i.field.id) ? i : { ...i, dim: true })) : items} rows={rowLines} work={shown} crew={past ? NO_CREW : crewDots} ground={ground} plain={plain} sun={sun && worker} compare={tool === 'pan' ? compare : null} route={showRoute || tool === 'route' || tool === 'rows' || tool === 'erase' || target ? route : NO_ROUTE} widths={widths} lineOn={road} onLine={withRoutes && !isPen && !reader && !rec && !target && !close && !past ? (n) => { setSelectedId(null); setRoad(n); setSheet(narrow); } : undefined} onTrail={onTrail} placing={placing} powerArea={powerArea} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={rowing ? Math.min(opacity, 0.3) : opacity} names={names} places={close ? NO_PLACES : seenPlaces} onSelect={(id) => {
           setRoad(null);
           setSelectedId(id);
           setSheet(!!id && !(operator && (working ? working.service.campo === id : chores.some((c) => c.campo === id))));
@@ -1347,7 +1347,8 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {user && panel === 'audit' && <Modal title="Auditoria da empresa" onClose={() => setPanel(null)}><Audit me={user} company={{ codigo: user.empresa, nome: user.empresaNome }} /><div className="row"><button onClick={() => setPanel(null)}>Fechar</button></div></Modal>}
       {panel === 'lists' && <Modal wide title="Talhões e áreas" onClose={() => setPanel(null)}><div className="map-lists">{lists(() => setPanel(null))}</div></Modal>}
       {release && <UpdateDialog release={release} onClose={() => setRelease(null)} />}
-      {panel === 'picker' && <PlacePicker pen={isPen} onPick={(type, area) => { setSelectedId(null); if (type === EDGE) return setPanel('divisa'); setPlacing(type); setTool(area ? 'zone' : 'place'); }} onClose={() => setPanel((p) => (p === 'picker' ? null : p))} />}
+      {panel === 'picker' && <PlacePicker pen={isPen} onPick={(type, area) => { setSelectedId(null); if (type === EDGE) return setPanel('divisa'); if (type === POWER && area) return setPanel('energia'); setPlacing(type); setTool(area ? 'zone' : 'place'); }} onClose={() => setPanel((p) => (p === 'picker' ? null : p))} />}
+      {panel === 'energia' && !reader && <PowerPicker onClose={() => setPanel(null)} onPick={(area) => { setPanel(null); setPowerArea(area); setPlacing(POWER); setTool('zone'); }} />}
       {panel === 'divisa' && !reader && <DivisaDialog has={!!edge} fields={fields.map((f) => ({ geometry: f.geometry, color: cropOf(f)?.color ?? NO_CROP_COLOR }))} onDraw={() => { setPanel(null); setSheet(false); if (edge) { setShowPlaces(true); setSelectedId(edge.id); setTool('edit'); } else { setPlacing(EDGE); setTool('zone'); } }} onSave={saveEdge} onRemove={() => { setPanel(null); removePlace(edge!); }} onClose={() => setPanel(null)} />}
       {review && <ImportReview same={review.same} fresh={review.fresh.length} onOk={review.go} onClose={() => setReview(null)} />}
       {stepList && <StepsDialog steps={store.steps} onBack={(n) => { setStepList(false); undo(n); }} onClose={() => setStepList(false)} />}
