@@ -490,7 +490,7 @@ async function main() {
     // hora, velocidade, foto e risco errado
     const trechos = [[1767000000, 1767003600, 900, 4, 0]], tempos = (t) => rpc('servico_tempos_guardar', t, { p_id: sv, p_folha: folha[0], p_trechos: trechos, p_metros: 4200, p_minutos: 41 }), lidos = async (t) => (await req('/rest/v1/servicos_tempos?select=trechos', { t })).j.length;
     await tempos(tec); await rpc('servico_ritmo', tec, { p_id: sv, p_v: 5.4, p_media: 5, p_metros: 4200, p_minutos: 41 });
-    check('hora de cada trecho: só Escritório e chefia leem', (await lidos(ed)) === 1 && (await lidos(adm)) === 1 && (await lidos(tec)) === 0 && (await lidos(vis)) === 0 && (await lidos(admB)) === 0);
+    check('hora de cada trecho: a própria pessoa, o Escritório e a chefia leem', (await lidos(ed)) === 1 && (await lidos(adm)) === 1 && (await lidos(tec)) === 1 && (await lidos(vis)) === 0 && (await lidos(admB)) === 0);
     const quem = (await sql(`select id from public.perfis where empresa = '${A}' and login = 'tecnico'`))[0].id, imagem = 'data:image/jpeg;base64,AAAA', foto = (t, ok = true) => rpc('foto_salvar', t, { p_pessoa: quem, p_foto: imagem, p_autorizada: ok });
     check('foto: só Escritório e chefia põem, e visitante não vê', (await foto(tec)).s >= 400 && (await foto(admB)).s >= 400 && (await foto(ed)).s < 300 && (await req('/rest/v1/pessoas_fotos?select=perfil', { t: vis })).j.length === 0 && (await req('/rest/v1/pessoas_fotos?select=perfil', { t: admB })).j.length === 0);
     const corrige = (t) => rpc('pintura_corrigir', t, { p_servico: sv, p_folhas: [{ por: folha[0], pintura: 'L|AA==|', fora: [0] }], p_feito: 5 });
@@ -706,6 +706,14 @@ async function main() {
     check('transferir: o celular antigo sem sinal entrega o que pintou, e não retoma', (await pinta(tec, f1, 'L|BgAA|', 90)).j === 'outro' && (await tudo()).includes('L|BgAA|') && (await dono(pint)).status === 'parado' && (await dono(pint)).operador === zeca, [await tudo(), await dono(pint)]);
     check('transferir: quem recebeu continua', (await pinta(zt, crypto.randomUUID(), 'L|CgAA|', 40)).s < 300 && (await dono(pint)).status === 'andando' && (await dono(pint)).feito === 40, await dono(pint));
   } else check('transferir: montou a ordem com talhão', false, [monta, lugar]);
+  // o histórico do operador: só as dele, só finalizadas, com relatório e sem custo
+  const minhas = async (t) => { const x = await call(t, 'minhas_ordens', {}); return Array.isArray(x.j) ? x.j : [x]; }, emite = (t, ids) => call(t, 'relatorio_emitir', { p_ids: ids, p_filtros: 'zz', p_custos: true }), outro = await newcomer(ed, A, 'zzoutro'), ot = await signIn(A, 'zzoutro', S);
+  check('meu histórico: aberta ainda não aparece', !(await minhas(zt)).includes(semana[0]));
+  await call(zt, 'servico_enviar', { p_id: (await dono()).id, p_pintura: '', p_feito: 100, p_estado: 'parado' }); const fechou = await call(ed, 'ordem_fechar', { p_id: semana[0], p: { data_final: dia, horas: 2 } });
+  check('meu histórico: finalizada aparece para quem fez, e para mais ninguém', fechou.s < 300 && (await minhas(zt)).includes(semana[0]) && !(await minhas(ot)).includes(semana[0]) && !(await minhas(vis)).includes(semana[0]) && !(await minhas(edB)).includes(semana[0]), [fechou, await minhas(zt), await minhas(ot)]);
+  const dele = await emite(zt, [semana[0]]), total = (await sql(`select total from public.relatorios where codigo = '${dele.j?.codigo ?? ''}'`))[0]?.total;
+  check('meu histórico: ele emite o relatório da dele, e o custo não entra', dele.s < 300 && !!dele.j?.codigo && total === null && !(await req(`/rest/v1/ordens_custos?select=ordem&ordem=eq.${semana[0]}`, { t: zt })).j.length, [dele, total]);
+  check('meu histórico: ninguém emite a de outro, nem misturada com a sua', (await emite(ot, [semana[0]])).s >= 400 && (await emite(zt, [semana[0], semana[1]])).s >= 400 && (await emite(vis, [semana[0]])).s >= 400 && (await emite(edB, [semana[0]])).s >= 400);
   await call(ed, 'ordem_excluir', { p_id: pint });
   }
   for (const id of semana) await call(ed, 'ordem_excluir', { p_id: id });

@@ -35,8 +35,9 @@ const rest = () => (matchMedia(COMPACT).matches ? 'off' : 'mid');
 export type ListKit = { routines: { r: Routine; done: boolean; pending: boolean }[]; onRoutine: (r: Routine, done: boolean) => void; places: string[]; support: Support; onOpen: (o: Opening) => void; onUsed: (s: Service, l: UsedLine[]) => void };
 /** O botão vermelho: o que houve, a que está aberta e para quem ligar. */
 export type TroubleKit = { mine: Occurrence | null; machines: { id: string; nome: string }[]; machineOf: (s?: Service) => string | null; phones: Phone[]; onOpen: (o: NewOccurrence, s?: Service) => void; onDone: (o: Occurrence, back: boolean) => void; onSwap: (o: Occurrence, machine: string) => void };
-export function OperatorHome({ counts, street, kit, trouble, on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onSay, onMark, onOut, onHerd, onAccount, onWhole, onRoute, onReport, onChanged, askHour }: {
+export function OperatorHome({ onHistory, counts, street, kit, trouble, on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onSay, onMark, onOut, onHerd, onAccount, onWhole, onRoute, onReport, onChanged, askHour }: {
   /** Contar falhas e Replantio abrem a tela das linhas. */ counts?: (s: Service) => { label: string; open: () => void } | undefined;
+  /** As ordens dele, já finalizadas. */ onHistory?: () => void;
   /** Talhão com linhas: a rua em que o celular ficou em dúvida. */ street?: { id: string; k: number; last: number; onPick: (k: number | null) => void; onSay: (k: number) => void };
   /** Cronograma: a chefia mudou o serviço dele. Vazio quando a fazenda não usa. */ onChanged?: (s?: Service) => void; /** Respondeu sobre outro dia: pergunta a hora em que parou. */ askHour?: (s: Service) => void;
   /** O relatório do próprio serviço. */ onReport?: (s: Service) => void;
@@ -144,7 +145,7 @@ export function OperatorHome({ counts, street, kit, trouble, on, list, fields, c
         </div>); })}</div>}
       {kit && !here.length && <div className="op-list-top"><button className="open-own" onClick={() => setOpening(true)}><b>+</b> Abrir serviço</button>
         {kit.routines.length > 0 && <><h3>Rotina de hoje</h3><ul className="op-routine">{kit.routines.map(({ r, done, pending }) => <li key={r.id} className={done ? 'done' : ''}><span><b>{r.nome}</b>{r.local && <small>{r.local}</small>}</span><button aria-pressed={done} onClick={() => kit.onRoutine(r, !done)}>{done ? <><Icon name="check" />Feito</> : 'Feito'}{pending && <small>vai quando houver sinal</small>}</button></li>)}</ul></>}</div>}
-      {onChanged && !here.length && <div className="op-links"><button onClick={() => onChanged()}>Mudaram o meu serviço</button></div>}
+      {(onHistory || onChanged) && !here.length && <div className="op-links">{onHistory && <button className="mine-log" onClick={onHistory}><Icon name="file" />Meu histórico</button>}{onChanged && <button onClick={() => onChanged()}>Mudaram o meu serviço</button>}</div>}
       </div>
     </>;
   }

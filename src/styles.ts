@@ -6,6 +6,7 @@ import './anota/anota.css';
 import './pasta/pasta.css';
 import './os/os.css';
 import './os/calendar.css';
+import './os/jobcards.css';
 import './pecuaria/pecuaria.css';
 import './painel/painel.css';
 import './linhas/linhas.css';
