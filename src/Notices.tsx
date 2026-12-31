@@ -4,10 +4,11 @@ import type { User } from './session';
 import { Modal } from './Access';
 import { Icon } from './Icon';
 import { read, write } from './storage';
+import { Activate, dutyText, useDuty } from './CodeDuty';
 import { when } from './auditLog';
 
 export const CATEGORY: Record<string, string> = { geral: 'Geral', pagamento: 'Pagamento', manutencao: 'Manutenção', urgente: 'Urgente' };
-type Notice = { id: string; titulo: string; texto: string; categoria: string; em: string; read: boolean };
+type Notice = { /** Lembrete da conta: fica até ativar. */ pin?: boolean; id: string; titulo: string; texto: string; categoria: string; em: string; read: boolean };
 
 function useNotices(user: User) {
   const [list, setList] = useState<Notice[]>([]);
@@ -50,7 +51,10 @@ function BellCard({ list, onRead, onHide }: { list: Notice[]; onRead: () => void
 
 /** Sino do cabeçalho. No operador, a notificação nova abre sozinha, menos no meio de um desenho. */
 export function Notices({ user, quiet, open, setOpen }: { user: User; quiet: boolean; open: boolean; setOpen: (v: boolean) => void }) {
-  const { list, markRead } = useNotices(user);
+  const { list: sent, markRead } = useNotices(user), { duty, load: loadDuty } = useDuty(user), [activating, setActivating] = useState(false);
+  // o lembrete da conta aparece embaixo do sino uma vez por dia, e fica na lista até ativar
+  const about = dutyText(duty, user.papel === 'SUPORTE'), today = new Date().toDateString(), pin: Notice | null = about && { id: `conta:${today}`, titulo: about.titulo, texto: about.texto, categoria: about.hard ? 'urgente' : 'geral', em: '', read: false, pin: true };
+  const list = pin ? [pin, ...sent] : sent;
   const fresh = list.filter((n) => !n.read);
   /** Já passou embaixo do sino neste aparelho: não aparece de novo a cada vez que abre. */
   const SEEN = `syncronag-maps:avisos-vistos:${user.id}`, [seen, setSeen] = useState<string[]>(() => read(SEEN) ?? []);
@@ -58,16 +62,17 @@ export function Notices({ user, quiet, open, setOpen }: { user: User; quiet: boo
   const hide = () => { const next = [...cards.map((n) => n.id), ...seen].slice(0, 80); setSeen(next); write(SEEN, next); };
   const popup = !small && ready && fresh.length > 0;
   const close = () => {
-    if (fresh.length) markRead(fresh.map((n) => n.id));
+    const real = fresh.filter((n) => !n.pin).map((n) => n.id); if (real.length) markRead(real);
     setOpen(false);
   };
   const shown = popup ? fresh : list;
   return <>
     <button className="bell" aria-label={fresh.length ? `Notificações, ${fresh.length} novas` : 'Notificações'} onClick={() => setOpen(true)}><Icon name="bell" />{fresh.length > 0 && <i>{fresh.length}</i>}</button>
     {cards.length > 0 && <BellCard list={cards} onHide={hide} onRead={() => { hide(); setOpen(true); }} />}
+    {activating && <Activate user={user} onClose={() => { setActivating(false); loadDuty(); }} />}
     {(open || popup) && (
       <Modal title={popup ? 'Nova notificação' : 'Notificações'} onClose={close}>
-        {shown.length ? <ul className="log">{shown.map((n) => <li key={n.id}><div>{n.categoria !== 'geral' && <em className={`tag ${n.categoria}`}>{CATEGORY[n.categoria] ?? n.categoria}</em>}<b>{n.titulo}</b><p>{n.texto}</p><span>{when(n.em)}</span></div></li>)}</ul> : <p>Nenhuma notificação.</p>}
+        {shown.length ? <ul className="log">{shown.map((n) => <li key={n.id}><div>{n.categoria !== 'geral' && <em className={`tag ${n.categoria}`}>{CATEGORY[n.categoria] ?? n.categoria}</em>}<b>{n.titulo}</b><p>{n.texto}</p>{n.pin ? <button className="primary" onClick={() => { setOpen(false); setActivating(true); }}>Ativar</button> : <span>{when(n.em)}</span>}</div></li>)}</ul> : <p>Nenhuma notificação.</p>}
         <div className="row"><button className="primary" onClick={close}>Entendi</button></div>
       </Modal>
     )}

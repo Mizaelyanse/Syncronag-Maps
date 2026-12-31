@@ -1,3 +1,4 @@
+import { SupportDuty } from './CodeDuty';
 import { Central } from './suporte/Central';
 import { Contacts, Origin, PriceTable, SetorSwitch, TakeAll, Todo, TvKey, Usage } from './suporte/Client';
 import { ContractTab, MoneyTab, useContract } from './suporte/Contract';
@@ -5,7 +6,6 @@ import { MODELS } from './suporte/Group';
 import { stageOf, today as todayIso, useDesk, type Card, type Size, type Task } from './suporte/store';
 import { Clock, TaskForm, Tasks, useClock, VisitForm, Visits, type VisitStart } from './suporte/Visits';
 import './suporte/suporte.css';
-import { CodeDuty } from './CodeDuty';
 import { Permits, usePermits } from './Permits';
 import { TvsOf } from './TvsOf';
 import { Relatos, useRelatos } from './Relatos';
@@ -113,7 +113,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
         {error && <p className="warn" role="alert">{error}</p>}
         {sent && <p className="done" role="status">Pedido enviado ao Desenvolvedor: {sent}. Acontece quando ele autorizar. <button onClick={() => setSent('')}>Entendi</button></p>}
         {note && <p className="done" role="status">{note} <button onClick={() => setNote('')}>Entendi</button></p>}
-        <CodeDuty user={me} />
+        {page === 'home' && <SupportDuty user={me} />}
         {page === 'home' && <PhoneTip phones={phones} onOpen={() => setPanel('phones')} />}
         {page === 'home' && <AskAlerts security />}
         {page === 'home' && <Threats list={threats.list} names={names} onOpen={(codigo) => go({ codigo })} onDismiss={threats.dismiss} />}
