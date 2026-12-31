@@ -68,13 +68,13 @@ export function plantaSheet(i: PlantaInput): { svg: string; scale: number; perim
   if (wires.length) legend.push(['<path d="M0 2H9" stroke="#5a4300" stroke-width=".9"/><path d="M0 2H9" stroke="#ffd21f" stroke-width=".6" stroke-dasharray="2 1.300"/>', 'Rede de energia']);
   if (edges.length) legend.push(['<path d="M0 2H9" stroke="#111" stroke-width=".55" stroke-dasharray="3.500 1.200 .8 1.200"/>', 'Divisa da propriedade']);
 
-  // grade com coordenadas
+  // coordenadas só na borda, com um risquinho para fora: nada passa por cima do desenho
   const step = [25, 50, 100, 200, 250, 500, 1000, 2000].find((v) => v * k > 20) ?? 5000, ky = 110574, kx = 111320 * Math.cos((o[1] * Math.PI) / 180), lon = (x: number) => o[0] + x / kx, lat = (y: number) => o[1] + y / ky;
   let grid = '';
   for (let a = -9; a <= 9; a++) {
     const x = W / 2 + a * step * k, y = H / 2 - a * step * k;
-    if (x > 4 && x < W - 4) grid += `<path d="M${f(x)} 0V${H}" stroke="#1d5fa8" stroke-width=".12" stroke-dasharray="1 1.500"/>${a % 2 ? '' : `<text x="${f(x)}" y="-1.400" font-size="2.400" text-anchor="middle">${esc(dms(lon(cx + a * step), 'L', 'O'))}</text>`}`;
-    if (y > 4 && y < H - 4) grid += `<path d="M0 ${f(y)}H${W}" stroke="#1d5fa8" stroke-width=".12" stroke-dasharray="1 1.500"/>${a % 2 ? '' : `<text transform="translate(-1.400 ${f(y)}) rotate(-90)" font-size="2.400" text-anchor="middle">${esc(dms(lat(cy + a * step), 'N', 'S'))}</text>`}`;
+    if (x > 4 && x < W - 4) grid += `${a % 2 ? '' : `<path d="M${f(x)} 0V-1" stroke="#111" stroke-width=".25"/><text x="${f(x)}" y="-1.700" font-size="2.400" text-anchor="middle">${esc(dms(lon(cx + a * step), 'L', 'O'))}</text>`}`;
+    if (y > 4 && y < H - 4) grid += `${a % 2 ? '' : `<path d="M0 ${f(y)}H-1" stroke="#111" stroke-width=".25"/><text transform="translate(-1.700 ${f(y)}) rotate(-90)" font-size="2.400" text-anchor="middle">${esc(dms(lat(cy + a * step), 'N', 'S'))}</text>`}`;
   }
 
   // números das linhas, dos dois lados
