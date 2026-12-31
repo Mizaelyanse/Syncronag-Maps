@@ -44,10 +44,12 @@ export function lanesOf(b: RowField, folhas: { id: string; strokes: Position[][]
 }
 export const toMapRing = (b: RowField, r: P[]): Position[] => { const { back } = plane(b.set.o); return r.map(back); };
 
+/** O número das linhas só aparece no talhão aberto: em todos ao mesmo tempo, suja a beirada. */
+export const endsOf = (ends: Feature[], open: (string | null | undefined)[]) => ends.filter((e) => open.includes(e.properties!.id));
 /** Para o mapa: uma linha por muda enfileirada, com o número nas pontas. */
 export function rowFeatures(b: RowField[]): { lines: Feature[]; ends: Feature[] } {
   const lines: Feature[] = [], ends: Feature[] = [];
-  for (const f of b) { const { back } = plane(f.set.o); for (const r of f.rows) { lines.push({ type: 'Feature', properties: { n: r.n, id: f.set.id, pes: f.set.pes }, geometry: { type: 'MultiLineString', coordinates: r.parts.map((l) => l.map(back)) } }); const a = r.parts[0][0]; ends.push({ type: 'Feature', properties: { t: String(r.n), five: r.n === 1 || r.n % 5 === 0 }, geometry: { type: 'Point', coordinates: back(a) } }); } }
+  for (const f of b) { const { back } = plane(f.set.o); for (const r of f.rows) { lines.push({ type: 'Feature', properties: { n: r.n, id: f.set.id, pes: f.set.pes }, geometry: { type: 'MultiLineString', coordinates: r.parts.map((l) => l.map(back)) } }); const a = r.parts[0][0]; ends.push({ type: 'Feature', properties: { t: String(r.n), id: f.set.id, five: r.n === 1 || r.n % 5 === 0 }, geometry: { type: 'Point', coordinates: back(a) } }); } }
   return { lines, ends };
 }
 export const summaryOf = (b: RowField) => totals(b.rows, b.set.pes);

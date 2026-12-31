@@ -16,6 +16,7 @@ import { walkers } from './pecuaria/walk';
 import { onSatellite, refreshSatellite, satelliteKey, satelliteSources } from './satellite';
 import { report } from './errors';
 import { wireOf } from './power';
+import { endsOf } from './linhas/book';
 import { Sketch } from './sketch';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -210,6 +211,8 @@ type Props = {
   powerArea?: boolean;
   /** Linhas de plantio já salvas, e o número nas pontas. */
   rows?: { lines: Feature[]; ends: Feature[] };
+  /** Talhão com painel ou serviço aberto: mostra o número das linhas, como o escolhido. */
+  numbered?: string | null;
   /** Estradas que aparecem só como linha vermelha. */
   thins?: boolean[];
   /** Linha escolhida para mudar a largura. */
@@ -418,7 +421,7 @@ export function MapView(props: Props) {
     setData('labels', shown.map(tag));
     const roads = route.map((coordinates, n) => ({ type: 'Feature' as const, properties: { n, w: live.current.widths?.[n] ?? 4, only: !!live.current.thins?.[n] }, geometry: { type: 'LineString' as const, coordinates } }));
     setData('route', alone ? [] : roads);
-    const { rows } = live.current; setData('rows', alone || !rows ? [] : rows.lines); setData('row-ends', alone || !rows ? [] : rows.ends); plantsNow();
+    const { rows } = live.current; setData('rows', alone || !rows ? [] : rows.lines); setData('row-ends', alone || !rows ? [] : endsOf(rows.ends, [selectedId, live.current.numbered].filter(Boolean))); plantsNow();
     if (route.length) for (const [id, more] of [['road', 0], ['road-edge', 0.5]] as const) m.setPaintProperty(id, 'line-width', roadWidth(route[0][0][1], more));
     m.setLayoutProperty('route-axis', 'visibility', tool === 'route' || tool === 'erase' ? 'visible' : 'none');
     m.setFilter('route-on', ['==', ['get', 'n'], live.current.lineOn ?? -1]);
@@ -661,7 +664,7 @@ export function MapView(props: Props) {
     glide(live.current.crew ?? []);
   }
   useEffect(syncWork, [props.work, props.crew, props.places, props.tool, props.selectedId]);
-  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.widths, props.thins, props.lineOn, props.guide, props.sun, props.compare, props.ground, props.rows]);
+  useEffect(syncFields, [props.items, props.selectedId, props.tool, props.opacity, props.names, props.places, props.route, props.widths, props.thins, props.lineOn, props.guide, props.sun, props.compare, props.ground, props.rows, props.numbered]);
   // segundo mapa, preso ao primeiro, para comparar duas safras
   const comparing = !!props.compare;
   useEffect(() => {
