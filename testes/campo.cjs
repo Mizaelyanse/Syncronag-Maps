@@ -291,8 +291,7 @@ function android({ ref, session, user }) {
     check('rotina: um toque em Feito, mesmo sem sinal', (await p.locator('.op-routine .done').count()) === 1);
     await p.locator('.open-own').click();
     const t0 = Date.now();
-    await p.locator('#open-where').selectOption('outro');
-    await p.locator('#open-local').fill('Curral de baixo');
+    await p.locator('#open-where').fill('Curral de baixo'); await p.locator('.where li .free').click();
     await p.locator('#open-what').fill('Vaca atolada, tiramos com o trator');
     await shot(p, 'op-abrir');
     await p.locator('.open-os button.primary').click();

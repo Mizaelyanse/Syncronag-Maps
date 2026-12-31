@@ -11,6 +11,7 @@ import './pecuaria/pecuaria.css';
 import './painel/painel.css';
 import './linhas/linhas.css';
 import './servico/operator.css';
+import './lista/lista.css';
 import './servico/servico.css';
 import './look.css';
 import './tv/tv.css';

@@ -1,3 +1,4 @@
+import { placesFor } from '../src/lista/Where';
 import './navegador';
 import { whereabouts } from '../src/servico/run';
 import { bytes, custom, level, limitsOf, percent as pctText, share as partOf, suggest } from '../src/limits';
@@ -1006,4 +1007,9 @@ test('hora da fazenda: Mato Grosso e Acre não seguem Brasília', () => {
   setZone(); assert.deepEqual([farmDate(t), farmClock(t)], ['2027-01-06', '00:30']); assert.equal(outside(h, new Date(Date.UTC(2027, 0, 5, 10, 0))), false, 'Brasília, 7h');
   setZone('America/Cuiaba'); assert.deepEqual([farmDate(t), farmClock(t)], ['2027-01-05', '23:30']); assert.equal(outside(h, new Date(Date.UTC(2027, 0, 5, 10, 0))), true, '6h lá'); assert.equal(outside(h, new Date(Date.UTC(2027, 0, 5, 20, 55))), false, '16h55 lá'); assert.equal(farmAt('2027-01-05', '07:00').toISOString(), '2027-01-05T11:00:00.000Z'); assert.equal(farmNow(new Date(t)).day, '2027-01-05');
   setZone('America/Rio_Branco'); assert.equal(farmClock(t), '22:30'); setZone('invalido'); assert.equal(zoneOf(), 'America/Sao_Paulo'); assert.deepEqual([zoneByState('MT'), zoneByState('AC'), zoneByState('SP'), zoneByState('')], ['America/Cuiaba', 'America/Rio_Branco', 'America/Sao_Paulo', 'America/Sao_Paulo']);
+});
+
+test('onde foi: acha o talhão escrevendo, e o que não existe vale como outro lugar', () => {
+  const g = { type: 'Polygon' as const, coordinates: [[[-47, -22], [-46.999, -22], [-46.999, -22.001], [-47, -22]]] }, f = ['1', '126', 'CA20', '26', '2'].map((number, i) => ({ id: `t${i}`, number, name: number === '2' ? 'Baixada' : '', geometry: g })), go = (t: string) => placesFor(t, f, ['Curral', 'Sede']).map((h) => h.name);
+  assert.deepEqual(go('26'), ['Talhão 26', 'Talhão 126']); assert.deepEqual(go('talhão 26')[0], 'Talhão 26'); assert.deepEqual(go('ca'), ['Talhão CA20']); assert.deepEqual(go('baix'), ['Talhão 2']); assert.deepEqual(go('cur'), ['Curral']); assert.deepEqual(go(''), []); assert.deepEqual(go('ponte'), []); assert.equal(go('talhão').length, 7);
 });
