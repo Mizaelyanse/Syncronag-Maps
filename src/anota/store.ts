@@ -3,7 +3,7 @@ import { cloud } from '../cloud';
 import type { User } from '../session';
 
 export type NoteFile = { id: string; tipo: 'foto' | 'pdf'; ordem: number; nome: string; paginas: number | null; /** Só no celular de quem escreve, ou quando alguém abre. */ dados?: string };
-export type Note = { id: string; campo: string; texto: string; por: string | null; por_nome: string; criado_em: string; mudou_em: string; guardada_em: string | null; guardada_por: string | null; /** Quando some, com o acesso de quem escreveu. */ some_em: string | null; files: NoteFile[] };
+export type Note = { id: string; campo: string; texto: string; por: string | null; por_nome: string; criado_em: string; mudou_em: string; guardada_em: string | null; guardada_por: string | null; /** As fotos guardadas saem depois de 6 meses. O texto e o PDF ficam. */ fotos_sairam_em?: string | null; /** Quando some, com o acesso de quem escreveu. */ some_em: string | null; files: NoteFile[] };
 /** O que o visitante escreveu neste celular, até chegar inteiro no servidor. */
 export type Draft = { id: string; campo: string; texto: string; files: NoteFile[]; /** Já estão lá. */ sent: string[]; /** Tirados aqui, falta tirar lá. */ gone: string[]; em: string; /** Tocou em enviar. */ go: boolean };
 export const PHOTOS = 6;
@@ -41,7 +41,7 @@ export function useNotes(user: User | null) {
   const [list, setList] = useState<Note[]>([]), [drafts, setDrafts] = useState<Draft[]>([]), [bad, setBad] = useState(''), mine = useRef<Draft[]>([]), busy = useRef(false), ready = useRef<Promise<void>>(Promise.resolve());
   const load = useCallback(async () => {
     if (!on) return;
-    const [n, f, p] = await Promise.all([cloud!.from('anotacoes').select('id,campo,texto,por,por_nome,criado_em,mudou_em,guardada_em,guardada_por').order('criado_em', { ascending: false }).limit(1000), cloud!.from('anotacoes_arquivos').select('id,anotacao,tipo,ordem,nome,paginas').order('ordem').limit(5000), cloud!.rpc('anotacoes_prazos')]);
+    const [n, f, p] = await Promise.all([cloud!.from('anotacoes').select('id,campo,texto,por,por_nome,criado_em,mudou_em,guardada_em,guardada_por,fotos_sairam_em').order('criado_em', { ascending: false }).limit(1000), cloud!.from('anotacoes_arquivos').select('id,anotacao,tipo,ordem,nome,paginas').order('ordem').limit(5000), cloud!.rpc('anotacoes_prazos')]);
     if (n.error || f.error) return;
     const until = new Map(((p.data ?? []) as { id: string; some_em: string | null }[]).map((x) => [x.id, x.some_em]));
     setList((n.data as Omit<Note, 'files' | 'some_em'>[]).map((x) => ({ ...x, some_em: until.get(x.id) ?? null, files: (f.data as (NoteFile & { anotacao: string })[]).filter((y) => y.anotacao === x.id) })));
@@ -100,4 +100,6 @@ export async function fileOf(id: string): Promise<string> {
   return (data as { dados: string }).dados;
 }
 export const bytesOf = (url: string) => Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+/** Foto guardada fica 6 meses. */
+export const photosEnd = (kept: string) => { const d = new Date(kept), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 6); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return d; };
 export const when = (iso: string) => { const d = new Date(iso); return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}, às ${d.getHours()}h${d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : ''}`; };

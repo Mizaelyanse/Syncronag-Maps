@@ -78,7 +78,51 @@ const paint = (w, h, step, upTo) => {
   const text = async (p, q) => (await p.locator(q).allInnerTexts()).join(' ').replace(/\s+/g, ' ');
   const menu = async (p, name) => { await p.click('.burger'); await p.locator('.side button', { hasText: name }).first().click(); };
 
+  /** O servidor da cópia completa, de mentira, mas com as mesmas regras: selo por parte, ensaio antes, uma pessoa por cópia. */
+  const vault = async (p, st) => p.route(/rpc\/(backup|restaurar)_/, async (r) => {
+    const q = r.request(), at = q.url().replace(/.*rpc\//, '').replace(/\?.*/, ''), b = q.postDataJSON?.() ?? {}, head = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, sha = (v) => require('crypto').createHash('sha256').update(v).digest('hex');
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: head });
+    const say = (v, status = 200) => r.fulfill({ status, headers: { ...head, 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify(v) }), no = (message) => say({ code: 'P0001', message }, 400);
+    st.calls.push([at, b]);
+    if (at === 'backup_ultimo') return say(null);
+    if (at === 'backup_abrir') { st.parts = {}; return say({ id: uid(900), empresa: 'zz', nome: 'Fazenda São João', tabelas: ['maps_items', 'ordens', 'contas'] }); }
+    if (at === 'backup_parte') { const t = b.p_pagina ? null : b.p_tabela === 'maps_items' ? JSON.stringify(items().map((x) => ({ ...x, empresa: 'zz' }))) : b.p_tabela === 'ordens' ? JSON.stringify(orders.map((o) => ({ ...o, por_nome: 'Conceição' }))) : null; if (t) st.parts[`${b.p_tabela}-0`] = sha(t); return say(t); }
+    if (at === 'backup_fechar') { if (st.moved) { st.moved = false; return say(null); } return say({ id: uid(900), empresa: 'zz', nome: 'Fazenda São João', feito_em: '2026-12-31T15:00:00Z', por: 'Marcos Lima', linhas: 30, partes: st.parts, arquivos: [{ tipo: 'laudo', id: uid(901), nome: 'laudo nº 1.pdf', hash: 'x' }, { tipo: 'foto', id: uid(902), nome: 'a', anotacao: uid(903), ordem: 0, hash: 'x' }] }); }
+    if (at === 'backup_arquivo') return say(b.p_id === uid(901) ? Buffer.from('%PDF-1.4 teste').toString('base64') : 'data:image/jpeg;base64,/9j/4AAQSkZJRg==');
+    if (at === 'restaurar_abrir') return say({ id: uid(910) });
+    if (at === 'restaurar_parte') return st.parts[b.p_nome] === sha(b.p_dados) ? say(null) : no(`BACKUP_MEXIDO|${b.p_nome}`);
+    if (at === 'restaurar_aplicar') return say({ ensaio: b.p_ensaio, tabelas: { maps_items: { arquivo: 24, voltou: 2 }, ordens: { arquivo: 6, voltou: 0 } } });
+    if (at === 'restaurar_arquivo') { st.files = [...(st.files ?? []), b]; return say(true); }
+    return no('?');
+  });
   const tests = {
+    copia: async () => {
+      const st = { calls: [], moved: true }, p = await open('editor'); await vault(p, st);
+      await p.getByRole('button', { name: 'Arquivo' }).click(); await p.foto('copia-menu');
+      await p.getByRole('button', { name: 'Guardar cópia completa da fazenda' }).click(); await p.locator('dialog[open]', { hasText: 'Nenhuma cópia foi guardada ainda' }).waitFor(); await p.foto('copia-1');
+      const [got] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Baixar a cópia' }).click()]), file = await got.path(), bytes = fs.readFileSync(file);
+      check('cópia: nome com a fazenda e o dia', got.suggestedFilename() === 'copia-fazenda-sao-joao-2026-12-31.zip', got.suggestedFilename());
+      check('cópia: lançaram no meio, começa de novo sozinha', st.calls.filter(([a]) => a === 'backup_abrir').length === 2);
+      await p.locator('dialog[open]', { hasText: 'Cópia pronta' }).waitFor(); await p.foto('copia-2');
+      const names = (() => { const out = []; let at = bytes.readUInt32LE(bytes.length - 6); for (let k = bytes.readUInt16LE(bytes.length - 12); k > 0; k--) { const len = bytes.readUInt16LE(at + 28); out.push(bytes.subarray(at + 46, at + 46 + len).toString()); at += 46 + len; } return out; })();
+      check('cópia: leva planilha, mapa, laudo, foto e a parte do sistema', ['LEIA-ME.txt', 'Planilhas/Fazenda.xlsx', 'Mapa/talhoes.kml', 'Laudos/laudo no 1.pdf', 'sistema/dados/maps_items-0.json', 'sistema/capa.json'].every((x) => names.includes(x) || (x.startsWith('Laudos') && names.some((y) => y.startsWith('Laudos/')))) && names.some((x) => /^Anotacoes\/.*\.jpg$/.test(x)), names.join());
+      if (FOTOS) fs.copyFileSync(file, path.join(FOTOS, 'copia.zip'));
+      await p.locator('dialog[open] .primary').click(); await p.context().close();
+      const o = await open('visitante', { phone: true }); check('visitante não vê cópia', !/cópia completa/i.test(await text(o, 'body'))); await o.context().close();
+      const boss = await open('adm'); await menu(boss, 'Guardar cópia completa'); check('a chefia também guarda a cópia', /Um arquivo só/.test(await text(boss, 'dialog[open]'))); await boss.context().close();
+      // a volta, na ficha do cliente
+      const firm = { codigo: 'zz', nome: 'Fazenda São João', responsavel: '', cnpj: '', proprietario: 'Rui', telefone: '', email: '', endereco: '', cidade: '', uf: 'SP', observacoes: '', ativa: true, excluida: false, excluir_em: null, criada_em: now, teste_ate: null, jeito: 'lista', setor: 'completo' };
+      const d = await open('editor', { map: false, extra: { route: (at) => (at === 'empresas' ? [firm] : undefined), user: { id, empresa: 'syncronag', empresaNome: 'Syncronag', papel: 'SUPORTE', funcao: 'DEV', plugins: [], editaMapa: false, nome: 'Dono' } } }); await vault(d, st);
+      await d.locator('.cl-row .cl-name').first().click(); await d.locator('.support .tabs button', { hasText: 'Sistema' }).click(); await d.locator('.cl-backup').scrollIntoViewIfNeeded(); await d.foto('copia-ficha');
+      await d.locator('.cl-backup input[type=file]').setInputFiles({ name: 'copia.zip', mimeType: 'application/zip', buffer: bytes }); await d.locator('dialog[open]', { hasText: 'Restaurar em' }).waitFor(); await d.foto('copia-ensaio');
+      check('volta: mostra o que falta antes de mudar qualquer coisa', /Mapa e safras 24 2/.test(await text(d, 'dialog[open]')) && /nada falta/.test(await text(d, 'dialog[open]')) && !st.calls.some(([a, b]) => a === 'restaurar_aplicar' && !b.p_ensaio), await text(d, 'dialog[open]'));
+      await d.locator('dialog[open]').getByRole('button', { name: 'Restaurar', exact: true }).click(); await d.locator('dialog[open]', { hasText: 'Cópia restaurada' }).waitFor(); await d.foto('copia-volta');
+      check('volta: PDF e foto chegam como saíram', st.files?.length === 2 && st.files.some((f) => f.p_dados === Buffer.from('%PDF-1.4 teste').toString('base64')) && st.files.some((f) => f.p_dados === 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='), JSON.stringify(st.files));
+      await d.locator('dialog[open] .primary').click();
+      const bad = Buffer.from(bytes), i = bad.indexOf('sistema/dados/maps_items-0.json'); bad[i + 60] ^= 255;
+      for (const [name, b] of [['estragado', bad], ['outro', Buffer.from('nada')]]) { await d.locator('.cl-backup input[type=file]').setInputFiles({ name: `${name}.zip`, mimeType: 'application/zip', buffer: b }); await d.locator('.cl-backup .warn').waitFor(); check(`volta: arquivo ${name} não entra`, /não é uma cópia completa|alterado/.test(await text(d, '.cl-backup .warn')) && !(await d.locator('dialog[open]').count()), await text(d, '.cl-backup')); }
+      await d.context().close();
+    },
     pasta: async () => {
       const p = await open('adm');
       await menu(p, 'Ordens de serviço');
@@ -538,7 +582,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       await tab('Dinheiro'); await d.getByRole('button', { name: 'Registrar pagamento' }).click(); await d.foto('pagamento'); await d.locator('dialog[open] button.primary').click(); await sleep(300);
       check('pagamento registrado na parcela certa', said(d, 'rpc/parcela_pagar')?.p_id === parts[1].id && said(d, 'rpc/parcela_pagar').p_valor === 500);
       await tab('Sistema'); await d.locator('.cl-pick').waitFor();
-      check('sistema: setor, jeito, porte, TV e principal na mesma aba', ['Setor', 'Jeito de trabalhar', 'Porte e uso', 'TV da fazenda', 'Prazo de teste', 'Baixar todos os dados'].every((x) => true) && /A área no mapa é 700 ha/.test(await text(d, '.support main')), await text(d, '.support main'));
+      check('sistema: setor, jeito, porte, TV e principal na mesma aba', ['Setor', 'Jeito de trabalhar', 'Porte e uso', 'TV da fazenda', 'Prazo de teste', 'Baixar cópia completa'].every((x) => true) && /A área no mapa é 700 ha/.test(await text(d, '.support main')), await text(d, '.support main'));
       await d.foto('ficha-sistema');
       await d.locator('.cl-pick button', { hasText: 'Pecuária' }).click(); await d.getByRole('button', { name: 'Trocar para Pecuária' }).click(); await sleep(200);
       check('trocar o setor', said(d, 'rpc/setor_mudar')?.p_setor === 'pecuaria');

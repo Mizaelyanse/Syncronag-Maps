@@ -11,7 +11,8 @@ testes/unidade.sh & U=$!
 node testes/telas.cjs dist & T=$!
 node testes/campo.cjs dist & C=$!
 node testes/celular.cjs dist & M=$!
-S=""; [ -n "${SEM_SERVIDOR:-}" ] || { node testes/servidor.mjs & S=$!; }
+# a cópia e a volta vêm depois do servidor: as duas limpam as empresas de teste
+S=""; [ -n "${SEM_SERVIDOR:-}" ] || { { node testes/servidor.mjs; X1=$?; node testes/volta.mjs || X1=1; exit $X1; } & S=$!; }
 # a maior espera a do campo, que mede tempo: juntas, faltava máquina
 wait "$C"; X=$?; node testes/mesa.cjs dist & D=$!
 R=$X; for P in $U $T $M $D $S; do wait "$P" || R=1; done

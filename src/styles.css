@@ -649,3 +649,5 @@ dialog > header:has(> .modal-x) { gap: 12px; } dialog > header:has(> .modal-x) h
 @media (hover: none) { .tabs button:not([aria-selected=true]):hover { border-color: transparent; } }
 .draft { display: contents; }
 :is(.solo-list, .os-list) .row-acts { display: inline-flex; color: inherit; font-size: inherit; }
+.backup-list { max-height: 46vh; overflow: auto; margin: 12px 0; } .backup-list table { width: 100%; border-collapse: collapse; font-size: 14px; } .backup-list :is(th, td) { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: right; } .backup-list :is(th, td):first-child { text-align: left; } .backup-list th { position: sticky; top: 0; background: var(--bar); font-weight: 600; }
+.progress p { margin: 0 0 6px; font-size: 14px; }
