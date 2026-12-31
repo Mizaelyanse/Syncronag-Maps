@@ -49,6 +49,7 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 main { position: relative; overflow: hidden; }
 .map, .map-canvas { position: absolute; inset: 0; }
 .map { isolation: isolate; }
+.no-map { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px 16px 16px 110px; overflow: auto; background: var(--raise); } .no-map > div { max-width: 460px; display: grid; gap: 10px; } .no-map :is(h2, p, ol) { margin: 0; } .no-map ol { padding-left: 22px; display: grid; gap: 4px; } .no-map button { justify-self: start; } @media (max-width: 760px) { .no-map { padding: 80px 16px 220px; } }
 .tip { position: absolute; top: 0; left: 0; pointer-events: none; background: var(--bar); padding: 6px 10px; border-radius: 5px; white-space: nowrap; z-index: 3; }
 .tools { position: absolute; left: 12px; top: 12px; width: 84px; display: flex; flex-direction: column; gap: 2px; padding: 5px; background: var(--bg); border-radius: 8px; box-shadow: 0 4px 18px #0007; }
 .tools button { display: grid; flex: none; justify-items: center; gap: 0; padding: 4px 2px; line-height: 1.3; font-size: 13px; background: none; border-color: transparent; }

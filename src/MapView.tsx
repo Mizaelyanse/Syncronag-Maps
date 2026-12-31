@@ -13,6 +13,7 @@ import { COMPACT } from './native';
 import { blocked, nearest } from './route';
 import { walkers } from './pecuaria/walk';
 import { onSatellite, refreshSatellite, satelliteKey, satelliteSources } from './satellite';
+import { report } from './errors';
 import { Sketch } from './sketch';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -317,6 +318,8 @@ export function MapView(props: Props) {
     frame = requestAnimationFrame(step);
     return () => { cancelAnimationFrame(frame); put([]); };
   }, [props.walk?.id]);
+  /** O navegador não consegue desenhar o mapa. */
+  const [dark, setDark] = useState(false);
   const hadPlants = useRef(false);
   useImperativeHandle(props.ref, () => ({
     raw: () => map.current,
@@ -501,10 +504,11 @@ export function MapView(props: Props) {
 
   useEffect(() => {
     const { items, route } = live.current;
-    const m = new maplibregl.Map({
+    let m: maplibregl.Map;
+    try { m = new maplibregl.Map({
       container: box.current!, style: styleNow(groundNow() === 'satelite'), maxZoom: 20, maxPitch: 70, attributionControl: false,
       bounds: boundsOf(items.map((i) => i.field), route, live.current.places) ?? [-61, -28, -44, -8], fitBoundsOptions: { padding: 56 },
-    });
+    }); } catch (e) { report(e); setDark(true); return; } // sem aceleração de vídeo não há mapa, mas o resto do aplicativo continua
     map.current = m;
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
     const g = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true, maximumAge: 2000 }, trackUserLocation: true, showUserLocation: true, fitBoundsOptions: { maxZoom: 17 } });
@@ -637,8 +641,8 @@ export function MapView(props: Props) {
   // segundo mapa, preso ao primeiro, para comparar duas safras
   const comparing = !!props.compare;
   useEffect(() => {
-    const m = map.current!;
-    if (!comparing || !m.getSource('fields')) return;
+    const m = map.current;
+    if (!comparing || !m?.getSource('fields')) return;
     const host = Object.assign(document.createElement('div'), { className: 'map-other' });
     box.current!.insertBefore(host, box.current!.querySelector('.maplibregl-control-container'));
     const view = () => ({ center: m.getCenter(), zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() });
@@ -671,6 +675,7 @@ export function MapView(props: Props) {
   return (
     <div className="map">
       <div ref={box} className="map-canvas" />
+      {dark && <NoMap />}
       {props.compare && <>
         <span className="cut-name">{props.compare.left}</span><span className="cut-name right">{props.compare.right}</span>
         <div className="cut" style={{ left: `${cut}%` }} role="slider" tabIndex={0} aria-label="Divisória entre as safras" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(cut)}
@@ -681,3 +686,15 @@ export function MapView(props: Props) {
   );
 }
 
+/** Navegador com a aceleração de vídeo desligada: explica como ligar, e o resto do aplicativo segue funcionando. */
+function NoMap() {
+  const ua = navigator.userAgent, name = /OPR\//.test(ua) ? 'Opera' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : 'navegador', phone = /Android|iPhone|iPad/.test(ua);
+  return <div className="no-map" role="alert"><div>
+    <h2>O mapa não abre neste {phone ? 'aparelho' : 'navegador'}</h2>
+    {phone ? <p>Atualize o Android System WebView e o Chrome na loja de aplicativos, e abra de novo.</p> : <><p>A aceleração de vídeo do {name} está desligada, ou parou de funcionar. Para ligar:</p>
+      <ol><li>Abra as <b>Configurações</b> do {name}{name === 'Opera' ? ' (Alt+P)' : ''}.</li><li>Procure por <b>aceleração</b>.</li><li>Ligue <b>{name === 'Firefox' ? 'Usar aceleração de hardware quando disponível' : 'Usar aceleração gráfica quando disponível'}</b>.</li><li>Feche o {name} inteiro e abra de novo.</li></ol>
+      <p>Se já estava ligada, reinicie o computador ou abra em outro navegador.</p></>}
+    <p>Enquanto isso, ordens, pastas, custos e relatórios continuam funcionando no menu.</p>
+    <button className="primary" onClick={() => location.reload()}>Tentar de novo</button>
+  </div></div>;
+}
