@@ -4,7 +4,7 @@ import { cloud } from '../cloud';
 import { whatsTo } from '../contact';
 import { formatPhone } from '../doc';
 import { access } from '../session';
-import { fitSize, missing, overSize, rpc, SETOR, SETOR_TEXT, sizeName, sizesOf, steps, type Card, type Firm, type Setor, type Size } from './store';
+import { fitSize, missing, rpc, SETOR, SETOR_TEXT, steps, type Card, type Firm, type Setor, type Size } from './store';
 
 /** O que falta na ficha e para começar. Some quando está tudo certo. */
 export function Todo({ firm, card, people, onTab }: { firm: Firm; card: Card; people: number; onTab: (t: 'cadastro' | 'contatos' | 'sistema' | 'contrato') => void }) {
@@ -53,19 +53,10 @@ export function SetorSwitch({ company, card, reload }: { company: string; card: 
     {pick !== card.setor && <div className="cl-line"><button className="primary" disabled={busy} onClick={() => act(async () => { await rpc('setor_mudar', { p_empresa: company, p_setor: pick }); }, 'Setor trocado.')}>Trocar para {SETOR[pick]}</button><button onClick={() => setPick(card.setor)}>Cancelar</button></div>}
   </section>;
 }
-/** Porte contratado contra o uso de verdade. */
-export function Usage({ company, card, sizes, people, used, reload }: { company: string; card: Card; sizes: Size[]; people: number; used: string; reload: () => Promise<void> }) {
-  const [space, setSpace] = useState<number | null>(null); useEffect(() => { rpc<number>('cliente_espaco', { p_empresa: company }).then(setSpace, () => {}); }, [company]);
-  const mine = sizesOf(sizes, card.porte), over = overSize(sizes, card, people), { busy, error, act } = useAction(reload), max = (k: 'maquinas' | 'pessoas') => mine.reduce((n, s) => Math.max(n, s[k] ?? 0), 0);
-  const fits = [card.setor !== 'pecuaria' && fitSize(sizes, 'lavoura', card.area), card.setor !== 'lavoura' && fitSize(sizes, 'pecuaria', card.cabecas)].filter((s): s is Size => !!s), of = (n: number, m: number) => (m ? `${n} de ${m}` : String(n));
-  return <section><h3>Porte e uso</h3>
-    <dl className="cl-facts">
-      <div><dt>Porte {card.contrato ? 'do contrato' : 'previsto'}</dt><dd>{sizeName(sizes, card.porte) || 'não definido'}</dd></div>
-      {card.setor !== 'pecuaria' && <div><dt>Área no mapa</dt><dd>{Math.round(card.area).toLocaleString('pt-BR')} ha, {card.talhoes} {card.talhoes === 1 ? 'talhão' : 'talhões'}</dd></div>}
-      {card.setor !== 'lavoura' && <div><dt>Cabeças</dt><dd>{card.cabecas}</dd></div>}
-      <div><dt>Máquinas</dt><dd>{of(card.maquinas, max('maquinas'))}</dd></div><div><dt>Pessoas</dt><dd>{of(people, max('pessoas'))}</dd></div><div><dt>Último acesso</dt><dd>{used}</dd></div>{space !== null && <div><dt>PDFs e fotos</dt><dd>{space ? `${(space / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB` : 'nada ainda'}, de 5 GB</dd></div>}
-    </dl>
-    {over && <p className="warn">{over}. O cliente continua usando normalmente: combine na renovação.</p>}
+/** O porte sugerido, quando ainda não há contrato, e o treinamento. */
+export function Usage({ company, card, sizes, reload }: { company: string; card: Card; sizes: Size[]; reload: () => Promise<void> }) {
+  const { busy, error, act } = useAction(reload), fits = [card.setor !== 'pecuaria' && fitSize(sizes, 'lavoura', card.area), card.setor !== 'lavoura' && fitSize(sizes, 'pecuaria', card.cabecas)].filter((s): s is Size => !!s);
+  return <section>
     {!card.contrato && fits.length > 0 && fits.map((s) => s.codigo).join('+') !== card.porte && <div className="cl-line"><button disabled={busy} onClick={() => act(async () => { await rpc('cliente_salvar', { p_empresa: company, p: { porte: fits.map((s) => s.codigo).join('+') } }); }, 'Porte salvo.')}>Usar o porte sugerido: {fits.map((s) => s.nome).join(' e ')}</button></div>}
     <label className="check"><input type="checkbox" disabled={busy} checked={!!card.passos.treino} onChange={(e) => { const treino = e.target.checked; act(async () => { await rpc('cliente_salvar', { p_empresa: company, p: { passos: { treino } } }); }, 'Salvo.'); }} />Treinamento da equipe do cliente já foi feito</label>
     {error && <p className="warn" role="alert">{error}</p>}

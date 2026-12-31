@@ -1,4 +1,6 @@
 import './navegador';
+import { whereabouts } from '../src/servico/run';
+import { bytes, custom, level, limitsOf, percent as pctText, share as partOf, suggest } from '../src/limits';
 import { splitSeasons } from '../src/seasons';
 import { sheetsOf } from '../src/backup';
 import { photosEnd } from '../src/anota/store';
@@ -19,7 +21,7 @@ import { keptIn, withKept } from '../src/pecuaria/outbox';
 import { applyItems as putItems, pending as toSend } from '../src/items';
 import { split } from '../src/suporte/Contract';
 import { emReais } from '../src/suporte/reais';
-import { fitSize, hoursOf, missing, nextStep, overSize, plusMonths, priceOf, type Card } from '../src/suporte/store';
+import { fitSize, hoursOf, missing, nextStep, plusMonths, priceOf, type Card } from '../src/suporte/store';
 import { PLACE_TYPES } from '../src/placeTypes';
 import { PLACE_LINES } from '../src/placeLines';
 import { packId, perPage, SIZES, tagLink, tagModules, unpackId } from '../src/pecuaria/tag';
@@ -814,7 +816,7 @@ test('Excel: colar 30 linhas, com e sem título, em qualquer ordem', () => {
   test('contrato: parcelas somam o valor até o centavo', () => { for (const [v, n] of [[100, 3], [1001, 2], [0.05, 4], [1234.01, 12]]) assert.equal(Math.round(split(v, n).reduce((a, b) => a + b, 0) * 100), Math.round(v * 100)); });
   test('contrato: fim do mês não pula', () => { assert.equal(plusMonths('2027-08-31', 6), '2028-02-29'); assert.equal(plusMonths('2027-01-10', 12), '2028-01-10'); });
   test('valor digitado de vários jeitos', () => { assert.deepEqual(['1.000,00', '1000', '1.000', 'R$ 2.500,50', '149,90', '149.90'].map(emReais), [1000, 1000, 1000, 2500.5, 149.9, 149.9]); assert.ok(Number.isNaN(emReais('abc'))); });
-  test('porte: folga de 10%, e máquina com gente juntas', () => { assert.equal(fitSize(sizes, 'lavoura', 530)?.codigo, 'p'); assert.equal(fitSize(sizes, 'lavoura', 560)?.codigo, 'm'); assert.equal(overSize(sizes, card({ area: 540 }), 5), ''); assert.match(overSize(sizes, card({ area: 700 }), 5), /700 ha/); assert.equal(overSize(sizes, card({ maquinas: 9 }), 5), ''); assert.match(overSize(sizes, card({ maquinas: 9 }), 20), /máquinas/); });
+  test('porte: folga de 10%', () => { assert.equal(fitSize(sizes, 'lavoura', 530)?.codigo, 'p'); assert.equal(fitSize(sizes, 'lavoura', 560)?.codigo, 'm'); });
   test('central: próximo passo', () => { const n = (c: Partial<Card>, f = {}, idle = 0) => nextStep(card(c), { ...firm, ...f }, undefined, idle, '2027-05-20').text; assert.equal(n({ limite: '2027-05-10' }), 'Ligar hoje'); assert.equal(n({}), 'Mandar renovação'); assert.equal(n({ limite: '2028-01-01' }, {}, 16), 'Perguntar se parou'); assert.equal(n({ contrato: false, limite: null }), 'Fazer o contrato'); assert.equal(n({ limite: '2028-01-01' }), ''); assert.deepEqual(missing({ ...firm, cnpj: '', teste_ate: '2027-01-01' }), []); });
   const u = (x: object) => ({ id: 'a', papel: 'TECNICO', funcao: 'OPERADOR', plugins: ['pecuaria'], ...x }) as any;
   test('setor: o que cada um vê', () => { assert.deepEqual(sectorsOf(u({ setor: 'completo', meuSetor: 'completo' })), ['lavoura', 'pecuaria']); assert.deepEqual(sectorsOf(u({ meuSetor: 'lavoura' })), ['lavoura']); assert.deepEqual(sectorsOf(u({ meuSetor: 'pecuaria' })), ['pecuaria']); assert.deepEqual(sectorsOf(u({ setor: 'pecuaria' })), ['pecuaria']); assert.deepEqual(sectorsOf(u({ plugins: [], meuSetor: 'pecuaria' })), ['lavoura']); assert.deepEqual(sectorsOf(u({}), true), ['lavoura']); });
@@ -947,4 +949,18 @@ test('safras antigas: 8 no dia a dia, as mais velhas à parte, e nenhuma some', 
   assert.equal(names(r.old), 'Safra 2026/27,2019/20'); assert.equal(r.recent.length + r.old.length, 10);
   assert.equal(names(splitSeasons(S('26/27', '27/28', '28/29', '29/30', '30/31', '31/32', '32/33', '33/34', '34/35')).old), '26/27');
   assert.equal(names(splitSeasons(S('Primeira', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i')).old), 'Primeira');
+});
+
+test('localização: só vai depois de entrar no talhão, e para quando sai', () => {
+  const r = { ...newRun(0), last: { p: [-55, -12] as [number, number], accuracy: 5, time: 1 } };
+  assert.deepEqual(whereabouts(r), { p_lng: null, p_lat: null }); assert.deepEqual(whereabouts({ ...r, phase: 'on' }), { p_lng: -55, p_lat: -12 }); assert.deepEqual(whereabouts({ ...r, phase: 'fora' }), { p_lng: null, p_lat: null });
+});
+test('limites: reloginho, sugestão pelo porte e o que foge dele', () => {
+  const S = (codigo: string, setor: 'lavoura' | 'pecuaria', ate: number | null, pessoas: number | null, maquinas: number | null, gb: number) => ({ codigo, setor, nome: codigo, ordem: 1, ate, maquinas, pessoas, horas_mes: 1, gb }), p = S('pequeno', 'lavoura', 500, 15, 5, 2), g = S('g150', 'pecuaria', 150, null, null, 1);
+  assert.deepEqual(limitsOf([p, g]), { gb: 3, area: 500, cabecas: 150, pessoas: 15 }); assert.deepEqual(limitsOf([]), { gb: 5 });
+  assert.equal(suggest([p], { pessoas: 15 }).limits.gb, 2); const more = suggest([p], { pessoas: 28 }).limits; assert.equal(more.gb, 4); assert.equal(more.pessoas, 28);
+  assert.deepEqual(custom(more, limitsOf([p])), { gb: 4, pessoas: 28 });
+  const part = (uso: number) => partOf({ item: 'gb', uso, teto: 2e9 });
+  assert.deepEqual([level(part(1e9)), level(part(1.6e9)), level(part(2e9))], ['ok', 'perto', 'cheio']); assert.deepEqual([pctText(0), pctText(part(6e5)), pctText(part(1.999e9)), pctText(part(2e9)), pctText(part(2.5e9))], ['0%', '1%', '99%', '100%', '125%']);
+  assert.deepEqual([bytes(0), bytes(640000), bytes(12.4e6), bytes(1.7e9)], ['0', '640 KB', '12,4 MB', '1,7 GB']);
 });

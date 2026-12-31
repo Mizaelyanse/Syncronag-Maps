@@ -71,6 +71,8 @@ public class Gravador extends Service {
     private FileOutputStream arquivo;
     private Folha folha;
     private JSONObject cfg;
+    /** Já pisou no talhão: antes disso a posição dele não sai do celular. */
+    private boolean entrou;
     private long comeco, chegouEm, andouEm, foraDesde, ultimoEnvio;
     private Location ultima, andouDe;
     private boolean avisouMudo, enviando;
@@ -160,6 +162,7 @@ public class Gravador extends Service {
             long agora = System.currentTimeMillis();
             comeco = chegouEm = andouEm = agora;
             foraDesde = ultimoEnvio = 0;
+            entrou = false;
             ultima = andouDe = null;
             avisouMudo = false;
         });
@@ -209,6 +212,7 @@ public class Gravador extends Service {
         // o que a página já confirmou não precisa ir de novo
         if (hora > pintadoAte && folha != null) folha.ponto(hora, l.getLongitude(), l.getLatitude(), l.getAccuracy());
         if (folha != null && l.getAccuracy() <= 50) foraDesde = folha.dentro(l.getLongitude(), l.getLatitude()) ? 0 : foraDesde == 0 ? chegouEm : foraDesde;
+        if (folha == null || foraDesde == 0) entrou = true;
         Ouvinte o = ouvinte;
         if (o != null) o.ponto(hora, l.getLongitude(), l.getLatitude(), l.getAccuracy());
     }
@@ -225,7 +229,7 @@ public class Gravador extends Service {
             alarme("O GPS parou de responder", "O serviço não está sendo gravado. Toque para abrir e confira a localização.");
         }
         // foi embora e esqueceu, ou passou de um dia de trabalho
-        if (agora - comeco > LIMITE || agora - andouEm > ESQUECIDO) {
+        if (agora - comeco > LIMITE || agora - andouEm > ESQUECIDO || (foraDesde > 0 && agora - foraDesde > ESQUECIDO)) {
             enviar("parado", true);
             return;
         }
@@ -241,7 +245,7 @@ public class Gravador extends Service {
         try {
             b.put("p_chave", cfg.getString("chave")).put("p_id", cfg.getString("servico")).put("p_folha", cfg.getString("folha")).put("p_estado", estado);
             b.put("p_pintura", folha == null || folha.vazia() ? JSONObject.NULL : folha.texto());
-            if (ultima != null && "andando".equals(estado)) {
+            if (ultima != null && entrou && "andando".equals(estado)) {
                 b.put("p_lng", ultima.getLongitude()).put("p_lat", ultima.getLatitude());
                 b.put("p_ritmo", new JSONObject().put("v", Math.round((chegouEm > System.currentTimeMillis() - 15_000 ? velocidade : 0) * 36) / 10.0).put("media", andando > 20_000 ? Math.round(metros / (andando / 1000.0) * 36) / 10.0 : 0).put("m", Math.round(metros)).put("min", andando / 60_000));
             }

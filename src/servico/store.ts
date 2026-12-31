@@ -19,7 +19,7 @@ import { streetsDone, type Fixes, type Lanes } from '../linhas/streets';
 import { keepSafe, missed, nativeField, newsSeen, painted, readSafe, record, stayAwake, watchNews } from './phone';
 import { SITUATION, situationOf } from './situation';
 import { average, mark as markSpan, markStop, newPace, speed, walk, type Pace, type Span } from './pace';
-import { BLUR, newRun, settle, step, tick, type Phase, type Run } from './run';
+import { BLUR, whereabouts, newRun, settle, step, tick, type Phase, type Run } from './run';
 
 export type Kind = 'preparo' | 'plantio' | 'adubacao' | 'pulverizacao' | 'colheita' | 'outro';
 export type Service = { /** "4 de 42 ruas". Só na tela. */ ruas?: string; id: string; campo: string; safra: string; tipo: Kind; cultura: string | null; largura: number; contorno: Polygon; dia: string; status: 'programado' | 'andando' | 'parado' | 'feito'; feito: number; operador: string | null; /** Como a ordem chama: "Gradagem". Vazio usa o nome do tipo. */ nome?: string | null; /** O que o Escritório escreveu para o operador. */ recado?: string | null; /** Braçal: sem GPS e sem acompanhamento. A pessoa pede para finalizar, e o Escritório fecha. */ bracal?: boolean | null; prioridade?: Level | null; /** Todos que receberam. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão. */ local?: string | null; /** Braçal: quem disse que começou. Só vale em andamento. */ fazendo?: { id: string; nome: string }[] | null; /** Braçal: quem pediu para finalizar. */ pediu?: string | null; /** Braçal: por que o Escritório devolveu. */ devolvido?: string | null; ordem: string | null; criado_em: string; inicio_em: string | null; fim_em: string | null; mudou_em: string; /** Quando a pessoa disse que terminou. Vazio em um parado: continua depois. */ terminou_em?: string | null; terminou_por?: string | null; /** Por que ficou para depois. */ parou_motivo?: string | null; /** Braçal: a primeira vez que alguém começou. */ comecou_em?: string | null; paradas?: { em: string; motivo: string | null; por: string }[] | null };
@@ -389,7 +389,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
       if (nativeField()) await catchUp();
       const until = w.heard;
       try {
-        const r = await call('servico_enviar', { p_id: w.service.id, p_pintura: tidy(w), p_feito: Math.floor(whole().percent), p_estado: w.run.phase === 'fora' ? 'parado' : 'andando', p_lng: w.run.last?.p[0] ?? null, p_lat: w.run.last?.p[1] ?? null, p_folha: w.folha, p_troca: w.slept ? [w.nativa] : null });
+        const r = await call('servico_enviar', { p_id: w.service.id, p_pintura: tidy(w), p_feito: Math.floor(whole().percent), p_estado: w.run.phase === 'fora' ? 'parado' : 'andando', ...whereabouts(w.run), p_folha: w.folha, p_troca: w.slept ? [w.nativa] : null });
         const rh = rhythmOf(w.pace);
         painted(until, rh.m, w.pace.ms);
         registerHand(user!.id);

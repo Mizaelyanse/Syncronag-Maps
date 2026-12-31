@@ -50,6 +50,7 @@ export type Latest = NonNullable<ReturnType<typeof latest>>;
 export const ordered = (l: Latest): Layer[] => [l.main, ...l.layers.filter((x) => x !== l.main)];
 
 const FAIL: Record<string, string> = {
+  ESPACO_CHEIO: 'O armazenamento da fazenda acabou. Exclua um laudo antigo ou peça mais espaço ao suporte.',
   SOLO_TALHAO: 'Este talhão não existe mais. Escolha outro.', SOLO_ACESSO: 'Só o Escritório pode fazer isto.', SOLO_AMOSTRAS: 'O laudo precisa ter pelo menos uma amostra.',
 };
 export function check(error: { message: string } | null) {

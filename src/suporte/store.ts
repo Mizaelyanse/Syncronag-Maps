@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
+import { overText, type Line } from '../limits';
 import { cloud } from '../cloud';
 
 export type Setor = 'lavoura' | 'pecuaria' | 'completo';
 export const SETOR: Record<Setor, string> = { lavoura: 'Lavoura', pecuaria: 'Pecuária', completo: 'Completo' };
 export const SETOR_TEXT: Record<Setor, string> = { lavoura: 'Mapa, talhões, safras, solo e máquinas ao vivo', pecuaria: 'Animais, leite, trato e saúde. Abre sem mapa', completo: 'Os dois setores, com um botão para trocar' };
-export type Size = { codigo: string; setor: 'lavoura' | 'pecuaria'; nome: string; ordem: number; ate: number | null; maquinas: number | null; pessoas: number | null; horas_mes: number | null; /** Só para quem vê valores. */ mes?: number | null };
+export type Size = { codigo: string; setor: 'lavoura' | 'pecuaria'; nome: string; ordem: number; ate: number | null; maquinas: number | null; pessoas: number | null; horas_mes: number | null; /** Espaço sugerido. */ gb?: number | null; /** Só para quem vê valores. */ mes?: number | null };
 export type Stage = '' | 'vencendo' | 'tolerancia' | 'consulta' | 'bloqueado';
 /** Os números de cada cliente, sem valores. Vêm prontos do servidor. */
 export type Card = {
   empresa: string; etapa: Stage; setor: Setor; contrato: boolean; plano: 'semestral' | 'anual' | null; porte: string | null; inicio: string | null; vale_ate: string | null; /** Pago até. */ limite: string | null; prevista: Stage; segura_ate: string | null; segura_motivo: string | null; segura_por: string | null; assinado_em: string | null; bloqueia: boolean | null;
-  horas: number | null; /** Minutos. */ usados: number; veio_por: string; cuida: string | null; cabecas_ditas: number | null; passos: Record<string, boolean>; area: number; talhoes: number; maquinas: number; cabecas: number; app: boolean; dias_uso: number;
+  horas: number | null; /** Minutos. */ usados: number; veio_por: string; cuida: string | null; cabecas_ditas: number | null; passos: Record<string, boolean>; area: number; talhoes: number; maquinas: number; cabecas: number; app: boolean; dias_uso: number; /** O que passou do contrato. */ passou?: string;
 };
 export type Contract = { id: string; empresa: string; setor: Setor; porte: string; plano: 'semestral' | 'anual'; tabela: number | null; valor: number; desconto_motivo: string; forma: Pay; inicio: string; vale_ate: string; assinado_em: string | null; horas: number | null; bloqueia: boolean; segura_ate: string | null; cancelado_em: string | null };
 export type Part = { id: string; contrato: string; n: number; vence: string; valor: number; paga_em: string | null; pago_valor: number | null; forma: Pay | null; nota: string; por_nome: string | null };
@@ -46,15 +47,6 @@ export const priceOf = (all: Size[], porte: string, plano: 'semestral' | 'anual'
 export const hoursOf = (all: Size[], porte: string, plano: 'semestral' | 'anual') => { const s = sizesOf(all, porte); return s.length && s.every((x) => x.horas_mes != null) ? Math.round(mix(s.map((x) => x.horas_mes!)) * (plano === 'anual' ? 12 : 6)) : null; };
 /** O porte pelo tamanho, com a folga de 10%. */
 export const fitSize = (all: Size[], setor: 'lavoura' | 'pecuaria', n: number) => all.filter((s) => s.setor === setor).sort((a, b) => a.ordem - b.ordem).find((s) => s.ate == null || n <= s.ate * 1.1);
-/** Passou do contratado? Só avisa o suporte: o cliente não é travado. */
-export function overSize(all: Size[], c: Card, people: number): string {
-  for (const s of sizesOf(all, c.porte)) {
-    const n = s.setor === 'lavoura' ? c.area : c.cabecas;
-    if (s.ate != null && n > s.ate * 1.1) return s.setor === 'lavoura' ? `A área no mapa é ${Math.round(n)} ha, e o porte vai até ${s.ate} ha` : `São ${n} cabeças, e o porte vai até ${s.ate}`;
-    if (s.maquinas != null && s.pessoas != null && c.maquinas > s.maquinas && people > s.pessoas) return `Passou nas máquinas (${c.maquinas} de ${s.maquinas}) e nas pessoas (${people} de ${s.pessoas})`;
-  }
-  return '';
-}
 export type Firm = { cnpj: string; proprietario: string; telefone: string; email: string; cidade: string; teste_ate: string | null };
 /** O que falta na ficha. No teste, só o dono e o telefone. */
 export const missing = (f: Firm) => ([['proprietario', 'dono'], ['telefone', 'telefone'], ...(f.teste_ate ? [] : [['cnpj', 'CNPJ ou CPF'], ['email', 'e-mail da cobrança'], ['cidade', 'cidade']])] as [keyof Firm, string][]).filter(([k]) => !f[k]).map(([, n]) => n);
@@ -76,7 +68,7 @@ export function nextStep(c: Card, f: Firm, task: Task | undefined, idleDays: num
 }
 
 const fail: Record<string, string> = {
-  SUPORTE_ACESSO: 'Você não tem permissão para isto.', SUPORTE_MOTIVO: 'Escreva o motivo.', SUPORTE_LIMITE: 'Chegou ao limite deste cliente. Tire um arquivo antigo antes.', CONTRATO_FALTA: 'Cadastre o contrato antes.', CONTRATO_DESCONTO: 'O valor está abaixo da tabela: escreva o motivo do desconto.', CONTRATO_PARCELAS: 'As parcelas precisam somar o valor combinado.',
+  SUPORTE_ACESSO: 'Você não tem permissão para isto.', SUPORTE_MOTIVO: 'Escreva o motivo.', SUPORTE_NUMERO: 'Confira os números dos limites.', SUPORTE_LIMITE: 'Chegou ao limite deste cliente. Tire um arquivo antigo antes.', CONTRATO_FALTA: 'Cadastre o contrato antes.', CONTRATO_DESCONTO: 'O valor está abaixo da tabela: escreva o motivo do desconto.', CONTRATO_PARCELAS: 'As parcelas precisam somar o valor combinado.',
   CONTRATO_PAGO: 'Uma parcela já paga não pode mudar. Desfaça o pagamento antes.', CONTRATO_DIAS: 'Você pode segurar por até 3 dias. Para mais, peça ao Desenvolvedor.', ATENDIMENTO_PORQUE: 'Diga por que não conta nas horas.', ATENDIMENTO_ACORDO: 'As horas do plano acabaram. Escreva quem da Diretoria deu o "de acordo" para a hora extra.',
 };
 export async function rpc<T = unknown>(name: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -89,8 +81,9 @@ export async function rpc<T = unknown>(name: string, args: Record<string, unknow
 export function useDesk(money: boolean) {
   const [cards, setCards] = useState<Record<string, Card>>({}), [sizes, setSizes] = useState<Size[]>([]), [tasks, setTasks] = useState<Task[]>([]);
   const load = useCallback(async () => {
-    const [c, s, t] = await Promise.all([cloud!.rpc('clientes_painel'), money ? cloud!.from('portes').select('*').order('ordem') : cloud!.rpc('portes_lista'), cloud!.from('suporte_tarefas').select('id,empresa,tipo,texto,para,responsavel,feita_em,feita_por,por_nome').is('feita_em', null).order('para').limit(500)]);
-    if (c.data) setCards(Object.fromEntries((c.data as Card[]).map((x) => [x.empresa, x])));
+    const [c, s, t, o] = await Promise.all([cloud!.rpc('clientes_painel'), money ? cloud!.from('portes').select('*').order('ordem') : cloud!.rpc('portes_lista'), cloud!.from('suporte_tarefas').select('id,empresa,tipo,texto,para,responsavel,feita_em,feita_por,por_nome').is('feita_em', null).order('para').limit(500), cloud!.from('limites_estado').select('empresa,itens').not('passou_em', 'is', null)]);
+    const over = new Map(((o.data ?? []) as { empresa: string; itens: Line[] }[]).map((x) => [x.empresa, overText(x.itens)]));
+    if (c.data) setCards(Object.fromEntries((c.data as Card[]).map((x) => [x.empresa, { ...x, passou: over.get(x.empresa) ?? '' }])));
     if (s.data) setSizes(s.data as Size[]);
     if (t.data) setTasks(t.data as Task[]);
   }, [money]);

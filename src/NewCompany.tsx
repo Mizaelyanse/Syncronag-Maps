@@ -1,5 +1,7 @@
 import { SetorPick } from './suporte/Client';
-import { fitSize, type Setor, type Size } from './suporte/store';
+import { custom, limitsOf, suggest as suggestLimits, type Item, type Limits } from './limits';
+import { LimitFields } from './suporte/Limits';
+import { fitSize, rpc, sizesOf, type Setor, type Size } from './suporte/store';
 import { useRef, useState, type FormEvent } from 'react';
 import { newPassword, ROLES_SUPPORT, RoleSelect, type Ticket, useAction, values } from './Access';
 import { Icon } from './Icon';
@@ -39,6 +41,8 @@ export function NewCompany({ lead, onDone, onCancel, sizes, dev }: { sizes: Size
   /** Fazenda pequena trabalha melhor pela Lista. */
   const small = setor === 'pecuaria' ? true : !!ha && +ha < 250, way = jeito || (small ? 'lista' : 'cronograma');
   const [land, setLand] = useState(''), [herd, setHerd] = useState(''), landSize = land || (ha ? fitSize(sizes, 'lavoura', +ha)?.codigo : '') || '', herdSize = herd || (heads ? fitSize(sizes, 'pecuaria', +heads)?.codigo : '') || '', porte = [setor !== 'pecuaria' && landSize, setor !== 'lavoura' && herdSize].filter(Boolean).join('+');
+  /** Os números do contrato: vêm do porte, e dá para mudar antes de criar. */
+  const [caps, setCaps] = useState<Partial<Record<Item, string>>>({}), chosen = sizesOf(sizes, porte), base = limitsOf(chosen), count = (k: Item) => Number((caps[k] ?? '').replace(',', '.')) || undefined, tip = suggestLimits(chosen, { pessoas: Math.max(count('pessoas') ?? 0, people.length) });
   const { busy, error, act } = useAction(async () => {});
   const patch = (key: number, p: Partial<Person>) => setPeople((l) => l.map((x) => (x.key === key ? { ...x, ...p } : x)));
 
@@ -48,6 +52,9 @@ export function NewCompany({ lead, onDone, onCancel, sizes, dev }: { sizes: Size
     act(async () => {
       const pessoas = people.map(({ funcao, nome, login, senha }) => ({ funcao, nome, login, senha }));
       const r = await access({ acao: 'criar_empresa', nome, cnpj, proprietario, telefone, email, endereco, cidade, uf, pessoas, teste: trial ? +trial : null, interessado: lead?.id, setor, jeito: way, ciente: aware, tv, porte, veio_por: from });
+      // o cliente já existe: se isto falhar, os limites são os do porte, e dá para mudar na ficha
+      const own = custom(Object.fromEntries(Object.entries(caps).flatMap(([k, v]) => (v?.trim() ? [[k, Number(v.replace(',', '.'))]] : []))) as Limits, base);
+      if (dev && Object.keys(own).length) await rpc('cliente_limites', { p_empresa: r.empresa, p: own }).catch(() => {});
       onDone(r.empresa, { empresa: nome.trim(), people: r.pessoas.map((p: any, i: number) => ({ ...p, senha: pessoas[i].senha })) });
     });
   }
@@ -76,6 +83,8 @@ export function NewCompany({ lead, onDone, onCancel, sizes, dev }: { sizes: Size
       <div className="sheet">
         {setor !== 'pecuaria' && <SizeField label="Porte da lavoura" unit="ha" list={sizes.filter((x) => x.setor === 'lavoura')} value={landSize} onPick={setLand} />}
         {setor !== 'lavoura' && <SizeField label="Porte da pecuária" unit="cabeças" list={sizes.filter((x) => x.setor === 'pecuaria')} value={herdSize} onPick={setHerd} />}
+        {dev && <LimitFields value={caps} base={base} setor={setor} onChange={setCaps} />}
+        {dev && chosen.length > 0 && <div className="use-tip full"><b>Sugestão: {String(tip.limits.gb).replace('.', ',')} GB de armazenamento</b><p>{tip.why} Vazio usa os números do porte, que já aparecem em cinza.</p>{tip.limits.gb !== base.gb && <button type="button" onClick={() => setCaps({ ...caps, gb: String(tip.limits.gb) })}>Usar {String(tip.limits.gb).replace('.', ',')} GB</button>}</div>}
         <p className="full">O preço segue o porte, e não o jeito de trabalhar. O contrato, com valor e parcelas, é cadastrado na ficha logo depois.</p>
       </div>
       <h3>5. Pessoas</h3>

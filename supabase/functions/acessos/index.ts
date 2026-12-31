@@ -916,6 +916,8 @@ Deno.serve(async (req) => {
     return responde(200, await executar(eu, b, token, agente));
   } catch (e) {
     if (e instanceof Recusa) return responde(400, { erro: e.message });
+    const plano = /LIMITE_PLANO\|(\d+)/.exec(String((e as any)?.message ?? ''));
+    if (plano) return responde(400, { erro: `O contrato vai até ${plano[1]} pessoas, sem contar visitantes. Exclua quem saiu ou peça mais ao suporte.` });
     const cheio = /LIMITE_([A-Z]+)/.exec(String((e as any)?.message ?? ''));
     if (cheio) return responde(400, { erro: `A empresa já tem ${CHEIO[cheio[1]]}, que é o limite. Exclua um antes.` });
     console.error(e);
