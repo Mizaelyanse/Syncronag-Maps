@@ -15,7 +15,7 @@ export function Safety({ person: p, version }: { person: Profile; version: numbe
   const names = [...new Set(s.aparelhos.map((d) => deviceName(d.agente)))];
   return (
     <div className="safety">
-      {s.precisa && <div><b>Código no celular {s.desde ? <em className="ok">Protegido</em> : <em>Falta ativar</em>}</b><span>{s.desde ? `Ligado desde ${new Date(s.desde).toLocaleDateString('pt-BR')}` : s.ate ? (Date.parse(s.ate) <= Date.now() ? 'Vai ativar assim que entrar' : `Tem até ${new Date(s.ate).toLocaleDateString('pt-BR')}`) : 'Ainda não abriu a versão que pede'}</span></div>}
+      {s.precisa && <div><b>Código no celular {s.desde ? <em className="ok">Protegido</em> : <em>Falta ativar</em>}</b><span>{s.desde ? `Ligado desde ${new Date(s.desde).toLocaleDateString('pt-BR')}` : s.ate ? (Date.parse(s.ate) <= Date.now() ? (p.papel === 'SUPORTE' ? 'Vai ativar assim que entrar' : 'Continua entrando, e a tela lembra') : `Tem até ${new Date(s.ate).toLocaleDateString('pt-BR')}`) : 'Ainda não abriu a versão que pede'}</span></div>}
       <div><b>{s.aparelhos.length === 0 ? 'Nenhum aparelho conectado' : s.aparelhos.length === 1 ? '1 aparelho conectado' : `${s.aparelhos.length} aparelhos conectados`}</b>{names.length > 0 && <span>{names.join(', ')}</span>}</div>
     </div>
   );
@@ -32,7 +32,7 @@ export function ResetCode({ person: p, phone, support, onDone, onClose }: { pers
       <label>Motivo<input value={why} maxLength={200} placeholder="Trocou de celular" onChange={(e) => setWhy(e.target.value)} /></label>
       {error && <p className="warn" role="alert">{error}</p>}
       <div className="row"><button className="primary" disabled={busy || !ready} onClick={() => act(async () => { await access({ acao: 'zerar_codigo', id: p.id, telefone: called, dados: knew, motivo: why.trim() }); onClose(); })}>{busy ? 'Zerando' : 'Zerar e avisar a Diretoria'}</button><button disabled={busy} onClick={onClose}>Cancelar</button></div>
-      <p className="solo-soft">Fica registrado quem fez e quando. A pessoa sai de todos os aparelhos e, ao entrar, ativa um código novo.</p>
+      <p className="solo-soft">Fica registrado quem fez e quando. A pessoa sai de todos os aparelhos e, ao entrar, o sistema pede para ativar outro.</p>
     </Modal>
   );
 }

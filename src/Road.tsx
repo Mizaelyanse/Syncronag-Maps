@@ -10,7 +10,7 @@ export function RoadForm({ farm, line, onSave, onAll, onClose }: { farm: Farm; l
   const [v, setV] = useState(say(widthOf(farm, line))), m = readWidth(v);
   return (
     <div className="field road-form">
-      <div className="field-head" style={{ borderColor: '#ff1a1a' }}><button onClick={onClose}><Icon name="back" /> Voltar</button><h2>Trajeto</h2><p>{formatMeters(pathLength(line))}, a linha inteira</p></div>
+      <div className="field-head" style={{ borderColor: '#a98b62' }}><button onClick={onClose}><Icon name="back" /> Voltar</button><h2>Trajeto</h2><p>{formatMeters(pathLength(line))}, a linha inteira</p></div>
       <form onSubmit={(e) => { e.preventDefault(); if (m) onSave(m); }}>
         <label className="road-width">Largura (metros)<input inputMode="decimal" maxLength={5} value={v} aria-invalid={!m} onChange={(e) => setV(e.target.value)} /></label>
         {!m && <p className="warn" role="alert">Escreva de 1 a 30 metros.</p>}

@@ -1,4 +1,5 @@
 import './navegador';
+import { fold as foldLine, isPower, powerLine } from '../src/power';
 import { angleOf, clip, crossings, cutRoads, finished, generate, grab, handles, keep as keepRows, lengthOf, openRows, pack as packRows, plants, pull, straightAt, totals, unpack as unpackRows, type P } from '../src/linhas/rows';
 import { makeStreets, onStreets, streetsDone } from '../src/linhas/streets';
 import { applied, gapReport, gapJob } from '../src/linhas/gaps';
@@ -844,4 +845,11 @@ test('Excel: colar 30 linhas, com e sem título, em qualquer ordem', () => {
   test('só perene plantada em linha: café sim, cana e pasto não', () => { const c = (name: string, perene?: boolean) => inRows({ id: '', name, color: '', unit: '', perene }); assert.ok(c('Café') && c('Laranja') && c('Lavanda', true)); assert.ok(!c('Cana-de-açúcar') && !c('Pasto') && !c('Soja') && !c('Café', false)); });
   test('falhas: o que está só no celular aparece, e mandar de novo não duplica', () => { const me = { id: 'u', nome: 'João' }, op = (id: string, l: number) => ({ s: 's', campo: 't', op: { t: 'falha' as const, id, l, lng: 0, lat: 0, em: '2027-01-01T10:00:00Z' } }), k = { gaps: [], taken: [], queue: [op('1', 2), op('2', 2), op('3', 5), { s: 's', campo: 't', op: { t: 'tira' as const, id: '3' } }, { s: 's', campo: 't', op: { t: 'linha' as const, ls: [1, 2], feita: true, em: '' } }] }, a = applied(k, me), b = applied({ ...k, ...a }, me); assert.equal(a.gaps.length, 2); assert.deepEqual(b.gaps, a.gaps); assert.ok(a.taken.every((t) => t.feita)); const r = gapReport([...a.gaps, ...Array.from({ length: 36 }, (_, i) => ({ ...a.gaps[0], id: `g${i}`, linha: 10 + (i % 11) }))], 't'); assert.equal(r.open.length, 38); assert.equal(r.buy, 42); assert.equal(r.lines.length, 12); assert.equal(gapJob({ nome: 'Contar falhas', local: null }), 'contar'); assert.equal(gapJob({ nome: 'Plantio', local: null }), null); });
   void finished; void totals;
+}
+
+{
+  const k = 1 / 111320, at = (x: number, y: number) => [x * k, y * k], ring = (l: number[][]) => ({ type: 'Polygon' as const, coordinates: [[...l, l[0]]] }), long = (l: number[][]) => l.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0) / k;
+  test('energia: a linha guardada volta igual', () => { const l = [at(0, 0), at(50, 80), at(200, 90)].map((p) => p.map((v) => +v.toFixed(7))); assert.deepEqual(powerLine(foldLine(l)), l); assert.deepEqual(powerLine(foldLine(l.slice(0, 2))), l.slice(0, 2)); });
+  test('energia: a faixa antiga vira a linha do meio, com o mesmo comprimento', () => { const up = [at(0, 0), at(300, 40), at(600, 0), at(950, 120)], down = up.map((p) => [p[0], p[1] + 5 * k]).reverse(), l = powerLine(ring([...up, ...down]))!; assert.ok(l); assert.ok(Math.abs(long(l) - long(up)) < 12, String(long(l))); assert.ok(l.every((p) => p[1] > -1 * k && p[1] < 126 * k)); });
+  test('energia: área de verdade, como subestação, continua área', () => { assert.equal(powerLine(ring([at(0, 0), at(69, 0), at(69, 34), at(0, 34)])), null); assert.ok(isPower({ type: 'energia', geometry: ring([at(0, 0), at(9, 0), at(9, 9)]) })); assert.ok(!isPower({ type: 'mata', geometry: ring([at(0, 0), at(9, 0), at(9, 9)]) })); });
 }

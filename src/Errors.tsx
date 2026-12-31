@@ -5,6 +5,9 @@ import { cloud } from './cloud';
 
 type Failure = { id: number; empresa: string; mensagem: string; onde: string; versao: string; aplicativo: boolean; agente: string; vezes: number; ultimo: string; perfis: { nome: string } | null };
 
+/** As falhas conhecidas, em palavras de gente. O texto original fica em Texto técnico. */
+const plain = (e: Failure) => (/WebGL/i.test(e.mensagem) ? `O mapa não abriu no ${/OPR\//.test(e.agente) ? 'Opera' : /Edg\//.test(e.agente) ? 'Edge' : /Firefox\//.test(e.agente) ? 'Firefox' : 'navegador'}: a aceleração de vídeo está desligada neste computador. Não é falha do sistema.` : e.mensagem);
+
 /** Falhas do sistema nos aparelhos dos clientes. Saem sozinhas depois de 30 dias. */
 export function ErrorsDialog({ names, onClose }: { names: Record<string, string>; onClose: () => void }) {
   const [list, setList] = useState<Failure[] | null>(null);
@@ -23,7 +26,7 @@ export function ErrorsDialog({ names, onClose }: { names: Record<string, string>
       {list && (list.length ? (
         <ul className="log errors">
           {list.map((e) => (
-            <li key={e.id}><time dateTime={e.ultimo}>{when(e.ultimo)}</time><div><b>{e.mensagem}</b><span>{names[e.empresa] ?? 'Suporte'}, {e.perfis?.nome}. {e.aplicativo ? 'Aplicativo' : 'Site'} {e.versao}{e.vezes > 1 && `, ${e.vezes} vezes`}</span>
+            <li key={e.id}><time dateTime={e.ultimo}>{when(e.ultimo)}</time><div><b>{plain(e)}</b><span>{names[e.empresa] ?? 'Suporte'}, {e.perfis?.nome}. {e.aplicativo ? 'Aplicativo' : 'Site'} {e.versao}{e.vezes > 1 && `, ${e.vezes} vezes`}</span>
               <details><summary>Texto técnico</summary><pre>{`${e.mensagem}\n${e.onde}\n${e.agente}`}</pre></details></div></li>
           ))}
         </ul>

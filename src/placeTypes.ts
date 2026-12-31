@@ -3,6 +3,7 @@ import { forestCutter, isForest } from './forest';
 import type { Field, Place, Spot } from './types';
 import { labelPoint } from './geo';
 import { inRing } from './route';
+import { isPower, POWER, powerFeatures } from './power';
 
 export type Texture = 'lines' | 'waves' | 'trees' | 'leaves' | 'grass' | 'straw' | 'tile' | 'care' | 'soil';
 /** `art` usa branco, e a letra @ no lugar da cor do próprio símbolo, para os recortes. */
@@ -29,7 +30,7 @@ export const PLACE_TYPES: PlaceType[] = [
   { id: 'portaria', name: 'Porteira e entrada', color: '#4d8a35', texture: 'lines', art: `<path ${W} d="M2.500 4.500h2.800v16H2.500z M18.700 4.500h2.800v16h-2.800z M5 7.500h14v2H5z M5 16.500h14v2H5z"/>${stroke(1.7, 'M5.600 9.500 18.400 16.500 M5.600 16.500 18.400 9.500')}` },
   { id: 'balanca', name: 'Balança e carga', color: '#3f7480', texture: 'lines', art: `<path ${W} d="M1.500 6h12.300v9.700H1.500z M14.800 8.700h3.900l3.800 3.900v3.100h-7.700z"/><circle ${W} cx="6.200" cy="16.300" r="2.700"/><circle ${W} cx="17.600" cy="16.300" r="2.700"/><circle ${C} cx="6.200" cy="16.300" r="1.200"/><circle ${C} cx="17.600" cy="16.300" r="1.200"/><path ${C} d="M16.300 10.200h1.900l1.900 2.100h-3.800z"/>` },
   { id: 'defensivos', name: 'Depósito de defensivos', color: '#7d8a22', texture: 'lines', art: `<path ${W} d="M4.500 3h15v2.300h-1.300v4.300h1.300v2.200h-1.300v4.400h1.300v2.200h-1.300v2.600H5.800v-2.600H4.500v-2.200h1.300v-4.400H4.500V9.600h1.300V5.300H4.500z"/><path ${C} d="M12 7.300c1.900 2.400 3.400 4.100 3.400 6.100a3.400 3.400 0 0 1-6.800 0c0-2 1.500-3.700 3.400-6.100z"/>` },
-  { id: 'energia', name: 'Energia elétrica', color: '#d99a00', texture: 'lines', art: `<path ${W} d="M14 1.500 4 13.700h6.300L8.700 22.500 20 9.500h-7z"/>` },
+  { id: 'energia', name: 'Energia elétrica', color: '#ffd21f', texture: 'lines', art: `<path ${W} d="M14 1.500 4 13.700h6.300L8.700 22.500 20 9.500h-7z"/>` },
   { id: 'pista', name: 'Pista de pouso', color: '#3f63ad', texture: 'lines', art: `<path ${W} d="M22 15.700v-2.300l-8.300-5.200V3.700a1.700 1.700 0 0 0-3.400 0v4.500L2 13.400v2.300l8.300-2.600v4.700L8 19.500v1.900l4-1.100 4 1.100v-1.900l-2.300-1.700v-4.700z"/>` },
   { id: 'perigo', name: 'Área de risco', color: '#c9471d', texture: 'lines', art: `<path ${W} d="M10.600 3.300a1.600 1.600 0 0 1 2.800 0l8.700 15.200a1.600 1.600 0 0 1-1.400 2.400H3.300a1.600 1.600 0 0 1-1.400-2.400z"/><path ${C} d="M10.800 8.800h2.400l-.4 6h-1.600z"/><circle ${C} cx="12" cy="17.300" r="1.350"/>` },
   // plugin Pecuária
@@ -58,7 +59,7 @@ const PEN_POINTS = ['cocho', 'bebedouro', 'agua', 'saleiro', 'brete', 'balanca',
 const pick = (ids: string[]) => ids.map((id) => PLACE_TYPES.find((t) => t.id === id)!);
 export const typesFor = (area: boolean, pen = false) => (pen ? pick(area ? PEN_AREAS : PEN_POINTS) : area ? pick(AREAS) : PLACE_TYPES.filter((t) => !t.pen && t.id !== EDGE));
 /** Onde ficam animais: mostra quantos há e quantos cabem. */
-export const holdsAnimals = (p: Place) => isArea(p) && !['represa', 'mata', EDGE].includes(p.type);
+export const holdsAnimals = (p: Place) => isArea(p) && !['represa', 'mata', EDGE, POWER].includes(p.type);
 /** Quanto cobrem quando ficam por cima dos talhões. */
 const ABOVE: Record<Texture, number> = { waves: 0.85, trees: 0.78, leaves: 0.78, lines: 0.85, grass: 0.8, straw: 0.8, tile: 0.8, care: 0.8, soil: 0.8 };
 /** Água e mata cobrem mais, para o azul e o verde se destacarem; as outras deixam ver o terreno. */
@@ -98,6 +99,7 @@ const textureSvg = (t: Texture) => `<svg xmlns="http://www.w3.org/2000/svg" view
 /** Todas as figuras usadas pelo mapa, com nome, desenho e tamanho. */
 export const placeImages = (): { id: string; svg: string; w: number; h: number }[] => [
   ...PLACE_TYPES.map((t) => ({ id: `pin-${t.id}`, svg: pinSvg(t), w: 52, h: 66 })),
+  { id: 'power-dash', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 7" width="18" height="7"><rect x="1" y="1.100" width="10" height="4.800" rx="1.200" fill="#ffd21f" stroke="#3a2a00" stroke-width="1.200"/></svg>', w: 18, h: 7 },
   { id: 'edge-dash', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 6" width="26" height="6"><rect x="1" y="1.100" width="17" height="3.800" fill="#fff" stroke="#1d1712" stroke-width="1.100"/></svg>', w: 26, h: 6 },
   ...(Object.keys(TEXTURES) as Texture[]).map((t) => ({ id: `texture-${t}`, svg: textureSvg(t), w: 24, h: 24 })),
 ];
@@ -109,15 +111,18 @@ function roomFor(p: Place): number {
   return Math.log2(((longest + 3) * 9 * 360) / (512 * Math.max(Math.max(...xs) - Math.min(...xs), 1e-6))) - (placeType(p.type).pen || p.type === 'curral' ? 1 : 0);
 }
 
-export function placeFeatures(places: Place[], selectedId: string | null, fields: Field[], wood = forestCutter(places)): { areas: Feature[]; icons: Feature[]; edges: Feature[] } {
+export function placeFeatures(places: Place[], selectedId: string | null, fields: Field[], wood = forestCutter(places)): { areas: Feature[]; icons: Feature[]; edges: Feature[]; power: Feature[] } {
+  const power = powerFeatures(places, selectedId);
+  // a rede é só linha: sem fundo, sem símbolo e sem nome
+  places = places.filter((p) => !isPower(p));
   const edges = places.filter(isEdge).flatMap((p): Feature[] => (p.geometry.type === 'Polygon' ? [{ type: 'Feature', properties: { id: p.id, selected: p.id === selectedId }, geometry: { type: 'LineString', coordinates: p.geometry.coordinates[0] } }] : []));
   places = places.filter((p) => !isEdge(p));
   const props = (p: Place) => {
     const t = placeType(p.type), selected = p.id === selectedId;
-    return { id: p.id, name: placeTitle(p), color: t.color, texture: `texture-${t.texture}`, strength: STRENGTH[t.texture], above: ABOVE[t.texture], fence: !!t.pen || (t.id === 'curral'), selected, order: selected ? -1 : PLACE_TYPES.indexOf(t), icon: `pin-${t.id}`, area: isArea(p), room: roomFor(p) };
+    return { id: p.id, name: p.type === POWER ? '' : placeTitle(p), color: t.color, texture: `texture-${t.texture}`, strength: STRENGTH[t.texture], above: ABOVE[t.texture], fence: !!t.pen || (t.id === 'curral'), selected, order: selected ? -1 : PLACE_TYPES.indexOf(t), icon: `pin-${t.id}`, area: isArea(p), room: roomFor(p) };
   };
   return {
-    edges,
+    edges, power,
     // a mata por último, por cima de tudo. O que ela cobre sai do desenho, menos o que está inteiro dentro dela
     areas: places.filter(isArea).map((p) => {
       const forest = isForest(p), left = forest ? (p.geometry as Polygon) : wood.cut(p.geometry as Polygon), inside = fields.some((f) => inRing(placeCenter(p), f.geometry.coordinates[0]));

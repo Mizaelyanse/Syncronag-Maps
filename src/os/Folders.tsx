@@ -137,7 +137,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
     </Page>
   );
   return (
-    <Page icon="file" title={adm ? 'Ordens de serviço' : 'Histórico de OS'} back="Mapa" onBack={onBack}>
+    <Page icon="file" title={isLista(user) ? 'Histórico de trabalho' : adm ? 'Ordens de serviço' : 'Histórico de OS'} back="Mapa" onBack={onBack}>
       {error && <p className="warn" role="alert">{error}</p>}
       {asked.length > 0 && <section className="os-asked"><h2>{asked.length === 1 ? '1 exclusão para autorizar' : `${asked.length} exclusões para autorizar`}</h2><ul>{asked.map((o) => <li key={o.id}><p><b>OS {o.numero}, {o.tipo}, {full(o)}</b>{br(o.data)}, {teamOf(o).join(', ')}, {span(hours(o))}</p><p>{o.exclusao!.nome} pediu: {o.exclusao!.motivo}</p><div className="row"><button className="danger" disabled={busy} onClick={() => setOk(o)}>Autorizar</button><button disabled={busy} onClick={() => answer(o, false)}>Recusar</button></div></li>)}</ul></section>}
       <div className="os-search"><input id="os-search" type="search" value={find} maxLength={60} aria-label="Buscar" placeholder="Talhão, número da OS, pessoa, serviço ou data" onChange={(e) => setFind(e.target.value)} />{report}</div>
@@ -195,7 +195,7 @@ export function RegisterPage({ seed, onSeeded, data, user, every, reload, season
   const ready = open.map((o) => ({ o, s: workOf(o) })).filter((x): x is { o: Order; s: Service } => !!!!x.s && situationOf(x.s, x.o) === 'conferir'), [passing, setPassing] = useState<Order | null>(null), [back, setBack] = useState<{ o: Order; s: Service } | null>(null);
   if (form) return <Editing seed={form.edit ? undefined : seed} lista={form.edit ? !!form.edit.por_dia : lista} data={data} user={user} edit={form.edit} day={form.day} spots={spots} folders={placeFolders(every)} season={season} orders={every} services={services} onCancel={() => { setForm(null); if (seed) onSeeded?.(); }} onSaved={saved} />;
   return (
-    <Page icon="tool" title={lista ? 'Lista de serviços' : 'Registro de OS'} back="Mapa" onBack={onBack}>
+    <Page icon="tool" title={lista ? 'Abrir serviço' : 'Registro de OS'} back="Mapa" onBack={onBack}>
       {sent && <div className="os-sent" role="status"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" /><path d="M14 27l8 8 16-17" /></svg><div><b>{sent.title}</b><p>{sent.text}</p></div><button onClick={() => setSent(null)}>Entendi</button></div>}
       <div className="solo-title">{services.on ? <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'table'} onClick={() => setTab('table')}>{lista ? 'Lista' : onHistory ? 'Em aberto' : 'Ordens em aberto'}{open.length > 0 && ` (${open.length})`}</button>{lista ? <button role="tab" aria-selected={tab === 'meet'} onClick={() => setTab('meet')}>{onHistory ? 'Reunião' : 'Reunião de sexta'}</button> : <button role="tab" aria-selected={tab === 'week'} onClick={() => setTab('week')}>{onHistory ? 'Semana' : 'Cronograma da semana'}</button>}{onHistory && <button role="tab" aria-selected={false} onClick={onHistory}>Histórico</button>}</div> : <h2>{open.length === 1 ? '1 ordem em aberto' : `${open.length} ordens em aberto`}</h2>}<button className="primary" onClick={() => { setSent(null); setForm({}); }}>{lista ? 'Novo serviço' : 'Nova OS'}</button></div>
       {error && <p className="warn" role="alert">{error}</p>}

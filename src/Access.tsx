@@ -187,7 +187,7 @@ export function RoleSelect({ value, options, full = [], short, ...p }: { value?:
 }
 
 /** Usuários de uma empresa. O suporte cuida de todos; ADM e TI, dos técnicos e visitantes, e pedem as exclusões. */
-export function Users({ me, company, legacy, profiles, reload }: { me: User; company: { codigo: string; nome: string }; /** Só o suporte informa: empresa anterior ao Escritório, em que o ADM ainda edita. */ legacy?: boolean; profiles: Profile[]; reload: () => Promise<void> }) {
+export function Users({ me, company, legacy, profiles, reload, only, onClose }: { /** Só a ficha desta pessoa, aberta de dentro de outra tela. */ only?: string; onClose?: () => void; me: User; company: { codigo: string; nome: string }; /** Só o suporte informa: empresa anterior ao Escritório, em que o ADM ainda edita. */ legacy?: boolean; profiles: Profile[]; reload: () => Promise<void> }) {
   const [adding, setAdding] = useState(false);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [asking, setAsking] = useState<Profile | null>(null);
@@ -223,7 +223,8 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
   const [zeroing, setZeroing] = useState<Profile | null>(null), [safe, setSafe] = useState(0);
   /** A ficha da pessoa, com os botões escritos. */
   const [cutting, setCutting] = useState<Profile | null>(null);
-  const [open, setOpen] = useState<string | null>(null), shown = profiles.find((p) => p.id === open);
+  const [open, openOne] = useState<string | null>(only ?? null), shown = profiles.find((p) => p.id === open);
+  const setOpen = (id: string | null) => openOne(id);
   const touch = (p: Profile) => !p.excluir_em && !gone(p) && (manages(p) || !support);
   function buttons(p: Profile) {
     if (p.excluir_em) return manages(p) && <button disabled={busy} onClick={() => run({ acao: 'restaurar_usuario', id: p.id })}>Desfazer exclusão</button>;
@@ -258,9 +259,12 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
   const [find, setFind] = useState('');
   const match = (p: Profile) => !find.trim() || code(`${p.nome} ${p.login}`).includes(code(find));
   const offered = own ? [] : rolesOf(me), full = offered.filter((f) => f in LIMIT && count(f) >= LIMIT[f]);
+  // aberta de Cadastros: quando a ficha e as perguntas dela fecham, volta para lá
+  const idle = !!only && !shown && !zeroing && !cutting && !handing && !ticket && !asking && !busy && !error;
+  useEffect(() => { if (idle) onClose?.(); }, [idle]);
   return (
-    <div className="users">
-      {(!own || dev) && <button className="primary create" disabled={busy} onClick={() => setAdding(true)}><Icon name="user" />Criar usuário</button>}
+    <div className={only ? 'users one' : 'users'}>
+      {!only && <>{(!own || dev) && <button className="primary create" disabled={busy} onClick={() => setAdding(true)}><Icon name="user" />Criar usuário</button>}
       {profiles.length > 8 && <input type="search" className="find-user" aria-label="Procurar pessoa" placeholder="Procurar pelo nome ou usuário" value={find} onChange={(e) => setFind(e.target.value)} />}
       {adding && <NewUser company={company} roles={offered.map((id) => ({ id, full: full.includes(id) }))} first={!hasEditor && offered.includes('EDITOR') && !full.includes('EDITOR') ? 'EDITOR' : 'OPERADOR'} taken={profiles.map((p) => p.login)} onClose={() => setAdding(false)}
         onDone={async (t) => { setAdding(false); setTicket(t); await Promise.all([reload(), loadAsked()]); }} />}
@@ -280,14 +284,14 @@ export function Users({ me, company, legacy, profiles, reload }: { me: User; com
             </ul>
           </section>
         );
-      })}
+      })}</>}
       {error && <p className="warn" role="alert">{error}</p>}
       {shown && sheet(shown)}
       {zeroing && <ResetCode person={zeroing} phone={zeroing.telefone ?? undefined} support={support} onDone={async () => { setSafe((n) => n + 1); await reload(); }} onClose={() => setZeroing(null)} />}
       {cutting && <Confirm title={`Desligar o celular de ${cutting.nome}?`} text="Sai da conta em todos os aparelhos, agora. Para voltar, entra de novo com a senha. A pintura que ainda está no celular continua chegando." ok="Desligar" onYes={() => { const p = cutting; act(async () => { const { error: x } = await cloud!.rpc('pessoa_desligar', { p_pessoa: p.id }); if (x) throw new Error('Não consegui desligar. Verifique a internet e tente de novo.'); }); }} onClose={() => setCutting(null)} />}
       {handing && <HandOver name={handing.p.nome} list={handing.list} people={profiles.filter((x) => x.id !== handing.p.id && x.ativo && !x.excluir_em && (x.funcao === 'OPERADOR' || x.funcao === 'TECNICO'))} onClose={() => setHanding(null)} onYes={(to) => { const h = handing; setHanding(null); act(async () => { if (to !== 'deixar') { const { error: e } = await cloud!.rpc('servicos_repassar', { p_de: h.p.id, p_para: to || null }); if (e) throw new Error('Não consegui passar os serviços. Tente de novo.'); } await access(h.body); }); }} />}
-      {!support && <p className="hint">Outra pessoa na Diretoria ou na Coordenadoria? Peça ao suporte.</p>}
-      {ticket && <TicketDialog ticket={ticket} onAnother={() => { setTicket(null); setAdding(true); }} onClose={() => setTicket(null)} />}
+      {!support && !only && <p className="hint">Outra pessoa na Diretoria ou na Coordenadoria? Peça ao suporte.</p>}
+      {ticket && <TicketDialog ticket={ticket} onAnother={only ? undefined : () => { setTicket(null); setAdding(true); }} onClose={() => setTicket(null)} />}
       {asking && (manages(asking)
         ? <Confirm title={`Excluir ${asking.nome}?`} text={asking.funcao === 'VISITANTE' ? 'O acesso acaba agora, e o número deixa de valer.' : "A pessoa perde o acesso agora. O nome e o login saem do sistema em 30 dias, e até lá você pode desfazer. O histórico do que ela fez continua, sem o nome."} ok="Excluir perfil" onYes={() => leave(asking, { acao: 'excluir_usuario', id: asking.id })} onClose={() => setAsking(null)} />
         : <Reason title={`Pedir a exclusão de ${asking.nome}?`} text="O pedido vai para o suporte. Depois que ele confirmar, a pessoa perde o acesso e os dados dela saem do sistema em 30 dias." label="Motivo (opcional)" ok="Enviar pedido" onClose={() => setAsking(null)} onSend={async (motivo) => { await access({ acao: 'pedir_exclusao', tipo: 'perfil', id: asking.id, motivo }); await loadAsked(); }} />)}
@@ -316,6 +320,15 @@ function HandOver({ name, list, people, onYes, onClose }: { name: string; list: 
 
 export function Confirm({ title, text, ok, onYes, onClose, children }: { title: string; text: string; ok: string; onYes: () => void; onClose: () => void; children?: ReactNode }) {
   return <Modal title={title} onClose={onClose}><p>{text}</p>{children}<div className="row"><button className="danger" onClick={() => { onClose(); onYes(); }}>{ok}</button><button onClick={onClose}>Cancelar</button></div></Modal>;
+}
+
+/** A mesma ficha de Usuários da empresa, aberta de Cadastros. */
+export function PersonSheet({ me, id, onClose }: { me: User; id: string; onClose: () => void }) {
+  const [profiles, setProfiles] = useState<Profile[] | null>(null), [failed, setFailed] = useState(false);
+  const reload = useCallback(async () => { const { data, error } = await cloud!.from('perfis').select(PROFILE_COLUMNS).order('nome'); setFailed(!!error); if (data) setProfiles(data as unknown as Profile[]); }, []);
+  useEffect(() => { reload(); }, []);
+  if (failed && !profiles) return <Modal title="Acesso e celular" onClose={onClose}><p className="warn">Não consegui carregar. Verifique a internet.</p><div className="row"><button onClick={onClose}>Fechar</button></div></Modal>;
+  return profiles && <Users only={id} onClose={onClose} me={me} company={{ codigo: me.empresa, nome: code(me.empresaNome) === me.empresa ? me.empresaNome : me.empresa }} profiles={profiles} reload={reload} />;
 }
 
 export function TeamDialog({ me, onClose }: { me: User; onClose: () => void }) {

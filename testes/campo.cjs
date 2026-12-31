@@ -281,7 +281,7 @@ function android({ ref, session, user }) {
     await p.evaluate(() => document.querySelector('.ask-alerts button:last-child')?.click());
     await p.locator('.op-links .back').click();
     const sheet = async () => (await p.locator('.folha').innerText()).replace(/\s+/g, ' ');
-    check('lista: abrir OS, rotina e serviços separados', /Abrir OS/.test(await sheet()) && /Rotina de hoje/.test(await sheet()) && /Recolher os ovos/.test(await sheet()) && /Para você/.test(await sheet()), await sheet());
+    check('lista: abrir OS, rotina e serviços separados', /Abrir serviço/.test(await sheet()) && /Rotina de hoje/.test(await sheet()) && /Recolher os ovos/.test(await sheet()) && /Para você/.test(await sheet()), await sheet());
     await shot(p, 'op-lista');
     await net('off');
     await p.locator('.op-routine button').click();
