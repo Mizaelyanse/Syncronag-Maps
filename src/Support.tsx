@@ -304,7 +304,7 @@ function FarmClock({ company: c, reload }: { company: Company; reload: () => Pro
   return (
     <section className="work-way"><h3>Horário da fazenda</h3>
       <label>Que horas são lá<select value={c.fuso ?? ''} disabled={busy} onChange={(e) => { const v = e.target.value; act(async () => { const { error: x } = await cloud!.rpc('definir_fuso', { p_empresa: c.codigo, p_fuso: v }); if (x) throw new Error('Não consegui trocar. Tente de novo.'); }, 'Horário da fazenda trocado.'); }}>
-        <option value="">Pelo estado{c.uf ? `, ${c.uf}` : ''}: {ZONES.find((z) => z.id === own)!.name.toLowerCase()}</option>{ZONES.map((z) => <option key={z.id} value={z.id}>{z.name}: {z.where}</option>)}</select></label>
+        <option value="">Pelo estado{c.uf ? `, ${c.uf}` : ''}: {ZONES.find((z) => z.id === own)!.name.replace(/^H/, 'h')}</option>{ZONES.map((z) => <option key={z.id} value={z.id}>{z.name}: {z.where}</option>)}</select></label>
       <p className="hint">Vale para atraso, horário de trabalho e virada do dia.{used.id !== 'America/Sao_Paulo' && ` Em relação a Brasília: ${used.name}.`}{!c.uf && !c.fuso && ' A ficha está sem o estado: por enquanto vale o horário de Brasília.'}</p>
       {error && <p className="warn" role="alert">{error}</p>}
     </section>
