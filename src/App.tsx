@@ -52,6 +52,7 @@ import { isHalted } from './halted';
 import { NoteForm } from './anota/NoteForm';
 import { NotesPage } from './anota/NotesPage';
 import { useNotes, when as whenNote } from './anota/store';
+import { BackupDialog } from './BackupDialog';
 import { AskAlerts, useArrival } from './servico/alerts';
 import { AskBattery, useFieldReady, newsSeen, notify } from './servico/phone';
 import type { Hit } from './find';
@@ -237,7 +238,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   const [menu, setMenu] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [panel, setPanel] = useState<'lists' | 'energia' | 'anota' | 'anotacoes' | 'perdas' | 'menu' | 'notices' | 'team' | 'audit' | 'account' | 'registry' | 'horario' | 'mudancas' | 'novo-curral' | 'picker' | 'terms' | 'summary' | 'print' | 'toneis' | 'saida' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'where' | 'hoje' | 'os-registro' | 'os-cadastros' | 'frota' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | 'pecuaria' | 'novo-mapa' | 'divisa' | 'ocorrencias' | null>(() => (LINK_TV ? 'tv' : null));
+  const [panel, setPanel] = useState<'backup' | 'lists' | 'energia' | 'anota' | 'anotacoes' | 'perdas' | 'menu' | 'notices' | 'team' | 'audit' | 'account' | 'registry' | 'horario' | 'mudancas' | 'novo-curral' | 'picker' | 'terms' | 'summary' | 'print' | 'toneis' | 'saida' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'where' | 'hoje' | 'os-registro' | 'os-cadastros' | 'frota' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | 'pecuaria' | 'novo-mapa' | 'divisa' | 'ocorrencias' | null>(() => (LINK_TV ? 'tv' : null));
   const logo = useLogo(user);
   /** Quem trabalha no campo: a tela dele é clara, a menos que ele escureça. */
   const worker = user?.funcao === 'OPERADOR' || user?.funcao === 'TECNICO';
@@ -708,7 +709,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     run: (name) => {
       const id = uid();
       change((d) => ({ ...d, seasons: [...d.seasons, { id, name }], seasonId: id }));
-      setToast({ text: `${name} criada e aberta.`, undo: true });
+      setToast({ text: `${name} criada e aberta.${canBackup ? ' Aproveite e guarde uma cópia da safra que acabou, em Arquivo.' : ''}`, undo: true });
     },
   });
   const newCrop = () => setDialog({
@@ -721,6 +722,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     },
   });
 
+  const earth = () => toKml(data, fields, (f) => cropOf(f)?.color ?? NO_CROP_COLOR, (f) => cropOf(f)?.name ?? 'Sem cultura', places.map((p) => ({ name: placeTitle(p), type: placeType(p.type).name, color: placeType(p.type).color, geometry: p.geometry })));
   function download(name: string, type: string, text: string) {
     const url = URL.createObjectURL(new Blob([text], { type }));
     Object.assign(document.createElement('a'), { href: url, download: name }).click();
@@ -798,7 +800,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       }
     },
   });
-  const adm = user?.papel === 'ADM';
+  const adm = user?.papel === 'ADM', canBackup = !!cloud && !isApp && (adm || user?.papel === 'EDITOR');
   /** Faz: desenha, programa, envia laudo, liga a TV. */
   const edits = !!user && canEdit(user);
   /** Só vê e navega: sem menu, sem notificações e sem exportar. */
@@ -1193,8 +1195,9 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
             <div className="menu-list">
               <button disabled={!fields.length} onClick={() => { setMenu(false); setPanel('print'); }}>Imprimir mapa ou salvar em PDF</button>
               {!reader && <button onClick={() => file.current?.click()}>Importar talhões, trajeto ou backup</button>}
-              <button onClick={() => download('talhoes.kml', 'application/vnd.google-earth.kml+xml', toKml(data, fields, (f) => cropOf(f)?.color ?? NO_CROP_COLOR, (f) => cropOf(f)?.name ?? 'Sem cultura', places.map((p) => ({ name: placeTitle(p), type: placeType(p.type).name, color: placeType(p.type).color, geometry: p.geometry }))))}>Exportar KML para o Google Earth</button>
-              <button onClick={() => download('syncronag-maps-backup.json', 'application/json', JSON.stringify(data))}>Baixar backup completo</button>
+              <button onClick={() => download('talhoes.kml', 'application/vnd.google-earth.kml+xml', earth())}>Exportar KML para o Google Earth</button>
+              <button onClick={() => download('syncronag-maps-backup.json', 'application/json', JSON.stringify(data))}>Baixar só o mapa, para importar depois</button>
+              {canBackup && <button onClick={() => { setMenu(false); setPanel('backup'); }}>Guardar cópia completa da fazenda</button>}
             </div>
           </>}
           <input ref={file} type="file" accept={isMobile ? undefined : MAP_FILES} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importFile(f); }} />
@@ -1407,6 +1410,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {review && <ImportReview same={review.same} fresh={review.fresh.length} onOk={review.go} onClose={() => setReview(null)} />}
       {stepList && <StepsDialog steps={store.steps} onBack={(n) => { setStepList(false); undo(n); }} onClose={() => setStepList(false)} />}
       {panel === 'summary' && <Summary farm={farm.name} season={season.name} legend={legend} fields={fields} plantingOf={plantingOf} herd={watching && herd.on ? { heads: pens.reduce((n, x) => n + countHeads(x.id, herd.animals, herd.lots).total, 0), sick, held: herd.animals.filter((a) => held(a)).length, pens: pens.length } : undefined} onClose={() => setPanel(null)} />}
+      {panel === 'backup' && <BackupDialog map={fields.length ? earth() : undefined} onClose={() => setPanel(null)} />}
       {panel === 'print' && <PrintMapDialog title={farm.name} season={season.name} legend={legend} fields={fields} logo={logo} plantingOf={plantingOf} cropOf={cropOf}
         snapshot={(w, h) => map.current!.snapshot(w, h, fields, showRoute ? route : NO_ROUTE, places.filter((p) => (isEdge(p) ? showEdge : showPlaces)))} onClose={() => setPanel(null)} />}
       {edits && soil.on && panel === 'solo' && <SoilPage data={data} rows={soilRows} reload={soil.reload} first={soilField} onClose={() => setPanel(null)}

@@ -2,7 +2,8 @@ import { tabStrip } from './tabStrip';
 import { Failed } from './Failed';
 import { SupportDuty } from './CodeDuty';
 import { Central } from './suporte/Central';
-import { Contacts, Origin, PriceTable, SetorSwitch, TakeAll, Todo, TvKey, Usage } from './suporte/Client';
+import { ClientBackup } from './BackupDialog';
+import { Contacts, Origin, PriceTable, SetorSwitch, Todo, TvKey, Usage } from './suporte/Client';
 import { ContractTab, MoneyTab, useContract } from './suporte/Contract';
 import { MODELS } from './suporte/Group';
 import { stageOf, today as todayIso, useDesk, type Card, type Size, type Task } from './suporte/store';
@@ -237,7 +238,7 @@ function Folder({ ask, dev, card, sizes, tasks, team, stamp, onVisit, money, me,
       {!c.excluida && <MainFarm company={c.codigo} />}
       <details className="cl-more" open={badge.sistema}><summary>Chaves por dentro</summary><p className="cl-note">O setor já liga as certas. Mexa aqui só para um caso especial. O cliente não vê esta lista.</p><CompanyPlugins company={c.codigo} rows={plugins} reload={reload} /></details>
       <details className="cl-more"><summary>Cópias dos mapas</summary><Copies company={c} /></details>
-      {dev && <TakeAll company={c.codigo} />}
+      {dev && <ClientBackup company={c.codigo} name={c.nome} gone={c.excluida} />}
     </>}
     {tab === 'contrato' && card && <ContractTab company={c.codigo} name={c.nome} card={card} sizes={sizes} money={money} dev={dev} kit={kit} reload={reload} />}
     {tab === 'dinheiro' && money && card && <><MoneyTab company={c.codigo} card={card} kit={kit} reload={reload} />{!card.contrato && bill?.vence_em && <details className="cl-more" open><summary>Cobrança antiga, por mês</summary><Billing key={c.codigo} company={c.codigo} bill={bill} reload={reload} /></details>}</>}

@@ -3,7 +3,6 @@ import { useAction, type Profile } from '../Access';
 import { cloud } from '../cloud';
 import { whatsTo } from '../contact';
 import { formatPhone } from '../doc';
-import { download } from '../pasta/FolderSheet';
 import { access } from '../session';
 import { fitSize, missing, overSize, rpc, SETOR, SETOR_TEXT, sizeName, sizesOf, steps, type Card, type Firm, type Setor, type Size } from './store';
 
@@ -84,11 +83,6 @@ export function Origin({ company, card, team, reload }: { company: string; card:
     <label>Quem cuida deste cliente<select value={who} onChange={(e) => setWho(e.target.value)}><option value="">Ninguém ainda</option>{team.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></label>
     {error && <p className="warn full" role="alert">{error}</p>}<div className="row"><button className="primary" disabled={busy || (from === card.veio_por && who === (card.cuida ?? ''))}>Salvar</button>{ok && !busy && <span>Salvo</span>}</div>
   </form>;
-}
-/** Tudo o que é do cliente, em um arquivo, como o contrato promete a quem sai. */
-export function TakeAll({ company }: { company: string }) {
-  const { busy, error, act } = useAction(async () => {});
-  return <section><h3>Dados do cliente que saiu</h3><p className="cl-note">Um arquivo com tudo: mapas, ordens, estoque, tonéis, animais, contas e análises. Os PDFs dos laudos não vão junto. O arquivo abre em qualquer programa que leia JSON.</p>{error && <p className="warn" role="alert">{error}</p>}<div className="cl-line"><button disabled={busy} onClick={() => act(async () => { const d = await rpc('dados_do_cliente', { p_empresa: company }); download(`dados-${company}.json`, 'application/json', JSON.stringify(d, null, 1)); })}>{busy ? 'Juntando' : 'Baixar todos os dados'}</button></div></section>;
 }
 /** A tabela que calcula o valor do contrato. */
 export function PriceTable({ sizes, reload }: { sizes: Size[]; reload: () => Promise<void> }) {

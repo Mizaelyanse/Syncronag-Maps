@@ -1,4 +1,7 @@
 import './navegador';
+import { sheetsOf } from '../src/backup';
+import { photosEnd } from '../src/anota/store';
+import { crc32, unzip, zip } from '../src/zip';
 import { dms, plantaSheet } from '../src/planta/sheet';
 import { plantaInput } from '../src/planta/input';
 import { fitLabel } from '../src/label';
@@ -913,4 +916,25 @@ test('talhão em cima de outro: acha a parte repetida e tira', () => {
 });
 test('cultura nova ganha cor que ainda não está no mapa', () => {
   const crops: any[] = []; for (let i = 0; i < 6; i++) { const color = freeColor(crops); assert.ok(!crops.some((c) => c.color === color)); crops.push({ color }); }
+});
+
+test('cópia completa: o ZIP abre, volta igual e recusa arquivo estragado', async () => {
+  const text = new TextEncoder().encode('talhão '.repeat(3000)), raw = new Uint8Array([0, 255, 7, 80, 75, 5, 6]), z = await zip([{ name: 'Anotações/é.txt', bytes: text }, { name: 'a.pdf', bytes: raw }, { name: 'vazio.json', bytes: new Uint8Array() }]);
+  assert.ok(z.length < text.length / 5);
+  const box = unzip(z);
+  assert.deepEqual([...box.keys()], ['Anotações/é.txt', 'a.pdf', 'vazio.json']);
+  assert.deepEqual(await box.get('Anotações/é.txt')!(), text); assert.deepEqual(await box.get('a.pdf')!(), raw); assert.equal((await box.get('vazio.json')!()).length, 0);
+  const bad = z.slice(); bad[z.findIndex((_, i) => z[i] === 255 && z[i + 1] === 7 && z[i + 2] === 80)] = 1;
+  await assert.rejects(unzip(bad).get('a.pdf')!()); assert.throws(() => unzip(z.slice(0, 40)));
+  assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+});
+test('cópia completa: planilhas com nomes no lugar dos códigos', () => {
+  const s = sheetsOf({ maps_items: [{ kind: 'farms', id: 'f', data: { name: 'Sítio' } }, { kind: 'seasons', id: 's', data: { name: '26/27' } }, { kind: 'crops', id: 'c', data: { name: 'Café' } }, { kind: 'fields', id: 't', data: { farmId: 'f', number: 'CA20', name: 'Baixada' } }, { kind: 'plantings', id: 't|s', data: { cropId: 'c', planted: '2026-10-01' } }], ordens: [{ id: 'o', numero: 12, tipo: 'Calagem', campo: 't', safra: 's', data: '2026-10-05', area: '8.5', aberta: false }], ordens_custos: [{ ordem: 'o', horas: 2, mao_obra: '30.50' }] });
+  assert.deepEqual(s.map((x) => x.name), ['Talhões', 'Safras por talhão', 'Ordens de serviço']);
+  assert.deepEqual(s[1].rows[0].slice(0, 5), ['26/27', 'CA20, Baixada', 'Café', undefined, '2026-10-01']);
+  const o = s[2].rows[0]; assert.equal(o[2], 'CA20, Baixada'); assert.equal(o[9], 8.5); assert.equal(o[12], 30.5); assert.equal(o[11], 'Fechada');
+});
+test('foto guardada fica 6 meses, também no fim do mês', () => {
+  const f = (s: string) => { const d = photosEnd(s); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-'); };
+  assert.equal(f('2027-01-10T12:00:00Z'), '2027-7-10'); assert.equal(f('2026-08-31T12:00:00Z'), '2027-2-28');
 });
