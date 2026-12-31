@@ -568,7 +568,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       const p = await open('editor', { extra: { user: { parada: 'consulta' } } }); await p.locator('.halt').waitFor();
       check('só consulta: o Escritório é avisado, sem falar de dívida', /Só consulta/.test(await text(p, '.halt')) && !/venceu/.test(await text(p, '.halt'))); await p.foto('so-consulta');
       const n = p.db.calls.filter((c) => c.at === 'maps_items').length;
-      await p.evaluate(() => dispatchEvent(new Event('syncronag:consulta'))); check('tentou lançar: explica', /Só consulta no momento/.test(await text(p, 'dialog[open]')));
+      await p.evaluate(() => dispatchEvent(new Event('syncronag:consulta'))); await p.locator('dialog[open]', { hasText: 'Só consulta no momento' }).waitFor().catch(() => {}); check('tentou lançar: explica', /Só consulta no momento/.test(await text(p, 'dialog[open]')));
       check('nada foi gravado', p.db.calls.filter((c) => c.at === 'maps_items').length === n);
       const c = await open('adm', { extra: { user: { planoAte: '2026-12-20' } } }); await c.locator('.halt').waitFor(); check('tolerância: só a chefia vê o prazo', /O plano venceu em 20\/12\/2026/.test(await text(c, '.halt')) && /Falar com a Syncronag/.test(await text(c, '.halt')));
       await c.click('.burger'); check('o cliente não vê mais Plugins', !/Plugins/.test(await text(c, '.side')));
@@ -911,6 +911,13 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
     await menu(p, 'Histórico de OS'); await p.locator('.blue-folders button').first().waitFor(); check('sem vídeo: as ordens abrem', (await p.locator('.blue-folders button').count()) >= 4); await p.locator('dialog[open] button', { hasText: 'Mapa' }).first().click();
     await p.locator('.search input').fill('CA20'); await p.keyboard.press('Enter'); await sleep(400); check('sem vídeo: a ficha abre', /CA20/.test(await text(p, 'aside'))); await p.locator('.tools button', { hasText: 'Enquadrar' }).click(); await p.locator('.tools button', { hasText: 'Linhas' }).click(); await p.locator('.rt-list li button').first().click(); await p.locator('.rt-list .primary').click(); await sleep(500); check('sem vídeo: nenhuma tela cai', await p.locator('.rt-bar').isVisible() && !(await p.locator('.login').count()));
     await p.context().close();
+  };
+  tests.fechar = async () => {
+    // a sessão acaba com um enquadramento agendado: o mapa sai sem erro na página
+    let out = false; const p = await open('editor', { extra: { route: (at) => (out && at === 'rpc/meu_perfil' ? null : out && at === 'rpc/minha_etapa' ? { chefia: false, empresa: 'Fazenda Teste' } : out && at === 'rpc/falta_codigo' ? false : undefined) } });
+    for (let i = 0; i < 6; i++) await p.locator('.tools button', { hasText: 'Enquadrar' }).click(); out = true;
+    await p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); const t = setInterval(() => document.querySelector('.tools button:last-child')?.click(), 5); setTimeout(() => clearInterval(t), 4000); });
+    await p.locator('.map-canvas').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {}); await sleep(500); check('sessão encerrada: o mapa fecha limpo', !(await p.locator('.map-canvas').count()), (await text(p, 'body')).slice(0, 200)); await p.context().close();
   };
   tests.visual = async () => {
     // faixa antiga da rede de energia, uma linha nova, a divisa e a mata por cima do talhão

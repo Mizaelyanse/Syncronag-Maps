@@ -303,7 +303,7 @@ export function MapView(props: Props) {
     return p.width > size.width * 0.9 ? { top, left: 0, bottom: Math.min(p.height, size.height * 0.7), right: 0 } : { top, left, bottom: 0, right: p.width };
   }
   // espera a tela atualizar para medir o painel já aberto ou fechado
-  const soon = (fn: () => void) => { setTimeout(() => { if (map.current) fn(); }, 60); };
+  const soon = (fn: () => void) => { setTimeout(() => { if (map.current && box.current) fn(); }, 60); };
 
   // os pontinhos do giro: um atrás do outro, em cerca de quinze segundos
   useEffect(() => {
@@ -616,7 +616,7 @@ export function MapView(props: Props) {
     m.on('mouseout', () => { tip.current!.hidden = true; });
     m.on('moveend', plantsNow);
 
-    return () => { stopSwap(); clearInterval(recheck); clearTimeout(noKey); removeEventListener('online', again); sketch.current?.stop(); sketch.current = null; m.remove(); };
+    return () => { stopSwap(); clearInterval(recheck); clearTimeout(noKey); removeEventListener('online', again); sketch.current?.stop(); sketch.current = null; m.remove(); map.current = null; };
   }, []);
 
   /** As máquinas deslizam até a posição nova, em vez de pular. */
