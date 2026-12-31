@@ -11,10 +11,10 @@ import { makeGrid } from '../servico/paint';
 import { readPaint, toMap } from '../servico/stroke';
 import type { Crop, Farm, Field } from '../types';
 import { widthOf } from '../width';
-import { addPoint, angleOf, beside, clip, crossings, cutRoads, dropPoint, generate, grab, handles, held, keep, longSide, longestPass, metersOf, nearestRow, openRows, plane, plants, pull, roadsOf, slim, straightAt, totals, turned, unpack, type Grab, type P, type Row, type RowSet } from './rows';
+import { addPoint, angleOf, beside, clip, crossings, cutRoads, dropPoint, generate, grab, handles, held, keep, longSide, longestPass, metersOf, nearestRow, openRows, plane, plants, pull, roadsOf, slim, straightAt, totals, turned, unpack, type Grab, type P, type Road, type Row, type RowSet } from './rows';
 import './linhas.css';
 
-export type RowPick = { field: Field; crop: Crop; variety?: string; set?: RowSet };
+export type RowPick = { field: Field; crop: Crop; variety?: string; set?: RowSet; /** Já tem falha contada ou rua corrigida pelo número: a numeração não pode andar. */ marked?: boolean };
 type Mode = 'gerar' | 'escolher' | 'varias' | 'mover' | 'por' | 'tirar' | 'curvar';
 /** Tudo o que Desfazer devolve. */
 type Work = { rows: Row[]; made: Row[]; base: P[]; dist: number; pes: number; curva: boolean; volta: number };
@@ -60,15 +60,20 @@ const inside = (r: Position[], [x, y]: Position) => { let c = false; for (let i 
 
 function Editor({ map, farm, pick, onSave, onClose, onNotice, ask }: Pick<Props, 'map' | 'farm' | 'onNotice' | 'ask' | 'onSave' | 'onClose'> & { pick: RowPick }) {
   const { field, set } = pick, o = set?.o ?? field.geometry.coordinates[0][0], { to, back } = useMemo(() => plane(o), []), rings = useMemo(() => field.geometry.coordinates.map((r) => r.map(to)), [field.geometry]);
+  const roadsAt = (volta: number) => { const route = farm.route ?? []; return roadsOf(o, field.geometry, route, route.map((l) => widthOf(farm, l)), volta); };
+  /** A linha que caiu inteira na estrada não existe no campo: sai, e a contagem começa na 1. */
+  const visible = (rows: Row[], road: Road[]): Row[] => (pick.marked ? rows : rows.filter((r) => cutRoads(r.parts, road).length).map((r, i) => ({ ...r, n: i + 1 })));
+  /** Desenho de antes desta regra: a numeração anda para trás, e a primeira que aparece vira a 1. */
+  const fromOne = (rows: Row[], road: Road[]) => { const lead = rows.findIndex((r) => cutRoads(r.parts, road).length); return lead > 0 ? rows[lead].n - 1 : 0; }, back1 = (rows: Row[], by: number) => (by ? rows.map((r) => ({ ...r, n: r.n - by })).filter((r) => r.n > 0) : rows);
   const first = useMemo((): Work => {
-    if (!set) { const base = straightAt(rings, longSide(rings)), rows = generate(rings, base, 3.6, false); return { rows, made: rows, base, dist: 3.6, pes: 0.7, curva: true, volta: 0 }; }
-    const fit = (l: Row[]) => l.map((r) => ({ ...r, parts: r.parts.flatMap((x) => clip(x, rings)) })).filter((r) => r.parts.length), rows = fit(openRows(set)), base = set.b ? unpack(set.b)[0] : null;
-    return { rows, made: fit(rows.map((r) => (set.g?.[r.n] ? { ...r, edited: false, parts: unpack(set.g[r.n]) } : { ...r, edited: false }))), base: base ?? straightAt(rings, set.angulo), dist: set.dist, pes: set.pes, curva: !!set.curva, volta: set.volta ?? 0 };
+    if (!set) { const base = straightAt(rings, longSide(rings)), rows = visible(generate(rings, base, 3.6, false), roadsAt(0)); return { rows, made: rows, base, dist: 3.6, pes: 0.7, curva: true, volta: 0 }; }
+    const fit = (l: Row[]) => l.map((r) => ({ ...r, parts: r.parts.flatMap((x) => clip(x, rings)) })).filter((r) => r.parts.length), rows = fit(openRows(set)), by = pick.marked ? 0 : fromOne(rows, roadsAt(set.volta ?? 0)), base = set.b ? unpack(set.b)[0] : null;
+    return { rows: back1(rows, by), made: back1(fit(rows.map((r) => (set.g?.[r.n] ? { ...r, edited: false, parts: unpack(set.g[r.n]) } : { ...r, edited: false }))), by), base: base ?? straightAt(rings, set.angulo), dist: set.dist, pes: set.pes, curva: !!set.curva, volta: set.volta ?? 0 };
   }, []);
   const [w, setW] = useState(first), [past, setPast] = useState<Work[]>([]), [ahead, setAhead] = useState<Work[]>([]), [mode, setMode] = useState<Mode>(set ? 'escolher' : 'gerar'), [chosen, setChosen] = useState<Set<number>>(new Set());
   const [drawn, setDrawn] = useState<P[]>([]), [draft, setDraft] = useState(false), [busy, setBusy] = useState(false);
   const put = useCallback((n: Work) => { setPast((p) => [...p.slice(-99), live.current.w]); setAhead([]); setW(n); }, []);
-  const roads = useMemo(() => { const route = farm.route ?? []; return roadsOf(o, field.geometry, route, route.map((l) => widthOf(farm, l)), w.volta); }, [farm, w.volta]);
+  const roads = useMemo(() => roadsAt(w.volta), [farm, w.volta]);
   const cut = useMemo(() => w.rows.map((r) => ({ ...r, parts: cutRoads(r.parts, roads) })), [w.rows, roads]), sum = useMemo(() => totals(cut, w.pes), [cut, w.pes]), cross = useMemo(() => crossings(w.rows), [w.rows]);
   const live = useRef({ w, mode, chosen, drawn, draft, cut, cross });
   live.current = { w, mode, chosen, drawn, draft, cut, cross };
@@ -138,7 +143,7 @@ function Editor({ map, farm, pick, onSave, onClose, onNotice, ask }: Pick<Props,
 
   const undo = () => { if (draft && drawn.length) return setDrawn(drawn.slice(0, -1)); const p = past[past.length - 1]; if (!p) return; setPast(past.slice(0, -1)); setAhead([...ahead, w]); setW(p); }, redo = () => { const n = ahead[ahead.length - 1]; if (!n) return; setAhead(ahead.slice(0, -1)); setPast([...past, w]); setW(n); };
   /** Gera tudo outra vez com as medidas de agora. */
-  const make = (x: Partial<Work>) => { const n = { ...w, ...x }, rows = generate(rings, n.base, n.dist, n.curva); if (!rows.length) return onNotice('Nenhuma linha coube no talhão. Confira a 1ª linha e a distância.'); if (rows.length > 1500) return onNotice('São linhas demais. Aumente a distância entre linhas.'); setChosen(new Set()); setDraft(false); setDrawn([]); put({ ...n, rows, made: rows }); };
+  const make = (x: Partial<Work>) => { const n = { ...w, ...x }, rows = generate(rings, n.base, n.dist, n.curva); if (!rows.length) return onNotice('Nenhuma linha coube no talhão. Confira a 1ª linha e a distância.'); if (rows.length > 1500) return onNotice('São linhas demais. Aumente a distância entre linhas.'); const kept = visible(rows, roadsAt(n.volta)); if (!kept.length) return onNotice('Nenhuma linha coube no talhão: a estrada ocupa tudo. Confira a largura da estrada.'); setChosen(new Set()); setDraft(false); setDrawn([]); put({ ...n, rows: kept, made: kept }); };
   const original = () => { const some = chosen.size > 0, rows = w.rows.map((r) => (!some || chosen.has(r.n) ? w.made.find((m) => m.n === r.n) ?? r : r)); put({ ...w, rows }); };
   const finish = () => {
     if (draft) return onNotice('Termine a 1ª linha primeiro: clique em Usar esta linha.');

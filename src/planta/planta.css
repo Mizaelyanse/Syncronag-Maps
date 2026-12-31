@@ -1,0 +1,6 @@
+dialog:has(.planta-view) { width: min(1180px, calc(100vw - 24px)); max-width: none; } .planta-view { overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; } .planta-view img { display: block; width: 100%; height: auto; }
+/* a folha inteira na tela, sem rolar */ @media (min-width: 761px) { dialog:has(.planta-view) { width: min(1180px, calc((100vh - 170px) * 1.4143 + 50px), calc(100vw - 24px)); } }
+.planta-acts { display: flex !important; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; } .planta-acts span { color: var(--soft); font-size: 14px; }
+@media (max-width: 760px) { .planta-view img { width: 220%; } }
+@media print { .planta-print { margin: 0; } .planta-print img { display: block; width: 297mm; height: 209.500mm; break-after: avoid; } }
+.field-head .row svg { flex: none; } .field-head .row button { display: inline-flex; align-items: center; gap: 6px; }

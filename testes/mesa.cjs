@@ -54,6 +54,8 @@ const paint = (w, h, step, upTo) => {
       if (answer !== undefined) return say(answer);
       if (at === 'rpc/meu_perfil') return say(user);
       if (at === 'auth/v1/user' || at === 'user') return say(session.user);
+      // a fazenda é gravada só se a versão ainda é a mesma, como no servidor de verdade
+      if (at === 'maps_items' && q.method() === 'PATCH') { const of = (k) => (u.searchParams.get(k) ?? '').replace('eq.', ''), row = db.items.find((i) => i.kind === of('kind') && i.id === of('id')); if (!row || Date.parse(row.updated_at) !== Date.parse(of('updated_at'))) return say([]); Object.assign(row, q.postDataJSON(), { updated_at: new Date().toISOString() }); return say([{ updated_at: row.updated_at }]); }
       if (at === 'maps_items' && q.method() !== 'GET') { for (const b of [q.postDataJSON()].flat()) { db.items = db.items.filter((i) => !(i.kind === b.kind && i.id === b.id)); db.items.push({ ...b, deleted: !!b.deleted, created_at: now, updated_at: new Date().toISOString() }); } return say([]); }
       if (at === 'maps_items') return say(db.items);
       if (at === 'ordens') return say(orders);
@@ -245,10 +247,15 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       check('largura impossível não salva', await p.locator('.road-form button.primary').isDisabled());
       await p.locator('.road-width input').fill('6,5');
       await p.locator('.road-form button.primary').click();
-      check('salvou só esta linha', /Largura desta linha: 6,5 m/.test(await text(p, '.toast')));
+      check('salvou só esta linha', /Esta estrada: 6,5 m/.test(await text(p, '.toast')));
       for (let i = 0; i < 40 && !p.db.calls.some((c) => JSON.stringify(c.body ?? '').includes('larguras')); i++) await sleep(250);
       const f = p.db.items.find((i) => i.kind === 'farms' && i.id === 'f1') ?? {}, sent = p.db.calls.filter((c) => JSON.stringify(c.body ?? '').includes('larguras'));
       check('o servidor recebeu a largura', sent.length > 0 && JSON.stringify(sent[0].body).includes('6.5'), JSON.stringify(f).slice(0, 200));
+      // só a linha vermelha no mapa: a largura continua guardada
+      for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++) { await sleep(700); await p.click('.tools >> text=Enquadrar'); await sleep(1300); for (let y = 66; y < 130 && !(await p.locator('.road-form').count()); y += 8) { await p.mouse.click(m.x + m.width * 0.3, m.y + y); await sleep(420); } }
+      await p.locator('.road-form [role=radio]', { hasText: 'Só a linha' }).click(); check('estrada: explica que os metros continuam', /6,5 metros continuam valendo/.test(await text(p, '.road-form'))); await p.foto('largura-so-linha');
+      await p.locator('.road-form button.primary').click(); check('estrada: avisa que ficou só a linha', /6,5 m, só a linha vermelha/.test(await text(p, '.toast')), await text(p, '.toast')); await sleep(900); await p.foto('estrada-so-linha');
+      const thin = () => p.db.calls.filter((c) => /"soLinhas":\{[^}]*true/.test(JSON.stringify(c.body ?? ''))); for (let i = 0; i < 40 && !thin().length; i++) await sleep(250); check('estrada: servidor recebeu a escolha com a largura', thin().length > 0 && JSON.stringify(thin()[0].body).includes('6.5')); await p.waitForFunction(() => /Sincronizado/.test(document.querySelector('header')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {}); check('estrada: sincroniza sem falha', /Sincronizado/.test(await text(p, 'header')), await text(p, 'header'));
     },
     aovivo: async () => {
       const live = (role) => ({ phone: true, extra: { route: (at, q, u) => (at === 'servicos' && !/contorno/.test(u.search) ? ['t1', 't4'].map((campo, k) => ({ ...services[k], id: uid(k + 40), campo, status: 'andando', feito: 40 + k * 20, fim_em: null, inicio_em: now, mudou_em: now, ordem: null })) : undefined) } });
@@ -953,6 +960,14 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAA8CAIAAACb22+3AAAAOklEQVR4nO3NMQEAMAgAoLmExjGYAe3g4wMFiK58F/7JKhaLxWKxWCwWi8VisVgsFovFYrFYLBaLlwbauAH0WhA0/wAAAABJRU5ErkJggg==', 'base64'); await c.setInputFiles('.photo-field input[type=file]', { name: 'joao.png', mimeType: 'image/png', buffer: png }); for (let i = 0; i < 20 && !c.db.calls.some((x) => x.at === 'rpc/foto_salvar'); i++) await sleep(200); const ph = c.db.calls.find((x) => x.at === 'rpc/foto_salvar')?.body; check('cadastro: a foto sobe dali mesmo', ph?.p_pessoa === id && /^data:image\/jpeg/.test(ph.p_foto ?? ''), JSON.stringify(ph ?? null).slice(0, 120));
     await c.locator('button', { hasText: 'Setor, senha e celular' }).click(); await c.locator('.person-acts').waitFor(); check('cadastro: abre a mesma ficha de Usuários', /Nova senha/.test(await text(c, 'dialog[open]')) && /Bloquear/.test(await text(c, 'dialog[open]'))); await c.foto('visual-9-ficha'); await c.locator('dialog[open] .row button', { hasText: 'Fechar' }).last().click(); await sleep(300); check('cadastro: fechou a ficha, volta ao funcionário', (await c.locator('.photo-field').count()) === 1 && !(await c.locator('.person-acts').count())); await c.context().close();
     await p.context().close();
+  };
+  tests.planta = async () => {
+    const p = await open('editor'); await p.locator('.search input').fill('CA20'); await p.keyboard.press('Enter'); await p.locator('.field-head').waitFor();
+    const nav = await p.locator('.field-head button', { hasText: 'Navegar' }).boundingBox(), pr = await p.locator('.field-head button', { hasText: 'Imprimir' }).boundingBox(); check('planta: o botão fica ao lado de Navegar', Math.abs(nav.y - pr.y) < 3 && pr.x > nav.x, JSON.stringify([nav, pr])); await p.foto('planta-botao');
+    await p.locator('.field-head button', { hasText: 'Imprimir' }).click(); const img = p.locator('.planta-view img'); await img.waitFor(); await sleep(400); { const im = await img.boundingBox(), im2 = await p.locator('.planta-acts button').first().boundingBox(), h = p.viewportSize().height; check('planta: folha e botões na tela sem rolar', im.y + im.height <= h && im2.y > 0 && im2.y + im2.height <= h, JSON.stringify([im, im2, h])); } check('planta: aparece inteira', await img.evaluate((i) => i.complete && i.naturalWidth > 500)); const svg = decodeURIComponent((await img.getAttribute('src')).split(',').slice(1).join(',')); check('planta: dados do talhão', /Café/.test(svg) && /\d,\d\d ha/.test(svg) && /Estrada e carreador/.test(svg) && /Talhões vizinhos/.test(svg), svg.slice(-600)); await p.foto('planta');
+    await p.evaluate(() => { window.print = () => { window.__folha = [document.body.classList.contains('printing'), !!document.querySelector('.planta-print img'), document.querySelector('.planta-print style')?.textContent]; }; }); await p.locator('.planta-acts button', { hasText: 'Imprimir' }).click(); await p.waitForFunction(() => window.__folha); const f = await p.evaluate(() => window.__folha); check('planta: manda para a impressora em A4 deitado', f[0] && f[1] && /A4 landscape/.test(f[2]), JSON.stringify(f));
+    const [file] = await Promise.all([p.waitForEvent('download'), p.locator('.planta-acts button', { hasText: 'Baixar PDF' }).click()]), pdf = fs.readFileSync(await file.path()); check('planta: baixa em PDF', pdf.subarray(0, 5).toString() === '%PDF-' && pdf.length > 30000 && file.suggestedFilename() === 'planta-ca20.pdf', `${file.suggestedFilename()} ${pdf.length}`); await p.context().close();
+    const v = await open('visitante'); await v.locator('.search input').fill('CA20').catch(() => {}); await v.keyboard.press('Enter'); await sleep(500); check('planta: visitante não leva', !(await v.locator('button', { hasText: 'Imprimir' }).filter({ visible: true }).count())); await v.context().close();
   };
   const queue = Object.entries(tests).filter(([k]) => !SO || SO.split(',').includes(k)), next = async () => { for (let t; (t = queue.shift());) await t[1]().catch((e) => check(t[0], false, e.message.split('\n').slice(0, 9).join(' ').slice(0, 700))); };
   await Promise.all(Array.from({ length: 6 }, next));

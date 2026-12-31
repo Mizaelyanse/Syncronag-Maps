@@ -92,7 +92,7 @@ import { MAP_FILES, readMapFile } from './files';
 import { ImportReview, matchFields, type Choice, type Match } from './ImportReview';
 import { RoadForm } from './Road';
 import { StepsDialog } from './Steps';
-import { sameWidth, widthOf, withRoute, withWidth } from './width';
+import { sameWidth, widthOf, withRoute, withWidth, thinOf } from './width';
 import { Notices } from './Notices';
 import { SupportScreen } from './Support';
 import { addPath, formatMeters, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from './route';
@@ -114,6 +114,8 @@ import { useSeedlings } from './linhas/seedlings';
 import { Counter } from './linhas/Counter';
 import { gapJob, useGaps } from './linhas/gaps';
 import { GapsPanel } from './linhas/GapsPanel';
+import { plantaInput } from './planta/input';
+import { PlantaDialog } from './planta/PlantaDialog';
 import { setFixes, fixesOf } from './linhas/book';
 import { RowsCard, RowsFieldInfo } from './linhas/RowsInfo';
 import { NO_CROP, NO_CROP_COLOR, uid, type Data, type Field, type Path, type Place, type Planting, type Tool } from './types';
@@ -288,7 +290,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   const archived = useMemo(() => data.fields.filter((f) => f.farmId === data.farmId && !alive(f)).sort(byNumber), [data.fields, data.farmId]);
   const fields = useMemo(() => everyField.filter((f) => isHere(data, f.id, data.seasonId)), [everyField, data.plantings, data.seasons, data.seasonId]);
   const away = useMemo(() => everyField.filter((f) => !fields.includes(f)), [everyField, fields]);
-  const route = farm.route ?? NO_ROUTE, widths = useMemo(() => route.map((l) => widthOf(farm, l)), [farm]);
+  const route = farm.route ?? NO_ROUTE, widths = useMemo(() => route.map((l) => widthOf(farm, l)), [farm]), thins = useMemo(() => route.map((l) => thinOf(farm, l)), [farm]);
   /** Linha do trajeto aberta para mudar a largura. */
   const [road, setRoad] = useState<number | null>(null), roadLine = road === null ? undefined : route[road];
   useEffect(() => setRoad(null), [data.farmId, tool, route.length]);
@@ -948,6 +950,15 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   /** Fechar um plantio de cultura perene pergunta quantas mudas foram. */
   const fitsOf = (o: Order) => { const w = services.list.find((s) => s.ordem === o.id), f = data.fields.find((x) => x.id === o.campo), crop = f && cropOf(f), row = book.find((b) => b.set.id === o.campo); return !o.local && crop && inRows(crop) && (w?.tipo === 'plantio' || /^plantio/i.test(o.tipo)) ? (row ? summaryOf(row).plants : 0) : undefined; };
   const ownRows = selected ? book.find((b) => b.set.id === selected.id) : undefined, editRows = !narrow && edits && !reader && withRoutes ? () => { setSelectedId(null); setRowsAt(selected!.id); setTool('rows'); } : undefined;
+  /** Falha contada ou rua corrigida está presa ao número da linha: nesses talhões a numeração não anda. O suporte não vê as falhas, então nunca anda para ele. */
+  const rowPicks = useMemo(() => perennials.map((p) => ({ ...p, marked: user?.papel === 'SUPORTE' || gaps.gaps.some((g) => g.campo === p.field.id) || services.list.some((s) => s.campo === p.field.id && Object.keys(fixesOf(s.id)?.marcas ?? {}).length > 0) })), [perennials, gaps.gaps, services.list, user?.papel]);
+  /** A planta do talhão. O visitante não leva nada para fora. */
+  const [plantaOf, setPlantaOf] = useState<string | null>(null), plantaField = data.fields.find((f) => f.id === plantaOf), onPrint = selected && !visitor ? () => setPlantaOf(selected.id) : undefined;
+  const planta = useMemo(() => {
+    if (!plantaField) return null;
+    const last = services.list.filter((s) => s.campo === plantaField.id && s.inicio_em && s.status === 'feito').sort((a, b) => (b.fim_em ?? b.mudou_em).localeCompare(a.fim_em ?? a.mudou_em))[0];
+    return plantaInput(data, plantaField, { rows: book.find((b) => b.set.id === plantaField.id), planted: seedlings.filter((m) => m.campo === plantaField.id).reduce((k, m) => k + m.quantidade, 0), last: last && `${titleOf(last)}, ${daysOf(last)}`, here: fields });
+  }, [plantaField, book]);
   const folders = selected && <>{(ownRows || (editRows && perennials.some((p) => p.field.id === selected.id))) && <RowsFieldInfo planted={seedlings.filter((m) => m.campo === selected.id).reduce((n, m) => n + m.quantidade, 0)} row={ownRows} ha={hectares(selected.geometry)} gaps={gaps.gaps} onGaps={!narrow && services.boss ? () => { setSelectedId(null); setGapsAt(selected.id); setTimeout(() => map.current?.fit([selected], [], [], 700, 19), 250); } : undefined} onEdit={editRows} onFolder={orders.on ? () => { setOrderField(selected.id); setPanel('os'); } : undefined} />}{openWork && <section className="sv-lines">{openWork}</section>}<FieldFolders work={services.on ? { n: fieldAll.length, last: fieldAll[0] ? daysOf(fieldAll[0]).split(' a ').at(-1)! : '' } : undefined} onWork={() => setPanel('servicos-talhao')} notes={notes.on ? { n: notes.writer ? new Set([...notes.list.filter((n) => n.campo === selected.id).map((n) => n.id), ...notes.drafts.filter((d) => d.campo === selected.id && (d.texto || d.files.length)).map((d) => d.id)]).size : notes.list.filter((n) => n.campo === selected.id).length, write: notes.writer } : undefined} onNotes={() => setPanel(notes.writer ? 'anota' : 'anotacoes')} key={selected.id} soil={soil.on ? soilRows.filter((r) => r.campo === selected.id) : undefined} orders={orders.on ? seasonOrders.filter((o) => o.campo === selected.id) : undefined}
     onSoil={() => { setSoilField(selected.id); setPanel(edits ? 'solo' : 'solo-ver'); }} onOrders={() => { setOrderField(selected.id); setPanel('os'); }} /></>;
   // o suporte desativou um plugin com a tela dele aberta: volta para o mapa
@@ -1154,7 +1165,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       </header>
 
       <main>
-        <MapView walk={isPen ? walk : null} ref={map} items={close && nowWorking.length ? items.map((i) => ((eyed ? [eyed] : nowWorking).some((s) => s.campo === i.field.id) ? i : { ...i, dim: true })) : items} rows={rowLines} work={shown} crew={past ? NO_CREW : crewDots} ground={ground} plain={plain} sun={sun && worker} compare={tool === 'pan' ? compare : null} route={showRoute || tool === 'route' || tool === 'rows' || tool === 'erase' || target ? route : NO_ROUTE} widths={widths} lineOn={road} onLine={withRoutes && !isPen && !reader && !rec && !target && !close && !past ? (n) => { setSelectedId(null); setRoad(n); setSheet(narrow); } : undefined} onTrail={onTrail} placing={placing} powerArea={powerArea} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={rowing ? Math.min(opacity, 0.3) : opacity} names={names} places={close ? NO_PLACES : seenPlaces} onSelect={(id) => {
+        <MapView walk={isPen ? walk : null} ref={map} items={close && nowWorking.length ? items.map((i) => ((eyed ? [eyed] : nowWorking).some((s) => s.campo === i.field.id) ? i : { ...i, dim: true })) : items} rows={rowLines} work={shown} crew={past ? NO_CREW : crewDots} ground={ground} plain={plain} sun={sun && worker} compare={tool === 'pan' ? compare : null} route={showRoute || tool === 'route' || tool === 'rows' || tool === 'erase' || target ? route : NO_ROUTE} widths={widths} thins={thins} lineOn={road} onLine={withRoutes && !isPen && !reader && !rec && !target && !close && !past ? (n) => { setSelectedId(null); setRoad(n); setSheet(narrow); } : undefined} onTrail={onTrail} placing={placing} powerArea={powerArea} track={rec && rec.farmId === data.farmId ? rec.points : NO_TRACK} guide={guide?.path ?? null} selectedId={selectedId} tool={tool} opacity={rowing ? Math.min(opacity, 0.3) : opacity} names={names} places={close ? NO_PLACES : seenPlaces} onSelect={(id) => {
           setRoad(null);
           setSelectedId(id);
           setSheet(!!id && !(operator && (working ? working.service.campo === id : chores.some((c) => c.campo === id))));
@@ -1273,7 +1284,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {countJob && countRow && user && <Counter key={countJob.id} s={countJob} number={data.fields.find((f) => f.id === countJob.campo)?.number ?? ''} row={countRow} me={user} gaps={gaps} onClose={() => setCounting(null)} onPause={() => { work.mark(countJob, 'pausa'); setCounting(null); gaps.flush(); }} onDone={() => { work.mark(countJob, 'fim'); setCounting(null); gaps.flush(); }} />}
       {gapRow && tool === 'pan' && !streets && <GapsPanel key={gapRow.set.id} row={gapRow} number={data.fields.find((f) => f.id === gapsAt)?.number ?? ''} gaps={gaps} map={map} save={download} onClose={() => setGapsAt(null)} onReplant={orders.on && canCare(user) ? () => { setFromGaps(gapsAt); setGapsAt(null); setPanel('os-registro'); } : undefined} />}
       {streets && tool === 'pan' && <StreetsPanel key={streets.id} s={streets} number={data.fields.find((f) => f.id === streets.campo)?.number ?? ''} color={streets.tipo === 'colheita' ? '#6f6b66' : colorOf(streets, data.crops)} map={map} live={services.paint[streets.id]} onShape={setStreetShape} onClose={() => setStreets(null)} onSaved={services.load} />}
-      {tool === 'rows' && <RowsTool key={rowsAt ?? data.farmId} map={map} farm={farm} list={perennials} start={rowsAt} onBusy={setRowing} onNotice={(text) => setToast({ text })} ask={(title, text, ok, run) => setDialog({ title, text, ok, run })}
+      {tool === 'rows' && <RowsTool key={rowsAt ?? data.farmId} map={map} farm={farm} list={rowPicks} start={rowsAt} onBusy={setRowing} onNotice={(text) => setToast({ text })} ask={(title, text, ok, run) => setDialog({ title, text, ok, run })}
         onSave={(set) => { change((d) => ({ ...d, rows: [...(d.rows ?? []).filter((r) => r.id !== set.id), set] })); setToast({ text: `Linhas do ${data.fields.find((f) => f.id === set.id)?.number} salvas.`, undo: true }); }}
         onClose={() => { const back = rowsAt; setRowsAt(null); setTool('pan'); if (back) setSelectedId(back); }} />}
       <aside inert={busy || !sideOpen} className={sheet ? 'open' : ''}>
@@ -1285,13 +1296,13 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
         )}
         {!store.saved && <p className="warn">O navegador não está salvando. Baixe um backup em Arquivo antes de fechar.</p>}
         {roadLine ? <RoadForm key={road} farm={farm} line={roadLine} onClose={() => { setRoad(null); if (narrow) setSheet(false); }}
-          onSave={(m) => { change((d) => ({ ...d, farms: d.farms.map((f) => (f.id === farm.id ? withWidth(f, roadLine, m) : f)) })); setRoad(null); setSheet(false); setToast({ text: `Largura desta linha: ${m.toLocaleString('pt-BR')} m.`, undo: true }); }}
-          onAll={(m) => { change((d) => ({ ...d, farms: d.farms.map((f) => (f.id === farm.id ? sameWidth(f, m) : f)) })); setRoad(null); setSheet(false); setToast({ text: `Todos os trajetos com ${m.toLocaleString('pt-BR')} m.`, undo: true }); }} />
+          onSave={(m, thin) => { change((d) => ({ ...d, farms: d.farms.map((f) => (f.id === farm.id ? withWidth(f, roadLine, m, thin) : f)) })); setRoad(null); setSheet(false); setToast({ text: `Esta estrada: ${m.toLocaleString('pt-BR')} m${thin ? ', só a linha vermelha no mapa' : ''}.`, undo: true }); }}
+          onAll={(m, thin) => { change((d) => ({ ...d, farms: d.farms.map((f) => (f.id === farm.id ? sameWidth(f, m, thin) : f)) })); setRoad(null); setSheet(false); setToast({ text: `Todos os trajetos com ${m.toLocaleString('pt-BR')} m${thin ? ', só a linha vermelha no mapa' : ''}.`, undo: true }); }} />
         : place ? (viewOnly
           ? <PlaceInfo extra={areaHerd} place={place} onEdit={reader ? undefined : () => setEditing(true)} onClose={narrow ? undefined : () => setSelectedId(null)} onNavigate={canNavigate && !isEdge(place) ? () => navigateTo(place.id) : undefined} />
           : <PlaceForm pen={isPen} extra={areaHerd} key={place.id} place={place} onPatch={(p, tag) => patchPlace(place.id, p, tag)} onReshape={() => setTool(isArea(place) ? 'edit' : 'place')} onDelete={() => removePlace(place)} onNavigate={canNavigate && !isEdge(place) ? () => navigateTo(place.id) : undefined} onClose={() => setSelectedId(null)} />
         ) : selected && viewOnly ? (
-          <FieldInfo extra={folders} edit={reader ? undefined : { form: () => setEditing(true), shape: () => { setSheet(false); setTool('edit'); }, split: () => { setSheet(false); setTool('split'); } }} field={selected} planting={plantingOf(selected)} crop={cropOf(selected)} season={season.name} history={history} onClose={narrow ? undefined : () => setSelectedId(null)} onNavigate={canNavigate ? () => navigateTo(selected.id) : undefined} />
+          <FieldInfo extra={folders} edit={reader ? undefined : { form: () => setEditing(true), shape: () => { setSheet(false); setTool('edit'); }, split: () => { setSheet(false); setTool('split'); } }} field={selected} planting={plantingOf(selected)} crop={cropOf(selected)} season={season.name} history={history} onClose={narrow ? undefined : () => setSelectedId(null)} onPrint={onPrint} onNavigate={canNavigate ? () => navigateTo(selected.id) : undefined} />
         ) : selected ? (
           <FieldForm
             key={selected.id + data.seasonId}
@@ -1302,7 +1313,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
             older={older && { number: older.number, text: pastText(pastOf(older.id)).join(', ') || 'só o desenho', onSame: () => { change((d) => continueWith(d, older.id, selected.id)); setSelectedId(older.id); setToast({ text: `É o mesmo ${older.number}: o histórico continua.`, undo: true }); }, onOther: () => setNotSame((l) => [...l, selected.id]) }}
             onField={(p, tag) => patchField(selected.id, p, tag)}
             onPlanting={(p, tag) => patchPlanting(selected.id, p, tag)}
-            onNavigate={canNavigate ? () => navigateTo(selected.id) : undefined}
+            onPrint={onPrint} onNavigate={canNavigate ? () => navigateTo(selected.id) : undefined}
             onClose={() => setSelectedId(null)} onDelete={() => askRemove(selected)}
           />
         ) : isPen ? (
@@ -1348,6 +1359,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {panel === 'lists' && <Modal wide title="Talhões e áreas" onClose={() => setPanel(null)}><div className="map-lists">{lists(() => setPanel(null))}</div></Modal>}
       {release && <UpdateDialog release={release} onClose={() => setRelease(null)} />}
       {panel === 'picker' && <PlacePicker pen={isPen} onPick={(type, area) => { setSelectedId(null); if (type === EDGE) return setPanel('divisa'); if (type === POWER && area) return setPanel('energia'); setPlacing(type); setTool(area ? 'zone' : 'place'); }} onClose={() => setPanel((p) => (p === 'picker' ? null : p))} />}
+      {planta && <PlantaDialog input={planta} onClose={() => setPlantaOf(null)} />}
       {panel === 'energia' && !reader && <PowerPicker onClose={() => setPanel(null)} onPick={(area) => { setPanel(null); setPowerArea(area); setPlacing(POWER); setTool('zone'); }} />}
       {panel === 'divisa' && !reader && <DivisaDialog has={!!edge} fields={fields.map((f) => ({ geometry: f.geometry, color: cropOf(f)?.color ?? NO_CROP_COLOR }))} onDraw={() => { setPanel(null); setSheet(false); if (edge) { setShowPlaces(true); setSelectedId(edge.id); setTool('edit'); } else { setPlacing(EDGE); setTool('zone'); } }} onSave={saveEdge} onRemove={() => { setPanel(null); removePlace(edge!); }} onClose={() => setPanel(null)} />}
       {review && <ImportReview same={review.same} fresh={review.fresh.length} onOk={review.go} onClose={() => setReview(null)} />}
