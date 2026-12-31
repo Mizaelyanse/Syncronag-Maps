@@ -4,7 +4,7 @@ import { labelOf } from './forest';
 type Shape = Polygon | MultiPolygon;
 const inRing = (r: Position[], x: number, y: number) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 /** Largura do texto, em alturas de letra. */
-const wide = (t: string) => [...t].reduce((n, c) => n + (/[0-9]/.test(c) ? 0.56 : /[-.,\s/]/.test(c) ? 0.32 : /[MW]/.test(c) ? 0.9 : 0.7), 0) + 0.18;
+const wide = (t: string) => [...t].reduce((n, c) => n + (/[0-9]/.test(c) ? 0.56 : /[-.,\s/]/.test(c) ? 0.32 : /[MW]/.test(c) ? 0.9 : 0.7), 0) + 0.1;
 const done = new WeakMap<Shape, Map<string, { at: Position; fit: number }>>();
 
 /**
@@ -31,8 +31,8 @@ export function fitLabel(g: Shape, text: string): { at: Position; fit: number } 
   own.set(text, out); done.set(g, own);
   return out;
 }
-/** O tamanho do número em cada zoom: o de sempre, ou menor para caber. `least`: abaixo disto não dá para ler, e ele espera a aproximação. No papel, nenhum pode faltar. */
-export const numberSize = (far: number, near: number, least = 7, floor = 0): any => ['interpolate', ['exponential', 2], ['zoom'], ...Array.from({ length: 25 }, (_, i) => 9 + i / 2).flatMap((z) => {
+/** O tamanho do número em cada zoom: o de sempre, ou menor para caber. `least`: abaixo disto ele espera a aproximação; perto disto, usa a menor letra que dá para ler. No papel, nenhum pode faltar. */
+export const numberSize = (far: number, near: number, least = 5.5, floor = 0): any => ['interpolate', ['exponential', 2], ['zoom'], ...Array.from({ length: 25 }, (_, i) => 9 + i / 2).flatMap((z) => {
   const usual = far + (near - far) * Math.max(0, Math.min(1, (z - 11) / 4)), size = ['min', usual, ['*', ['get', 'fit'], 2 ** z]];
-  return [z, floor ? ['max', floor, size] : ['case', ['<', size, least], 0, size]];
+  return [z, floor ? ['max', floor, size] : ['case', ['<', size, least], 0, ['max', 8.5, size]]];
 })];

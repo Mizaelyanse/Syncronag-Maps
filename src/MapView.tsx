@@ -363,7 +363,7 @@ export function MapView(props: Props) {
         m.setPaintProperty('fill', 'fill-opacity', Math.max(live.current.opacity, 0.35));
         m.setPaintProperty('line', 'line-opacity', 0.95);
         m.setPaintProperty('number', 'text-opacity', 1);
-        m.setLayoutProperty('number', 'text-size', numberSize(30, 30, 7, 15));
+        m.setLayoutProperty('number', 'text-size', numberSize(30, 30, 0, 15));
         // e nunca onde alguém está
         for (const id of ['guide', 'track', 'erase', 'sketch', 'crew']) (m.getSource(id) as maplibregl.GeoJSONSource).setData(empty);
         for (let i = 0; !(m.loaded() && m.areTilesLoaded()); i++) {
