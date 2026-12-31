@@ -82,11 +82,11 @@ function android({ ref, session, user }) {
   const session = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated', aal: 'aal1', session_id: id })}.x`, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id, aud: 'authenticated', email: 'joao@zz', app_metadata: {}, user_metadata: {}, created_at: now } };
   const X = -55.73, Y = -12.65, area = { type: 'Polygon', coordinates: [[[X, Y], [X + 0.004, Y], [X + 0.004, Y - 0.004], [X, Y - 0.004], [X, Y]]] };
   const rows = [['farms', 'f1', { id: 'f1', name: 'Fazenda Teste' }], ['seasons', 's1', { id: 's1', name: 'Safra 1' }], ['crops', 'c1', { id: 'c1', name: 'Soja', color: '#7a9a3a', unit: 'sc/ha' }], ['fields', 't1', { id: 't1', farmId: 'f1', number: '1', name: '', soil: '', geometry: area }]].map(([kind, i, data]) => ({ kind, id: i, data, deleted: false, created_at: now, updated_at: now }));
-  const sv = '22222222-2222-4222-8222-222222222222', job = { id: sv, campo: 't1', safra: 's1', tipo: 'pulverizacao', cultura: null, largura: 20, dia: now.slice(0, 10), status: 'programado', feito: 0, operador: id, ordem: null, nome: 'Pulverização', recado: null, bracal: null, prioridade: 1, equipe: null, local: null, pediu: null, devolvido: null, criado_em: now, inicio_em: null, fim_em: null, mudou_em: now };
+  const sv = '22222222-2222-4222-8222-222222222222', job = { id: sv, campo: 't1', safra: 's1', tipo: 'pulverizacao', cultura: null, largura: 20, dia: new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10), status: 'programado', feito: 0, operador: id, ordem: null, nome: 'Pulverização', recado: null, bracal: null, prioridade: 1, equipe: null, local: null, pediu: null, devolvido: null, criado_em: now, inicio_em: null, fim_em: null, mudou_em: now };
 
   /** Um operador com o seu próprio servidor de mentira. */
   const phone = async (over = {}, ordens = [], rotinas = []) => {
-    const db = { got: [], sheets: {}, key: [], job: { ...job }, get total() { return Object.values(this.sheets).reduce((n, t) => n + meters(t), 0); } }, ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, locale: 'pt-BR', serviceWorkers: 'block' }), p = await ctx.newPage();
+    const db = { got: [], sheets: {}, key: [], job: { ...job }, get total() { return Object.values(this.sheets).reduce((n, t) => n + meters(t), 0); } }, ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block' }), p = await ctx.newPage();
     p.setDefaultTimeout(15000);
     p.on('pageerror', (e) => check('sem erro na página', false, e.message));
     await p.routeWebSocket(/realtime/, (w) => w.close());
@@ -262,7 +262,7 @@ function android({ ref, session, user }) {
   };
   const yesterday = async () => {
     const { p, db } = await phone(), old = new Date(Date.now() - 864e5).toISOString();
-    db.job = { ...db.job, status: 'parado', feito: 40, inicio_em: old, mudou_em: old, dia: old.slice(0, 10) };
+    db.job = { ...db.job, status: 'parado', feito: 40, inicio_em: old, mudou_em: old, dia: new Date(Date.now() - 864e5 - 3 * 36e5).toISOString().slice(0, 10) };
     await p.reload();
     await p.locator('dialog[open]', { hasText: 'Terminou?' }).waitFor();
     check('no outro dia pergunta se terminou', /você começou Pulverização, talhão 1, com 40% feito/.test((await p.locator('dialog[open]').innerText()).replace(/\s+/g, ' ')), await p.locator('dialog[open]').innerText());
@@ -274,7 +274,7 @@ function android({ ref, session, user }) {
   /** Lista de serviços: um toque na rotina, abrir a própria OS sem sinal, e o produto no fim. */
   const list = async () => {
     const od = '33333333-3333-4333-8333-333333333333', shot = async (p, n) => { if (process.env.FOTOS) { await sleep(300); await p.screenshot({ path: path.join(process.env.FOTOS, `${n}.png`) }); } };
-    const { p, db, net } = await phone({ jeito: 'lista', plugins: ['servico', 'ordens'] }, [{ id: od, campo: 't1', safra: 's1', numero: '246399', tipo: 'Pulverização', data: now.slice(0, 10), inicio: '00:00', fim: '00:00', aberta: true, por_dia: true, funcionario: 'f', funcionario_nome: 'João', maquina_nome: '', implemento_nome: '', observacao: '', por_nome: 'M', ordens_produtos: [], ordens_custos: null }], [{ id: 'r1', nome: 'Recolher os ovos', campo: null, local: 'Granja', dias: [0, 1, 2, 3, 4, 5, 6], pessoas: null, prioridade: null, ativa: true, desde: '2026-01-01', ate: null }]);
+    const { p, db, net } = await phone({ jeito: 'lista', plugins: ['servico', 'ordens'] }, [{ id: od, campo: 't1', safra: 's1', numero: '246399', tipo: 'Pulverização', data: new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10), inicio: '00:00', fim: '00:00', aberta: true, por_dia: true, funcionario: 'f', funcionario_nome: 'João', maquina_nome: '', implemento_nome: '', observacao: '', por_nome: 'M', ordens_produtos: [], ordens_custos: null }], [{ id: 'r1', nome: 'Recolher os ovos', campo: null, local: 'Granja', dias: [0, 1, 2, 3, 4, 5, 6], pessoas: null, prioridade: null, ativa: true, desde: '2026-01-01', ate: null }]);
     db.job = { ...db.job, ordem: od, status: 'parado', feito: 90, inicio_em: now, mudou_em: now };
     await p.reload();
     await p.waitForSelector('.go.start');
