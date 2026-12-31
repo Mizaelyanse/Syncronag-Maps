@@ -24,6 +24,9 @@ export const BLUR = 50;
 /** Quanto uma posição que pulou precisa se manter no lugar novo para valer. Se voltar antes, era erro do GPS. */
 export const HOLD = 10e3;
 
+/** Onde ele está só vai depois de entrar no talhão. No caminho, a fazenda sabe que ele iniciou, e não por onde anda. */
+export const whereabouts = (r: Run) => (r.phase === 'on' && r.last ? { p_lng: r.last.p[0], p_lat: r.last.p[1] } : { p_lng: null, p_lat: null });
+
 export const newRun = (now: number): Run => ({ phase: 'indo', last: null, left: null, since: now });
 
 type Step = { run: Run; from?: Position; /** Trechos que esperavam a confirmação de um salto: na ordem. */ held?: [Position, Position][] };

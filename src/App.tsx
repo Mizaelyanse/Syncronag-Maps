@@ -55,6 +55,9 @@ import { splitSeasons } from './seasons';
 import { useSettled } from './servico/settle';
 import { useNotes, when as whenNote } from './anota/store';
 import { BackupDialog } from './BackupDialog';
+import { whats } from './contact';
+import { UsagePanel, UsageRing, useUsage } from './UsagePanel';
+import { amount } from './limits';
 import { AskAlerts, useArrival } from './servico/alerts';
 import { AskBattery, useFieldReady, newsSeen, notify } from './servico/phone';
 import type { Hit } from './find';
@@ -240,7 +243,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   const [menu, setMenu] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [panel, setPanel] = useState<'backup' | 'lists' | 'energia' | 'anota' | 'anotacoes' | 'perdas' | 'menu' | 'notices' | 'team' | 'audit' | 'account' | 'registry' | 'horario' | 'mudancas' | 'novo-curral' | 'picker' | 'terms' | 'summary' | 'print' | 'toneis' | 'saida' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'where' | 'hoje' | 'os-registro' | 'os-cadastros' | 'frota' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | 'pecuaria' | 'novo-mapa' | 'divisa' | 'ocorrencias' | null>(() => (LINK_TV ? 'tv' : null));
+  const [panel, setPanel] = useState<'backup' | 'uso' | 'lists' | 'energia' | 'anota' | 'anotacoes' | 'perdas' | 'menu' | 'notices' | 'team' | 'audit' | 'account' | 'registry' | 'horario' | 'mudancas' | 'novo-curral' | 'picker' | 'terms' | 'summary' | 'print' | 'toneis' | 'saida' | 'edit' | 'solo' | 'solo-ver' | 'os' | 'os-custos' | 'where' | 'hoje' | 'os-registro' | 'os-cadastros' | 'frota' | 'estoque' | 'operador' | 'tv' | 'servicos' | 'servicos-talhao' | 'pecuaria' | 'novo-mapa' | 'divisa' | 'ocorrencias' | null>(() => (LINK_TV ? 'tv' : null));
   const logo = useLogo(user);
   /** Quem trabalha no campo: a tela dele é clara, a menos que ele escureça. */
   const worker = user?.funcao === 'OPERADOR' || user?.funcao === 'TECNICO';
@@ -473,12 +476,20 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       ...(cut ? { ok: 'Tirar a parte repetida', run: () => keepField(cut, own), alt: { label: 'Salvar assim mesmo', run: anyway } } : { ok: 'Salvar assim mesmo', run: anyway }),
     });
   }
+  /** Cabe no contrato? Se não, explica antes de salvar: o desenho continua na tela. */
+  function fitsPlan(more: number): boolean {
+    const top = use.usage?.itens.find((i) => i.item === 'area')?.teto, now = data.fields.filter((f) => !f.arquivado).reduce((t, f) => t + hectares(f.geometry), 0);
+    if (!top || more <= 0 || now + more <= top * 1.01) return true;
+    setDialog({ title: `O plano da fazenda vai até ${amount('area', top)}`, text: `Hoje são ${amount('area', now)}, e com este desenho seriam ${amount('area', now + more)}. Arquive um talhão que não usa mais, ou peça mais área ao suporte.`, stay: 'Voltar', ok: 'Falar com o suporte', run: () => { window.open(whats('Olá! Quero aumentar a área do plano da nossa fazenda.'), '_blank', 'noreferrer'); } });
+    return false;
+  }
   /** Guarda o contorno mudado, ou cria o talhão, e diz o que ficou. */
   function keepField(geometry: Polygon, own?: Field) {
     if (own) {
       patchField(own.id, { geometry });
       setToast({ text: `Contorno do ${own.number} salvo: ${formatHa(hectares(geometry))}.`, undo: true });
     } else {
+      if (!fitsPlan(hectares(geometry))) return;
       const id = uid(), number = nextNumber(everyField);
       change((d) => ({ ...startHere({ ...d, fields: [...d.fields, { id, farmId: d.farmId, number, name: '', soil: '', geometry }] }, [id], d.seasonId) }));
       setOnly(null);
@@ -760,6 +771,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     let n = Number(nextNumber(everyField));
     const taken = new Set(data.fields.filter((x) => x.farmId === own).map((x) => x.number));
     const made = add.map((x): Field => { const short = x.name && x.name.length <= 8 && !taken.has(x.name); return { id: uid(), farmId: own, ...(short ? { number: x.name, name: '' } : { number: String(n++), name: x.name }), soil: '', geometry: x.geometry }; });
+    if (!fitsPlan(made.reduce((t, f) => t + hectares(f.geometry), 0))) return;
     const apply = (imported: Path[] | null) => {
       if (!made.length && !redo.length && !imported) return setToast({ text: 'Nada mudou no mapa.' });
       change((d) => {
@@ -803,7 +815,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       }
     },
   });
-  const adm = user?.papel === 'ADM', canBackup = !!cloud && !isApp && (adm || user?.papel === 'EDITOR');
+  const adm = user?.papel === 'ADM', canBackup = !!cloud && !isApp && (adm || user?.papel === 'EDITOR'), use = useUsage(user);
   /** Faz: desenha, programa, envia laudo, liga a TV. */
   const edits = !!user && canEdit(user);
   /** Só vê e navega: sem menu, sem notificações e sem exportar. */
@@ -1044,6 +1056,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     ...(edits && hasPlugin(user, 'tv') ? [{ icon: 'tv', label: 'TV da fazenda', desk: true, run: () => setPanel('tv') } as const] : []),
     ...(cropMenu && boss ? [{ icon: 'alert', label: 'Ocorrências', count: openOcc.length + checkOcc.length, run: () => setPanel('ocorrencias') } as const] : []),
     ...(cropMenu && boss && hours.on ? [{ icon: 'hours', label: 'Horário e conferência', count: hourWait, run: () => setPanel('horario') } as const] : []),
+    ...(use.on ? [{ icon: 'box', label: 'Uso do plano', count: use.usage?.excesso ? 1 : 0, run: () => setPanel('uso') } as const] : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
     ...(sector.both && !visitor ? [{ icon: inHerd ? 'route' : 'cow', label: `Ir para a ${SECTOR[sector.other]}`, run: () => setAsking(true) } as const] : []),
     ...(cropMenu || watching ? [{ icon: 'chart', label: 'Resumo da fazenda', run: () => setPanel('summary') } as const] : []),
@@ -1209,6 +1222,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
           <input ref={file} type="file" accept={isMobile ? undefined : MAP_FILES} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importFile(f); }} />
         </div>
         {user ? <>
+          {!handy && user.papel === 'EDITOR' && use.usage && <UsageRing usage={use.usage} disabled={busy} onClick={() => setPanel('uso')} />}
           {!visitor && <Notices user={user} quiet={tool !== 'pan' || !!goal || !!rec || !!panel || !!dialog || !!store.guest} open={panel === 'notices'} setOpen={(v) => setPanel(v ? 'notices' : null)} />}
           <SyncStatus sync={store.sync} dirty={store.dirty} onSync={store.syncNow} />
         </> : <button className="primary" onClick={onLogin}>Entrar</button>}
@@ -1416,6 +1430,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {review && <ImportReview same={review.same} fresh={review.fresh.length} onOk={review.go} onClose={() => setReview(null)} />}
       {stepList && <StepsDialog steps={store.steps} onBack={(n) => { setStepList(false); undo(n); }} onClose={() => setStepList(false)} />}
       {panel === 'summary' && <Summary farm={farm.name} season={season.name} legend={legend} fields={fields} plantingOf={plantingOf} herd={watching && herd.on ? { heads: pens.reduce((n, x) => n + countHeads(x.id, herd.animals, herd.lots).total, 0), sick, held: herd.animals.filter((a) => held(a)).length, pens: pens.length } : undefined} onClose={() => setPanel(null)} />}
+      {panel === 'uso' && <UsagePanel kit={use} fieldName={(id) => { const f = data.fields.find((x) => x.id === id); return f ? `Talhão ${f.number}` : ''; }} onClose={() => setPanel(null)} />}
       {panel === 'backup' && <BackupDialog map={fields.length ? earth() : undefined} onClose={() => setPanel(null)} />}
       {panel === 'print' && <PrintMapDialog title={farm.name} season={season.name} legend={legend} fields={fields} logo={logo} plantingOf={plantingOf} cropOf={cropOf}
         snapshot={(w, h) => map.current!.snapshot(w, h, fields, showRoute ? route : NO_ROUTE, places.filter((p) => (isEdge(p) ? showEdge : showPlaces)))} onClose={() => setPanel(null)} />}

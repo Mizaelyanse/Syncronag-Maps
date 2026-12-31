@@ -10,7 +10,9 @@ export async function keep(kind: 'laudo' | 'nota' | 'cliente', company: string, 
   try {
     const { error } = await box().upload(path, bytes, { contentType: type, upsert: false, cacheControl: '31536000' });
     // já tinha subido antes de o sinal cair: serve
-    return !error || /exist|duplicate/i.test(error.message) ? `guardado:${path}` : '';
+    if (error && !/exist|duplicate/i.test(error.message)) return '';
+    setTimeout(() => dispatchEvent(new Event('syncronag:arquivo')), 4000);
+    return `guardado:${path}`;
   } catch { return ''; }
 }
 export async function fetchKept(path: string): Promise<Uint8Array> {

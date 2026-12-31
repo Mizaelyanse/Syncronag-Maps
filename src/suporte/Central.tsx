@@ -3,12 +3,12 @@ import type { Profile } from '../Access';
 import { Icon } from '../Icon';
 import { download } from '../pasta/FolderSheet';
 import { GroupNotice } from './Group';
-import { between, br, dueText, nextStep, overSize, SETOR, sizeName, sizesOf, STAGE, stageOf, today, type Card, type Firm, type Size, type Task } from './store';
+import { between, br, dueText, nextStep, SETOR, sizeName, sizesOf, STAGE, stageOf, today, type Card, type Firm, type Size, type Task } from './store';
 
 export type Company = Firm & { codigo: string; nome: string; responsavel: string; uf: string; ativa: boolean; excluida: boolean; excluir_em: string | null; criada_em: string; jeito?: 'cronograma' | 'lista' };
 const PAGE = 25, IDLE = 15;
 const flat = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-const SITUATION = { on: 'Ativos', due: 'Vencem em 60 dias', late: 'Em atraso', idle: `Parados há ${IDLE} dias`, trial: 'Em teste grátis', none: 'Falta contrato', big: 'Maior que o porte', off: 'Bloqueados', gone: 'Excluídos' };
+const SITUATION = { on: 'Ativos', due: 'Vencem em 60 dias', late: 'Em atraso', idle: `Parados há ${IDLE} dias`, trial: 'Em teste grátis', none: 'Falta contrato', big: 'Passou do contrato', off: 'Bloqueados', gone: 'Excluídos' };
 type Situation = keyof typeof SITUATION | '';
 
 /** Abriu a tela, já sabe para quem ligar hoje. */
@@ -20,7 +20,7 @@ export function Central({ firms, cards, sizes, tasks, profiles, used, asked, me,
     return firms.map((f) => {
       const c = cards[f.codigo], people = count[f.codigo] ?? [], last = used?.[f.codigo] ?? null, idle = used ? between((last ?? f.criada_em).slice(0, 10), now) : null, task = tasks.find((t) => t.empresa === f.codigo), n = c?.limite ? between(now, c.limite) : null;
       const step = c && !f.excluida ? nextStep(c, f, task, f.ativa ? idle : null, now) : { text: '', hot: false };
-      return { f, c, last, idle, n, step, over: c ? overSize(sizes, c, people.length) : '', people: people.length, text: flat([f.nome, f.cnpj, f.proprietario, f.responsavel, f.telefone, f.email, f.cidade, f.uf, ...people.flatMap((p) => [p.nome, p.login])].join(' ')) };
+      return { f, c, last, idle, n, step, over: c?.passou ?? '', people: people.length, text: flat([f.nome, f.cnpj, f.proprietario, f.responsavel, f.telefone, f.email, f.cidade, f.uf, ...people.flatMap((p) => [p.nome, p.login])].join(' ')) };
     }).sort((a, b) => Number(b.step.hot) - Number(a.step.hot) || (a.n ?? 9e5) - (b.n ?? 9e5) || a.f.nome.localeCompare(b.f.nome, 'pt-BR'));
   }, [firms, cards, sizes, tasks, profiles, used, now]);
   type Row = (typeof rows)[number];

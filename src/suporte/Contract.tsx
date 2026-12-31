@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Modal, Reason, useAction } from '../Access';
 import { cloud } from '../cloud';
+import { limitsOf } from '../limits';
 import { emReais } from './reais';
 import { Files } from './Files';
 import { between, br, dueText, fitSize, hoursOf, money as cash, PAY, plusMonths, priceOf, rpc, SETOR, sizeName, sizesOf, STAGE, today, type Card, type Contract, type Part, type Pay, type Setor, type Size } from './store';
@@ -76,6 +77,7 @@ export function ContractForm({ company, name, card, sizes, old, renew, parts, on
   const porte = [setor !== 'pecuaria' && land, setor !== 'lavoura' && herd].filter(Boolean).join('+'), list = priceOf(sizes, porte, plano);
   const [valor, setValor] = useState(old && !renew ? reais(Number(old.valor)) : ''), [why, setWhy] = useState(old && !renew ? old.desconto_motivo : ''), [forma, setForma] = useState<Pay>(old?.forma ?? 'pix'), [inicio, setInicio] = useState(renew && old ? old.vale_ate : old?.inicio ?? today()), [signed, setSigned] = useState(old && !renew ? old.assinado_em ?? '' : ''), [block, setBlock] = useState(!!old?.bloqueia && !renew);
   const [horas, setHoras] = useState(old && !renew && old.horas != null ? String(old.horas) : ''), [times, setTimes] = useState(kept.length || 1), [dates, setDates] = useState<Record<number, string>>(() => Object.fromEntries(kept.map((p, i) => [i, p.vence])));
+  const caps = limitsOf(sizesOf(sizes, porte));
   const total = valor.trim() ? emReais(valor) : list ?? NaN, value = Number.isFinite(total) ? total : null, needsWhy = value !== null && list !== null && value < list - 0.004, auto = hoursOf(sizes, porte, plano);
   // as já pagas ficam como estão: só o resto se divide
   const paid = kept.filter((p) => p.paga_em), rest = value === null ? [] : split(Math.max(0, value - paid.reduce((n, p) => n + Number(p.valor), 0)), Math.max(1, times - paid.length));
@@ -98,6 +100,7 @@ export function ContractForm({ company, name, card, sizes, old, renew, parts, on
       <label>Forma de pagamento<select value={forma} onChange={(e) => setForma(e.target.value as Pay)}>{Object.entries(PAY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
       <label>Parcelas<select value={times} onChange={(e) => { setTimes(+e.target.value); setDates({}); }}>{[1, 2, 3, 4, 6, 12].filter((n) => n > lastPaid).map((n) => <option key={n} value={n}>{n === 1 ? 'À vista' : `${n} vezes`}</option>)}</select></label>
       <div className="full cl-parts">{plan.map((p, i) => <label key={i}>{i + 1}ª, {cash(p.valor)}{p.ok && ', paga'}<input type="date" required disabled={p.ok} value={p.vence} onChange={(e) => e.target.value && setDates({ ...dates, [i]: e.target.value })} /></label>)}</div>
+      {land || herd ? <p className="full use-tip"><b>Com este porte: {[caps.area && `${caps.area.toLocaleString('pt-BR')} ha`, caps.cabecas && `${caps.cabecas.toLocaleString('pt-BR')} cabeças`, caps.pessoas && `${caps.pessoas} pessoas`, `${String(caps.gb).replace('.', ',')} GB`].filter(Boolean).join(', ')}.</b> Para combinar outro número, salve e use Mudar os limites, na aba Sistema.</p> : null}
       <label>Horas de suporte no contrato<input inputMode="numeric" value={horas} placeholder={auto === null ? '24' : String(auto)} onChange={(e) => setHoras(e.target.value.replace(/\D/g, '').slice(0, 4))} /></label>
       <label>Assinado em (vazio se ainda não)<input type="date" value={signed} max={today()} onChange={(e) => { setSigned(e.target.value); if (!e.target.value) setBlock(false); }} /></label>
       <label className="check full"><input type="checkbox" checked={block} disabled={!signed} onChange={(e) => setBlock(e.target.checked)} />O contrato assinado explica o bloqueio: ligar "só consulta" e bloqueio sozinhos quando vencer</label>

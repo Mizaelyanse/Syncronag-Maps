@@ -3,6 +3,7 @@ import { Failed } from './Failed';
 import { SupportDuty } from './CodeDuty';
 import { Central } from './suporte/Central';
 import { ClientBackup } from './BackupDialog';
+import { ClientLimits, ServerSpace } from './suporte/Limits';
 import { Contacts, Origin, PriceTable, SetorSwitch, Todo, TvKey, Usage } from './suporte/Client';
 import { ContractTab, MoneyTab, useContract } from './suporte/Contract';
 import { MODELS } from './suporte/Group';
@@ -131,6 +132,7 @@ export function SupportScreen({ me, onSignOut, onPassword, onAccount }: { me: Us
           {requests && <Inbox phones={Object.fromEntries(all.map((c) => [c.codigo, c.telefone ?? '']))} extra={{ open: lost.length + fresh.length + unread.length + waiting.length, done: permits.list.length - waiting.length + recoveries.length - lost.length + leads.length - fresh.length + relatos.list.length - unread.length, show: (history) => <><Permits dev={dev} list={history ? permits.list.filter((p) => p.status !== 'aberto') : waiting} reload={async () => { await Promise.all([permits.load(), reload()]); }} /><Relatos onVisit={(x) => setVisit({ empresa: x.empresa, relato: x.id, assunto: `Relatório de serviço: ${x.titulo}`.slice(0, 200) })} me={me} names={names} list={history ? relatos.list.filter((r) => r.visto_em) : unread} reload={relatos.load} /><Leads list={history ? leads.filter((l) => l.status !== 'aberto') : fresh} reload={reload} onCreate={(l) => go('new', l)} /><Recoveries list={history ? recoveries.filter((r) => r.status !== 'aberto') : lost} companies={all.filter((c) => !c.excluida)} profiles={profiles} entryName={(codigo) => { const c = all.find((x) => x.codigo === codigo); return c ? entryName(c) : codigo; }} reload={reload} onOpen={(codigo) => go({ codigo })} /></> }} list={requests} names={names} reload={reload} onOpen={(codigo) => go({ codigo })} />}
           {todo.length > 0 && <section aria-label="Tarefas"><div className="bar"><h2>Tarefas</h2></div><Tasks list={todo} names={names} team={peopleOf('syncronag')} me={me.id} onOpen={(codigo) => go({ codigo })} reload={desk.load} /></section>}
           <Central firms={clients} cards={desk.cards} sizes={desk.sizes} tasks={desk.tasks} profiles={profiles} used={used} asked={asked} me={me.id} dev={dev} onOpen={(codigo) => go({ codigo })} onNew={() => go('new')} />
+          <ServerSpace dev={dev} />
         </>)}
         {draft.asking}
       </main>
@@ -233,7 +235,8 @@ function Folder({ ask, dev, card, sizes, tasks, team, stamp, onVisit, money, me,
       {!c.excluida && <Trial dev={dev} company={c} reload={reload} />}
       {card && !c.excluida && <SetorSwitch company={c.codigo} card={card} reload={reload} />}
       {!c.excluida && <WorkWay company={c} reload={reload} />}
-      {card && <Usage company={c.codigo} card={card} sizes={sizes} people={profiles.length} used={used ? when(used) : 'ninguém usou ainda'} reload={reload} />}
+      {card && !c.excluida && <ClientLimits company={c.codigo} name={c.nome} card={card} sizes={sizes} dev={dev} used={used ? when(used) : 'ninguém usou ainda'} />}
+      {card && <Usage company={c.codigo} card={card} sizes={sizes} reload={reload} />}
       {!c.excluida && <TvKey company={c.codigo} on={plugins.some((p) => p.plugin === 'tv' && p.status === 'ativo')} reload={reload}><TvsOf company={c.codigo} /></TvKey>}
       {!c.excluida && <MainFarm company={c.codigo} />}
       <details className="cl-more" open={badge.sistema}><summary>Chaves por dentro</summary><p className="cl-note">O setor já liga as certas. Mexa aqui só para um caso especial. O cliente não vê esta lista.</p><CompanyPlugins company={c.codigo} rows={plugins} reload={reload} /></details>

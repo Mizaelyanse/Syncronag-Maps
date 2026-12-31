@@ -21,7 +21,7 @@ const saveDrafts = (user: string, l: Draft[]) => box('readwrite', (s) => (l.leng
 /** Sair da conta apaga o que ficou no aparelho. */
 export const dropNotes = async (user: string) => { try { await box('readwrite', (s) => s.delete(KEY(user)) as IDBRequest<unknown>); } catch { /* sem banco no aparelho */ } };
 
-export const noteFail = (m: string) => (m.includes('ANOTA_GUARDADA') ? 'O Escritório já guardou esta anotação. Ela não muda mais.' : m.includes('ANOTA_LIMITE') ? 'Cabem até 6 fotos e 1 PDF por talhão.' : m.includes('ANOTA_CHEIO') ? 'O espaço de fotos da fazenda acabou. Avise o Escritório.' : m.includes('ANOTA_TALHAO') ? 'Este talhão não existe mais.' : m.includes('ANOTA_ACESSO') ? 'O seu acesso terminou. A anotação não pode mais ser enviada.' : '');
+export const noteFail = (m: string) => (m.includes('ANOTA_GUARDADA') ? 'O Escritório já guardou esta anotação. Ela não muda mais.' : m.includes('ANOTA_LIMITE') ? 'Cabem até 6 fotos e 1 PDF por talhão.' : m.includes('ESPACO_CHEIO') ? 'O armazenamento da fazenda acabou. A anotação fica guardada aqui e vai quando abrirem espaço. Avise o Escritório.' : m.includes('ANOTA_CHEIO') ? 'O espaço de fotos da fazenda acabou. Avise o Escritório.' : m.includes('ANOTA_TALHAO') ? 'Este talhão não existe mais.' : m.includes('ANOTA_ACESSO') ? 'O seu acesso terminou. A anotação não pode mais ser enviada.' : '');
 
 /** Reduz a foto no próprio celular: 1.280 pontos bastam para ver uma folha doente. */
 export async function shrinkPhoto(file: File): Promise<string> {
