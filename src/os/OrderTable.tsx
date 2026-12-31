@@ -9,7 +9,7 @@ import { jobName, money, stateOf, sumCosts, teamOf, type Order } from './store';
 
 type Key = 'numero' | 'prioridade' | 'talhao' | 'tipo' | 'pessoa' | 'maquina' | 'data' | 'horimetro' | 'situacao';
 const COLUMNS: { key: Key; name: string }[] = [{ key: 'prioridade', name: 'Prioridade' }, { key: 'tipo', name: 'Serviço' }, { key: 'talhao', name: 'Talhão' }, { key: 'pessoa', name: 'Funcionário' }, { key: 'maquina', name: 'Máquina' }, { key: 'horimetro', name: 'Horímetro' }, { key: 'data', name: 'Início' }, { key: 'situacao', name: 'Situação' }, { key: 'numero', name: 'OS' }];
-const useCompact = () => useSyncExternalStore((on) => { const q = matchMedia(COMPACT); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, () => matchMedia(COMPACT).matches);
+export const useCompact = () => useSyncExternalStore((on) => { const q = matchMedia(COMPACT); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, () => matchMedia(COMPACT).matches);
 export type Acts = { busy: boolean; close?: (o: Order) => void; /** Mudar a ordem de dia, inteira. */ pass?: (o: Order) => void; edit: (o: Order) => void; /** Passar para outro operador, com a pintura. */ hand?: (o: Order) => void; remove: (o: Order) => void; /** Só quando a missão não está no celular de ninguém. */ send?: (o: Order) => void };
 
 /** As ordens em aberto em linhas e colunas: buscar, ordenar pelo título da coluna e fechar na própria linha. */

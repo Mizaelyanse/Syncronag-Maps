@@ -501,6 +501,8 @@ async function main() {
     const oc = crypto.randomUUID(), abre = (t, k, x = {}) => rpc('ocorrencia_abrir', t, { p_id: k, p: { motivo: 'pneu', seria: false, parado: true, maquina: null, servico: sv, texto: null, em: new Date().toISOString(), ...x } }), oque = async (t) => (await req('/rest/v1/ocorrencias?select=id,fim_em', { t })).j;
     check('ocorrência: operador abre, chefia e Escritório veem, outra empresa e visitante não', (await abre(tec, oc)).s < 300 && (await abre(vis, crypto.randomUUID())).s >= 400 && (await oque(ed)).length === 1 && (await oque(adm)).length === 1 && (await oque(admB)).length === 0 && (await oque(vis)).length === 0, await oque(ed));
     check('ocorrência: quem abriu encerra', (await rpc('ocorrencia_fechar', tec, { p_id: oc, p_em: new Date().toISOString(), p_nota: null })).s < 300 && !!(await oque(ed))[0].fim_em);
+    const grave = crypto.randomUUID(); await abre(tec, grave, { motivo: 'acidente' });
+    check('acidente: o operador não encerra, o Escritório encerra e a chefia é avisada', (await rpc('ocorrencia_fechar', tec, { p_id: grave, p_nota: null })).s >= 400 && (await rpc('ocorrencia_fechar', ed, { p_id: grave, p_nota: 'Foi socorrido' })).s < 300 && !!(await oque(adm)).find((x) => x.id === grave).fim_em && (await req('/rest/v1/avisos?select=id&titulo=eq.Acidente encerrado', { t: adm })).j.length === 1, await oque(adm));
     check('telefone: cada um o seu, e o operador liga para a chefia', (await rpc('telefone_salvar', tec, { p_pessoa: quem, p_telefone: '19900000000' })).s < 300 && (await rpc('telefone_salvar', admB, { p_pessoa: quem, p_telefone: '19911111111' })).s >= 400 && Array.isArray((await rpc('telefones_da_chefia', tec)).j));
     const novas = await rpc('novidades', KEY, { p_chave: chave, p_desde: new Date(Date.now() - 36e5).toISOString() });
     check('serviço novo com o aplicativo fechado: só com a chave do aparelho', Array.isArray(novas.j.novos) && !!novas.j.agora && (await rpc('novidades', KEY, { p_chave: 'f'.repeat(64), p_desde: null })).s >= 400, novas.j);
@@ -685,6 +687,26 @@ async function main() {
   const saida = (await req('/rest/v1/tonel_movimentos?select=id&tipo=eq.saida&quantidade=eq.10', { t: tec })).j[0].id, some = (t) => call(t, 'tonel_pedir_exclusao', { p_id: saida }), aceita = (t) => call(t, 'tonel_decidir_exclusao', { p_id: saida, p_sim: true }), saiu = async () => (await tonel(ed)).j[0].saiu;
   check('tonéis: só quem lançou pede para excluir', (await some(adm)).s >= 400 && (await some(edB)).s >= 400 && (await some(tec)).s < 300 && (await saiu()) === 2610);
   check('tonéis: o Escritório autoriza, e a quantidade volta', (await aceita(tec)).s >= 400 && (await aceita(adm)).s >= 400 && (await aceita(ed)).s < 300 && (await saiu()) === 2600);
+  {
+  // transferir: a ordem e o que já foi feito passam para outra pessoa
+  const zeca = await newcomer(ed, A, 'zzzeca'), zt = await signIn(A, 'zzzeca', S), transfere = (t, para, id = semana[0]) => call(t, 'ordem_transferir', { p_id: id, p_para: para, p_motivo: 'Acidente' }), dono = async (id = semana[0]) => (await req(`/rest/v1/servicos?select=id,operador,status,feito,equipe,largura&ordem=eq.${id}`, { t: ed })).j[0], os = async (id = semana[0]) => (await req(`/rest/v1/ordens?select=funcionario_nome,transferencias&id=eq.${id}`, { t: ed })).j[0], ve = async (t, id) => (await req(`/rest/v1/servicos?select=id&ordem=eq.${id}`, { t })).j.length;
+  check('transferir: só Escritório e chefia, e só para operador da empresa', (await transfere(tec, zeca)).s >= 400 && (await transfere(edB, zeca)).s >= 400 && (await transfere(vis, zeca)).s >= 400 && (await transfere(ed, crypto.randomUUID())).s >= 400 && (await transfere(ed, oper)).s >= 400 && (await dono()).operador === oper);
+  const foi = await transfere(ed, zeca);
+  check('transferir: muda o dono, a equipe e o nome na ordem, com o motivo guardado', foi.s < 300 && (await dono()).operador === zeca && !(await dono()).equipe?.some((e) => e.id === oper) && (await os()).transferencias?.[0]?.motivo === 'Acidente' && (await os()).funcionario_nome.toLowerCase().includes('zeca'), [foi, await dono(), await os()]);
+  check('transferir: quem recebeu vê', (await ve(zt, semana[0])) === 1);
+  // com pintura: o que o primeiro pintou continua, e o celular dele sem sinal ainda entrega
+  const lugar = (await req('/rest/v1/servicos?select=campo&campo=neq.local&limit=1', { t: ed })).j[0]?.campo ?? (await sql(`select id from public.maps_items where empresa = '${A}' and kind = 'fields' and not deleted limit 1`))[0]?.id, pint = crypto.randomUUID();
+  const monta = await call(ed, 'ordem_programar', { p_id: pint, p_editar: false, p_enviar: true, p_servico: { id: crypto.randomUUID(), tipo: 'preparo', largura: 3, operador: oper }, p: { etapa: 'aberta', campo: lugar, safra: 'zz-s1', tipo: 'Gradagem', data: dia, funcionario: quem, bracal: true, prioridade: 1, produtos: [] } }), sp = (await dono(pint))?.id;
+  if (sp) {
+    await sql(`update public.servicos set bracal = false, largura = 3 where id = '${sp}'; select 1`);
+    const f1 = crypto.randomUUID(), pinta = (t, folha, txt, n) => call(t, 'servico_enviar', { p_id: sp, p_pintura: txt, p_feito: n, p_estado: 'andando', p_lng: -47, p_lat: -22, p_folha: folha }), tudo = async () => (await sql(`select coalesce(string_agg(pintura, ',' order by pintura), '') t from public.servicos_pintura where servico = '${sp}'`))[0].t;
+    await pinta(tec, f1, 'L|AgAA|', 30); const passou = await transfere(adm, zeca, pint), d = await dono(pint);
+    check('transferir: a pintura e a porcentagem ficam, e o serviço para', passou.s < 300 && d.operador === zeca && d.feito === 30 && d.status === 'parado' && (await tudo()).includes('L|AgAA|') && !(await req(`/rest/v1/servicos_posicao?select=por&servico=eq.${sp}`, { t: ed })).j.length, [passou, d, await tudo()]);
+    check('transferir: o celular antigo sem sinal entrega o que pintou, e não retoma', (await pinta(tec, f1, 'L|BgAA|', 90)).j === 'outro' && (await tudo()).includes('L|BgAA|') && (await dono(pint)).status === 'parado' && (await dono(pint)).operador === zeca, [await tudo(), await dono(pint)]);
+    check('transferir: quem recebeu continua', (await pinta(zt, crypto.randomUUID(), 'L|CgAA|', 40)).s < 300 && (await dono(pint)).status === 'andando' && (await dono(pint)).feito === 40, await dono(pint));
+  } else check('transferir: montou a ordem com talhão', false, [monta, lugar]);
+  await call(ed, 'ordem_excluir', { p_id: pint });
+  }
   for (const id of semana) await call(ed, 'ordem_excluir', { p_id: id });
   check('cronograma: excluir tira do celular', (await recebeu()) === 0);
   await call(ed, 'colheita_excluir', { p_id: col });
