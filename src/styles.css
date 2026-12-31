@@ -341,7 +341,9 @@ dialog:has(.bars) { width: min(600px, calc(100vw - 24px)); max-width: none; }
 [data-sun][data-mesa] :is(button, .button).danger { color: var(--danger); }
 [data-sun] header { border-bottom: 2px solid #000; }
 [data-sun] aside { border-left: 2px solid #000; }
-[data-sun] .warn, [data-sun] .done { color: #fff !important; }
+[data-sun] .done { color: #fff !important; }
+/* na tela clara o aviso é um amarelo bem fraco, com letra escura; na escura continua o marrom */
+[data-sun] .warn { background: #fff8dc; color: #3d2e00 !important; box-shadow: inset 0 0 0 1px #ecdca0; }
 [data-sun] .total b { font-size: 26px; }
 [data-sun][data-mesa] header { border-bottom: 1px solid var(--line); } [data-sun][data-mesa] aside { border-left: 1px solid var(--line); } [data-sun][data-mesa] .tools { box-shadow: 0 1px 8px #0003; } [data-sun][data-mesa] .total b { font-size: 24px; } [data-sun][data-mesa] :is(.help, .toast) { box-shadow: 0 2px 14px #0004; }
 

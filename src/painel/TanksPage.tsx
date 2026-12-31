@@ -8,7 +8,8 @@ import { Page } from '../os/Page';
 import { badYear, today } from '../os/store';
 import { br } from '../solo/store';
 import { TankCard } from './Silo';
-import { amountOf, DENSITY, fillOf, takesIn, fullness, kiloOf, reais, sizeOf, tankLabel, tankOf, TANKS, unitOf, type Center, type Move, type Stocked, type Tank, type TankKind } from './tanks';
+import { PARTNER, amountOf, DENSITY, fillOf, takesIn, fullness, kiloOf, reais, sizeOf, tankLabel, tankOf, TANKS, unitOf, type Center, type Move, type Stocked, type Tank, type TankKind } from './tanks';
+import { Partner, partnerText, useFirms, type With } from './Partner';
 import { useOperators } from '../servico/store';
 import { DepotForm, Depots } from './Depots';
 import { Pick, type Option } from './Pick';
@@ -40,10 +41,13 @@ export function TanksPage({ tanks, crops, centers, here, cattle, places, onNote,
 
 function OneTank({ tank: t, cattle, owner, places, tanks, onNote, onEdit, onGone }: { tank: Tank; cattle: boolean; owner?: string; places: string[]; tanks: Tanks; onNote: (t: string) => void; onEdit: () => void; onGone: () => void }) {
   const people = useOperators(true), free = t.liberados ?? [], enter = t.entram ?? [], both = takesIn(t.tipo), fuel = t.tipo === 'combustivel', /** Ração também se compra; leite e colheita são da fazenda. */ bought = fuel || t.tipo === 'beneficiamento', /** Sem o preço, o custo não fecha. */ priced = fuel || (cattle && t.tipo === 'beneficiamento'), per = fuel ? 'litro' : 'quilo';
-  const [version, setVersion] = useState(0), targets = useTargets(t.tipo, places, version), [to, setTo] = useState(''), [newDepot, setNewDepot] = useState(false), [price, setPrice] = useState(''), [from, setFrom] = useState(noFrom), [bill, setBill] = useState(''), [mean, setMean] = useState<number | null>(null), [pricing, setPricing] = useState<Move | null>(null), p = parseNum(price);
+  const [version, setVersion] = useState(0), targets = useTargets(t.tipo, places, version), [to, setTo] = useState(''), [newDepot, setNewDepot] = useState(false), [price, setPrice] = useState(''), [from, setFrom] = useState(noFrom), [bill, setBill] = useState(''), [mean, setMean] = useState<number | null>(null), [pricing, setPricing] = useState<Move | null>(null), p = parseNum(price), firms = useFirms(), mate = partnerText(t, firms.list);
   const f = fillOf(t, tanks.stock), manual = t.origem === 'manual', origins = useOrigins(t.id, manual, version), [moves, setMoves] = useState<Move[] | null>(null), [way, setWay] = useState<Move['tipo'] | 'descarte'>('entrada'), waste = way === 'descarte', [reason, setReason] = useState(''), d = DENSITY[t.tipo], /** O leite se mede em litros; o tanque guarda em quilos. */ [litres, setLitres] = useState(!!d), size = (n: number) => sizeOf(n, t.tipo), [selling, setSelling] = useState<Move | null>(null), [fixing, setFixing] = useState<Move | null>(null), [amount, setAmount] = useState(''), [day, setDay] = useState(today), [note, setNote] = useState(''), [id, setId] = useState(() => crypto.randomUUID()), [tried, setTried] = useState(false), [asking, setAsking] = useState<Move | 'tank' | null>(null);
   const load = useCallback(async () => { const { data } = await cloud!.from('tonel_movimentos').select('id,tonel,tipo,quantidade,data,observacao,colheita,por_nome,criado_em,maquina_nome,destino,origem,fornecedor,nota,motivo,acerto,armazem,curral,campo,ordenhas(id),tonel_custos(preco,valor),tonel_vendas(preco,valor)').eq('tonel', t.id).order('data', { ascending: false }).order('criado_em', { ascending: false }).limit(200); if (data) setMoves(data as unknown as Move[]); const c = await cloud!.from('tonel_precos').select('custo').eq('tonel', t.id).maybeSingle(); if (!c.error) setMean(c.data ? Number(c.data.custo) : null); }, [t.id]);
   useEffect(() => { load(); }, [load, t.entrou, t.saiu]);
+  // a empresa do tonel já vem escolhida: na compra, de quem vem; no leite, para quem vai
+  useEffect(() => { if (t.tipo !== 'leite' && t.armazem && origins?.some((o) => o.id === t.armazem)) setFrom((f0) => (f0.id || f0.other ? f0 : { ...f0, id: t.armazem! })); }, [origins, t.armazem, id]);
+  useEffect(() => { if (t.tipo === 'leite' && way === 'saida' && t.armazem && targets?.some((o) => o.id === t.armazem)) setTo((v) => v || t.armazem!); }, [targets, way, t.armazem, id]);
   const { busy, error, act } = useAction(async () => { await Promise.all([tanks.load(), load()]); }), typed = parseNum(amount), q = typed === null ? null : +(typed * (litres && d ? d : 1)).toFixed(1), /** Venda de leite: o preço pode ficar para depois. */ sells = way === 'saida' && t.tipo === 'leite' && !!to && to !== LOSS, room = Math.max(0, Number(t.capacidade) - f.amount);
   const wrong = !((q ?? 0) > 0) ? 'Informe a quantidade.' : way !== 'entrada' && q! > f.amount + 0.05 ? `Só tem ${size(f.amount)}.` : way === 'entrada' && q! > room + 0.05 ? `Só cabem mais ${size(room)}.` : waste && reasonProblem(reason, note) ? reasonProblem(reason, note) : way === 'entrada' && priced && !((p ?? 0) > 0) ? `Informe quanto pagou no ${per}.` : (way === 'entrada' || sells) && price.trim() && !((p ?? 0) > 0) ? 'Confira o preço.' : way === 'entrada' && fromProblem(from, origins, note) ? fromProblem(from, origins, note) : way === 'saida' && targetProblem(t.tipo, to, note) ? targetProblem(t.tipo, to, note) : badYear(day) ? badYear(day) : !day || day > today() ? 'A data não pode ser no futuro.' : '';
   function send(e: FormEvent) {
@@ -65,10 +69,11 @@ function OneTank({ tank: t, cattle, owner, places, tanks, onNote, onEdit, onGone
   return <>
     <div className="tank-top">
       <Vessel kind={t.tipo} color={tankOf(t.tipo).color} level={f.level} label={`${t.nome}, ${Math.floor(f.level * 100)}% cheio`} />
-      <div><h2>{t.nome}</h2><p className="solo-soft">{tankLabel(t)}{owner && `, ${owner}`}. Cabem {size(Number(t.capacidade))}</p>
+      <div><h2>{t.nome}</h2><p className="solo-soft">{tankLabel(t)}{owner && `, ${owner}`}. {mate && `${mate}. `}Cabem {size(Number(t.capacidade))}</p>
         <dl className="tank-sum"><div><dt>Tem agora, {fullness(f.level)}</dt><dd>{f.lost ? 'Estoque desligado' : size(f.amount)}</dd></div>{manual && <><div className="in"><dt>Entrada total</dt><dd>{size(Number(t.entrou))}</dd></div><div className="out"><dt>Saída total</dt><dd>{size(Number(t.saiu))}</dd></div></>}{mean !== null && <div><dt>Preço médio</dt><dd>{reais(mean)} o {per}</dd></div>}</dl>
         <div className="row"><button disabled={busy} onClick={onEdit}>Mudar</button><More of={t.nome} disabled={busy} items={[{ label: 'Excluir', danger: true, run: () => setAsking('tank') }]} /></div></div>
     </div>
+    {!t.proprio && !t.armazem && <div className="week-send price-miss"><p><b>Falta a empresa deste tonel</b><span>{PARTNER[t.tipo].ask}{PARTNER[t.tipo].own ? ', ou se é da própria fazenda' : ''}.</span></p><button disabled={busy} onClick={onEdit}>Informar</button></div>}
     {unpriced.length > 0 && <div className="week-send price-miss"><p><b>Falta o preço de {amountOf(unpriced.reduce((n, m) => n + Number(m.quantidade), 0), t.tipo)}</b><span>Sem ele, o custo {fuel ? 'do diesel' : 'da ração'} fica incompleto.</span></p><button disabled={busy} onClick={() => setPricing(unpriced[0])}>Informar preço</button></div>}
     {unsold.length > 0 && <div className="week-send price-miss"><p><b>Falta o preço de {size(unsold.reduce((n, m) => n + Number(m.quantidade), 0))} vendidos</b><span>{unsold.length === 1 ? `${unsold[0].destino}, ${br(unsold[0].data)}.` : `${unsold.length} saídas.`} Preencha quando o laticínio pagar.</span></p><button disabled={busy} onClick={() => setSelling(unsold.at(-1)!)}>Informar preço</button></div>}
     {f.lost && <p className="os-note">Este tonel acompanha um produto do Estoque que não está disponível agora. Ele volta sozinho quando o Estoque ou o produto for reativado. Para registrar por aqui, toque em Mudar e escolha Eu registro as entradas e saídas.</p>}
@@ -140,19 +145,20 @@ function FixPlace({ move: m, tank: t, label, origins, targets, onSaved, onClose 
 const show = (n?: number) => (n ? Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1, useGrouping: false }) : '');
 function TankForm({ crops, centers, here, cattle, tank, stock, reload, onClose }: { crops: string[]; centers: Center[]; here: string; cattle: boolean; tank?: Tank; stock: Stocked[]; reload: () => Promise<void>; onClose: () => void }) {
   const [id] = useState(() => tank?.id ?? crypto.randomUUID()), [first] = useState(() => crypto.randomUUID()), [nome, setNome] = useState(tank?.nome ?? ''), [tipo, setTipo] = useState<TankKind>(tank?.tipo ?? 'leite'), [cap, setCap] = useState(show(tank?.capacidade)), [now, setNow] = useState(''), [from, setFrom] = useState(tank?.origem === 'estoque' ? tank.ref! : ''), [low, setLow] = useState(show(tank?.minimo ?? undefined)), [price, setPrice] = useState(''), [tried, setTried] = useState(false), [center, setCenter] = useState(tank ? centers.find((x) => x.id === tank.centro)?.id ?? '' : here), [crop, setCrop] = useState(tank?.cultura ?? '');
+  const firms = useFirms(), [adding, setAdding] = useState(false), [mate, setMate] = useState<With>({ armazem: tank?.armazem ?? '', proprio: !!tank?.proprio }), /** Trocou o tipo: a escolha de antes pode não servir. */ kindTo = (k: TankKind) => { setTipo(k); if (!PARTNER[k].own && mate.proprio) setMate({ armazem: '', proprio: false }); }, tied = mate.proprio || !!mate.armazem;
   const { busy, error, act } = useAction(reload), c = parseNum(cap), q = now.trim() ? parseNum(now) : 0, fuels = useMemo(() => stock.filter((s) => (s.categoria === 'Combustível' && kiloOf(s.unidade)) || s.id === from), [stock, from]), has = tank && tank.origem === 'manual' ? Number(tank.entrou) - Number(tank.saiu) : 0, gone = !!tank && tank.origem === 'estoque' && !fuels.some((s) => s.id === tank.ref), link = tipo === 'combustivel' && (fuels.length > 0 || gone) && (!tank || tank.origem === 'estoque' || !Number(tank.entrou));
   const auto = link && !!from, fuel = tipo === 'combustivel', feed = cattle && tipo === 'beneficiamento', priced = fuel || feed, watched = fuel || feed, m = low.trim() ? parseNum(low) : null, p = parseNum(price);
-  const wrong = !nome.trim() ? 'Dê um nome.' : tipo === 'colheita' && !crop ? 'Escolha qual cultura fica neste silo.' : !((c ?? 0) > 0) ? `Informe quantos ${tipo === 'combustivel' ? 'litros' : 'quilos'} cabem.` : c! < has ? `Ele já tem ${amountOf(has, tipo)}. A capacidade não pode ser menor.` : !tank && !auto && !((q ?? -1) >= 0) ? 'Confira a quantidade que já tem.' : !tank && !auto && q! > c! ? `Cabem ${amountOf(c!, tipo)}, e você informou ${amountOf(q!, tipo)}.` : !tank && !auto && priced && q! > 0 && !((p ?? 0) > 0) ? (fuel ? 'Informe quanto pagou no litro do diesel que já tem.' : 'Informe quanto custou o quilo da ração que já tem.') : watched && low.trim() && !((m ?? 0) > 0 && m! < c!) ? 'O limite do aviso precisa ser maior que zero e menor do que cabe.' : '';
+  const wrong = !tied ? PARTNER[tipo].need : !nome.trim() ? 'Dê um nome.' : tipo === 'colheita' && !crop ? 'Escolha qual cultura fica neste silo.' : !((c ?? 0) > 0) ? `Informe quantos ${tipo === 'combustivel' ? 'litros' : 'quilos'} cabem.` : c! < has ? `Ele já tem ${amountOf(has, tipo)}. A capacidade não pode ser menor.` : !tank && !auto && !((q ?? -1) >= 0) ? 'Confira a quantidade que já tem.' : !tank && !auto && q! > c! ? `Cabem ${amountOf(c!, tipo)}, e você informou ${amountOf(q!, tipo)}.` : !tank && !auto && priced && q! > 0 && !((p ?? 0) > 0) ? (fuel ? 'Informe quanto pagou no litro do diesel que já tem.' : 'Informe quanto custou o quilo da ração que já tem.') : watched && low.trim() && !((m ?? 0) > 0 && m! < c!) ? 'O limite do aviso precisa ser maior que zero e menor do que cabe.' : '';
   function save(e: FormEvent) {
     e.preventDefault();
     setTried(true);
     if (wrong) return;
     act(async () => {
-      const row = { nome: nome.trim(), tipo, capacidade: c, origem: auto ? 'estoque' : 'manual', ref: auto ? from : null, minimo: watched ? m : tank?.minimo ?? null, centro: center || null, cultura: tipo === 'colheita' ? crop : null };
+      const row = { nome: nome.trim(), tipo, capacidade: c, origem: auto ? 'estoque' : 'manual', ref: auto ? from : null, minimo: watched ? m : tank?.minimo ?? null, centro: center || null, cultura: tipo === 'colheita' ? crop : null, armazem: mate.armazem || null, proprio: mate.proprio };
       if (tank) tankFail((await cloud!.from('toneis').update(row).eq('id', id)).error);
       else {
         tankFail((await cloud!.from('toneis').upsert({ id, ...row }, { ignoreDuplicates: true })).error);
-        if (!auto && q! > 0) tankFail((await cloud!.rpc('tonel_mover', { p_id: first, p_tonel: id, p_tipo: 'entrada', p_quilos: q, p_data: today(), p_observacao: '', p_origem: 'Quantidade inicial', p_preco: priced ? p : null })).error);
+        if (!auto && q! > 0) tankFail((await cloud!.rpc('tonel_mover', { p_id: first, p_tonel: id, p_tipo: 'entrada', p_quilos: q, p_data: today(), ...(mate.armazem && tipo !== 'leite' ? { p_observacao: 'Quantidade inicial', p_armazem: mate.armazem } : { p_observacao: '', p_origem: 'Quantidade inicial' }), p_preco: priced ? p : null })).error);
       }
       onClose();
     }, `${nome.trim()} ${tank ? 'atualizado' : 'criado'}.`);
@@ -160,7 +166,9 @@ function TankForm({ crops, centers, here, cattle, tank, stock, reload, onClose }
   return (
     <Modal title={tank ? `Mudar ${tank.nome}` : 'Novo silo ou tonel'} onClose={busy ? undefined : onClose}>
       <form className="tank-form" onSubmit={save} noValidate>
-        <div className="tank-kinds" role="group" aria-label="Tipo">{TANKS.map((k) => <button type="button" key={k.id} aria-pressed={tipo === k.id} onClick={() => setTipo(k.id)}><Vessel kind={k.id} color={k.color} level={0.6} label={k.name} /><b>{k.name}</b><small>{k.hint}</small></button>)}</div>
+        <div className="tank-kinds" role="group" aria-label="Tipo">{TANKS.map((k) => <button type="button" key={k.id} aria-pressed={tipo === k.id} onClick={() => kindTo(k.id)}><Vessel kind={k.id} color={k.color} level={0.6} label={k.name} /><b>{k.name}</b><small>{k.hint}</small></button>)}</div>
+        <Partner key={tipo} kind={tipo} value={mate} onChange={setMate} firms={firms} onAdd={() => setAdding(true)} />
+        {!tied && !tank ? <p className="solo-soft">Escolhida a empresa, o resto do cadastro aparece aqui.</p> : <>
         <label>Nome<input id="tank-name" value={nome} maxLength={40} autoComplete="off" placeholder={`${tankOf(tipo).name} 1`} onChange={(e) => setNome(e.target.value)} /></label>
         {tipo === 'colheita' && <label>Qual cultura<select id="tank-crop" value={crop} onChange={(e) => setCrop(e.target.value)}><option value="" disabled>Escolha a cultura</option>{[...new Set([...crops, ...(crop ? [crop] : [])])].map((x) => <option key={x}>{x}</option>)}</select></label>}
         {(centers.length > 1 || cattle) && <label>De qual fazenda ou curral<select id="tank-center" value={center} onChange={(e) => setCenter(e.target.value)}><option value="">Todas, sem separar</option>{centers.map((x) => <option key={x.id} value={x.id}>{x.pen ? `Curral: ${x.name}` : x.name}</option>)}</select><small>O custo deste tonel fica com ela.</small></label>}
@@ -169,10 +177,12 @@ function TankForm({ crops, centers, here, cattle, tank, stock, reload, onClose }
         {link && <label>Quantidade<select id="tank-from" value={from} onChange={(e) => setFrom(e.target.value)}><option value="">Eu registro as entradas e saídas</option>{gone && <option value={tank!.ref!}>Acompanhar o Estoque (desligado agora)</option>}{fuels.map((s) => <option key={s.id} value={s.id}>Acompanhar o Estoque: {s.nome}, tem {Number(s.saldo).toLocaleString('pt-BR')} {s.unidade}</option>)}</select></label>}
         {auto ? <p>Sobe e desce sozinho com o Estoque.</p> : !tank && <label>Quanto já tem ({unitOf(tipo)})<input id="tank-now" inputMode="decimal" maxLength={14} value={now} placeholder="0" onChange={(e) => setNow(e.target.value)} /></label>}
         {!auto && !tank && priced && (q ?? 0) > 0 && <label>Preço pago por {fuel ? 'litro' : 'quilo'} (R$)<input id="tank-first-price" inputMode="decimal" maxLength={10} value={price} placeholder="6,10" onChange={(e) => setPrice(e.target.value)} /></label>}
+        </>}
         {tried && wrong && <p className="warn" role="alert">{wrong}</p>}
         {error && <p className="warn" role="alert">{error}</p>}
-        <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : 'Salvar'}</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
+        <div className="row">{(tied || tank) && <button className="primary" disabled={busy}>{busy ? 'Salvando' : 'Salvar'}</button>}<button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
       </form>
+      {adding && <DepotForm kind={usual(tipo)} onSaved={async (d) => { await firms.load(); setMate({ armazem: d.id, proprio: false }); }} onClose={() => setAdding(false)} />}
     </Modal>
   );
 }

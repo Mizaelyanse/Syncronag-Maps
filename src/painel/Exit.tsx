@@ -4,7 +4,7 @@ import { cloud } from '../cloud';
 import { Pick, type Option } from './Pick';
 import { fleetName, type Fleet, type TankKind } from './tanks';
 
-export type Depot = { id: string; nome: string; cidade: string; ativo: boolean; /** Vazio em quem foi cadastrado antes da ficha completa. */ tipo?: 'posto' | 'laticinio' | 'cooperativa' | 'armazem' | 'fornecedor' | 'oficina' | 'veterinario' | 'outro' | null };
+export type Depot = { id: string; nome: string; cidade: string; ativo: boolean; criado_em?: string; /** Vazio em quem foi cadastrado antes da ficha completa. */ tipo?: 'posto' | 'laticinio' | 'cooperativa' | 'armazem' | 'fornecedor' | 'oficina' | 'veterinario' | 'outro' | null };
 /** Quem costuma vender para este tonel, ou comprar dele. */
 export const usual = (k: TankKind): NonNullable<Depot['tipo']> => (k === 'combustivel' ? 'posto' : k === 'leite' ? 'laticinio' : k === 'beneficiamento' ? 'fornecedor' : 'armazem');
 /** Para onde saiu: diesel para uma frota, leite e colheita para um armazém, ração para um lugar da fazenda. */
