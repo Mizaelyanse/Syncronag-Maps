@@ -230,7 +230,8 @@ async function reports(sup, adm) {
 }
 
 async function main() {
-  const before = await sql(`select (select count(*) from public.empresas where codigo not like 'zz-%') e, (select count(*) from public.perfis where empresa not like 'zz-%' and login not in ('zzauto', 'zzaju')) p, (select md5(coalesce(string_agg(empresa||kind||id||data::text||deleted, '' order by empresa, kind, id), '')) from public.maps_items where empresa not like 'zz-%') m`);
+  const REAL = `select (select coalesce(json_agg(codigo), '[]') from public.empresas where codigo not like 'zz-%') e, (select coalesce(json_agg(json_build_object('id', id, 'empresa', empresa)), '[]') from public.perfis where empresa not like 'zz-%' and login not in ('zzauto', 'zzaju')) p, now() agora`;
+  const real = (await sql(REAL))[0], before = await sql(`select (select md5(coalesce(string_agg(empresa||kind||id||data::text||deleted, '' order by empresa, kind, id), '')) from public.maps_items where empresa not like 'zz-%') m`);
   const service = (await json(await fetch(`${API}/api-keys?reveal=true`))).find((k) => k.name === 'service_role').api_key;
   const senha = `t-${randomBytes(12).toString('hex')}-A7`;
   const made = await json(await fetch(`${URL_}/auth/v1/admin/users`, { method: 'POST', headers: { apikey: service, Authorization: `Bearer ${service}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'zzauto@syncronag.syncronag.app', password: senha, email_confirm: true }) }));
@@ -823,10 +824,14 @@ async function main() {
   await fn(sup, { acao: 'ativar_empresa', empresa: A, ativa: true });
   check('desbloqueada volta a ver', (await req('/rest/v1/maps_items?select=id', { t: adm })).j.length === 6); // 4, o curral da pecuária e o talhão apagado do teste de arquivar
 
+  // o suporte pode estar criando e excluindo gente agora: o que não pode é alguém sumir sem ninguém ter excluído, nem o teste encostar em fazenda real
+  const robot = await sql(`select empresa, alvo from public.auditoria where por_nome = 'Teste automático' and empresa not like 'zz-%' and empresa <> 'syncronag' and em >= '${real.agora}'`);
   await clean();
-  const after = await sql(`select (select count(*) from public.empresas) e, (select count(*) from public.perfis) p, (select md5(coalesce(string_agg(empresa||kind||id||data::text||deleted, '' order by empresa, kind, id), '')) from public.maps_items) m`);
-  // só compara a contagem: uma empresa real pode estar editando mapas agora
-  check('empresas e pessoas reais intactas', after[0].e === before[0].e && after[0].p === before[0].p, [before, after]);
+  const still = (await sql(REAL))[0], ids = new Set(still.p.map((x) => x.id)), gone = real.p.filter((x) => !ids.has(x.id)), by = gone.length ? await sql(`select empresa, count(*)::int n from public.auditoria where em >= '${real.agora}' and alvo ilike '%exclu%' group by 1`) : [];
+  check('empresas reais intactas', real.e.every((x) => still.e.includes(x)), [real.e, still.e]);
+  check('pessoas reais intactas', gone.every((x) => by.some((b) => b.empresa === x.empresa || b.empresa === 'syncronag')), gone);
+  check('o teste não encostou em fazenda real', robot.length === 0, robot);
+  const after = await sql(`select (select md5(coalesce(string_agg(empresa||kind||id||data::text||deleted, '' order by empresa, kind, id), '')) from public.maps_items where empresa not like 'zz-%') m`);
   if (after[0].m !== before[0].m) console.log('aviso: algum mapa real mudou durante o teste (alguém trabalhando?)');
 }
 await clean();
