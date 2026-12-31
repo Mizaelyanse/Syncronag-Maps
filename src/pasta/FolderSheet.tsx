@@ -126,7 +126,7 @@ function Detail({ row: r, index, crops, costs, acts, name }: Props & { row: Row;
     <div className="fs-acts">
       <button className="zap" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(say)}`, '_blank', 'noopener')}>WhatsApp</button>
       {o ? acts.print && <button onClick={() => acts.print!(o, r.work)}>Imprimir ou PDF</button> : work && acts.report && <button onClick={() => acts.report!(work)}>Relatório do serviço</button>}
-      {work && <button onClick={() => acts.see(work)}>Ver no mapa grande</button>}
+      {work && acts.see && <button onClick={() => acts.see!(work)}>Ver no mapa grande</button>}
     </div>
     {wait && <p className="solo-soft">{acts.decide ? `${o!.exclusao!.nome} pediu para apagar: ${o!.exclusao!.motivo}` : 'Esperando a Diretoria ou Coordenadoria autorizar a exclusão.'}</p>}
     {o && acts.decide && wait && <div className="fs-acts"><button className="danger" disabled={acts.busy} onClick={() => acts.decide!(o, true)}>Autorizar</button><button disabled={acts.busy} onClick={() => acts.decide!(o, false)}>Recusar</button></div>}

@@ -28,7 +28,7 @@ export function WorkSketch({ sketch, color, trail }: { sketch: Sketch; color: st
 }
 
 /** Uma ordem fechada: o mapa do que foi feito e tudo o que foi registrado. */
-export function OrderView({ troubles, order: o, work, place, crops, costs, onSee, onPrint, onClose }: { /** O que aconteceu durante o serviço. */ troubles?: Occurrence[]; order: Order; work?: Service; place: string; crops: Crop[]; /** Só quem pode ver custo. */ costs: boolean; onSee: (s: Service) => void; /** A ordem inteira, com a pintura. */ onPrint?: () => void; onClose: () => void }) {
+export function OrderView({ troubles, order: o, work, place, crops, costs, onSee, onPrint, onClose }: { /** O que aconteceu durante o serviço. */ troubles?: Occurrence[]; order: Order; work?: Service; place: string; crops: Crop[]; /** Só quem pode ver custo. */ costs: boolean; onSee?: (s: Service) => void; /** A ordem inteira, com a pintura. */ onPrint?: () => void; onClose: () => void }) {
   const drawn = work && !work.bracal && !work.local && work.status !== 'programado' ? work : undefined;
   const [sketch, setSketch] = useState<Sketch | null>(null), [error, setError] = useState(''), [trail, setTrail] = useState(false);
   useEffect(() => {
@@ -46,7 +46,7 @@ export function OrderView({ troubles, order: o, work, place, crops, costs, onSee
       <p>{place[0].toUpperCase() + place.slice(1)}</p>
       {drawn && (sketch ? sketch.shape.length > 0 || sketch.lines.length > 0 ? <>
         <WorkSketch sketch={sketch} color={colorOf(drawn, crops)} trail={trail} />
-        <div className="row"><button type="button" aria-pressed={trail} onClick={() => setTrail(!trail)}>{trail ? 'Ver a pintura' : 'Ver o trajeto'}</button><button type="button" onClick={() => onSee(drawn)}>Ver no mapa grande</button></div>
+        <div className="row"><button type="button" aria-pressed={trail} onClick={() => setTrail(!trail)}>{trail ? 'Ver a pintura' : 'Ver o trajeto'}</button>{onSee && <button type="button" onClick={() => onSee(drawn)}>Ver no mapa grande</button>}</div>
         {trail && <p className="solo-soft">Verde é onde começou cada trecho, vermelho é onde parou.</p>}
       </> : <p className="solo-soft">Este serviço foi fechado sem pintura.</p> : error ? <p className="warn" role="alert">{error}</p> : <p className="solo-soft">Abrindo o mapa.</p>)}
       <dl className="os-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
