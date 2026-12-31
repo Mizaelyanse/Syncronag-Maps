@@ -4,7 +4,7 @@ import { dropHerd } from './pecuaria/outbox';
 import { deliverLeft } from './servico/store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from './cloud';
-import { isApp, VERSION } from './native';
+import { isApp, isMobile, VERSION } from './native';
 import { drop, keyOf, trailKey, ordersKey, read, servicesKey, soilKey, dropWork, write } from './storage';
 
 export type Role = 'SUPORTE' | 'DEV' | 'DIRETOR' | 'ADM' | 'TI' | 'EDITOR' | 'OPERADOR' | 'TECNICO' | 'VISITANTE';
@@ -51,7 +51,7 @@ export async function signIn(empresa: string, usuario: string, password: string)
 
 /** Chama a função de servidor que cria e bloqueia acessos. Lança a mensagem pronta para a tela. */
 export async function access(body: Record<string, unknown>): Promise<any> {
-  const { data, error } = await cloud!.functions.invoke('acessos', { body });
+  const { data, error } = await cloud!.functions.invoke('acessos', { body: isMobile ? { ...body, mao: true } : body });
   if (!error) { if (typeof data?.pedido === 'string') dispatchEvent(new CustomEvent('syncronag:pedido', { detail: data.pedido })); return data; }
   const reply = await (error as any).context?.json?.().catch(() => null);
   throw new Error(reply?.erro ?? 'Não consegui conectar. Verifique a internet e tente de novo.');
@@ -62,7 +62,7 @@ const ended = (u: User | null) => !!u?.venceEm && Date.parse(u.venceEm) <= Date.
 
 /** Quem está usando o app. Guardado no aparelho para abrir sem internet. */
 export function useSession() {
-  const [user, setUser] = useState<User | null>(() => (cloud ? read(USER) : null));
+  const [user, setUser] = useState<User | null>(() => { const u = cloud ? (read(USER) as User | null) : null; return u?.papel === 'SUPORTE' && isMobile ? null : u; });
   const [notice, setNotice] = useState('');
   /** Senha certa, falta o código do celular. */
   const [waiting, setWaiting] = useState(false);
@@ -85,11 +85,14 @@ export function useSession() {
   };
 
   /** Relê papel e bloqueio no servidor. */
+  /** O suporte entra só pelo computador: no celular a conta sai do aparelho, com o motivo na tela. */
+  const onlyDesk = async () => { await cloud!.auth.signOut({ scope: 'local' }); set(null); setWaiting(false); setNotice('A conta de suporte entra só pelo computador.'); };
   const refresh = useCallback(async () => {
     const { data: auth } = await cloud!.auth.getSession();
     if (!auth.session) return;
     const { data, error } = await cloud!.rpc('meu_perfil');
     if (error) return;
+    if (data && (data as User).papel === 'SUPORTE' && isMobile) return onlyDesk();
     if (data) {
       setNotice('');
       setBlocked(null);
@@ -102,6 +105,7 @@ export function useSession() {
     if ((await cloud!.auth.getUser()).error) return;
     const { data: code, error: e2 } = await cloud!.rpc('falta_codigo');
     if (e2) return;
+    if (code && (await cloud!.rpc('suporte_no_celular')).data === true) return onlyDesk();
     if (code) {
       setNotice('');
       set(null);

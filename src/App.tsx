@@ -965,7 +965,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     ...herdItems,
     ...(cropMenu && services.manage && !joined ? [{ title: 'Serviço no campo' }, { icon: 'tool', label: 'Programar serviço', run: () => { setPlanning(true); setPanel('servicos'); } }, { icon: 'list', label: 'Serviços em aberto', run: () => { setPlanning(false); setPanel('servicos'); } }, 'line'] as const : []),
     ...(cropMenu && loose > 0 ? [{ icon: 'list', label: 'Serviços sem ordem', count: loose, run: () => { setPlanning(false); setPanel('servicos'); } }, 'line'] as const : []),
-    ...(user && !narrow && !isPen && (fields.length || archived.length || places.length) ? [{ icon: 'layers', label: 'Talhões e áreas', run: () => setPanel('lists') } as const] : []),
+    ...(user && !isPen && (fields.length || archived.length || places.length) ? [{ icon: 'layers', label: 'Talhões e áreas', run: () => setPanel('lists') } as const] : []),
     ...(user && !reader ? [{ icon: 'home', label: 'Propriedades', run: () => setPanel('registry') } as const] : []),
     ...(watching ? [
       ...(cropMenu && services.on ? [{ icon: 'eye', label: 'Acompanhar ao vivo', count: nowWorking.length, run: () => { goLive(null, 'menu'); if (narrow && !handy) setSheet(!nowWorking.length); } } as const] : []),
@@ -1345,7 +1345,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {user && panel === 'account' && <MyAccount user={user} logo={logo} onPassword={() => { setPanel(null); onPassword(); }} onSaved={onAccount} onClose={() => setPanel(null)} />}
       {user && panel === 'team' && <TeamDialog me={user} onClose={() => setPanel(null)} />}
       {user && panel === 'audit' && <Modal title="Auditoria da empresa" onClose={() => setPanel(null)}><Audit me={user} company={{ codigo: user.empresa, nome: user.empresaNome }} /><div className="row"><button onClick={() => setPanel(null)}>Fechar</button></div></Modal>}
-      {panel === 'lists' && !narrow && <Modal wide title="Talhões e áreas" onClose={() => setPanel(null)}><div className="map-lists">{lists(() => setPanel(null))}</div></Modal>}
+      {panel === 'lists' && <Modal wide title="Talhões e áreas" onClose={() => setPanel(null)}><div className="map-lists">{lists(() => setPanel(null))}</div></Modal>}
       {release && <UpdateDialog release={release} onClose={() => setRelease(null)} />}
       {panel === 'picker' && <PlacePicker pen={isPen} onPick={(type, area) => { setSelectedId(null); if (type === EDGE) return setPanel('divisa'); setPlacing(type); setTool(area ? 'zone' : 'place'); }} onClose={() => setPanel((p) => (p === 'picker' ? null : p))} />}
       {panel === 'divisa' && !reader && <DivisaDialog has={!!edge} fields={fields.map((f) => ({ geometry: f.geometry, color: cropOf(f)?.color ?? NO_CROP_COLOR }))} onDraw={() => { setPanel(null); setSheet(false); if (edge) { setShowPlaces(true); setSelectedId(edge.id); setTool('edit'); } else { setPlacing(EDGE); setTool('zone'); } }} onSave={saveEdge} onRemove={() => { setPanel(null); removePlace(edge!); }} onClose={() => setPanel(null)} />}
