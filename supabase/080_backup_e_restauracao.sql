@@ -192,7 +192,7 @@ begin
   for e in select x.codigo, x.nome, (select max(b.pronto_em) from public.backups b where b.empresa = x.codigo) ultimo from public.empresas x where x.codigo <> 'syncronag' and x.ativa and not x.excluida and coalesce((select max(b.pronto_em) from public.backups b where b.empresa = x.codigo), x.criada_em) < now() - interval '1 year' and (x.backup_lembrado_em is null or x.backup_lembrado_em < now() - interval '30 days') loop
     update public.empresas set backup_lembrado_em = now() where codigo = e.codigo;
     perform public.avisar_editor(e.codigo, 'Guarde uma cópia da fazenda', 'Faz mais de um ano da última cópia, ou nenhuma foi feita. No computador, abra Arquivo e toque em Guardar cópia completa. Leva talhões, ordens, estoque e laudos em um arquivo só, para o pen drive.', 'Syncronag Maps');
-    perform public.avisar_adm(e.codigo, 'Guarde uma cópia da fazenda', 'Faz mais de um ano da última cópia, ou nenhuma foi feita. No computador, abra Arquivo e toque em Guardar cópia completa.', 'geral', 'Syncronag Maps');
+    perform public.avisar_adm(e.codigo, 'Guarde uma cópia da fazenda', 'Faz mais de um ano da última cópia, ou nenhuma foi feita. No computador, abra o menu e toque em Guardar cópia completa.', 'geral', 'Syncronag Maps');
   end loop;
 end $$;
 

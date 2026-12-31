@@ -1028,6 +1028,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       ...(canLose ? [{ icon: 'waste', label: 'Perdas', run: () => setPanel('perdas') } as const] : []),
       { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') },
       ...(fields.length ? [{ icon: 'print', label: 'Imprimir o mapa', desk: true, run: () => setPanel('print') } as const] : []),
+      ...(canBackup ? [{ icon: 'down', label: 'Guardar cópia completa', desk: true, run: () => setPanel('backup') } as const] : []),
       'line', { icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, 'line',
     ] as MenuItem[] : edits ? [{ icon: 'users', label: 'Usuários da empresa', run: () => setPanel('team') }, { icon: 'audit', label: 'Auditoria', run: () => setPanel('audit') }] as const : []),
     ...(edits && tanks.on ? [{ icon: 'silo', label: 'Silos e tonéis', count: tanks.asked.length, run: () => setPanel('toneis') } as const] : []),

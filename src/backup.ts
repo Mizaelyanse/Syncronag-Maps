@@ -83,7 +83,7 @@ O que tem aqui:
   Planilhas  abre no Excel: talhões, ordens, estoque, solo, colheitas, contas, tonéis e animais
   Mapa       abre no Google Earth, quando a cópia sai da tela do mapa
   Laudos     os PDFs das análises de solo
-  Anotações  fotos e PDFs guardados pelo Escritório
+  Anotacoes  fotos e PDFs guardados pelo Escritório
   sistema    o que o Syncronag Maps lê para devolver tudo. Não mexa nesta pasta
 
 Como guardar:

@@ -37,7 +37,7 @@ export function ClientBackup({ company, name, gone }: { company: string; name: s
   const pick = (f: File) => run(async () => { setDone(''); setEnd(null); const opened = await openBackup(new Uint8Array(await f.arrayBuffer())), r = await rehearse(opened, company, step); setReady({ ...r, opened }); });
   const list = summary((end ?? ready)?.result ?? { ensaio: true, tabelas: {} }), back = list.reduce((s, x) => s + x.back, 0);
   return <section className="cl-backup"><h3>Cópia completa e volta</h3>
-    <p className="cl-note">Um arquivo com mapas, ordens, estoque, tonéis, animais, contas, análises e os PDFs. É o mesmo que o cliente baixa em Arquivo. Na volta, entra só o que estiver faltando: o que já existe não muda.</p>
+    <p className="cl-note">Um arquivo com mapas, ordens, estoque, tonéis, animais, contas, análises e os PDFs. É o mesmo que o cliente guarda no computador dele. Na volta, entra só o que estiver faltando: o que já existe não muda.</p>
     <Steps at={at} />{error && <p className="warn" role="alert">{error}</p>}{done && !busy && <p className="done" role="status">{done}</p>}
     <div className="cl-line">{!isApp && <button disabled={busy} onClick={() => run(async () => { setDone(''); const b = await makeBackup(company, step); saveZip(b.bytes, b.name); setDone(`Cópia baixada: ${size(b.bytes.length)}.`); })}>{busy ? 'Aguarde' : 'Baixar cópia completa'}</button>}
       {!gone && <label className="button">Restaurar de um arquivo<input type="file" hidden accept=".zip,application/zip" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f); }} /></label>}</div>
