@@ -76,3 +76,11 @@ export function useChiefs(on: boolean): Phone[] {
   useEffect(() => { if (on && cloud) cloud.rpc('telefones_da_chefia').then(({ data }) => { if (Array.isArray(data)) { setGot(data as Phone[]); write(at, data); } }); }, [on]);
   return got;
 }
+
+/** O que esta pessoa já abriu em Ocorrências: a faixa do mapa e o número do menu são só para o que é novo. A ocorrência continua lá até alguém encerrar. */
+export function useSeen(userId: string | undefined, looking: boolean, ids: string[]): (id: string) => boolean {
+  const key = userId ? `syncronag-maps:ocorrencias-vistas:${userId}` : '', [seen, setSeen] = useState<string[]>([]), now = ids.join();
+  useEffect(() => { const v = key ? read(key) : null; setSeen(Array.isArray(v) ? v : []); }, [key]);
+  useEffect(() => { if (!looking || !key) return; setSeen((old) => { const add = now.split(',').filter((i) => i && !old.includes(i)); if (!add.length) return old; const all = [...old, ...add].slice(-300); write(key, all); return all; }); }, [looking, key, now]);
+  return (id) => seen.includes(id);
+}

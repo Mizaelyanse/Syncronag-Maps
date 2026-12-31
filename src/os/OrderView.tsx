@@ -36,7 +36,7 @@ export function OrderView({ order: o, work, place, crops, costs, onSee, onReport
     return () => { live = false; };
   }, [drawn?.id]);
   const fuel = o.diesel_gasto ?? o.abastecido, gear = [o.maquina_nome, o.implemento_nome].filter(Boolean).join(', '), last = o.data_final && o.data_final !== o.data ? o.data_final : null;
-  const facts = ([['Data', `${br(o.data)}${last ? ` até ${br(last)}` : ''}`], ['Funcionário', teamOf(o).join(', ')], ['Máquina', o.bracal ? 'Braçal' : gear], ['Feito', drawn && covers(drawn) && pct(drawn.feito)], ['Horas', hours(o) > 0 && span(hours(o))],
+  const facts = ([['Data', `${br(o.data)}${last ? ` até ${br(last)}` : ''}`], ['Funcionário', teamOf(o).join(', ')], ['Transferida', o.transferencias?.map((t) => `de ${t.de} para ${t.para}, ${br(t.em.slice(0, 10))}${t.feito ? `, com ${pct(t.feito)} feito` : ''}${t.motivo ? `. ${t.motivo}` : ''}`).join('; ')], ['Máquina', o.bracal ? 'Braçal' : gear], ['Feito', drawn && covers(drawn) && pct(drawn.feito)], ['Horas', hours(o) > 0 && span(hours(o))],
     ['Horímetro', o.hor_inicial !== null && `${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)}`], ['Diesel', fuel && `${num(fuel, 1)} L`], ['Produtos', o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}`).join(', ')],
     ['Custo', costs && o.ordens_custos && money(sumCosts([o]).total)], ['Recado', work?.recado], ['Observação', o.observacao]] as [string, string | false | null | undefined | 0][]).filter((x): x is [string, string] => !!x[1]);
   return (

@@ -319,7 +319,7 @@ export function useServices(user: User | null, /** Muda quando as linhas de algu
     if (a?.error || p.error) throw new Error('Não consegui abrir. Verifique a internet e tente de novo.');
     const contorno = areas.current[s.id] ?? (areas.current[s.id] = (a!.data as { contorno: Polygon }).contorno);
     const out = paintOf({ id: s.id, contorno, largura: s.largura }, textsOf(p.data));
-    return { type: 'Feature', properties: { ruas: !!out.lanes }, geometry: { type: 'MultiPolygon', coordinates: [...out.shape, ...(out.faint ?? [])] } };
+    return { type: 'Feature', properties: { ruas: !!out.lanes, percent: out.percent }, geometry: { type: 'MultiPolygon', coordinates: [...out.shape, ...(out.faint ?? [])] } };
   }, []);
   /** Em aberto, a porcentagem sai da própria pintura: tem a casa decimal e anda ao vivo. */
   const exact = useMemo(() => list.map((s) => { const p = isOpen(s) && s.contorno && Object.values(paint[s.id] ?? {}).filter(Boolean); return p && p.length ? { ...s, feito: paintOf(s, p).percent, ruas: streetText(paintOf(s, p).lanes) } : s; }), [list, paint, stamp, fixed]);
