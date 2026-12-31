@@ -972,13 +972,13 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       check('origem errada se corrige sem excluir', p.db.calls.some((c) => c.at === 'rpc/tonel_corrigir' && c.body.p_armazem === F));
       await p.locator('button', { hasText: 'Todos' }).first().click();
       await p.locator('button', { hasText: 'Perdas' }).first().click();
-      await p.locator('.loss-list').first().waitFor();
+      await p.locator('.fs-list tbody tr').first().waitFor();
       const l = await text(p, '.solo-page');
-      check('perdas: total, tipo, motivo e o que está sem preço', /11\.520,00/.test(l) && /3\.700 L/.test(l) && /Falta o preço de 600 kg de colheita/.test(l) && /Remédio na vaca/.test(l) && /Glifosato/.test(l), l.slice(0, 900));
+      check('perdas: só a planilha, com o total no rodapé e o que está sem preço', /11\.520,00/.test(await text(p, '.fs-list tfoot')) && !/Por motivo|Mês a mês|Por tipo/.test(l) && (await p.locator('.fs-list').count()) === 1 && /600 kg/.test(l) && /sem preço/.test(l) && (await p.locator('.loss-year select').count()) === 1 && /Remédio na vaca/.test(l) && /Glifosato/.test(l), l.slice(0, 900));
       await p.foto('perdas');
       const a = await open('adm', { extra: { route } });
-      await menu(a, 'Perdas'); await a.locator('.loss-total', { hasText: '11.520' }).waitFor().catch(() => {});
-      check('a chefia abre Perdas pelo menu', /11\.520,00/.test(await text(a, '.loss-total')));
+      await menu(a, 'Perdas'); await a.locator('.fs-list tfoot', { hasText: '11.520' }).waitFor().catch(() => {});
+      check('a chefia abre Perdas pelo menu', /11\.520,00/.test(await text(a, '.fs-list tfoot')));
     },
     clara: async () => {
       const p = await open('editor'), lum = (q) => p.evaluate((q) => { const c = getComputedStyle(document.querySelector(q)).backgroundColor.match(/\d+/g).map(Number); return (c[0] + c[1] + c[2]) / 3; }, q);

@@ -73,7 +73,7 @@ import { clock, lost, lostBy, since, stoppedFor, toCheck } from '../src/ocorrenc
 import { average, mark, markStop, newPace, speed, walk, type Span } from '../src/servico/pace';
 import { build, cut, without } from '../src/servico/workReport';
 import { write as writeLines } from '../src/servico/stroke';
-import { lossBy, sizes } from '../src/painel/losses';
+import { lossColumns } from '../src/painel/losses';
 import { draftsOf, parseDate, parseMoney, readSheet, twice } from '../src/contas/store';
 import { csvCell } from '../src/csv';
 import { farmAt, farmClock, farmDate, farmNow, setZone, zoneByState, zoneOf } from '../src/zone';
@@ -792,8 +792,8 @@ test('relatório: a soma dos trechos é a distância da folha 1, e parar não é
 
 test('perdas: a soma do ano é a dos lançamentos, sem preço aparece, e o antigo fica fora', () => {
   const x = (o: any): any => ({ id: '1', fonte: 'leite', lugar: 'Tanque', data: '2026-12-01', motivo: 'Azedou', observacao: '', por_nome: '', qtd: 500, unidade: 'L', valor: null, antiga: false, ...o }), l = [x({}), x({ motivo: 'Laticínio recusou', qtd: 800, valor: 1840 }), x({ fonte: 'beneficiamento', lugar: 'Silo', qtd: 1100, unidade: 'kg', valor: 2310 }), x({ antiga: true, qtd: 9999, valor: 5 })];
-  assert.deepEqual(lossBy(l, (y) => y.fonte).map((s) => [s.name, s.valor, sizes(s.qtd), sizes(s.sem)]), [['beneficiamento', 2310, '1.100 kg', ''], ['leite', 1840, '1.300 L', '500 L']]);
-  assert.equal(lossBy(l, () => 'tudo')[0].valor, 4150);
+  const v = lossColumns.find((c) => c.key === 'valor')!, m = lossColumns.find((c) => c.key === 'motivo')!;
+  assert.equal(l.reduce((n, y) => n + Number(v.v(y) ?? 0), 0), 4150); assert.equal(v.text!(l[0]), 'sem preço'); assert.equal(v.text!(l[3]), ''); assert.match(String(m.v(l[3])), /fora da soma/); assert.match(v.sum!(4150), /4\.150,00/);
 });
 
 test('Excel: data e valor em qualquer jeito de escrever', () => {
