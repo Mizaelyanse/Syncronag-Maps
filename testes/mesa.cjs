@@ -578,12 +578,12 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       const m = await open('editor', { map: false, phone: true, extra: { route, user: { id: uid(720), empresa: 'syncronag', empresaNome: 'Syncronag', papel: 'SUPORTE', funcao: 'DEV', plugins: [], editaMapa: false, nome: 'Dono do Sistema' } } }); await m.locator('.login', { hasText: 'só pelo computador' }).waitFor(); check('suporte no celular: não abre, e diz por quê', !(await m.locator('.support').count()) && (await m.evaluate(() => localStorage.getItem('syncronag-maps:user'))) === null); await m.foto('suporte-celular');
     },
     consulta: async () => {
-      const p = await open('editor', { extra: { user: { parada: 'consulta' } } }); await p.locator('.halt').waitFor();
-      check('só consulta: o Escritório é avisado, sem falar de dívida', /Só consulta/.test(await text(p, '.halt')) && !/venceu/.test(await text(p, '.halt'))); await p.foto('so-consulta');
+      const p = await open('editor', { extra: { user: { parada: 'consulta' } } }); await p.locator('.plan-halt').waitFor();
+      check('só consulta: o Escritório é avisado, sem falar de dívida', /Só consulta/.test(await text(p, '.plan-halt')) && !/venceu/.test(await text(p, '.plan-halt'))); await p.foto('so-consulta');
       const n = p.db.calls.filter((c) => c.at === 'maps_items').length;
       await p.evaluate(() => dispatchEvent(new Event('syncronag:consulta'))); await p.locator('dialog[open]', { hasText: 'Só consulta no momento' }).waitFor().catch(() => {}); check('tentou lançar: explica', /Só consulta no momento/.test(await text(p, 'dialog[open]')));
       check('nada foi gravado', p.db.calls.filter((c) => c.at === 'maps_items').length === n);
-      const c = await open('adm', { extra: { user: { planoAte: '2026-12-20' } } }); await c.locator('.halt').waitFor(); check('tolerância: só a chefia vê o prazo', /O plano venceu em 20\/12\/2026/.test(await text(c, '.halt')) && /Falar com a Syncronag/.test(await text(c, '.halt')));
+      const c = await open('adm', { extra: { user: { planoAte: '2026-12-20' } } }); await c.locator('.plan-halt').waitFor(); check('tolerância: só a chefia vê o prazo', /O plano venceu em 20\/12\/2026/.test(await text(c, '.plan-halt')) && /Falar com a Syncronag/.test(await text(c, '.plan-halt')));
       await c.click('.burger'); check('o cliente não vê mais Plugins', !/Plugins/.test(await text(c, '.side')));
     },
     setor: async () => {

@@ -155,6 +155,7 @@ function android({ ref, session, user }) {
     await start();
     await walk(3000);
     await p.locator('.op-going').click();
+    { const a = await p.locator('.op-acts .done').boundingBox(), b = await p.locator('.op-acts .halt').boundingBox(); check('Terminei e Continuo depois ficam lado a lado', Math.abs(a.y - b.y) < 3 && Math.abs(a.width - b.width) < 6 && b.x > a.x, JSON.stringify([a, b])); }
     check('um toque no serviço em andamento não para', (await p.locator('.halt').isVisible()) && (await p.evaluate(() => window.__gps(0, 0))) === 1);
     await p.locator('.op-links button').click();
     check('mantém o celular acordado', (await p.evaluate(() => window.__log.awake)) === true);
