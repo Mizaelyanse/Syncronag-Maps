@@ -52,6 +52,7 @@ import { isHalted } from './halted';
 import { NoteForm } from './anota/NoteForm';
 import { NotesPage } from './anota/NotesPage';
 import { splitSeasons } from './seasons';
+import { useSettled } from './servico/settle';
 import { useNotes, when as whenNote } from './anota/store';
 import { BackupDialog } from './BackupDialog';
 import { AskAlerts, useArrival } from './servico/alerts';
@@ -835,6 +836,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   const [forgot, setForgot] = useState(false);
   /** Pela Lista de serviços: por dia, e o operador abre a própria OS. */
   const lista = isLista(user), routines = useRoutines(user), support = useSupport(worker), occ = useOccurrences(user), chiefs = useChiefs(worker && services.on);
+  const spoken = useSettled(work.queued, ['ocorrencia_abrir', 'ocorrencia_fechar', 'rotina_marcar'], (q) => (q.name === 'rotina_marcar' ? !!routines.marks.find((m) => m.rotina === q.args.p_rotina && m.dia === q.args.p_dia)?.feita === q.args.p_feita : occ.list.some((o) => o.id === q.args.p_id && (q.name === 'ocorrencia_abrir' || !!o.fim_em))), () => { occ.reload(); routines.reload(); });
   /** Tela própria: sem menu, só a conta dele. Técnico é o nome antigo. */
   const operator = worker;
   /** Abre direto no formulário de programar. */
@@ -885,7 +887,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   useEffect(() => setGapsAt(null), [data.farmId, tool]);
   const kit: ListKit | undefined = operator && lista && orders.on ? {
     support, places: [...new Set([...orders.list.flatMap((o) => (o.local ? [o.local] : [])), ...data.places.filter((p) => p.farmId === data.farmId && !isEdge(p)).map(placeTitle)])],
-    routines: routines.list.filter((r) => falls(r, today()) && mineRoutine(r, user!.id)).map((r) => { const wait = work.queued.find((q) => q.key === `rotina:${r.id}:${today()}`), m = routines.marks.find((x) => x.rotina === r.id && x.dia === today()); return { r, done: wait ? wait.args.p_feita === true : !!m?.feita, pending: !!wait }; }),
+    routines: routines.list.filter((r) => falls(r, today()) && mineRoutine(r, user!.id)).map((r) => { const wait = spoken.find((q) => q.key === `rotina:${r.id}:${today()}`), m = routines.marks.find((x) => x.rotina === r.id && x.dia === today()); return { r, done: wait ? wait.args.p_feita === true : !!m?.feita, pending: !!wait && work.queued.includes(wait as (typeof work.queued)[number]) }; }),
     onRoutine: (r, done) => { work.later(`rotina:${r.id}:${today()}`, 'rotina_marcar', { p_rotina: r.id, p_dia: today(), p_feita: done, p_em: new Date().toISOString() }).then(routines.reload); },
     onUsed: (s, l) => { if (s.ordem) work.later(`produto:${s.ordem}`, 'ordem_produtos_usados', { p_id: s.ordem, p_produtos: l }).then(orders.reload); },
     onOpen: (o) => {
@@ -899,8 +901,8 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   } : undefined;
   /** O botão vermelho. O que foi dito sem sinal já vale na tela, e vai com a hora certa quando der. */
   const trouble: TroubleKit | undefined = operator && services.on && occ.on ? (() => {
-    const told = work.queued.filter((q) => q.name === 'ocorrencia_abrir').map((q): Occurrence => { const p = q.args.p as Record<string, any>; return { id: q.args.p_id as string, motivo: p.motivo, gravidade: p.motivo === 'acidente' ? 'acidente' : p.seria ? 'seria' : 'simples', texto: p.texto, parado: p.parado, servico: p.servico, ordem: null, maquina: p.maquina, maquina_nome: support.maquinas.find((m) => m.id === p.maquina)?.nome ?? '', campo: null, local: null, pessoa: user!.id, pessoa_nome: user!.nome, inicio_em: p.em, fim_em: null, fim_por: null, conferida_em: null, conferida_por: null, notas: [] }; });
-    const over = new Set(work.queued.filter((q) => q.name === 'ocorrencia_fechar').map((q) => q.args.p_id)), all = [...told.filter((o) => !occ.list.some((x) => x.id === o.id)), ...occ.list];
+    const told = spoken.filter((q) => q.name === 'ocorrencia_abrir').map((q): Occurrence => { const p = q.args.p as Record<string, any>; return { id: q.args.p_id as string, motivo: p.motivo, gravidade: p.motivo === 'acidente' ? 'acidente' : p.seria ? 'seria' : 'simples', texto: p.texto, parado: p.parado, servico: p.servico, ordem: null, maquina: p.maquina, maquina_nome: support.maquinas.find((m) => m.id === p.maquina)?.nome ?? '', campo: null, local: null, pessoa: user!.id, pessoa_nome: user!.nome, inicio_em: p.em, fim_em: null, fim_por: null, conferida_em: null, conferida_por: null, notas: [] }; });
+    const over = new Set(spoken.filter((q) => q.name === 'ocorrencia_fechar').map((q) => q.args.p_id)), all = [...told.filter((o) => !occ.list.some((x) => x.id === o.id)), ...occ.list];
     const back = (o: Occurrence) => { const s = chores.find((x) => x.id === o.servico); if (!s) return; if (s.bracal) work.mark(s, 'inicio'); else gate.ask(() => { pickChore(s, true); work.start(s); }); };
     const close = (o: Occurrence, nota: string | null = null) => { work.later(`oc:${o.id}:fechar`, 'ocorrencia_fechar', { p_id: o.id, p_em: new Date().toISOString(), p_nota: nota }).then(occ.reload); };
     return {
