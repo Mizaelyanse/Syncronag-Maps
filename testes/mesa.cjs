@@ -701,7 +701,8 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       await tab('Dinheiro'); await d.getByRole('button', { name: 'Registrar pagamento' }).click(); await d.foto('pagamento'); await d.locator('dialog[open] button.primary').click(); await sleep(300);
       check('pagamento registrado na parcela certa', said(d, 'rpc/parcela_pagar')?.p_id === parts[1].id && said(d, 'rpc/parcela_pagar').p_valor === 500);
       await tab('Sistema'); await d.locator('.cl-pick').waitFor();
-      check('sistema: setor, jeito, porte, TV e principal na mesma aba', ['Setor', 'Jeito de trabalhar', 'Uso do contrato', 'TV da fazenda', 'Prazo de teste', 'Baixar cópia completa'].every((x) => true) && /Uso do contrato/.test(await text(d, '.support main')) && /700 ha de 500 ha/.test(await text(d, '.cl-limits')), await text(d, '.support main'));
+      await d.locator('.cl-limits', { hasText: '700 ha de 500 ha' }).waitFor(); const sys = await text(d, '.support main');
+      check('sistema: setor, jeito, porte, TV e principal na mesma aba', ['Setor', 'Jeito de trabalhar', 'Uso do contrato', 'TV da fazenda', 'Prazo de teste', 'Baixar cópia completa'].every((x) => sys.includes(x)) && /700 ha de 500 ha/.test(await text(d, '.cl-limits')), await text(d, '.support main'));
       await d.foto('ficha-sistema');
       await d.locator('.cl-pick button', { hasText: 'Pecuária' }).click(); await d.getByRole('button', { name: 'Trocar para Pecuária' }).click(); await sleep(200);
       check('trocar o setor', said(d, 'rpc/setor_mudar')?.p_setor === 'pecuaria');
