@@ -431,11 +431,11 @@ async function dosUsuarios(eu: Perfil, b: any) {
     exige(!suporte || (b.telefone === true && b.dados === true), 'Marque o que você conferiu antes de zerar.');
     for (const f of (certo(await db.auth.admin.mfa.listFactors({ userId: alvo.id })) as any).factors) certo(await db.auth.admin.mfa.deleteFactor({ id: f.id, userId: alvo.id }));
     certo(await db.from('codigos_reserva').delete().eq('usuario', alvo.id));
-    // ao entrar de novo, ativa outro na hora
+    // ao entrar de novo, o sistema pede outro. Só no suporte ele é obrigatório
     certo(await db.from('perfis').update({ codigo_ate: new Date().toISOString() }).eq('id', alvo.id));
     certo(await db.rpc('sessoes_encerrar', { p_id: alvo.id }));
     await auditar(eu, alvo.empresa, `Código no celular de ${marca(alvo)} zerado${suporte ? ', depois de ligar para o telefone do cadastro e conferir dados da fazenda' : ''}. Motivo: ${motivo}`);
-    if (alvo.papel !== 'SUPORTE') await avisarAdm(eu, alvo.empresa, 'Código no celular zerado', `O código de ${alvo.nome} foi zerado ${suporte ? 'pelo suporte' : `por ${eu.nome}`}. Motivo: ${motivo}. Ao entrar, essa pessoa ativa um código novo. Se ninguém daí pediu, fale com o suporte agora.`);
+    if (alvo.papel !== 'SUPORTE') await avisarAdm(eu, alvo.empresa, 'Código no celular zerado', `O código de ${alvo.nome} foi zerado ${suporte ? 'pelo suporte' : `por ${eu.nome}`}. Motivo: ${motivo}. Ao entrar, o sistema pede para ativar outro. Se ninguém daí pediu, fale com o suporte agora.`);
     return {};
   }
   if (b.acao === 'trocar_senha' && alvo.funcao === 'VISITANTE') {

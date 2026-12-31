@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Confirm, Modal, useAction, values } from '../Access';
+import { useEffect, useState } from 'react';
+import { Confirm, Modal, PersonSheet, PhoneField, useAction, values } from '../Access';
+import { PhotoField } from '../PhotoField';
 import { cloud } from '../cloud';
 import { seesCosts, type User } from '../session';
 import { Depots } from '../painel/Depots';
@@ -46,20 +47,24 @@ export function Registers({ user, back, onBack }: { user: User; back: string; on
         <ul className="solo-list">{rows.map((r) => <li key={r.id} className={r.ativo ? '' : 'os-off'}><div><b>{r.nome}{!r.ativo && ' (desativado)'}</b><span>{r.text.filter(Boolean).join(', ')}</span></div>
           <div className="acts"><button disabled={busy} onClick={r.edit}>Editar</button><More of={r.nome} disabled={busy} items={[{ label: r.ativo ? 'Desativar' : 'Ativar', run: () => act(async () => check((await cloud!.from(table).update({ ativo: !r.ativo }).eq('id', r.id)).error)) }, { label: 'Excluir', danger: true, run: () => setRemoving(r) }]} /></div></li>)}</ul>)}
       </>}
-      {form && tab !== 'armazens' && (tab === 'workers' ? <WorkerForm operators={withOps ? operators : undefined} worker={form.worker} wage={setup?.wages.find((x) => x.funcionario === form.worker?.id)} adm={adm} reload={load} onClose={() => setForm(null)} /> : <MachineForm classe={tab} machine={form.machine} reload={load} onClose={() => setForm(null)} />)}
+      {form && tab !== 'armazens' && (tab === 'workers' ? <WorkerForm me={user} operators={withOps ? operators : undefined} worker={form.worker} wage={setup?.wages.find((x) => x.funcionario === form.worker?.id)} adm={adm} reload={load} onClose={() => setForm(null)} /> : <MachineForm classe={tab} machine={form.machine} reload={load} onClose={() => setForm(null)} />)}
       {removing && <Confirm title={`Excluir ${removing.nome}?`} text="Só dá para excluir o que nunca foi usado em uma ordem de serviço. O que já foi usado pode ser desativado." ok="Excluir" onYes={() => act(async () => check((await cloud!.from(table).delete().eq('id', removing.id)).error))} onClose={() => setRemoving(null)} />}
     </Page>
   );
 }
 
 /** Com o Acompanhamento ativo, funcionário é sempre um operador que já tem acesso: é para ele que a ordem vai. */
-function WorkerForm({ worker, wage, adm, operators, reload, onClose }: { worker?: Worker; /** Sem o plugin, não vem, e o nome é livre. */ operators?: Operator[] | null; wage?: { mensal: number; horas: number }; adm: boolean; reload: () => Promise<void>; onClose: () => void }) {
+function WorkerForm({ me, worker, wage, adm, operators, reload, onClose }: { me: User; worker?: Worker; /** Sem o plugin, não vem, e o nome é livre. */ operators?: Operator[] | null; wage?: { mensal: number; horas: number }; adm: boolean; reload: () => Promise<void>; onClose: () => void }) {
   const { busy, error, act } = useAction(reload);
   const [id] = useState(() => worker?.id ?? crypto.randomUUID());
-  const [made, setMade] = useState(!!worker);
+  const [made, setMade] = useState(!!worker), [login, setLogin] = useState(worker?.usuario ?? operators?.find((o) => o.nome === worker?.nome)?.id ?? ''), [sheet, setSheet] = useState(false), [phone, setPhone] = useState<string | null>(null);
+  useEffect(() => { if (!login && worker && operators) setLogin(worker.usuario ?? operators.find((o) => o.nome === worker.nome)?.id ?? ''); }, [!!operators]);
+  /** Quem tem acesso: a foto e o telefone são os mesmos de Usuários da empresa. */
+  const who = operators?.find((o) => o.id === login), manages = me.papel === 'ADM' || me.papel === 'EDITOR';
+  useEffect(() => { setPhone(null); if (!login || !manages) return; let live = true; cloud!.from('perfis').select('telefone').eq('id', login).maybeSingle().then(({ data }) => { if (live) setPhone((data as { telefone: string | null } | null)?.telefone ?? ''); }); return () => { live = false; }; }, [login, sheet]);
   return (
     <Modal title={worker ? 'Editar funcionário' : 'Cadastrar funcionário'} onClose={busy ? undefined : onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); const v = values(e); act(async () => {
+      <form className="worker-form" onSubmit={(e) => { e.preventDefault(); const v = values(e); act(async () => {
         const who = operators?.find((o) => o.id === v.usuario);
         if (operators !== undefined && !who) throw new Error('Escolha o operador.');
         const row = { nome: who?.nome ?? v.nome.trim(), cargo: v.cargo.trim(), ...(who && { usuario: who.id }) }, mensal = amount(v.mensal, 'o salário'), horas = amount(v.horas, 'as horas');
@@ -72,14 +77,18 @@ function WorkerForm({ worker, wage, adm, operators, reload, onClose }: { worker?
         onClose();
       }); }}>
         {operators === undefined ? <label>Nome completo<input name="nome" minLength={3} maxLength={80} defaultValue={worker?.nome} autoComplete="off" required /></label>
-          : <label>Operador<select key={operators?.length} name="usuario" defaultValue={worker?.usuario ?? operators?.find((o) => o.nome === worker?.nome)?.id ?? ''} required><option value="" disabled>{!operators ? 'Carregando' : operators.length ? 'Escolha o operador' : 'Nenhum operador cadastrado'}</option>{operators?.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>}
+          : <label>Operador<select key={operators?.length} name="usuario" value={login} onChange={(e) => setLogin(e.target.value)} required><option value="" disabled>{!operators ? 'Carregando' : operators.length ? 'Escolha o operador' : 'Nenhum operador cadastrado'}</option>{operators?.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>}
         {operators !== undefined && <p>Só aparece quem já tem acesso de operador. Falta alguém? Cadastre em Usuários da empresa.</p>}
+        {who && manages && <PhotoField key={who.id} id={who.id} name={who.nome} company={me.empresaNome} />}
+        {who && phone !== null && <PhoneField key={`${who.id}|${phone}`} id={who.id} value={phone} />}
+        {who && manages && <button type="button" className="os-link" onClick={() => setSheet(true)}>Setor, senha e celular de {who.nome.split(' ')[0]}</button>}
         <label>Função<input name="cargo" maxLength={60} defaultValue={worker?.cargo} placeholder="Tratorista" /></label>
         <div className="two"><label>Salário por mês (R$)<input name="mensal" inputMode="decimal" maxLength={14} defaultValue={typed(wage?.mensal)} placeholder={!adm && worker?.tem_salario ? 'Já informado' : ''} /></label><label>Horas por mês<input name="horas" inputMode="decimal" maxLength={6} defaultValue={typed(wage?.horas ?? 220)} /></label></div>
         <p>{!adm && worker?.tem_salario ? 'O salário já foi informado. Preencha só para trocar.' : 'Com os encargos, o custo do talhão fica mais certo.'} Só o Escritório, a Diretoria e a Coordenadoria veem o valor.</p>
         {error && <p className="warn" role="alert">{error}</p>}
         <div className="row"><button className="primary" disabled={busy}>Salvar</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
       </form>
+      {sheet && who && <PersonSheet me={me} id={who.id} onClose={() => setSheet(false)} />}
     </Modal>
   );
 }

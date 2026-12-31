@@ -22,7 +22,7 @@ export function OpenOs({ fields, places, support, onOpen, onClose }: { fields: F
     onOpen({ campo: other ? null : where, local: other ? local.trim() : null, oque: name.slice(0, 60), tipo: known ?? 'Outro serviço', yesterday, done, paint: done ? null : paint });
   };
   return (
-    <Modal title="Abrir OS" onClose={onClose}>
+    <Modal title="Abrir serviço" onClose={onClose}>
       <form className="tank-form open-os" onSubmit={(e) => { e.preventDefault(); go(true); }}>
         <label>Onde<select id="open-where" value={where} onChange={(e) => { setWhere(e.target.value); if (e.target.value === 'outro') setMachine(false); }}><option value="" disabled>Escolha</option><option value="outro">Outro lugar: curral, sede, estrada</option>{fields.map((f) => <option key={f.id} value={f.id}>Talhão {f.number}{f.name && `, ${f.name}`}</option>)}</select></label>
         {other && <><label>Qual lugar<input id="open-local" value={local} maxLength={60} autoComplete="off" placeholder="Curral de baixo" onChange={(e) => setLocal(e.target.value)} /></label>{places.length > 0 && <div className="chips">{places.slice(0, 6).map((p) => <button type="button" key={p} aria-pressed={local === p} onClick={() => setLocal(p)}>{p}</button>)}</div>}</>}

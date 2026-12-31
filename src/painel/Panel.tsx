@@ -70,6 +70,9 @@ export function LiveBar({ list, on, data, services, leave, onPick, onExit }: { /
 
 /** Aparece só quando alguém começa a trabalhar. */
 export function LiveCall({ list, data, crops, services, onYes, onNo }: { list: Service[]; data: Data; crops: Crop[]; services: Services; onYes: () => void; onNo: () => void }) {
+  const ids = list.map((x) => x.id).join();
+  // some sozinho: o serviço continua na lista ao lado, em andamento
+  useEffect(() => { const t = setTimeout(onNo, 12000); return () => clearTimeout(t); }, [ids]);
   const s = list[0], who = whoIn(s, services), number = data.fields.find((f) => f.id === s.campo)?.number;
   return (
     <div className="live-call" role="alertdialog" aria-label="Operação ao vivo">

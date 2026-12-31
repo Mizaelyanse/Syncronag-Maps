@@ -1,3 +1,4 @@
+import { isPower, powerLine } from './power';
 import type { Feature, LineString, MultiPolygon, Polygon, Position } from 'geojson';
 import { area, bbox, booleanPointInPolygon, centerOfMass, cleanCoords, difference, featureCollection, intersect, kinks, pointOnFeature, polygon, truncate } from '@turf/turf';
 import type { Data, Field, Path, Place } from './types';
@@ -122,7 +123,7 @@ export function toKml(d: Data, fields: Field[], colorOf: (f: Field) => string, c
   });
   const spots = places.map((p) => {
     const c = p.color.slice(1), bgr = c.slice(4, 6) + c.slice(2, 4) + c.slice(0, 2);
-    const shape = p.geometry.type === 'Polygon' ? `<Polygon><outerBoundaryIs>${coords(p.geometry.coordinates[0])}</outerBoundaryIs></Polygon>` : `<Point><coordinates>${p.geometry.coordinates[0]},${p.geometry.coordinates[1]},0</coordinates></Point>`;
+    const wire = isPower(p) ? powerLine(p.geometry as Polygon) : null, shape = wire ? `<LineString><tessellate>1</tessellate><coordinates>${coords(wire)}</coordinates></LineString>` : p.geometry.type === 'Polygon' ? `<Polygon><outerBoundaryIs>${coords(p.geometry.coordinates[0])}</outerBoundaryIs></Polygon>` : `<Point><coordinates>${p.geometry.coordinates[0]},${p.geometry.coordinates[1]},0</coordinates></Point>`;
     return `<Placemark><name>${xml(p.name)}</name><description>${xml(p.type)}</description><Style><IconStyle><color>ff${bgr}</color></IconStyle><LineStyle><color>ffffffff</color><width>2</width></LineStyle><PolyStyle>${p.type === 'Divisa da propriedade' ? '<fill>0</fill>' : `<color>66${bgr}</color>`}</PolyStyle></Style>${shape}</Placemark>`;
   });
   const farm = d.farms.find((f) => f.id === d.farmId);

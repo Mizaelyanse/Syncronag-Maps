@@ -3,6 +3,8 @@ import type { Place } from './types';
 import { Modal } from './Access';
 import { Icon } from './Icon';
 import { formatHa, hectares } from './geo';
+import { isPower, powerLine } from './power';
+import { formatMeters, pathLength } from './route';
 import { PLACE_LINES } from './placeLines';
 import { EDGE, holdsAnimals, isArea, isEdge, PLACE_TYPES, placeCenter, placeTitle, placeType, typesFor } from './placeTypes';
 
@@ -32,7 +34,7 @@ function Head({ place, onClose, onNavigate }: CardProps) {
     <div className="field-head" style={{ borderColor: t.color }}>
       {onClose && <button onClick={onClose}><Icon name="back" /> Voltar</button>}
       <div className="place-title"><PlaceIcon type={place.type} size={42} /><h2>{placeTitle(place)}</h2></div>
-      <p>{isEdge(place) ? 'Só uma linha, para o seu controle. Não vale como documento.' : `${t.name}${place.geometry.type === 'Polygon' ? ` · ${formatHa(hectares(place.geometry))}` : ''}`}</p>
+      <p>{isEdge(place) ? 'Só uma linha, para o seu controle. Não vale como documento.' : `${t.name}${isPower(place) && powerLine(place.geometry as never) ? ` · ${formatMeters(pathLength(powerLine(place.geometry as never)!))}` : place.geometry.type === 'Polygon' ? ` · ${formatHa(hectares(place.geometry))}` : ''}`}</p>
       {!isEdge(place) && <div className="row">
         {onNavigate && <button className="primary" onClick={onNavigate}>Navegar pelo trajeto</button>}
         <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Abrir no Google Maps</a>
@@ -69,11 +71,11 @@ export function PlaceForm({ onPatch, onReshape, onDelete, pen = false, ...p }: F
       <Head {...p} />
       <fieldset>
         <label>Nome<input maxLength={60} placeholder={placeType(place.type).name} value={place.name} onChange={(e) => onPatch({ name: e.target.value }, place.id + 'name')} /></label>
-        {!isEdge(place) && <label>{isArea(place) ? 'Tipo' : 'Símbolo'}<select value={place.type} onChange={(e) => onPatch({ type: e.target.value }, '')}>{PLACE_TYPES.filter((t) => t.id === place.type || (typesFor(isArea(place), pen).includes(t) && t.id !== EDGE)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
+        {!isEdge(place) && !isPower(place) && <label>{isArea(place) ? 'Tipo' : 'Símbolo'}<select value={place.type} onChange={(e) => onPatch({ type: e.target.value }, '')}>{PLACE_TYPES.filter((t) => t.id === place.type || (typesFor(isArea(place), pen).includes(t) && t.id !== EDGE && !(isArea(place) && t.id === 'energia'))).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
         {pen && holdsAnimals(place) && <label>Quantos animais cabem<input inputMode="numeric" maxLength={6} value={place.cabe ?? ''} onChange={(e) => onPatch({ cabe: Number(e.target.value.replace(/\D/g, '')) || undefined }, place.id + 'cabe')} /></label>}
         {!pen && !isEdge(place) && <label>Telefone<input type="tel" maxLength={30} value={place.phone} onChange={(e) => onPatch({ phone: e.target.value }, place.id + 'phone')} /></label>}
         <label>Observações<textarea rows={4} maxLength={2000} value={place.notes} onChange={(e) => onPatch({ notes: e.target.value }, place.id + 'notes')} /></label>
-        <button onClick={onReshape}>{isArea(place) ? 'Ajustar contorno' : 'Mudar de lugar'}</button>
+        <button onClick={onReshape}>{isPower(place) ? 'Ajustar a linha' : isArea(place) ? 'Ajustar contorno' : 'Mudar de lugar'}</button>
       </fieldset>
       {p.extra}
       <div className="row foot"><span>Salvo automaticamente</span><button className="danger" onClick={onDelete}>Excluir</button></div>
