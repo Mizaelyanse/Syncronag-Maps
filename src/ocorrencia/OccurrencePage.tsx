@@ -4,7 +4,7 @@ import { cloud } from '../cloud';
 import { Page } from '../os/Page';
 import type { Order } from '../os/store';
 import { MotiveArt } from './Operator';
-import { clock, lost, lostBy, motiveName, toCheck, type Occurrence } from './store';
+import { clock, lost, lostBy, motiveName, toCheck, type Occurrence, since, stoppedFor } from './store';
 
 const at = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const month = (m: string) => { const t = new Date(+m.slice(0, 4), +m.slice(5) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
@@ -14,7 +14,7 @@ const key = (iso: string) => new Date(Date.parse(iso) - 3 * 36e5).toISOString().
 export function OccurrencePage({ list, orders, where, chief, reload, onNote, onBack }: { list: Occurrence[]; orders: Order[]; where: (o: Occurrence) => string; /** Diretoria e Coordenadoria: só elas encerram acidente. */ chief: boolean; reload: () => Promise<void>; onNote: (t: string) => void; onBack: () => void }) {
   const months = [...new Set([key(new Date().toISOString()), ...list.map((o) => key(o.inicio_em))])].sort().reverse(), [pick, setPick] = useState(months[0]), [ask, setAsk] = useState<{ o: Occurrence; what: 'fechar' | 'conferir' | 'nota' } | null>(null);
   const open = list.filter((o) => !o.fim_em), check = list.filter(toCheck), of = list.filter((o) => key(o.inicio_em) === pick), total = of.reduce((n, o) => n + lost(o), 0);
-  const line = (o: Occurrence) => <><MotiveArt id={o.motivo} size={30} /><div><b>{motiveName(o.motivo)}{o.gravidade === 'seria' && ', séria'}</b><span>{[o.maquina_nome, where(o), orders.find((x) => x.id === o.ordem) && `OS ${orders.find((x) => x.id === o.ordem)!.numero}`, o.pessoa_nome].filter(Boolean).join(', ')}</span><span>{at(o.inicio_em)}{o.fim_em ? ` até ${at(o.fim_em)}` : ''}{o.parado ? `, ${o.fim_em ? 'parou por' : 'parado há'} ${clock(lost(o))}` : ', sem parar'}</span>{o.texto && <span>{o.texto}</span>}{o.notas.map((n, i) => <span key={i} className="note">{n.por}: {n.texto}</span>)}</div></>;
+  const line = (o: Occurrence) => <><MotiveArt id={o.motivo} size={30} /><div><b>{motiveName(o.motivo)}{o.gravidade === 'seria' && ', séria'}</b><span>{[o.maquina_nome, where(o), orders.find((x) => x.id === o.ordem) && `OS ${orders.find((x) => x.id === o.ordem)!.numero}`, o.pessoa_nome].filter(Boolean).join(', ')}</span><span>{at(o.inicio_em)}{o.fim_em ? ` até ${at(o.fim_em)}` : ''}{o.parado ? `, ${o.fim_em ? stoppedFor(o) : `parado ${since(o)}${/^desde/.test(since(o)) && lost(o) ? `, ${clock(lost(o))} de trabalho perdidas` : ''}`}` : ', sem parar'}</span>{o.texto && <span>{o.texto}</span>}{o.notas.map((n, i) => <span key={i} className="note">{n.por}: {n.texto}</span>)}</div></>;
   const bars = (l: ReturnType<typeof lostBy>) => <ul className="oc-lost">{l.map((x) => <li key={x.name}><b>{x.name}</b><span>{clock(x.min)}, {x.n} {x.n === 1 ? 'vez' : 'vezes'}</span><i><u style={{ width: `${l[0].min ? (x.min / l[0].min) * 100 : 0}%` }} /></i></li>)}</ul>;
   return (
     <Page icon="heart" title="Ocorrências" back="Mapa" onBack={onBack}>
