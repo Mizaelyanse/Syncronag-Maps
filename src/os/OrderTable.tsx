@@ -1,3 +1,4 @@
+import type { Occurrence } from '../ocorrencia/store';
 import { useState, useSyncExternalStore } from 'react';
 import { More } from '../More';
 import { COMPACT } from '../native';
@@ -45,4 +46,4 @@ export function OrderTable({ daily = false, list, workOf, nameOf, fresh, acts }:
 }
 
 /** O que o dono da tela pode fazer com uma ordem fechada. */
-export type PastActs = { busy: boolean; /** Abre a ordem, com o mapa do que foi feito. */ open: (o: Order) => void; /** Escritório: pedir para apagar, ou desistir. */ ask?: (o: Order) => void; drop?: (o: Order) => void; /** Chefia: responder ao pedido. */ decide?: (o: Order, yes: boolean) => void; see: (s: Service) => void; /** O relatório em duas folhas. */ report?: (s: Service) => void };
+export type PastActs = { busy: boolean; /** Abre a ordem, com o mapa do que foi feito. */ open: (o: Order) => void; /** Escritório: pedir para apagar, ou desistir. */ ask?: (o: Order) => void; drop?: (o: Order) => void; /** Chefia: responder ao pedido. */ decide?: (o: Order, yes: boolean) => void; see: (s: Service) => void; /** O relatório em duas folhas. */ report?: (s: Service) => void; /** Imprime a ordem inteira. */ print?: (o: Order, w?: Service) => void; troublesOf?: (o: Order) => Occurrence[] };

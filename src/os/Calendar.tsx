@@ -28,7 +28,7 @@ const toneOf = (t: string) => (FILTERS.some(([k]) => k === t) ? t : 'programado'
 
 export type CalendarAt = { month: string; day: string | null; order: string | null };
 /** O mês inteiro na tela do computador. O dia mostra quantos serviços tem; clicando, abre todos; clicando no serviço, a ordem inteira, como uma folha. */
-export function Calendar({ orders, workOf, nameOf, crops, farm, at, onAt, acts, costs, onAdd, troublesOf, onReport, onBackTo, note }: { troublesOf?: (o: Order) => Occurrence[]; orders: Order[]; workOf: (o: Order) => Service | undefined; nameOf: (o: Order) => string; crops: Crop[]; farm: string; at: CalendarAt; onAt: (a: CalendarAt) => void; acts: Acts; costs: boolean; onAdd: (day: string) => void; onReport?: (s: Service) => void; /** Devolver ao operador o que ele disse que terminou. */ onBackTo?: (o: Order, s: Service) => void; /** O que está esperando: enviar, conferir. */ note?: ReactNode }) {
+export function Calendar({ orders, workOf, nameOf, crops, farm, at, onAt, acts, costs, onAdd, troublesOf, onPrint, onBackTo, note }: { troublesOf?: (o: Order) => Occurrence[]; orders: Order[]; workOf: (o: Order) => Service | undefined; nameOf: (o: Order) => string; crops: Crop[]; farm: string; at: CalendarAt; onAt: (a: CalendarAt) => void; acts: Acts; costs: boolean; onAdd: (day: string) => void; onPrint?: (o: Order, s?: Service) => void; /** Devolver ao operador o que ele disse que terminou. */ onBackTo?: (o: Order, s: Service) => void; /** O que está esperando: enviar, conferir. */ note?: ReactNode }) {
   const [find, setFind] = useState(''), [who, setWho] = useState(''), { month, day, order } = at, days = monthDays(month), now = today();
   const all: Cells[] = orders.filter((o) => o.data >= days[0] && o.data <= days[days.length - 1] || o.id === order || o.data === day).map((o) => { const s = workOf(o), state = stateOf(o, s), place = o.local ?? (/^\d/.test(nameOf(o)) ? `Talhão ${nameOf(o)}` : nameOf(o)), team = teamOf(o).join(', '), before = beforeOf(o).join(', '); return { o, s, state, place, team, before, text: [place, team, before, jobName(o), o.tipo, o.maquina_nome, o.implemento_nome, o.numero, o.observacao].join(' ') }; });
   const people = [...new Set(all.flatMap((c) => teamOf(c.o)))].sort((a, b) => a.localeCompare(b, 'pt-BR')), wanted = all.filter((c) => (!who || teamOf(c.o).includes(who)) && finds(c.text, find)), on = (d: string) => wanted.filter((c) => c.o.data === d);
@@ -51,7 +51,7 @@ export function Calendar({ orders, workOf, nameOf, crops, farm, at, onAt, acts, 
         </button>); })}
     </div>
     {day && !picked && <Day key={day} day={day} list={on(day)} find={find} moved={orders.flatMap((o) => (o.mudancas ?? []).filter((m) => m.de === day && o.data !== day).slice(-1).map((m) => `${jobName(o)}, ${o.local ?? nameOf(o)}, passou para ${br(m.para)}`))} busy={acts.busy} onFind={setFind} onDay={(d) => onAt({ month: d.slice(0, 7), day: d, order: null })} onOpen={(id) => go({ order: id })} onAdd={day >= now ? () => onAdd(day) : undefined} onClose={() => go({ day: null })} />}
-    {picked && <Sheet key={picked.o.id} troubles={troublesOf?.(picked.o) ?? []} c={picked} crops={crops} farm={farm} acts={acts} costs={costs} onReport={onReport} onBackTo={onBackTo} onClose={() => go({ order: null, ...(day && picked.o.data !== day && { day: picked.o.data, month: picked.o.data.slice(0, 7) }) })} />}
+    {picked && <Sheet key={picked.o.id} troubles={troublesOf?.(picked.o) ?? []} c={picked} crops={crops} farm={farm} acts={acts} costs={costs} onPrint={onPrint} onBackTo={onBackTo} onClose={() => go({ order: null, ...(day && picked.o.data !== day && { day: picked.o.data, month: picked.o.data.slice(0, 7) }) })} />}
   </>;
 }
 
@@ -77,7 +77,7 @@ function Day({ day, list, find, moved, busy, onFind, onDay, onOpen, onAdd, onClo
 }
 
 /** A ordem inteira em uma folha, como um PDF, com o que dá para fazer com ela do lado. */
-function Sheet({ c: { o, s, state, place, team }, crops, farm, acts, costs, troubles, onReport, onBackTo, onClose }: { troubles: Occurrence[]; c: Cells; crops: Crop[]; farm: string; acts: Acts; costs: boolean; onReport?: (s: Service) => void; onBackTo?: (o: Order, s: Service) => void; onClose: () => void }) {
+function Sheet({ c: { o, s, state, place, team }, crops, farm, acts, costs, troubles, onPrint, onBackTo, onClose }: { troubles: Occurrence[]; c: Cells; crops: Crop[]; farm: string; acts: Acts; costs: boolean; onPrint?: (o: Order, s?: Service) => void; onBackTo?: (o: Order, s: Service) => void; onClose: () => void }) {
   const drawn = s && !s.bracal && !s.local && s.inicio_em ? s : undefined, [sketch, setSketch] = useState<Sketch | null>(null), recado = s?.recado ?? (o.missao as { recado?: string } | null)?.recado;
   useEffect(() => { if (!drawn) return; let on = true; fetchSketch(drawn).then((x) => { if (on) setSketch(x); }, () => {}); return () => { on = false; }; }, [drawn?.id, drawn?.feito]);
   const when = (iso?: string | null) => iso && new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }), note = o.observacao?.trim(), job = jobName(o);
@@ -105,7 +105,7 @@ function Sheet({ c: { o, s, state, place, team }, crops, farm, acts, costs, trou
             {acts.hand && <button disabled={acts.busy} onClick={() => acts.hand!(o)}>Transferir</button>}
             {acts.pass && !o.por_dia && <button disabled={acts.busy} onClick={() => acts.pass!(o)}>Passar de data</button>}
           </>}
-          {drawn && onReport && <button onClick={() => onReport(drawn)}>Ver o relatório</button>}
+          {onPrint && <button onClick={() => onPrint(o, s)}>Imprimir ou PDF</button>}
           <button disabled={acts.busy} onClick={() => acts.edit(o)}>Corrigir</button>
           {o.aberta && <button className="danger" disabled={acts.busy} onClick={() => acts.remove(o)}>Excluir</button>}
         </nav>

@@ -28,7 +28,7 @@ export function WorkSketch({ sketch, color, trail }: { sketch: Sketch; color: st
 }
 
 /** Uma ordem fechada: o mapa do que foi feito e tudo o que foi registrado. */
-export function OrderView({ troubles, order: o, work, place, crops, costs, onSee, onReport, onClose }: { /** O que aconteceu durante o serviço. */ troubles?: Occurrence[]; order: Order; work?: Service; place: string; crops: Crop[]; /** Só quem pode ver custo. */ costs: boolean; onSee: (s: Service) => void; /** As duas folhas, para ver e imprimir. */ onReport?: (s: Service) => void; onClose: () => void }) {
+export function OrderView({ troubles, order: o, work, place, crops, costs, onSee, onPrint, onClose }: { /** O que aconteceu durante o serviço. */ troubles?: Occurrence[]; order: Order; work?: Service; place: string; crops: Crop[]; /** Só quem pode ver custo. */ costs: boolean; onSee: (s: Service) => void; /** A ordem inteira, com a pintura. */ onPrint?: () => void; onClose: () => void }) {
   const drawn = work && !work.bracal && !work.local && work.status !== 'programado' ? work : undefined;
   const [sketch, setSketch] = useState<Sketch | null>(null), [error, setError] = useState(''), [trail, setTrail] = useState(false);
   useEffect(() => {
@@ -50,7 +50,7 @@ export function OrderView({ troubles, order: o, work, place, crops, costs, onSee
         {trail && <p className="solo-soft">Verde é onde começou cada trecho, vermelho é onde parou.</p>}
       </> : <p className="solo-soft">Este serviço foi fechado sem pintura.</p> : error ? <p className="warn" role="alert">{error}</p> : <p className="solo-soft">Abrindo o mapa.</p>)}
       <dl className="os-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      <div className="row">{drawn && onReport && <button type="button" className="primary" onClick={() => onReport(drawn)}>Relatório do serviço</button>}<button type="button" onClick={onClose}>Fechar</button></div>
+      <div className="row">{onPrint && <button type="button" className="primary" onClick={onPrint}>Imprimir ou PDF</button>}<button type="button" onClick={onClose}>Fechar</button></div>
     </Modal>
   );
 }

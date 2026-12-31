@@ -4,7 +4,7 @@ import { fetchLogo } from '../logo';
 import { linkOf, modules } from '../Seal';
 import { clean, png } from '../sealPdf';
 import { br, num } from '../solo/store';
-import { hours, money, span, sumCosts, teamOf, type Order } from './store';
+import { hours, money, span, sumCosts, teamOf, beforeOf, type Order } from './store';
 import { csvCell } from '../csv';
 
 export type Report = { company: string; companyName: string; /** O que foi filtrado, em palavras. */ filters: string[]; by: string; /** Só a chefia vê valores. */ costs: boolean; orders: Order[]; placeOf: (o: Order) => string };
@@ -12,7 +12,7 @@ const fuel = (o: Order) => o.diesel_gasto ?? o.abastecido ?? 0, litres = (n: num
 const gear = (o: Order) => (o.bracal ? 'Braçal' : [o.maquina_nome, o.implemento_nome].filter(Boolean).join(', '));
 const dates = (o: Order) => (o.data_final && o.data_final !== o.data ? `${br(o.data)} a ${br(o.data_final)}` : br(o.data));
 const HEAD = ['Data', 'OS', 'Talhão ou lugar', 'Serviço', 'Funcionário', 'Máquina e implemento', 'Horas', 'Horímetro', 'Diesel', 'Produtos', 'Observação'];
-const row = (r: Report, o: Order) => [dates(o), o.numero, r.placeOf(o), o.tipo, teamOf(o).join(', '), gear(o), o.por_dia && !hours(o) ? 'por dia' : span(hours(o)), o.hor_inicial === null ? '' : `${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)}`, fuel(o) ? litres(fuel(o)) : '', o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}`).join('; '), o.observacao];
+const row = (r: Report, o: Order) => [dates(o), o.numero, r.placeOf(o), o.tipo, `${teamOf(o).join(', ')}${beforeOf(o).length ? ` (antes ${beforeOf(o).join(', ')})` : ''}`, gear(o), o.por_dia && !hours(o) ? 'por dia' : span(hours(o)), o.hor_inicial === null ? '' : `${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)}`, fuel(o) ? litres(fuel(o)) : '', o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}`).join('; '), o.observacao];
 export const reportFile = (r: Report, end: string) => `relatorio-os-${r.company}-${new Date().toLocaleDateString('sv')}.${end}`;
 
 /** Serviços que mudaram de dia, do que mais atrasa para o que menos, com os motivos. */
