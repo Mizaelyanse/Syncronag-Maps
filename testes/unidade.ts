@@ -6,7 +6,7 @@ import { fold as foldLine, isPower, powerLine, wireOf } from '../src/power';
 import { angleOf, clip, crossings, cutRoads, finished, generate, grab, handles, keep as keepRows, lengthOf, openRows, pack as packRows, plants, pull, straightAt, totals, unpack as unpackRows, type P } from '../src/linhas/rows';
 import { makeStreets, onStreets, streetsDone } from '../src/linhas/streets';
 import { applied, gapReport, gapJob } from '../src/linhas/gaps';
-import { rowBook, setBook, setFixes } from '../src/linhas/book';
+import { endsOf, rowBook, setBook, setFixes } from '../src/linhas/book';
 import { inRows } from '../src/planting';
 import { notStarted, outside, pastEnd, reminders, type Hours } from '../src/horario/rules';
 import { weekOf } from '../src/horario/HoursPage';
@@ -880,3 +880,5 @@ test('Excel: colar 30 linhas, com e sem título, em qualquer ordem', () => {
   test('estrada: todas de uma vez, e uma fora da regra', () => { const x = sameWidth(f, 5, true); assert.ok(thinOf(x, a) && thinOf(x, b)); const y = withWidth(x, b, 5, false); assert.ok(thinOf(y, a) && !thinOf(y, b)); assert.ok(!thinOf(sameWidth(y, 4, false), a)); });
   test('estrada: a escolha segue quando o trajeto muda', () => { const x = withRoute(withWidth(f, a, 5, true), [a]); assert.equal(thinOf(x, a), true); assert.equal(widthOf(x, a), 5); });
 }
+
+test('linhas: número só no talhão aberto', () => { const e = (id: string, t: string): any => ({ type: 'Feature', properties: { id, t, five: true }, geometry: { type: 'Point', coordinates: [0, 0] } }), all = [e('a', '5'), e('b', '5'), e('b', '10')]; assert.equal(endsOf(all, []).length, 0); assert.equal(endsOf(all, [null, undefined]).length, 0); assert.deepEqual(endsOf(all, ['b', null]).map((x) => x.properties!.t), ['5', '10']); });

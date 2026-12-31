@@ -39,9 +39,9 @@ const paint = (w, h, step, upTo) => {
   const soil = [{ id: uid(70), laudo: uid(71), campo: 't1', safra: 's1', data: '2026-09-05', laboratorio: 'Laboratório Teste', descricao: 'CA20', de: 0, ate: 20, cultura: 'Café', valores: { ph: 5.4, v: 58 }, abaixo: [] }];
   const session = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated', aal: 'aal1', session_id: id })}.x`, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id, aud: 'authenticated', email: 'teste@zz', app_metadata: {}, user_metadata: {}, created_at: now } };
 
-  const open = async (role, { phone = false, map = true, extra = {} } = {}) => {
+  const open = async (role, { phone = false, map = true, extra = {}, tz = 'America/Sao_Paulo' } = {}) => {
     const user = { id, empresa: 'zz-mesa', empresaNome: 'Fazenda Teste', login: role, trocarSenha: false, aceitarTermos: false, plugins: PLUGINS, ...ROLES[role], ...extra.user }, db = { items: items(), calls: [], ...extra };
-    const ctx = await browser.newContext({ ...(phone ? { ...devices['Pixel 7'], deviceScaleFactor: FOTOS ? 2 : 1 } : { viewport: { width: 1366, height: 768 } }), locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block', acceptDownloads: true }), p = await ctx.newPage();
+    const ctx = await browser.newContext({ ...(phone ? { ...devices['Pixel 7'], deviceScaleFactor: FOTOS ? 2 : 1 } : { viewport: { width: 1366, height: 768 } }), locale: 'pt-BR', timezoneId: tz, serviceWorkers: 'block', acceptDownloads: true }), p = await ctx.newPage();
     p.setDefaultTimeout(12000);
     p.on('pageerror', (e) => check(`${role} sem erro na página`, false, e.message));
     await p.routeWebSocket(/realtime/, (w) => w.close());
@@ -331,7 +331,8 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
     ocorrencias: async () => {
       const ago = (h) => new Date(Date.now() - h * 36e5).toISOString(), o = (k, x) => ({ id: uid(300 + k), motivo: 'pneu', gravidade: 'simples', texto: null, parado: true, servico: null, ordem: uid(20), maquina: uid(91), maquina_nome: 'Trator azul', campo: 't1', local: null, pessoa: id, pessoa_nome: 'João Reis', inicio_em: ago(1.33), fim_em: null, fim_por: null, conferida_em: null, conferida_por: null, notas: [], ...x });
       const extra = { route: (at) => (at === 'ocorrencias' ? [o(0), o(1, { motivo: 'quebrou', gravidade: 'seria', maquina_nome: 'Trator verde', inicio_em: ago(5), fim_em: ago(3) }), o(2, { motivo: 'chuva', maquina_nome: '', inicio_em: ago(9), fim_em: ago(7), conferida_em: ago(7) })] : undefined) };
-      const p = await open('editor', { extra });
+      // sempre no meio da tarde: a noite não conta como hora perdida, e o teste não pode depender da hora em que roda
+      const off = 14 - new Date().getUTCHours(), p = await open('editor', { extra, tz: off ? `Etc/GMT${off > 0 ? '-' : '+'}${Math.abs(off)}` : 'UTC' });
       check('ocorrência aberta aparece no mapa', /Trator azul, pneu furado/.test(await text(p, '.oc-alert')) && /talhão CA20, há 1h/.test(await text(p, '.oc-alert')), await text(p, '.oc-alert'));
       await p.locator('.oc-alert').click();
       const body = await text(p, 'dialog[open]');
@@ -842,7 +843,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
     const sent = p.db.calls.filter((c) => c.at === 'maps_plugin_items').flatMap((c) => [c.body].flat()).find((x) => x.kind === 'rows'); check('linhas: vão para o servidor, curtas', sent?.id === 't1' && sent.data.dist === 4 && sent.data.l.length > 70 && JSON.stringify(sent.data).length < 20000, JSON.stringify(sent ?? null).slice(0, 200));
     await p.locator('.rt-list button', { hasText: 'Fechar' }).click(); await sleep(600);
     check('linhas: legenda e mudas', /Café, com linhas/.test(await text(p, '.legend')) && /Mudas de café que cabem/.test(await text(p, '.rt-card')), await text(p, 'aside')); await p.foto('linhas-4-final');
-    if (FOTOS) { const b = await p.locator('.map-canvas canvas').first().boundingBox(); await p.mouse.move(b.x + b.width * 0.42, b.y + b.height * 0.42); for (let i = 0; i < 9; i++) { await p.mouse.wheel(0, -500); await sleep(200); } await sleep(900); await p.foto('linhas-6-perto'); for (let i = 0; i < 9; i++) { await p.mouse.wheel(0, 500); await sleep(150); } }
+    if (FOTOS) { const b = await p.locator('.map-canvas canvas').first().boundingBox(); await p.mouse.move(b.x + b.width * 0.42, b.y + b.height * 0.42); for (let i = 0; i < 9; i++) { await p.mouse.wheel(0, -500); await sleep(200); } await sleep(900); await p.foto('linhas-6-perto'); for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, 500); await sleep(150); } await sleep(700); await p.foto('numeros-1-sem-clicar'); await p.mouse.click(b.x + b.width * 0.42, b.y + b.height * 0.42); await sleep(900); await p.foto('numeros-2-clicado'); await p.keyboard.press('Escape'); await p.locator('.field-head button', { hasText: 'Voltar' }).click().catch(() => {}); await sleep(700); await p.foto('numeros-3-voltou'); for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, -500); await sleep(150); } for (let i = 0; i < 9; i++) { await p.mouse.wheel(0, 500); await sleep(150); } }
     await p.locator('.search input').fill('CA20'); await p.keyboard.press('Enter'); await p.locator('.rt-info').waitFor();
     const info = await text(p, '.rt-info'); for (const w of ['Mudas que cabem', 'por hectare', 'Metros de linha', '4,00 m', 'Editar linhas', 'Abrir a pasta do talhão']) check(`ficha: ${w}`, info.includes(w), info);
     await p.foto('linhas-5-ficha'); await p.locator('.rt-info button', { hasText: 'Editar linhas' }).click(); await p.locator('.rt-table tbody tr').first().waitFor(); check('ficha: Editar linhas abre o desenho salvo', /8[01] linhas/.test(await text(p, '.rt-sum')));
