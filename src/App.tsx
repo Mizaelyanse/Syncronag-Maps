@@ -1283,7 +1283,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
                     <input type="color" aria-label={`Cor de ${c.name}`} title={reader ? undefined : 'Trocar a cor'} disabled={reader} value={c.color} onChange={(e) => { const color = e.target.value; change((d) => ({ ...d, crops: d.crops.map((x) => (x.id === c.id ? { ...x, color } : x)) }), 'color' + c.id); }} />
                   )}
                   <button aria-pressed={only === c.id} disabled={!c.n} title="Destacar no mapa" onClick={() => setOnly(only === c.id ? null : c.id)}>
-                    <span>{c.name}{rowCrops.has(c.id) ? ', com linhas' : ''}</span><span>{c.n ? formatHa(c.ha) : ''}</span>
+                    <span>{rowCrops.has(c.id) && <i className="rt-stripe" style={{ ['--c' as string]: c.color }} />}{c.name}{rowCrops.has(c.id) ? ', com linhas' : ''}</span><span>{c.n ? formatHa(c.ha) : ''}</span>
                   </button>
                 </li>
               ))}

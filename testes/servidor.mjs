@@ -499,6 +499,7 @@ async function main() {
   // linhas de plantio, ruas, mudas, falhas, horário e número oficial
   {
     const novo = () => crypto.randomUUID(), le = async (t, x) => { const y = await req(`/rest/v1/${x}`, { t }); return Array.isArray(y.j) ? y.j : []; }, F = `lin${tag}`, item = (id, x = {}) => ({ empresa: A, kind: 'rows', id, data: { id, o: [-55, -12], dist: 3.6, pes: 0.7, angulo: 4, l: [{ n: 1, p: 'AAAA' }, { n: 2, p: 'AAAA' }], ...x } }), grava = (t, b) => req('/rest/v1/maps_plugin_items', { t, method: 'POST', body: b });
+    const ligados = await sql(`select plugin, status from public.plugins where empresa = '${A}'`);
     await sql(`insert into public.plugins (empresa, plugin, status) values ('${A}', 'servico', 'ativo'), ('${A}', 'ordens', 'ativo'), ('${A}', 'pecuaria', 'ativo'), ('${A}', 'trajeto', 'ativo') on conflict (empresa, plugin) do update set status = 'ativo'; insert into public.maps_items (empresa, kind, id, data) values ('${A}', 'farms', '${F}', '{"id":"${F}","name":"Fz"}'), ('${A}', 'fields', '${F}t', '{"id":"${F}t","number":"L1","farmId":"${F}"}') on conflict do nothing`);
     check('linhas: o Escritório salva, o operador só lê, outra empresa nada', (await grava(ed, item(`${F}t`))).s < 300 && (await grava(tec, item(`${F}x`))).s >= 400 && (await le(tec, `maps_plugin_items?select=id&kind=eq.rows&id=eq.${F}t`)).length === 1 && (await le(edB, `maps_plugin_items?select=id&id=eq.${F}t`)).length === 0);
     const [T, V, R, O] = [novo(), novo(), novo(), novo()], eu = (await sql(`select id, nome from public.perfis where id = '${JSON.parse(Buffer.from(tec.split('.')[1], 'base64url').toString()).sub}'`))[0];
@@ -522,10 +523,12 @@ async function main() {
     await sql(`update public.empresas set jeito = 'lista' where codigo = '${A}'; select 1`); check('horário: na Lista nada disso existe', (await salva(ed)).s >= 400 && (await le(tec, 'horarios?select=fazenda')).length === 0);
     await sql(`update public.empresas set jeito = '${jeito}' where codigo = '${A}'; select 1`);
     // número oficial do gado
-    const boi = (n, oficial) => req('/rest/v1/animais', { t: ed, method: 'POST', body: { id: novo(), empresa: A, curral: `cur${tag}`, numero: n, especie: 'bovino', sexo: 'F', oficial } });
-    await sql(`insert into public.maps_items (empresa, kind, id, data) values ('${A}', 'farms', 'cur${tag}', '{"id":"cur${tag}","name":"C","tipo":"curral"}') on conflict (empresa, kind, id) do nothing`);
+    const boi = (n, oficial) => req('/rest/v1/animais', { t: ed, method: 'POST', body: { id: novo(), curral: `bc${tag}`, numero: n, especie: 'bovino', sexo: 'F', oficial } });
+    await sql(`insert into public.maps_items (empresa, kind, id, data) values ('${A}', 'farms', 'bc${tag}', '{"id":"bc${tag}","name":"C","tipo":"curral"}')`);
     const b1 = await boi('901', '076 9999-0001'), b2 = await boi('902', '07699990001'); check('número oficial: não repete, e diz de quem é', b1.s < 300 && b2.s >= 400 && /PEC_OFICIAL\|901/.test(JSON.stringify(b2.j)), [b1.s, b2]);
-    await sql(`delete from public.animais where empresa = '${A}' and numero in ('901', '902'); delete from public.falhas where empresa = '${A}'; delete from public.servicos where id in ('${T}', '${V}', '${R}'); delete from public.ordens where id = '${O}'; delete from public.horarios where empresa = '${A}'; delete from public.maps_plugin_items where empresa = '${A}' and kind = 'rows'; delete from public.maps_items where empresa = '${A}' and id in ('${F}', '${F}t')`);
+    await sql(`delete from public.animais where empresa = '${A}' and numero in ('901', '902'); delete from public.falhas where empresa = '${A}'; delete from public.servicos where id in ('${T}', '${V}', '${R}'); delete from public.ordens where id = '${O}'; delete from public.horarios where empresa = '${A}'; delete from public.maps_plugin_items where empresa = '${A}' and kind = 'rows'; delete from public.maps_items where empresa = '${A}' and id in ('${F}', '${F}t', 'bc${tag}');
+      -- os plugins voltam a como estavam, para os testes seguintes
+      delete from public.plugins where empresa = '${A}'${ligados.length ? `; insert into public.plugins (empresa, plugin, status) values ${ligados.map((x) => `('${A}', '${x.plugin}', '${x.status}')`).join(', ')}` : ''}`);
   }
 
   // ordens de serviço e estoque: o Escritório lança, a chefia assiste, os dois veem salário e custo, e o operador só vê a ordem

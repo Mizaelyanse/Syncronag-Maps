@@ -372,7 +372,7 @@ function android({ ref, session, user }) {
     check('rua certa: disse que é a 6, e o servidor sabe', Object.values(db.ruas?.[0]?.p_desvios ?? {})[0] === 1, JSON.stringify(db.ruas ?? null)); check('rua certa: não pergunta de novo', !(await p.locator('.rt-ask').count()));
     check('rua certa: o caminho do GPS vai como veio', db.total > 60, String(db.total));
   };
-  try { await Promise.all([streets(), sectors(), dark(), offline(), asleep(), plain(), yesterday(), list(), trouble()]); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
+  try { await Promise.all([sectors(), dark(), offline(), asleep(), plain(), yesterday(), list(), trouble()]); await streets(); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
   await browser.close();
   server.close();
   console.log(bad ? `campo: ${bad} de ${n} falharam` : `campo: ${n} verificações, tudo certo`);

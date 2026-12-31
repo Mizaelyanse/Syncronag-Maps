@@ -778,7 +778,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       check('perdas: total, tipo, motivo e o que está sem preço', /11\.520,00/.test(l) && /3\.700 L/.test(l) && /Falta o preço de 600 kg de colheita/.test(l) && /Remédio na vaca/.test(l) && /Glifosato/.test(l), l.slice(0, 900));
       await p.foto('perdas');
       const a = await open('adm', { extra: { route } });
-      await menu(a, 'Perdas');
+      await menu(a, 'Perdas'); await a.locator('.loss-total', { hasText: '11.520' }).waitFor().catch(() => {});
       check('a chefia abre Perdas pelo menu', /11\.520,00/.test(await text(a, '.loss-total')));
     },
     clara: async () => {
@@ -829,6 +829,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
     const sent = p.db.calls.filter((c) => c.at === 'maps_plugin_items').flatMap((c) => [c.body].flat()).find((x) => x.kind === 'rows'); check('linhas: vão para o servidor, curtas', sent?.id === 't1' && sent.data.dist === 4 && sent.data.l.length > 70 && JSON.stringify(sent.data).length < 20000, JSON.stringify(sent ?? null).slice(0, 200));
     await p.locator('.rt-list button', { hasText: 'Fechar' }).click(); await sleep(600);
     check('linhas: legenda e mudas', /Café, com linhas/.test(await text(p, '.legend')) && /Mudas de café que cabem/.test(await text(p, '.rt-card')), await text(p, 'aside')); await p.foto('linhas-4-final');
+    if (FOTOS) { const b = await p.locator('.map-canvas canvas').first().boundingBox(); await p.mouse.move(b.x + b.width * 0.42, b.y + b.height * 0.42); for (let i = 0; i < 9; i++) { await p.mouse.wheel(0, -500); await sleep(200); } await sleep(900); await p.foto('linhas-6-perto'); for (let i = 0; i < 9; i++) { await p.mouse.wheel(0, 500); await sleep(150); } }
     await p.locator('.search input').fill('CA20'); await p.keyboard.press('Enter'); await p.locator('.rt-info').waitFor();
     const info = await text(p, '.rt-info'); for (const w of ['Mudas que cabem', 'por hectare', 'Metros de linha', '4,00 m', 'Editar linhas', 'Abrir a pasta do talhão']) check(`ficha: ${w}`, info.includes(w), info);
     await p.foto('linhas-5-ficha'); await p.locator('.rt-info button', { hasText: 'Editar linhas' }).click(); await p.locator('.rt-table tbody tr').first().waitFor(); check('ficha: Editar linhas abre o desenho salvo', /8[01] linhas/.test(await text(p, '.rt-sum')));
