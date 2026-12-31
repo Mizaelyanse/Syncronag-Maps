@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Feature, Polygon, Position } from 'geojson';
-import { cloud, SERVER } from '../cloud';
+import { cloud, SERVER, every } from '../cloud';
 import { report } from '../errors';
 import { isApp } from '../native';
 import { hasPlugin } from '../pluginCatalog';
@@ -154,6 +154,19 @@ export async function fetchSketches(list: Service[]): Promise<Map<string, Sketch
     for (const s of part) { const c = (a.data as { id: string; contorno: Polygon }[]).find((x) => x.id === s.id)?.contorno; if (c) out.set(s.id, sketch({ id: s.id, largura: s.largura, contorno: c }, textsOf((p.data as { servico: string; por: string; pintura: string }[]).filter((x) => x.servico === s.id)))); }
   }
   return out;
+}
+
+/** Todos os serviços de um lugar. A lista ao vivo tem os 1.000 mais novos da fazenda: na pasta, os mapas antigos pareciam não existir. */
+export function useOldWorks(list: Service[], campo: string | undefined, /** Sem talhão: as ordens da pasta. */ orders: string[]): Service[] {
+  const [old, setOld] = useState<Service[]>([]), cut = list.length >= 1000, ids = campo ? '' : orders.join();
+  useEffect(() => {
+    setOld([]); if (!cloud || !cut || !(campo || ids)) return;
+    let on = true;
+    const byOrder = async () => { const all: Service[] = []; for (const part of chunks(ids.split(','))) { const { data } = await cloud!.from('servicos').select(COLUMNS).in('ordem', part); if (!data) return null; all.push(...(data as unknown as Service[])); } return all; };
+    (campo ? every<Service>((x, y) => cloud!.from('servicos').select(COLUMNS).eq('campo', campo).order('criado_em', { ascending: false }).order('id').range(x, y)) : byOrder()).then((l) => { if (on && l) { setEnded(l); setOld(l); } });
+    return () => { on = false; };
+  }, [cut, campo, ids]);
+  return useMemo(() => { if (!old.length) return list; const have = new Set(list.map((s) => s.id)); return [...list, ...old.filter((s) => !have.has(s.id))]; }, [list, old]);
 }
 
 /** Os serviços da empresa e quanto cada um já foi pintado, ao vivo. */

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Pick } from '../painel/Pick';
-import { Confirm, useAction } from '../Access';
+import { Confirm, Modal, useAction } from '../Access';
 import { hectares } from '../geo';
 import { Icon } from '../Icon';
 import { FieldSelect } from '../solo/Review';
@@ -16,7 +16,9 @@ import { plantingAt } from '../planting';
 import { Flags, useFuel } from './Fuel';
 import { LevelPick } from './Level';
 import { PlacePick } from './PlacePick';
-import { badYear, check, firsts, FUEL, MEDICINE, HAND, isDraft, kindOfService, LOCAL, tidy, hours, parseNum, SERVICES, span, SPRAY, today, typed, WITH_PRODUCT, type Folder, type Level, type Machine, type Order, type Setup } from './store';
+import { badYear, check, firsts, FUEL, MEDICINE, HAND, isDraft, kindOfService, LOCAL, tidy, hours, parseNum, SERVICES, span, SPRAY, today, typed, WITH_PRODUCT, COLUMNS as ORDER_COLUMNS, type Folder, type Level, type Machine, type Order, type Setup } from './store';
+
+import { formOf, mixForms, takeTheirs, type Form, type Mix } from './clash';
 
 type Line = { item: string; total: string };
 const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -26,7 +28,9 @@ const label = (m: Machine) => `${m.nome}${m.identificacao ? ` (${m.identificacao
 /** O que já vem preenchido em uma ordem nova. */
 export type Seed = { campo?: string; tipo: string; observacao: string; local: string; hand: boolean };
 export type Kept = { id?: string; /** Foi para o celular, ou ficou no cronograma. */ sent: boolean; numero: string; to: string; dia: string; /** Pasta do lugar, fora dos talhões. */ folder?: { name: string; fresh: boolean } };
-export function OrderForm({ seed, lista = false, data, setup, field, edit, day, spots, folders, painting, linked, onRegister, onStock, onSaved, onCancel }: { seed?: Seed; /** Da Lista de serviços: por dia, sem data nem hora, e dá para deixar para quem puder. */ lista?: boolean; /** Dia tocado no cronograma. */ day?: string; /** Nomes de silos e tonéis, para sugerir o lugar. */ spots: string[]; /** Pastas de lugares que já existem. */ folders: Folder[]; data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
+export function OrderForm({ seed, lista = false, data, setup, field, edit: opened, day, spots, folders, painting, linked, onRegister, onStock, onSaved, onCancel }: { seed?: Seed; /** Da Lista de serviços: por dia, sem data nem hora, e dá para deixar para quem puder. */ lista?: boolean; /** Dia tocado no cronograma. */ day?: string; /** Nomes de silos e tonéis, para sugerir o lugar. */ spots: string[]; /** Pastas de lugares que já existem. */ folders: Folder[]; data: Data; setup: Setup; field?: string; edit?: Order; /** O plugin Acompanhamento está ativo. */ painting: boolean; /** Pintura que esta ordem já tem. */ linked?: Service; onRegister: () => void; onStock: () => void; onSaved: (text: string, kept?: Kept) => Promise<void>; onCancel: () => void }) {
+  /** A ordem como estava ao abrir. Se outra pessoa mudar, passa a ser a dela, e o que foi escrito aqui continua. */
+  const [edit, setEdit] = useState(opened), [mix, setMix] = useState<{ theirs: Order; mix: Mix; pick: string[] } | null>(null), [note, setNote] = useState('');
   const [id] = useState(() => edit?.id ?? crypto.randomUUID());
   const [paintId] = useState(() => crypto.randomUUID());
   const haOf = (c: string) => { const f = data.fields.find((x) => x.id === c); return f ? typed(+hectares(f.geometry).toFixed(1)) : ''; };
@@ -56,7 +60,7 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit, day, 
   const keep = new Set(edit?.ordens_produtos.map((p) => p.item)), products = setup.items.filter((i) => i.categoria !== FUEL && i.categoria !== MEDICINE && (i.ativo || keep.has(i.id)));
   const machine = hand ? undefined : machines.find((m) => m.id === v.maquina), drone = machine?.tipo === 'Drone';
   const time = hours({ inicio: v.inicio, fim: v.fim }), h1 = parseNum(v.h1), h2 = parseNum(v.h2), run = h1 !== null && h2 !== null ? h2 - h1 : null, area = parseNum(v.area) ?? 0;
-  const engine = !!machine && !drone, fuel = useFuel(setup.items, setup.barrels, edit)(stage === 'aberta' ? undefined : machine, run);
+  const engine = !!machine && !drone, tank = useFuel(setup.items, setup.barrels, edit), fuel = tank(stage === 'aberta' ? undefined : machine, run);
   const spray = !hand && SPRAY.includes(v.tipo), showProducts = (!hand && WITH_PRODUCT.includes(v.tipo)) || lines.length > 0;
   // ao corrigir, o que esta ordem já tinha tirado volta antes de sair de novo
   const back = useMemo(() => new Map(edit?.ordens_produtos.map((p) => [p.item, p.quantidade])), [edit]);
@@ -125,20 +129,41 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit, day, 
     if (flagged.length) setAsking(true); else save(sending);
   }
   function save(sending: boolean) {
+    setNote('');
     act(async () => {
       for (const c of crew) if (c.fresh) check((await cloud!.from('ordens_funcionarios').upsert({ id: newId(c.key), nome: c.fresh.nome, cargo: 'Operador', usuario: c.fresh.id }, { ignoreDuplicates: true })).error);
       const wide = parseNum(largura), again = begun && linked && wide !== null && wide !== linked.largura && kind !== 'outro' ? await remeasure(linked, wide) : null;
       const ids = crew.map((c) => (c.fresh ? newId(c.key) : c.key));
-      const { data: numero, error } = await cloud!.rpc(program ? 'ordem_programar' : 'ordem_salvar', { p_id: id, p_editar: !!edit, ...(program && { p_servico: { id: paintId, tipo: kind, largura: parseNum(largura), operador: crew[0]?.operator!.id ?? null, equipe: hand ? crew.map((c) => c.operator!.id) : [], recado: paint.recado.trim() || null, cultura: kind === 'plantio' ? cultura : null, ...(again !== null && { feito: again }) }, p_enviar: sending }), p: {
-        campo: v.campo, safra: data.seasonId, tipo: v.tipo, data: v.data, ...(stage === 'antiga' ? { inicio: v.inicio, fim: v.fim } : { etapa: stage }), ...(stage === 'fechada' && { data_final: v.final, horas: parseNum(v.horas) }), area: hand ? null : area, ...(lista && { por_dia: true }), funcionario: ids[0] ?? null, equipe: ids.slice(1), bracal: hand || null, prioridade: level, local: place?.name ?? null, maquina: (!hand && v.maquina) || null, implemento: (!hand && v.implemento) || null,
+      const put = (seen: string | null) => cloud!.rpc(program ? 'ordem_programar' : 'ordem_salvar', { p_id: id, p_editar: !!edit, ...(program && { p_servico: { id: paintId, tipo: kind, largura: parseNum(largura), operador: crew[0]?.operator!.id ?? null, equipe: hand ? crew.map((c) => c.operator!.id) : [], recado: paint.recado.trim() || null, cultura: kind === 'plantio' ? cultura : null, ...(again !== null && { feito: again }) }, p_enviar: sending }), p: {
+        ...(edit && { visto: seen }), campo: v.campo, safra: data.seasonId, tipo: v.tipo, data: v.data, ...(stage === 'antiga' ? { inicio: v.inicio, fim: v.fim } : { etapa: stage }), ...(stage === 'fechada' && { data_final: v.final, horas: parseNum(v.horas) }), area: hand ? null : area, ...(lista && { por_dia: true }), funcionario: ids[0] ?? null, equipe: ids.slice(1), bracal: hand || null, prioridade: level, local: place?.name ?? null, maquina: (!hand && v.maquina) || null, implemento: (!hand && v.implemento) || null,
         hor_inicial: engine ? h1 : null, hor_final: engine && stage !== 'aberta' ? h2 : null, ...fuel.send,
         observacao: v.observacao.trim(), produtos: lines.map((l) => ({ item: l.item, quantidade: parseNum(l.total) })),
       } });
+      let { data: numero, error } = await put(edit?.mudou_em ?? null);
+      // a ordem mudou enquanto estava aberta: às vezes foi só o operador que começou, e nada do que está aqui
+      for (let k = 0; edit && error?.message.includes('OS_MUDOU') && k < 3; k++) { const now = await meet(); if (!now) return; ({ data: numero, error } = await put(now.mudou_em ?? null)); }
       check(error);
       if (program && sending) tellOperators([begun ? linked!.id : paintId]);
       await onSaved(`OS ${numero} ${edit ? 'corrigida' : 'registrada'}${program && sending ? ` e enviada para ${goesTo}` : ''}.`, program ? { id, sent: sending, numero, to: goesTo!, dia: v.data, folder: place } : undefined);
     });
   }
+  /** O que está na tela agora, e como pôr outra coisa no lugar. */
+  const mine = (): Form => ({ v, hand, level, team, lines, fuel: tank.v });
+  const fill = (f: Form) => { setV(f.v); setHand(f.hand); setLevel(f.level); setTeam(f.team); setLines(f.lines); tank.put(f.fuel); };
+  const names = { place: (c: string) => { const f = data.fields.find((x) => x.id === c); return f ? `Talhão ${f.number}` : ''; }, people: setup.workers, machines: setup.machines, items: setup.items };
+  /** Outra pessoa gravou esta ordem enquanto ela estava aberta aqui. Verdadeiro: nada do formulário mudou, e dá para gravar. */
+  async function meet(): Promise<Order | null> {
+    const { data: got, error } = await cloud!.from('ordens').select(ORDER_COLUMNS).eq('id', id).maybeSingle();
+    if (error) throw new Error('Não consegui gravar. Verifique a internet e tente de novo.');
+    if (!got) throw new Error('Esta ordem foi excluída por outra pessoa.');
+    const now = got as unknown as Order;
+    if (now.aberta !== edit!.aberta) throw new Error(now.aberta ? 'Outra pessoa reabriu esta ordem. Volte e abra de novo para corrigir.' : 'Outra pessoa finalizou esta ordem enquanto ela estava aberta aqui. Volte e abra de novo para corrigir.');
+    const m = mixForms(formOf(edit!), mine(), formOf(now), names);
+    if (!m.joined.length && !m.clash.length) return now;
+    setMix({ theirs: now, mix: m, pick: [] });
+    return null;
+  }
+  const join = () => { const m = mix!; fill(takeTheirs(m.mix.form, formOf(m.theirs), m.pick)); setEdit(m.theirs); setMix(null); setNote('Juntei as mudanças. Confira e salve.'); };
   const line = (i: number, patch: Partial<Line>) => setLines((l) => l.map((x, k) => (k === i ? { ...x, ...patch } : x)));
 
   if (!workers.length && !painting) return (
@@ -213,8 +238,15 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit, day, 
       <Flags list={flagged} />
       {tried && wrong && <p className="warn" role="alert">{wrong}</p>}
       {error && <p className="warn" role="alert">{error}</p>}
+      {note && !error && <p className="done" role="status">{note}</p>}
       <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : planning ? 'Guardar no cronograma' : begun || (lista && edit) ? 'Salvar correção' : lista ? 'Colocar na lista' : program || (painting && !edit) ? `Enviar agora para ${goesTo ?? 'o operador'}` : edit ? 'Salvar correção' : 'Registrar ordem'}</button>{!lista && (program || (painting && !edit)) && !linked && <button type="button" disabled={busy} onClick={() => send(planning)}>{planning ? 'Enviar agora' : 'Guardar no cronograma'}</button>}<button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>{edit && !lista && <span className="solo-soft">Lançada para {br(edit.data)}</span>}</div>
       {asking && <Confirm title="Gravar mesmo assim?" text={`Esta ordem ficará sinalizada na auditoria, com o seu nome e a hora. ${flagged.join(' ')} Se foi engano, volte e corrija.`} ok="Gravar e sinalizar" onYes={() => save(!planning)} onClose={() => setAsking(false)} />}
+      {mix && <Modal title="Outra pessoa mudou esta OS" onClose={() => setMix(null)}>
+        <p>Enquanto ela estava aberta aqui, outra pessoa gravou uma mudança. Nada foi perdido.</p>
+        {mix.mix.joined.length > 0 && <><h3>Vai entrar junto com o seu</h3><dl className="os-facts">{mix.mix.joined.map((x) => <div key={x.name}><dt>{x.name}</dt><dd>{x.to}</dd></div>)}</dl></>}
+        {mix.mix.clash.length > 0 && <><h3>Vocês dois mudaram. Qual fica?</h3>{mix.mix.clash.map((x) => { const other = mix.pick.includes(x.key), pick = (o: boolean) => setMix({ ...mix, pick: o ? [...mix.pick, x.key] : mix.pick.filter((k) => k !== x.key) }); return <div key={x.key} className="clash" role="group" aria-label={x.name}><b>{x.name}</b><button type="button" aria-pressed={!other} onClick={() => pick(false)}><small>O seu</small>{x.mine}</button><button type="button" aria-pressed={other} onClick={() => pick(true)}><small>Da outra pessoa</small>{x.theirs}</button></div>; })}</>}
+        <div className="row"><button type="button" className="primary" onClick={join}>Juntar e conferir</button><button type="button" onClick={() => setMix(null)}>Voltar</button></div>
+      </Modal>}
     </form>
   );
 }

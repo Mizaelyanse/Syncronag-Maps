@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { cloud } from '../cloud';
+import { cloud, every } from '../cloud';
 import { hasPlugin } from '../pluginCatalog';
 import { canEdit, seesCosts } from '../roles';
 import type { User } from '../session';
@@ -30,7 +30,7 @@ export type Order = {
   /** Quando mudou pela última vez, para buscar só o que é novo. */ mudou_em?: string | null;
   /** O que vai para o celular. Sem `enviada_em`, está guardada no cronograma. */ missao?: object | null; enviada_em?: string | null; exclusao?: { nome: string; em: string; motivo: string; recusou?: string } | null; /** Trocas de dia. */ mudancas?: Moved[] | null; /** Quem finalizou. Vazio em uma fechada: encerrou sozinha, ou é de antes da 1.69. */ conferida_em?: string | null; conferida_por?: string | null; /** Quando o operador disse que terminou. */ terminou_em?: string | null; ordens_produtos: Used[]; /** Só a chefia recebe. */ ordens_custos: Cost | null;
 };
-const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,aberta,data_final,horas,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,bracal,prioridade,equipe,local,missao,enviada_em,exclusao,por_dia,aberta_por_operador,falta_produto,sem_conferencia,mudancas,conferida_em,conferida_por,terminou_em,mudou_em,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
+export const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,aberta,data_final,horas,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,bracal,prioridade,equipe,local,missao,enviada_em,exclusao,por_dia,aberta_por_operador,falta_produto,sem_conferencia,mudancas,conferida_em,conferida_por,terminou_em,mudou_em,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
 
 export type Worker = { id: string; nome: string; cargo: string; ativo: boolean; tem_salario: boolean; /** Com que usuário entra no aplicativo. */ usuario: string | null; criado_em?: string };
 export type Wage = { funcionario: string; mensal: number; horas: number };
@@ -100,7 +100,7 @@ export function sumCosts(list: Order[]): Sum {
 }
 
 const FAIL: Record<string, string> = {
-  OS_FECHADA: 'Esta ordem já foi finalizada.', LISTA_OQUE: 'Escreva o que precisa ser feito.', LISTA_DIAS: 'Escolha pelo menos um dia.', SOLO_TALHAO: 'Este talhão não existe mais. Escolha outro.', OS_DATA: 'A data não pode ser no futuro.', OS_FINAL: 'Confira a data final: ela não pode ser antes do início nem no futuro.', OS_HORAS: 'Confira o horímetro final e as horas.', OS_ACESSO: 'Só o Escritório e a chefia, com o plugin ativo, podem fazer isto.',
+  OS_FECHADA: 'Outra pessoa já finalizou esta ordem. Confira no histórico.', LISTA_OQUE: 'Escreva o que precisa ser feito.', LISTA_DIAS: 'Escolha pelo menos um dia.', SOLO_TALHAO: 'Este talhão não existe mais. Escolha outro.', OS_DATA: 'A data não pode ser no futuro.', OS_FINAL: 'Confira a data final: ela não pode ser antes do início nem no futuro.', OS_HORAS: 'Confira o horímetro final e as horas.', OS_ACESSO: 'Só o Escritório e a chefia, com o plugin ativo, podem fazer isto.',
   OS_CADASTRO: 'Um dos itens escolhidos não está mais no cadastro. Escolha de novo.', OS_AUTORIZAR: 'Esta ordem já está no histórico. Peça a exclusão, e a Diretoria ou Coordenadoria autoriza.', OS_SUMIU: 'Esta ordem foi excluída por outra pessoa.', OS_PRODUTO: 'Informe pelo menos um produto do estoque para este serviço.',
   ESTOQUE_VALOR: 'Confira a quantidade e o valor.', SERVICO_OPERADOR: 'Este operador não tem mais acesso. Escolha outro.', SERVICO_ACESSO: 'O Acompanhamento de serviço não está ativo nesta empresa.', SERVICO_REPETIDO: 'Este talhão já tem este serviço em aberto. Encerre antes de programar outro.', ordens_funcionarios_nome: 'Já existe um funcionário com este nome.', ordens_equipamentos_nome: 'Já existe um cadastro com este nome e esta identificação.', estoque_itens_nome: 'Este produto já está cadastrado nesta unidade.',
   'violates foreign key': 'Já foi usado em uma ordem de serviço e faz parte do histórico. Desative em vez de excluir.',
@@ -229,16 +229,17 @@ export function useSetup(user: User) {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
+    // o servidor manda no máximo 1.000 por vez: aqui vêm todos
     const [w, s, m, i, b] = await Promise.all([
-      cloud!.from('ordens_funcionarios').select('id,nome,cargo,ativo,tem_salario,usuario,criado_em').order('nome'),
-      seesCosts(user) ? cloud!.from('ordens_salarios').select('funcionario,mensal,horas') : { data: [], error: null },
-      cloud!.from('ordens_equipamentos').select('id,classe,tipo,nome,identificacao,consumo,horimetro,largura,ativo,criado_em').order('nome'),
-      cloud!.from('estoque_itens').select('id,nome,categoria,unidade,minimo,saldo,custo,ativo,criado_em').order('nome'),
+      every<Worker>((x, y) => cloud!.from('ordens_funcionarios').select('id,nome,cargo,ativo,tem_salario,usuario,criado_em').order('nome').order('id').range(x, y)),
+      seesCosts(user) ? every<Wage>((x, y) => cloud!.from('ordens_salarios').select('funcionario,mensal,horas').order('funcionario').range(x, y)) : [],
+      every<Machine>((x, y) => cloud!.from('ordens_equipamentos').select('id,classe,tipo,nome,identificacao,consumo,horimetro,largura,ativo,criado_em').order('nome').order('id').range(x, y)),
+      every<Item>((x, y) => cloud!.from('estoque_itens').select('id,nome,categoria,unidade,minimo,saldo,custo,ativo,criado_em').order('nome').order('id').range(x, y)),
       cloud!.from('tonel_precos').select('custo,toneis!inner(id,nome,tipo)').eq('toneis.tipo', 'combustivel'),
     ]);
-    const bad = !!(w.error || s.error || m.error || i.error);
+    const bad = !w || !s || !m || !i;
     setFailed(bad);
-    if (!bad) setSetup({ workers: w.data as Worker[], wages: s.data as Wage[], machines: m.data as Machine[], items: i.data as Item[], barrels: ((b.data ?? []) as unknown as { custo: number; toneis: { id: string; nome: string } }[]).map((x) => ({ id: x.toneis.id, nome: x.toneis.nome, custo: Number(x.custo) })) });
+    if (!bad) setSetup({ workers: w, wages: s, machines: m, items: i, barrels: ((b.data ?? []) as unknown as { custo: number; toneis: { id: string; nome: string } }[]).map((x) => ({ id: x.toneis.id, nome: x.toneis.nome, custo: Number(x.custo) })) });
   }, [user.id]);
   useEffect(() => { load(); }, [load]);
   return { setup, failed, load };

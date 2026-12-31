@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cached, keptIn, type Kept } from '../pecuaria/outbox';
-import { cloud } from '../cloud';
+import { cloud, every } from '../cloud';
 import { hasPlugin } from '../pluginCatalog';
 import type { User } from '../session';
 import { unitOf, waiting, type Move, type Stocked, type Tank, type TankKind } from './tanks';
@@ -14,10 +14,10 @@ export function useTanks(user: User | null, /** O que este celular ainda não en
   seen.current = list;
   const load = useCallback(async () => {
     if (!on || !cloud) return;
-    const [t, s, a] = await Promise.all([cached<Tank[]>('tonel-lista', () => cloud!.from('toneis').select('id,nome,tipo,capacidade,origem,ref,entrou,saiu,minimo,liberados,criado_em,centro,entram,cultura,armazem,proprio').order('criado_em')), !boss ? { data: null } : cloud.from('estoque_itens').select('id,nome,categoria,unidade,saldo').eq('ativo', true).order('nome'), user!.papel !== 'EDITOR' ? { data: null } : cloud.from('tonel_movimentos').select('id,tonel,tipo,quantidade,data,observacao,por_nome,criado_em,exclusao,motivo').not('exclusao', 'is', null).order('criado_em')]);
+    const [t, s, a] = await Promise.all([cached<Tank[]>('tonel-lista', () => cloud!.from('toneis').select('id,nome,tipo,capacidade,origem,ref,entrou,saiu,minimo,liberados,criado_em,centro,entram,cultura,armazem,proprio').order('criado_em')), !boss ? null : every<Stocked>((x, y) => cloud!.from('estoque_itens').select('id,nome,categoria,unidade,saldo').eq('ativo', true).order('nome').order('id').range(x, y)), user!.papel !== 'EDITOR' ? { data: null } : cloud.from('tonel_movimentos').select('id,tonel,tipo,quantidade,data,observacao,por_nome,criado_em,exclusao,motivo').not('exclusao', 'is', null).order('criado_em')]);
     setFailed(!t);
     if (t) setList(t);
-    if (s.data) setStock(s.data as Stocked[]);
+    if (s) setStock(s);
     if (a.data) setAsked((a.data as Move[]).filter(waiting));
   }, [on, boss]);
   useEffect(() => {

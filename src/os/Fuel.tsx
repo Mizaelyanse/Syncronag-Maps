@@ -1,19 +1,16 @@
 import { useState } from 'react';
 import { num } from '../solo/store';
 import { flags, FUEL, money, parseNum, typed, type Barrel, type Item, type Machine, type Order } from './store';
+import { fuelOf, OUT, type Fuel } from './fuelOf';
 
-export const OUT = 'fora';
 
 /** Diesel de uma ordem: o gasto, de onde veio e se a máquina foi abastecida. Igual ao fechar e ao corrigir. */
 export function useFuel(items: Item[], barrels: Barrel[], edit?: Order) {
-  const [v, setV] = useState({
-    /** Vazio de propósito é ''. Nulo é o que ninguém mexeu, e mostra o calculado. */ gasto: (edit && !edit.aberta ? typed(edit.diesel_gasto) : null) as string | null,
-    refuel: !!edit?.abastecido, litros: (edit?.abastecido ? typed(edit.abastecido) : null) as string | null, tanque: edit && !edit.aberta ? edit.tanque ?? OUT : '', preco: typed(edit?.diesel_preco),
-  });
+  const [v, setV] = useState<Fuel>(() => fuelOf(edit));
   const set = (patch: Partial<typeof v>) => setV((o) => ({ ...o, ...patch }));
   const tanks = items.filter((i) => i.categoria === FUEL && i.unidade === 'L' && (i.ativo || i.id === edit?.tanque)), tank = v.tanque || (barrels[0] && `tonel:${barrels[0].id}`) || tanks[0]?.id || OUT, /** Do tonel vem só o preço: quem abasteceu já deu a saída lá. */ barrel = barrels.find((b) => `tonel:${b.id}` === tank);
   /** O que dá com esta máquina e estas horas de motor. */
-  return (machine: Machine | undefined, run: number | null) => {
+  return Object.assign((machine: Machine | undefined, run: number | null) => {
     const on = !!machine && machine.tipo !== 'Drone', guess = on && machine.consumo && (run ?? 0) > 0 ? machine.consumo * run! : null, shown = guess === null ? '' : typed(+guess.toFixed(1));
     const gastoText = v.gasto ?? shown, litrosText = v.litros ?? shown, gasto = on ? parseNum(gastoText) : null, litros = on && v.refuel && !barrel ? parseNum(litrosText) : null, preco = parseNum(v.preco), used = on && ((gasto ?? 0) > 0 || v.refuel);
     return {
@@ -29,7 +26,7 @@ export function useFuel(items: Item[], barrels: Barrel[], edit?: Order) {
         {tank === OUT && <label>Preço do litro (R$)<input inputMode="decimal" maxLength={10} value={v.preco} onChange={(e) => set({ preco: e.target.value })} /></label>}
       </>,
     };
-  };
+  }, { v, put: setV });
 }
 
 export const Flags = ({ list }: { list: string[] }) => (list.length ? <div className="warn os-flag" role="status"><b>Isto será sinalizado na auditoria, com o seu nome:</b><ul>{list.map((f) => <li key={f}>{f}</li>)}</ul></div> : null);
