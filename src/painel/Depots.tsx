@@ -1,9 +1,9 @@
 import { Failed } from '../Failed';
 import { useCallback, useEffect, useState } from 'react';
 import { Confirm, Modal, useAction, values } from '../Access';
-import { More } from '../More';
 import { cloud } from '../cloud';
 import { docProblem, formatDoc, formatPhone } from '../doc';
+import { Grid, type Col } from '../pasta/Grid';
 import { br } from '../solo/store';
 import type { Depot } from './Exit';
 import { reais, sizeOf, type TankKind } from './tanks';
@@ -60,15 +60,17 @@ function Firm({ depot: d, sheet: s, onEdit, onClose }: { depot: Depot; sheet?: S
 }
 
 /** Postos, fornecedores, armazéns, cooperativas e laticínios: de onde se compra e para onde se vende. Só o Escritório cadastra. */
-export function Depots() {
+export function Depots({ full }: { /** Sozinha na tela, em Cadastros. */ full?: boolean }) {
   const [list, setList] = useState<Depot[] | null>(null), [sheets, setSheets] = useState<Map<string, Sheet>>(new Map()), [form, setForm] = useState<{ depot?: Depot } | null>(null), [removing, setRemoving] = useState<Depot | null>(null), [open, setOpen] = useState<string | null>(null), one = list?.find((d) => d.id === open), [failed, setFailed] = useState(false);
-  const load = useCallback(async () => { const [a, f] = await Promise.all([cloud!.from('armazens').select('id,nome,cidade,ativo,tipo').order('nome'), cloud!.from('armazens_fichas').select('*')]); setFailed(!a.data); if (a.data) setList(a.data as Depot[]); if (f.data) setSheets(new Map((f.data as Sheet[]).map((x) => [x.armazem, x]))); }, []);
+  const load = useCallback(async () => { const [a, f] = await Promise.all([cloud!.from('armazens').select('id,nome,cidade,ativo,tipo,criado_em').order('nome'), cloud!.from('armazens_fichas').select('*')]); setFailed(!a.data); if (a.data) setList(a.data as Depot[]); if (f.data) setSheets(new Map((f.data as Sheet[]).map((x) => [x.armazem, x]))); }, []);
   useEffect(() => { load(); }, [load]);
   const { busy, error, act } = useAction(load);
-  return <section className="depots">
-    <div className="solo-title"><div><h3>Empresas</h3><p className="solo-soft">De quem você compra diesel e ração, e para quem vão o leite e a colheita</p></div><button onClick={() => setForm({})}>Cadastrar empresa</button></div>
+  const sheet = (d: Depot) => sheets.get(d.id), cols: Col<Depot>[] = [{ key: 'nome', name: 'Empresa', v: (d) => d.nome }, { key: 'tipo', name: 'Tipo', v: (d) => (d.tipo ? FIRMS[d.tipo] : ''), pick: true }, { key: 'cidade', name: 'Cidade', v: (d) => d.cidade, pick: true }, { key: 'doc', name: 'CNPJ ou CPF', v: (d) => formatDoc(sheet(d)?.documento ?? ''), show: (d) => (sheet(d) ? formatDoc(sheet(d)!.documento) : <span className="st-acabando">Falta</span>) }, { key: 'contato', name: 'Contato', v: (d) => sheet(d)?.contato }, { key: 'fone', name: 'Telefone', v: (d) => formatPhone(sheet(d)?.telefone ?? '') }, { key: 'email', name: 'E-mail', v: (d) => sheet(d)?.email }, { key: 'estado', name: 'Situação', v: (d) => (d.ativo ? 'Ativa' : 'Desativada'), pick: true }, { key: 'desde', name: 'Cadastrada em', date: true, v: (d) => d.criado_em?.slice(0, 10) }];
+  return <section className={full ? undefined : 'depots'}>
     {error && <p className="warn" role="alert">{error}</p>}
-    {!list && failed ? <Failed text="Não consegui carregar as empresas. Verifique a internet." onRetry={load} /> : !list ? <p className="solo-soft">Carregando.</p> : !list.length ? <p className="solo-soft">Nenhuma empresa cadastrada.</p> : <ul className="solo-list">{list.map((d) => <li key={d.id} className={d.ativo ? '' : 'os-off'}><div><b>{d.nome}{!d.ativo && ' (desativada)'}</b><span>{[d.tipo && FIRMS[d.tipo], d.cidade].filter(Boolean).join(', ')}</span>{!sheets.has(d.id) && <span className="miss">Falta o CNPJ</span>}</div><div className="acts"><button disabled={busy} onClick={() => setOpen(d.id)}>Abrir</button><More of={d.nome} disabled={busy} items={[{ label: 'Editar', run: () => setForm({ depot: d }) }, { label: d.ativo ? 'Desativar' : 'Ativar', run: () => act(async () => check((await cloud!.from('armazens').update({ ativo: !d.ativo }).eq('id', d.id)).error), `${d.nome} ${d.ativo ? 'desativada' : 'ativada'}.`) }, { label: 'Excluir', danger: true, run: () => setRemoving(d) }]} /></div></li>)}</ul>}
+    {!list && failed ? <Failed text="Não consegui carregar as empresas. Verifique a internet." onRetry={load} /> : !list ? <p className="solo-soft">Carregando.</p> : <Grid inline={!full} name="Empresas" about="De quem você compra diesel e ração, e para quem vão o leite e a colheita" rows={list} id={(d) => d.id} cols={cols} find="Buscar empresa, CNPJ ou cidade" file="empresas" by={['tipo', 'Todos os tipos']} day="desde" empty="Nenhuma empresa cadastrada." actions={<button className={full ? 'primary' : undefined} onClick={() => setForm({})}>Cadastrar empresa</button>} off={(d) => !d.ativo}
+      acts={(d) => <button disabled={busy} onClick={() => setForm({ depot: d })}>Editar</button>}
+      more={(d, close) => <><button disabled={busy} onClick={() => setOpen(d.id)}>Tudo o que passou por ela</button><button disabled={busy} onClick={() => act(async () => check((await cloud!.from('armazens').update({ ativo: !d.ativo }).eq('id', d.id)).error), `${d.nome} ${d.ativo ? 'desativada' : 'ativada'}.`)}>{d.ativo ? 'Desativar' : 'Ativar'}</button><button className="danger" disabled={busy} onClick={() => { close(); setRemoving(d); }}>Excluir</button></>} />}
     {one && !form && <Firm key={one.id} depot={one} sheet={sheets.get(one.id)} onEdit={() => setForm({ depot: one })} onClose={() => setOpen(null)} />}
     {form && <DepotForm depot={form.depot} sheet={form.depot && sheets.get(form.depot.id)} onSaved={load} onClose={() => setForm(null)} />}
     {removing && <Confirm title={`Excluir ${removing.nome}?`} text="Só sai quem nunca teve entrada nem saída. As outras podem ser desativadas, e o histórico continua." ok="Excluir empresa" onYes={() => act(async () => check((await cloud!.from('armazens').delete().eq('id', removing.id)).error), `${removing.nome} excluída.`)} onClose={() => setRemoving(null)} />}

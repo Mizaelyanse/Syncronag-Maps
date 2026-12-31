@@ -159,6 +159,8 @@ async function conferirSenha(p: Perfil, senha: unknown, agente: string, errado =
     if (t) await zerarFalhas(p.id);
     return { sessao: data.session, email: u!.user!.email!, sair: () => cliente.auth.signOut({ scope: 'local' }) };
   }
+  // muita gente entrando pela mesma internet em pouco tempo: não é defeito, e passa sozinho
+  if (error?.status === 429) throw new Recusa('Muitas entradas seguidas por esta internet. Espere uns minutos e tente de novo. Quem já está dentro continua normal.');
   if (error?.code !== 'invalid_credentials') throw error ?? new Error('sem sessão');
   const f = certo(await db.rpc('registrar_falha', { p_usuario: p.id }))?.[0];
   const trava = f?.espera_ate === 'infinity';

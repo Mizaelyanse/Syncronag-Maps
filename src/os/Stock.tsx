@@ -2,10 +2,10 @@ import { Failed } from '../Failed';
 import { useEffect, useState } from 'react';
 import { Confirm, Modal, useAction, values } from '../Access';
 import { cloud } from '../cloud';
-import { More } from '../More';
 import { hasPlugin } from '../pluginCatalog';
 import type { User } from '../session';
 import { br, num } from '../solo/store';
+import { Grid, type Col } from '../pasta/Grid';
 import { Page } from './Page';
 import { Reason, reasonProblem } from '../painel/Reason';
 import { amount } from './Registers';
@@ -19,18 +19,21 @@ export function Stock({ user, orders, back, onBack }: { user: User; orders: Map<
   const [open, setOpen] = useState<{ what: 'item' | 'entrada' | 'ajuste' | 'descarte' | 'historico'; item?: Item } | null>(null);
   const [removing, setRemoving] = useState<Item | null>(null);
   const { busy, error, act } = useAction(load);
-  const items = setup?.items ?? [], groups = CATEGORIES.map((c) => ({ c, list: items.filter((i) => i.categoria === c) })).filter((g) => g.list.length), total = items.reduce((s, i) => s + i.saldo * i.custo, 0), few = items.filter(low);
+  const items = setup?.items ?? [], total = items.reduce((s, i) => s + i.saldo * i.custo, 0), few = items.filter(low), [last, setLast] = useState<Map<string, string>>(new Map());
+  // a última compra de cada produto, para achar por data
+  useEffect(() => { if (!setup) return; let live = true; cloud!.from('estoque_movimentos').select('item,data').eq('tipo', 'entrada').order('data', { ascending: false }).limit(1000).then(({ data }) => { if (!live || !Array.isArray(data)) return; const m = new Map<string, string>(); for (const x of data as { item: string; data: string }[]) if (!m.has(x.item)) m.set(x.item, x.data); setLast(m); }); return () => { live = false; }; }, [setup]);
+  const stateOf = (i: Item) => (!i.ativo ? 'Desativado' : i.saldo <= 0 ? 'Acabou' : low(i) ? 'Acabando' : 'Em dia');
+  const cols: Col<Item>[] = [{ key: 'nome', name: 'Produto', v: (i) => i.nome }, { key: 'categoria', name: 'Categoria', v: (i) => i.categoria, pick: true }, { key: 'saldo', name: 'Em estoque', right: true, v: (i) => i.saldo, text: (i) => `${num(i.saldo)} ${i.unidade}` }, { key: 'minimo', name: 'Mínimo', right: true, v: (i) => i.minimo, text: (i) => (i.minimo === null ? '' : `${num(i.minimo)} ${i.unidade}`) }, { key: 'estado', name: 'Situação', v: stateOf, pick: true, show: (i) => <span className={`st-${stateOf(i).split(' ')[0].toLowerCase()}`}>{stateOf(i)}</span> }, { key: 'custo', name: 'Custo médio', right: true, v: (i) => i.custo || null, text: (i) => (i.custo > 0 ? `${money(i.custo)}/${i.unidade}` : '') }, { key: 'valor', name: 'Valor em estoque', right: true, v: (i) => i.saldo * i.custo, text: (i) => (i.saldo * i.custo ? money(i.saldo * i.custo) : ''), sum: money }, { key: 'entrou', name: 'Última entrada', date: true, v: (i) => last.get(i.id) }, { key: 'desde', name: 'Cadastrado em', date: true, v: (i) => i.criado_em?.slice(0, 10) }];
   return (
     <Page icon="box" title="Estoque" back={back} onBack={onBack}>
-      <div className="solo-title"><div><h2>Produtos da fazenda</h2><p className="solo-soft">{items.length ? `${items.length} ${items.length === 1 ? 'produto' : 'produtos'}, ${money(total)} em estoque` : 'Cadastre defensivos, adubos, sementes e o diesel do tanque.'}</p></div><button className="primary" disabled={!setup} onClick={() => setOpen({ what: 'item' })}>Cadastrar produto</button></div>
       {failed && <Failed onRetry={load} />}
       {error && <p className="warn" role="alert">{error}</p>}
-      {few.length > 0 && <p className="warn">Acabando: {few.map((i) => `${i.nome} (${num(i.saldo)} ${i.unidade})`).join(', ')}.</p>}
+      {few.length > 0 && <p className="warn">Acabando: {few.slice(0, 6).map((i) => `${i.nome} (${num(i.saldo)} ${i.unidade})`).join(', ')}{few.length > 6 && ` e mais ${few.length - 6}. Filtre a coluna Situação para ver todos`}.</p>}
       {!setup && !failed && <p className="solo-soft">Carregando.</p>}
-      {setup && !items.length && <p className="solo-soft">Nenhum produto ainda. A pulverização só pode ser lançada com o produto cadastrado aqui.</p>}
-      {groups.map((g) => <section key={g.c}><h3>{g.c}</h3><ul className="solo-list">{g.list.map((i) => (
-        <li key={i.id} className={i.ativo ? '' : 'os-off'}><div><b>{i.nome}{!i.ativo && ' (desativado)'}</b><span>{num(i.saldo)} {i.unidade} em estoque{i.custo > 0 && `, custo médio ${money(i.custo)} por ${i.unidade}`}{i.minimo !== null && `, mínimo ${num(i.minimo)}`}</span></div>
-          <div className="acts"><button disabled={busy} onClick={() => setOpen({ what: 'entrada', item: i })}>Entrada</button><More of={i.nome} disabled={busy} items={[{ label: 'Descarte: venceu, vazou', run: () => setOpen({ what: 'descarte', item: i }) }, { label: 'Ajustar', run: () => setOpen({ what: 'ajuste', item: i }) }, { label: 'Histórico', run: () => setOpen({ what: 'historico', item: i }) }, { label: 'Editar', run: () => setOpen({ what: 'item', item: i }) }]} /></div></li>))}</ul></section>)}
+      {setup && <Grid name="Produtos da fazenda" about={items.length ? `${items.length} ${items.length === 1 ? 'produto' : 'produtos'}, ${money(total)} em estoque` : 'Cadastre defensivos, adubos, sementes e o diesel do tanque.'} rows={items} id={(i) => i.id} cols={cols} find="Buscar produto" file="estoque" by={['categoria', 'Todas as categorias']} day="entrou" empty="Nenhum produto ainda. A pulverização só pode ser lançada com o produto cadastrado aqui."
+        actions={<button className="primary" onClick={() => setOpen({ what: 'item' })}>Cadastrar produto</button>} off={(i) => !i.ativo} alert={low}
+        acts={(i) => <><button disabled={busy} onClick={() => setOpen({ what: 'entrada', item: i })}>Entrada</button><button disabled={busy} onClick={() => setOpen({ what: 'item', item: i })}>Editar</button></>}
+        more={(i) => <><button disabled={busy} onClick={() => setOpen({ what: 'ajuste', item: i })}>Ajustar o saldo</button><button disabled={busy} onClick={() => setOpen({ what: 'descarte', item: i })}>Descarte: venceu, vazou</button><button disabled={busy} onClick={() => setOpen({ what: 'historico', item: i })}>Histórico</button></>} />}
       {open?.what === 'item' && <ItemForm cattle={hasPlugin(user, 'pecuaria')} item={open.item} reload={load} onClose={() => setOpen(null)} onOff={open.item && (() => { const i = open.item!; setOpen(null); act(async () => check((await cloud!.from('estoque_itens').update({ ativo: !i.ativo }).eq('id', i.id)).error), `${i.nome} ${i.ativo ? 'desativado' : 'ativado'}.`); })} onRemove={open.item && (() => { setRemoving(open.item!); setOpen(null); })} />}
       {(open?.what === 'entrada' || open?.what === 'ajuste') && <MoveForm kind={open.what} item={open.item!} reload={load} onClose={() => setOpen(null)} />}
       {open?.what === 'descarte' && <WasteForm item={open.item!} reload={load} onClose={() => setOpen(null)} />}

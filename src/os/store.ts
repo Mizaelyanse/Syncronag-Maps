@@ -29,10 +29,10 @@ export type Order = {
 };
 const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,aberta,data_final,horas,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,bracal,prioridade,equipe,local,missao,enviada_em,exclusao,por_dia,aberta_por_operador,falta_produto,sem_conferencia,mudancas,conferida_em,conferida_por,terminou_em,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
 
-export type Worker = { id: string; nome: string; cargo: string; ativo: boolean; tem_salario: boolean; /** Com que usuário entra no aplicativo. */ usuario: string | null };
+export type Worker = { id: string; nome: string; cargo: string; ativo: boolean; tem_salario: boolean; /** Com que usuário entra no aplicativo. */ usuario: string | null; criado_em?: string };
 export type Wage = { funcionario: string; mensal: number; horas: number };
-export type Machine = { id: string; classe: 'maquina' | 'implemento'; tipo: string; nome: string; identificacao: string; consumo: number | null; horimetro: number | null; /** Largura de trabalho, em metros. */ largura: number | null; ativo: boolean };
-export type Item = { id: string; nome: string; categoria: string; unidade: string; minimo: number | null; saldo: number; custo: number; ativo: boolean };
+export type Machine = { id: string; classe: 'maquina' | 'implemento'; tipo: string; nome: string; identificacao: string; consumo: number | null; horimetro: number | null; /** Largura de trabalho, em metros. */ largura: number | null; ativo: boolean; criado_em?: string };
+export type Item = { id: string; nome: string; categoria: string; unidade: string; minimo: number | null; saldo: number; custo: number; ativo: boolean; criado_em?: string };
 export type Move = { /** Descarte. */ motivo?: string | null; id: string; tipo: 'entrada' | 'saida' | 'ajuste'; quantidade: number; valor: number; data: string; ordem: string | null; observacao: string; por_nome: string };
 
 /** Os serviços da ordem, juntos pelo mesmo desenho do acompanhamento. "Outro" não tem pintura. */
@@ -153,10 +153,10 @@ export function useSetup(user: User) {
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     const [w, s, m, i, b] = await Promise.all([
-      cloud!.from('ordens_funcionarios').select('id,nome,cargo,ativo,tem_salario,usuario').order('nome'),
+      cloud!.from('ordens_funcionarios').select('id,nome,cargo,ativo,tem_salario,usuario,criado_em').order('nome'),
       seesCosts(user) ? cloud!.from('ordens_salarios').select('funcionario,mensal,horas') : { data: [], error: null },
-      cloud!.from('ordens_equipamentos').select('id,classe,tipo,nome,identificacao,consumo,horimetro,largura,ativo').order('nome'),
-      cloud!.from('estoque_itens').select('id,nome,categoria,unidade,minimo,saldo,custo,ativo').order('nome'),
+      cloud!.from('ordens_equipamentos').select('id,classe,tipo,nome,identificacao,consumo,horimetro,largura,ativo,criado_em').order('nome'),
+      cloud!.from('estoque_itens').select('id,nome,categoria,unidade,minimo,saldo,custo,ativo,criado_em').order('nome'),
       cloud!.from('tonel_precos').select('custo,toneis!inner(id,nome,tipo)').eq('toneis.tipo', 'combustivel'),
     ]);
     const bad = !!(w.error || s.error || m.error || i.error);

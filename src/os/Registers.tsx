@@ -6,10 +6,9 @@ import { PhotoField } from '../PhotoField';
 import { cloud } from '../cloud';
 import { seesCosts, type User } from '../session';
 import { Depots } from '../painel/Depots';
-import { More } from '../More';
 import { hasPlugin } from '../pluginCatalog';
 import { useOperators, type Operator } from '../servico/store';
-import { num } from '../solo/store';
+import { Grid, type Col } from '../pasta/Grid';
 import { Page } from './Page';
 import { check, MACHINES, money, parseNum, TOOLS, typed, useSetup, WIDE_MACHINES, type Machine, type Worker } from './store';
 
@@ -36,18 +35,19 @@ export function Registers({ user, back, onBack }: { user: User; back: string; on
   const [removing, setRemoving] = useState<{ id: string; nome: string } | null>(null);
   const { busy, error, act } = useAction(load);
   const adm = seesCosts(user), table = tab === 'workers' ? 'ordens_funcionarios' : 'ordens_equipamentos';
-  const rows = !setup ? [] : tab === 'workers' ? setup.workers.map((w) => { const s = setup.wages.find((x) => x.funcionario === w.id); return { ...w, text: [w.cargo, s ? `${money(s.mensal)} por mês, ${money(s.mensal / s.horas)} por hora` : w.tem_salario ? 'salário informado' : 'sem salário: o custo não será calculado'], edit: () => setForm({ worker: w }) }; })
-    : setup.machines.filter((m) => m.classe === tab).map((m) => ({ ...m, text: [m.tipo, m.identificacao, m.horimetro !== null && `horímetro ${num(m.horimetro, 1)}`, m.consumo !== null && `${num(m.consumo)} L por hora`, m.largura !== null && `${num(m.largura, 1)} m de largura`], edit: () => setForm({ machine: m }) }));
+  const wageOf = (w: Worker) => setup?.wages.find((x) => x.funcionario === w.id), state = (r: { ativo: boolean }) => (r.ativo ? 'Ativo' : 'Desativado'), since = (r: { criado_em?: string }) => r.criado_em?.slice(0, 10);
+  const people: Col<Worker>[] = [{ key: 'nome', name: 'Nome', v: (w) => w.nome }, { key: 'cargo', name: 'Função', v: (w) => w.cargo, pick: true }, ...(adm ? [{ key: 'mes', name: 'Salário por mês', right: true, v: (w: Worker) => wageOf(w)?.mensal, text: (w: Worker) => { const x = wageOf(w); return x ? money(x.mensal) : w.tem_salario ? 'Informado' : 'Falta informar'; }, sum: (n: number) => (n ? money(n) : '') }, { key: 'hora', name: 'Por hora', right: true, v: (w: Worker) => { const x = wageOf(w); return x ? x.mensal / x.horas : null; }, text: (w: Worker) => { const x = wageOf(w); return x ? money(x.mensal / x.horas) : ''; } }, { key: 'horas', name: 'Horas por mês', right: true, v: (w: Worker) => wageOf(w)?.horas }] : []), { key: 'estado', name: 'Situação', v: state, pick: true }, { key: 'desde', name: 'Cadastrado em', date: true, v: since }];
+  const gear: Col<Machine>[] = [{ key: 'nome', name: 'Nome ou modelo', v: (m) => m.nome }, { key: 'tipo', name: 'Tipo', v: (m) => m.tipo, pick: true }, { key: 'id', name: 'Placa, série ou frota', v: (m) => m.identificacao }, { key: 'horimetro', name: 'Horímetro', right: true, v: (m) => m.horimetro }, { key: 'consumo', name: 'Diesel por hora (L)', right: true, v: (m) => m.consumo }, { key: 'largura', name: 'Largura (m)', right: true, v: (m) => m.largura }, { key: 'estado', name: 'Situação', v: state, pick: true }, { key: 'desde', name: 'Cadastrado em', date: true, v: since }];
+  const more = (r: { id: string; nome: string; ativo: boolean }, close: () => void) => <><button disabled={busy} onClick={() => act(async () => check((await cloud!.from(table).update({ ativo: !r.ativo }).eq('id', r.id)).error), `${r.nome} ${r.ativo ? 'desativado' : 'ativado'}.`)}>{r.ativo ? 'Desativar' : 'Ativar'}</button><button className="danger" disabled={busy} onClick={() => { close(); setRemoving(r); }}>Excluir</button></>;
+  const add = <button className="primary" disabled={!setup} onClick={() => setForm({})}>{ADD[tab]}</button>, count = (n: number) => (n ? `${n} ${n === 1 ? 'cadastro' : 'cadastros'}` : undefined);
   return (
     <Page icon="list" title="Cadastros" back={back} onBack={onBack}>
       <div className="tabs" role="tablist" ref={tabStrip}>{tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TABS[t]}</button>)}</div>
-      {tab === 'armazens' ? <Depots /> : <>
-      <div className="solo-title"><p className="solo-soft">{rows.length > 0 && `${rows.length} ${rows.length === 1 ? 'cadastro' : 'cadastros'}`}</p><button className="primary" disabled={!setup} onClick={() => setForm({})}>{ADD[tab]}</button></div>
+      {tab === 'armazens' ? <Depots full /> : <>
       {failed && <Failed onRetry={load} />}
       {error && <p className="warn" role="alert">{error}</p>}
-      {!setup ? !failed && <p className="solo-soft">Carregando.</p> : !rows.length ? <p className="solo-soft">{NONE[tab]}</p> : (
-        <ul className="solo-list">{rows.map((r) => <li key={r.id} className={r.ativo ? '' : 'os-off'}><div><b>{r.nome}{!r.ativo && ' (desativado)'}</b><span>{r.text.filter(Boolean).join(', ')}</span></div>
-          <div className="acts"><button disabled={busy} onClick={r.edit}>Editar</button><More of={r.nome} disabled={busy} items={[{ label: r.ativo ? 'Desativar' : 'Ativar', run: () => act(async () => check((await cloud!.from(table).update({ ativo: !r.ativo }).eq('id', r.id)).error), `${r.nome} ${r.ativo ? 'desativado' : 'ativado'}.`) }, { label: 'Excluir', danger: true, run: () => setRemoving(r) }]} /></div></li>)}</ul>)}
+      {!setup ? !failed && <p className="solo-soft">Carregando.</p> : tab === 'workers' ? <Grid key={tab} name={TABS[tab]} about={count(setup.workers.length)} rows={setup.workers} id={(w) => w.id} cols={people} find="Buscar funcionário" file="funcionarios" by={['cargo', 'Todas as funções']} day="desde" empty={NONE[tab]} actions={add} off={(w) => !w.ativo} acts={(w) => <button disabled={busy} onClick={() => setForm({ worker: w })}>Editar</button>} more={more} note={(w) => (adm && !wageOf(w) && !w.tem_salario ? <p className="warn">Sem salário, o custo do talhão não é calculado.</p> : null)} />
+        : <Grid key={tab} name={TABS[tab]} about={count(setup.machines.filter((m) => m.classe === tab).length)} rows={setup.machines.filter((m) => m.classe === tab)} id={(m) => m.id} cols={gear} find={tab === 'maquina' ? 'Buscar máquina, placa ou frota' : 'Buscar implemento'} file={tab === 'maquina' ? 'maquinas' : 'implementos'} by={['tipo', 'Todos os tipos']} day="desde" empty={NONE[tab]} actions={add} off={(m) => !m.ativo} acts={(m) => <button disabled={busy} onClick={() => setForm({ machine: m })}>Editar</button>} more={more} />}
       </>}
       {form && tab !== 'armazens' && (tab === 'workers' ? <WorkerForm me={user} operators={withOps ? operators : undefined} worker={form.worker} wage={setup?.wages.find((x) => x.funcionario === form.worker?.id)} adm={adm} reload={load} onClose={() => setForm(null)} /> : <MachineForm classe={tab} machine={form.machine} reload={load} onClose={() => setForm(null)} />)}
       {removing && <Confirm title={`Excluir ${removing.nome}?`} text="Só dá para excluir o que nunca foi usado em uma ordem de serviço. O que já foi usado pode ser desativado." ok="Excluir" onYes={() => act(async () => check((await cloud!.from(table).delete().eq('id', removing.id)).error), `${removing.nome} excluído.`)} onClose={() => setRemoving(null)} />}

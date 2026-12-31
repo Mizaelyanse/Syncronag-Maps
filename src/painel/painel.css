@@ -41,3 +41,7 @@
 @media (min-width: 761px) { .live-bar.with-exit { left: 112px; } }
 
 .tank-way:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.tank-form .partner { display: block; border: 1px solid var(--line); border-radius: 8px; padding: 10px 13px 13px; margin: 12px 0; min-width: 0; } .partner legend { float: none; width: auto; margin: 0; padding: 0 6px; font-size: 15px; font-weight: 600; } .partner > :not(legend) { clear: both; } .partner .pick-box { margin-top: 8px; }
+.partner-own { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 4px; } .partner-own button { display: grid; gap: 2px; text-align: left; align-content: start; padding: 9px 11px; } .partner-own button[aria-pressed='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); } .partner-own span { color: var(--soft); font-size: 13.5px; font-weight: 400; }
+.partner-none p { margin: 6px 0 10px; } @media (max-width: 480px) { .partner-own { grid-template-columns: 1fr; } }

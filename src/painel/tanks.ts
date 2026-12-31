@@ -1,6 +1,6 @@
 export type TankKind = 'leite' | 'combustivel' | 'colheita' | 'beneficiamento';
 /** Silo ou tonel que o Escritório criou. Diesel em litros, o resto em quilos. */
-export type Tank = { id: string; nome: string; tipo: TankKind; capacidade: number; /** `estoque`: acompanha o saldo de um produto, sem entrada nem saída aqui. */ origem: 'manual' | 'estoque'; ref: string | null; entrou: number; saiu: number; /** Só no diesel: chegou aqui, a chefia é avisado para comprar. */ minimo: number | null; /** Operadores que podem dar saída. */ liberados: string[] | null; /** Operadores que podem dar entrada, só em leite e ração. */ entram?: string[] | null; /** O que está guardado, no silo de colheita. */ cultura?: string | null; criado_em: string; /** Fazenda ou curral dono do custo. */ centro?: string | null };
+export type Tank = { /** A empresa dele: de quem se compra ou para quem se vende. */ armazem?: string | null; /** Produção ou consumo da própria fazenda, sem empresa. */ proprio?: boolean; id: string; nome: string; tipo: TankKind; capacidade: number; /** `estoque`: acompanha o saldo de um produto, sem entrada nem saída aqui. */ origem: 'manual' | 'estoque'; ref: string | null; entrou: number; saiu: number; /** Só no diesel: chegou aqui, a chefia é avisado para comprar. */ minimo: number | null; /** Operadores que podem dar saída. */ liberados: string[] | null; /** Operadores que podem dar entrada, só em leite e ração. */ entram?: string[] | null; /** O que está guardado, no silo de colheita. */ cultura?: string | null; criado_em: string; /** Fazenda ou curral dono do custo. */ centro?: string | null };
 /** Fazenda ou curral que pode ser dono de um tonel. */
 export type Center = { id: string; name: string; pen: boolean };
 export type Stocked = { id: string; nome: string; categoria: string; unidade: string; saldo: number };
@@ -18,6 +18,13 @@ export const TANKS: { id: TankKind; name: string; hint: string; color: string }[
 ];
 /** "Colheita de soja", ou só o tipo. */
 export const tankLabel = (t: Pick<Tank, 'tipo' | 'cultura'>) => (t.tipo === 'colheita' && t.cultura ? `Colheita de ${t.cultura.toLowerCase()}` : tankOf(t.tipo).name);
+/** Com quem é este tonel, no jeito de cada tipo. `own`: o que dizer quando é da própria fazenda; o diesel sempre se compra. */
+export const PARTNER: Record<TankKind, { ask: string; hint: string; is: string; own?: string; ownHint?: string; need: string }> = {
+  combustivel: { ask: 'De qual empresa vem o diesel', hint: 'Nome do posto ou fornecedor', is: 'Vem de', need: 'Escolha de qual empresa vem o diesel. Se ela não está na lista, cadastre primeiro.' },
+  leite: { ask: 'Para qual laticínio vai o leite', hint: 'Nome do laticínio ou cooperativa', is: 'Vai para', own: 'Fica na própria fazenda', ownHint: 'Consumo, bezerros ou queijo feito aqui', need: 'Escolha o laticínio, ou diga que fica na própria fazenda.' },
+  colheita: { ask: 'De quem é a colheita', hint: 'Nome da empresa', is: 'Vem de', own: 'Produção própria', ownHint: 'Colhida nos talhões da fazenda', need: 'Escolha a empresa, ou diga que é produção própria.' },
+  beneficiamento: { ask: 'De onde vem a ração', hint: 'Nome do fornecedor', is: 'Vem de', own: 'Produção própria', ownHint: 'Feita na fazenda: milho, silagem, fruta, resto de cultura', need: 'Escolha de qual empresa vem a ração, ou diga que é produção própria.' },
+};
 export const tankOf = (k: TankKind) => TANKS.find((t) => t.id === k) ?? TANKS[2];
 
 /** Quantos quilos vale uma unidade. Nulo quando não dá para saber, como "un". A saca é a de 60 kg. */

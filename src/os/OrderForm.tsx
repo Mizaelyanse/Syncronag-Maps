@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { Pick } from '../painel/Pick';
 import { Confirm, useAction } from '../Access';
 import { hectares } from '../geo';
 import { Icon } from '../Icon';
@@ -190,7 +191,7 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit, day, 
         {!products.length ? <div className="pair"><Icon name="lock" /><div><p>{spray ? 'Este serviço depende do Estoque.' : 'O Estoque ainda está vazio.'} Cadastre primeiro os produtos que a fazenda tem, para a ordem descontar a quantidade certa.</p><button type="button" onClick={onStock}>Abrir o Estoque</button></div></div> : <>
           {lines.map((l, i) => { const item = products.find((p) => p.id === l.item), total = parseNum(l.total), have = item ? stock(item.id) : 0; return (
             <div className="os-product" key={i}>
-              <label>Produto<select value={l.item} onChange={(e) => line(i, { item: e.target.value })}><option value="" disabled>Escolha o produto</option>{products.map((p) => <option key={p.id} value={p.id}>{p.nome}, tem {num(stock(p.id))} {p.unidade}</option>)}</select></label>
+              <Pick key={lines.length} id={`os-item-${i}`} label="Produto" placeholder="Escreva o nome do produto" eager none="Nenhum produto com este nome no Estoque." list={products.map((p) => ({ id: p.id, name: p.nome, hint: `tem ${num(stock(p.id))} ${p.unidade}`, also: p.categoria }))} value={l.item} onChange={(item) => line(i, { item })} />
               <label>{item?.unidade ?? 'Dose'} por ha<Dose total={total} area={area} onTotal={(t) => line(i, { total: t })} /></label>
               <label>Total{item && ` (${item.unidade})`}<input inputMode="decimal" maxLength={12} value={l.total} onChange={(e) => line(i, { total: e.target.value })} /></label>
               <button type="button" aria-label="Tirar este produto" onClick={() => setLines((x) => x.filter((_, k) => k !== i))}><Icon name="close" /></button>
