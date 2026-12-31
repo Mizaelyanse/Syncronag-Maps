@@ -12,6 +12,7 @@ import { printAudit, type SealRow } from './Seal';
 import { save, sealFile, sealPdf } from './sealPdf';
 import { SendSeal } from './SendSeal';
 import { PdfView } from './solo/PdfView';
+import { csvCell } from './csv';
 
 const PAGE = 100;
 const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -85,9 +86,8 @@ export function Audit({ me, company }: { me: User; company: { codigo: string; no
   }
   const csv = () => run(async () => {
     // o apóstrofo impede que o Excel execute um texto que comece como fórmula
-    const cell = (v: string) => `"${(/^[=+\-@\t]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
     const lines = [['Data', 'Usuário', 'Função', 'Ação', 'Detalhes'], ...(await all()).map((e) => [when(e.em), e.por_nome, ROLE[e.papel] ?? e.papel, action(e), detail(e)])];
-    const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map((l) => l.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map((l) => l.map(csvCell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     Object.assign(document.createElement('a'), { href: url, download: `auditoria-${company.codigo}-${from}-a-${to}.csv` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });

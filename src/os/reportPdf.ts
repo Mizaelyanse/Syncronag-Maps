@@ -5,6 +5,7 @@ import { linkOf, modules } from '../Seal';
 import { clean, png } from '../sealPdf';
 import { br, num } from '../solo/store';
 import { hours, money, span, sumCosts, teamOf, type Order } from './store';
+import { csvCell } from '../csv';
 
 export type Report = { company: string; companyName: string; /** O que foi filtrado, em palavras. */ filters: string[]; by: string; /** Só a chefia vê valores. */ costs: boolean; orders: Order[]; placeOf: (o: Order) => string };
 const fuel = (o: Order) => o.diesel_gasto ?? o.abastecido ?? 0, litres = (n: number) => `${num(n, 1)} L`, cost = (o: Order) => (o.ordens_custos ? sumCosts([o]).total : null);
@@ -111,8 +112,8 @@ export async function reportPdf(r: Report, seal: Seal): Promise<Uint8Array> {
 
 /** A mesma lista para abrir no Excel. */
 export function reportCsv(r: Report): string {
-  const cell = (v: string) => `"${(/^[=+\-@\t]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`, n = (v: number) => String(+v.toFixed(2)).replace('.', ',');
+  const n = (v: number) => String(+v.toFixed(2)).replace('.', ',');
   const lines = [['Data de início', 'Data final', ...HEAD.slice(1, 6), 'Horas', 'Horímetro inicial', 'Horímetro final', 'Diesel (L)', 'Produtos', 'Observação', ...(r.costs ? ['Mão de obra (R$)', 'Diesel (R$)', 'Produtos (R$)', 'Total (R$)'] : [])],
     ...r.orders.map((o) => { const x = row(r, o), c = o.ordens_custos; return [br(o.data), br(o.data_final ?? o.data), ...x.slice(1, 6), n(hours(o)), o.hor_inicial === null ? '' : n(o.hor_inicial), o.hor_inicial === null ? '' : n(o.hor_final!), fuel(o) ? n(fuel(o)) : '', x[9], x[10], ...(r.costs ? [c?.mao_obra, c?.diesel, c?.produtos, c && sumCosts([o]).total].map((v) => (v == null ? '' : n(Number(v)))) : [])]; })];
-  return '\ufeff' + lines.map((l) => l.map(cell).join(';')).join('\r\n');
+  return '\ufeff' + lines.map((l) => l.map(csvCell).join(';')).join('\r\n');
 }

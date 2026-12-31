@@ -6,7 +6,7 @@ import { deliverLeft } from './servico/store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from './cloud';
 import { isApp, isMobile, VERSION } from './native';
-import { drop, keyOf, trailKey, ordersKey, read, servicesKey, soilKey, dropWork, write } from './storage';
+import { drop, keyOf, dropOrders, trailKey, read, servicesKey, soilKey, dropWork, write } from './storage';
 
 export type Role = 'SUPORTE' | 'DEV' | 'DIRETOR' | 'ADM' | 'TI' | 'EDITOR' | 'OPERADOR' | 'TECNICO' | 'VISITANTE';
 export type User = { id: string; empresa: string; empresaNome: string; login: string; nome: string; /** Chefia que ainda não aceitou os termos. */ aceitarTermos?: boolean; /** Passou do que o contrato permite. */ excesso?: import('./limits').Excess | null; /** Contrato vencido: vê e não lança. */ parada?: 'consulta' | null; /** Só para a chefia: até quando está pago, quando já venceu. */ planoAte?: string | null; /** Onde a pessoa trabalha, escolhido pelo Escritório. */ meuSetor?: 'lavoura' | 'pecuaria' | 'completo'; /** O que a empresa contratou. */ setor?: 'lavoura' | 'pecuaria' | 'completo'; /** Fim do prazo do visitante. */ venceEm?: string | null; papel: 'SUPORTE' | 'ADM' | 'EDITOR' | 'TECNICO'; funcao?: Role; /** Grava nos mapas. Quem decide é o servidor. */ editaMapa?: boolean; trocarSenha: boolean; telefone?: string | null; /** Manda e também opera: um login só. */ opera?: boolean; /** Fazenda do contrato: o nome é com o suporte. */ principal?: string | null; /** Como a empresa trabalha: por data, no cronograma, ou pela Lista de serviços. */ jeito?: 'cronograma' | 'lista'; /** Plugins ativos na empresa. */ plugins?: string[]; /** Versão do logo da empresa, se houver. */ logo?: number | null };
@@ -119,7 +119,7 @@ export function useSession() {
     const old = now.current;
     await cloud!.auth.signOut({ scope: 'local' });
     // quem só consulta não fica com cópia; quem edita pode ter alterações não enviadas
-    if (old) { drop(soilKey(old.id)); drop(ordersKey(old.id)); drop(servicesKey(old.id)); dropWork(old.id); dropHerd(old.id); }
+    if (old) { drop(soilKey(old.id)); dropOrders(old.id); drop(servicesKey(old.id)); dropWork(old.id); dropHerd(old.id); }
     if (old && !canEdit(old)) { drop(keyOf(old.id)); drop(trailKey(old.id)); }
     set(null);
     setNotice(ended(old) ? ENDED : 'Acesso bloqueado. Fale com a Diretoria ou Coordenadoria da empresa, ou com o suporte.');
@@ -140,7 +140,7 @@ export function useSession() {
     const expire = () => {
       const old = now.current;
       if (!ended(old)) return false;
-      drop(keyOf(old!.id)); drop(trailKey(old!.id)); drop(soilKey(old!.id)); drop(ordersKey(old!.id)); drop(servicesKey(old!.id));
+      drop(keyOf(old!.id)); drop(trailKey(old!.id)); drop(soilKey(old!.id)); dropOrders(old!.id); drop(servicesKey(old!.id));
       set(null);
       setNotice(ENDED);
       cloud!.auth.signOut({ scope: 'local' }).catch(() => {});
@@ -164,7 +164,7 @@ export function useSession() {
     await leaveAlerts();
     const { error } = await cloud!.auth.signOut({ scope: 'local' });
     if (error) throw error;
-    if (id) { drop(keyOf(id)); drop(trailKey(id)); drop(soilKey(id)); drop(ordersKey(id)); drop(servicesKey(id)); dropWork(id); dropHerd(id); await dropNotes(id); }
+    if (id) { drop(keyOf(id)); drop(trailKey(id)); drop(soilKey(id)); dropOrders(id); drop(servicesKey(id)); dropWork(id); dropHerd(id); await dropNotes(id); }
     set(null);
   }, []);
 

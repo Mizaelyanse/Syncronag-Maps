@@ -4,6 +4,7 @@ import { Icon } from '../Icon';
 import { download } from '../pasta/FolderSheet';
 import { GroupNotice } from './Group';
 import { between, br, dueText, nextStep, SETOR, sizeName, sizesOf, STAGE, stageOf, today, type Card, type Firm, type Size, type Task } from './store';
+import { csvCell } from '../csv';
 
 export type Company = Firm & { codigo: string; nome: string; responsavel: string; uf: string; ativa: boolean; excluida: boolean; excluir_em: string | null; criada_em: string; jeito?: 'cronograma' | 'lista' };
 const PAGE = 25, IDLE = 15;
@@ -32,7 +33,7 @@ export function Central({ firms, cards, sizes, tasks, profiles, used, asked, me,
   const usedText = (r: Row) => (!used ? '' : !r.last ? 'nunca' : r.idle === 0 ? 'hoje' : r.idle === 1 ? 'ontem' : `há ${r.idle} dias`);
   const state = (r: Row) => (r.f.excluida ? `Excluído${r.f.excluir_em ? `, sai em ${br(r.f.excluir_em)}` : ''}` : !r.f.ativa ? 'Bloqueado' : r.f.teste_ate ? `Teste até ${br(r.f.teste_ate)}` : r.n !== null && r.n < 0 ? `Venceu ${dueText(r.c!)}` : r.n !== null ? `Vence ${dueText(r.c!)}` : 'Falta contrato');
   const sheet = () => {
-    const cols = ['Cliente', 'CNPJ ou CPF', 'Dono', 'Telefone', 'E-mail', 'Cidade', 'Estado', 'Setor', 'Jeito', 'Porte', 'Área (ha)', 'Pessoas', 'Situação', 'Vence', 'Último uso', 'Cuida', 'Próximo passo'], cell = (v: unknown) => { const s = String(v ?? ''); return `"${(/^[=+\-@\t]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; };
+    const cols = ['Cliente', 'CNPJ ou CPF', 'Dono', 'Telefone', 'E-mail', 'Cidade', 'Estado', 'Setor', 'Jeito', 'Porte', 'Área (ha)', 'Pessoas', 'Situação', 'Vence', 'Último uso', 'Cuida', 'Próximo passo'], cell = csvCell;
     const lines = shown.map((r) => [r.f.nome, r.f.cnpj, r.f.proprietario, r.f.telefone, r.f.email, r.f.cidade, r.f.uf, r.c ? SETOR[r.c.setor] : '', r.f.jeito === 'lista' ? 'Lista' : 'Cronograma', sizeName(sizes, r.c?.porte ?? null), r.c ? Math.round(r.c.area) : '', r.people, r.f.excluida ? 'Excluído' : !r.f.ativa ? 'Bloqueado' : r.f.teste_ate ? 'Em teste' : r.c ? stageOf(r.c) : '', r.c?.limite ? br(r.c.limite) : '', r.last ? br(r.last) : 'nunca', team.find((p) => p.id === r.c?.cuida)?.nome ?? '', r.step.text].map(cell).join(';'));
     download(`clientes-${now}.csv`, 'text/csv;charset=utf-8', `\ufeff${cols.map(cell).join(';')}\r\n${lines.join('\r\n')}`);
   };
