@@ -8,6 +8,7 @@ import type { Fix } from '../recorder';
 import type { Level, Order } from '../os/store';
 import { canEdit } from '../roles';
 import type { User } from '../session';
+import { chunks, merge, newest, oneByOne, since, spread } from '../fresh';
 import { handKey, read, servicesKey, workingKey, write, drop } from '../storage';
 import type { Crop } from '../types';
 import { closed, makeGrid, reachOf } from './paint';
@@ -48,6 +49,8 @@ export const colorOf = (s: Service, crops: Crop[]) => (s.bracal ? HAND_COLOR : s
 
 // o contorno é pesado e não muda: vem uma vez só, e apenas dos que vão ser pintados
 const COLUMNS = 'id,campo,safra,tipo,cultura,largura,dia,status,feito,operador,ordem,nome,recado,bracal,prioridade,equipe,local,fazendo,pediu,devolvido,terminou_em,terminou_por,parou_motivo,comecou_em,paradas,criado_em,inicio_em,fim_em,mudou_em';
+/** Do mais novo para o mais velho, como o servidor manda. */
+const byBirth = (a: { criado_em?: string | null }, b: { criado_em?: string | null }) => Date.parse(b.criado_em ?? '') - Date.parse(a.criado_em ?? '') || 0;
 export { quietFor, quietText } from './quiet';
 export const isOpen = (s: Service) => s.status !== 'feito';
 const short = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
@@ -168,49 +171,99 @@ export function useServices(user: User | null, /** Muda quando as linhas de algu
   const boss = on && (user!.papel === 'ADM' || user!.papel === 'EDITOR');
   /** Programa, fecha e exclui. Quem só assiste vê tudo, mas não mexe. */
   const manage = boss && canEdit(user!);
-  const load = useCallback(async () => {
-    if (!on || !cloud) return;
-    const { data, error } = await cloud.from('servicos').select(COLUMNS).order('criado_em', { ascending: false }).limit(1000);
-    if (error) return;
-    const raw = data as Omit<Service, 'contorno'>[], need = raw.filter((s) => s.status !== 'feito' && !s.local && !areas.current[s.id]).map((s) => s.id);
-    for (let i = 0; i < need.length; i += 100) {
-      const r = await cloud.from('servicos').select('id,contorno').in('id', need.slice(i, i + 100));
-      if (r.error) return;
+  /** Quando veio tudo pela última vez, e quantos havia no servidor. */
+  const full = useRef(0), total = useRef(0), /** Até onde a lista foi conferida: não anda com os avisos ao vivo, porque um deles pode se perder. */ mark = useRef(''), asking = useRef(new Set<string>()), wait = useRef(0);
+  /** O contorno dos que vão ser pintados, e a lista na tela e no aparelho. */
+  const place = useCallback(async (raw: Omit<Service, 'contorno'>[]): Promise<boolean> => {
+    const need = raw.filter((s) => s.status !== 'feito' && !s.local && !areas.current[s.id]).map((s) => s.id);
+    for (const part of chunks(need)) {
+      const r = await cloud!.from('servicos').select('id,contorno').in('id', part);
+      if (r.error) return false;
       for (const x of r.data as { id: string; contorno: Polygon }[]) areas.current[x.id] = x.contorno;
     }
-    const all = raw.map((s) => ({ ...s, contorno: areas.current[s.id] })) as Service[], open = all.filter((s) => s.status === 'andando' || s.status === 'parado').map((s) => s.id);
+    const all = raw.map((s) => ({ ...s, contorno: areas.current[s.id] })) as Service[];
     setEnded(raw);
+    now.current = all;
     setList((old) => (JSON.stringify(old) === JSON.stringify(all) ? old : all));
-    write(key, all);
-    setReady(true);
+    if (!write(key, all)) drop(key);
+    return true;
+  }, [key]);
+  const paintsOf = useCallback(async (open: string[], whole: boolean) => {
+    if (!open.length) return void (whole && setPaint({}));
     await loadFixes(open); setFixed((n) => n + 1);
-    const [p, c] = await Promise.all([open.length ? cloud.from('servicos_pintura').select('servico,por,pintura').in('servico', open) : { data: [] }, boss ? cloud.from('servicos_posicao').select('por,servico,nome,lng,lat,mudou_em,velocidade,media,metros,minutos') : { data: [] }]);
-    if (p.data) { const map: Record<string, Record<string, string>> = {}; for (const r of p.data as { servico: string; por: string; pintura: string }[]) (map[r.servico] ??= {})[r.por] = signed(r.pintura, r.por); setPaint(map); }
+    const p = await cloud!.from('servicos_pintura').select('servico,por,pintura').in('servico', open);
+    if (p.data) { const map: Record<string, Record<string, string>> = {}; for (const r of p.data as { servico: string; por: string; pintura: string }[]) (map[r.servico] ??= {})[r.por] = signed(r.pintura, r.por); setPaint((old) => (whole ? map : { ...old, ...map })); }
+  }, []);
+  const running = (l: { id: string; status: string }[]) => l.filter((s) => s.status === 'andando' || s.status === 'parado').map((s) => s.id);
+  const load = useMemo(() => oneByOne(async () => {
+    if (!on || !cloud) return;
+    const at = Date.now(), { data, error, count } = await cloud.from('servicos').select(COLUMNS, { count: 'exact' }).order('criado_em', { ascending: false }).limit(1000);
+    if (error) return;
+    const raw = data as Omit<Service, 'contorno'>[];
+    if (!(await place(raw))) return;
+    full.current = at; total.current = count ?? 0; mark.current = newest(raw);
+    setReady(true);
+    const [, c] = await Promise.all([paintsOf(running(raw), true), boss ? cloud.from('servicos_posicao').select('por,servico,nome,lng,lat,mudou_em,velocidade,media,metros,minutos') : { data: [] }]);
     if (c.data) setCrew(c.data as Spot[]);
-  }, [on, key, boss]);
+  }), [on, boss, place, paintsOf]);
+  /** Quantos destes são novos. Os muito antigos, que ficaram fora dos 1.000 da lista, já foram contados. */
+  const unseen = (rows: Omit<Service, 'contorno'>[]) => { const have = new Set(now.current.map((s) => s.id)), last = now.current.length >= 1000 ? now.current.at(-1) : null; return rows.filter((s) => !have.has(s.id) && (!last || byBirth(s, last) < 0)).length; };
+  /** De tempo em tempo: só o que mudou. Tudo de novo, uma vez por meia hora ou quando a quantidade não bate. */
+  const check = useMemo(() => oneByOne(async () => {
+    if (!on || !cloud) return;
+    if (!full.current || Date.now() - full.current > 30 * 6e4) return load();
+    const [r, n] = await Promise.all([cloud.from('servicos').select(COLUMNS).gt('mudou_em', since(mark.current)).order('mudou_em').limit(1000), cloud.from('servicos').select('id', { count: 'exact', head: true })]);
+    if (r.error || n.error) return;
+    const rows = r.data as Omit<Service, 'contorno'>[], more = unseen(rows);
+    if (n.count === null || n.count !== total.current + more) return load();
+    total.current += more; mark.current = newest(rows, mark.current);
+    const was = new Map(now.current.map((s) => [s.id, s.status]));
+    await place(merge(now.current as Omit<Service, 'contorno'>[], rows, [], byBirth).slice(0, 1000));
+    const begun = running(rows).filter((i) => was.get(i) !== 'andando' && was.get(i) !== 'parado');
+    if (begun.length) await paintsOf(begun, false);
+  }), [on, load, place, paintsOf]);
+  /** Mudou mais que o andamento: busca só este serviço, e a pintura dele. */
+  const fetchThese = useCallback((id: string) => {
+    asking.current.add(id);
+    if (wait.current) return;
+    wait.current = window.setTimeout(async () => {
+      wait.current = 0;
+      const ids = [...asking.current]; asking.current.clear();
+      const rows: Omit<Service, 'contorno'>[] = [];
+      for (const part of chunks(ids)) { const { data, error } = await cloud!.from('servicos').select(COLUMNS).in('id', part); if (error) return void check(); rows.push(...(data as Omit<Service, 'contorno'>[])); }
+      const got = new Set(rows.map((s) => s.id));
+      total.current += unseen(rows);
+      await place(merge(now.current as Omit<Service, 'contorno'>[], rows, ids.filter((i) => !got.has(i)), byBirth).slice(0, 1000));
+      const open = running(rows);
+      if (open.length) await paintsOf(open, false);
+    }, spread());
+  }, [check, place, paintsOf]);
   useEffect(() => {
     if (!on || !cloud) { setList([]); return; }
     load();
-    let t = 0, up = false, heard = 0, closed = false;
-    const soon = () => { clearTimeout(t); t = window.setTimeout(load, 500); };
+    let up = false, before = false, heard = 0, closed = false;
     const mine = { schema: 'public', filter: `empresa=eq.${user!.empresa}` } as const;
     // o aviso já traz a linha: aparece na hora, e a conferência com o servidor vem depois
     const apply = ({ eventType, new: n, old }: { eventType: string; new: Partial<Service>; old: { id?: string } }) => {
-      if (eventType === 'DELETE') return setList((l) => l.filter((s) => s.id !== old.id));
+      if (eventType === 'DELETE') { if (now.current.some((s) => s.id === old.id)) { total.current -= 1; now.current = now.current.filter((s) => s.id !== old.id); setList(now.current); } return; }
       if (!n?.id) return;
       if (n.contorno) areas.current[n.id] = n.contorno;
       const known = Object.fromEntries([...COLUMNS.split(',')].filter((k) => (n as any)[k] !== undefined).map((k) => [k, k === 'largura' || k === 'feito' ? Number((n as any)[k]) : (n as any)[k]])) as Partial<Service>;
+      // a cada 10 segundos o trator manda só o quanto já fez: isso não pede nada ao servidor. O resto, sim
+      const mine = now.current.find((s) => s.id === n.id);
+      if (!mine || Object.entries(known).some(([k, v]) => k !== 'feito' && !/(^|_)em$/.test(k) && JSON.stringify(v ?? null) !== JSON.stringify((mine as any)[k] ?? null)) || (!!known.fim_em !== !!mine.fim_em) || (!!known.terminou_em !== !!mine.terminou_em)) fetchThese(n.id);
       setList((l) => (l.some((s) => s.id === n.id) ? l.map((s) => (s.id === n.id ? { ...s, ...known } : s)) : (n.contorno || n.local) && known.campo ? [{ ...known, contorno: n.contorno } as Service, ...l] : l));
     };
-    let live = cloud.channel(`servicos:${user!.id}`).on('postgres_changes', { event: '*', table: 'servicos', ...mine }, (e: any) => { apply(e); soon(); })
+    let live = cloud.channel(`servicos:${user!.id}`).on('postgres_changes', { event: '*', table: 'servicos', ...mine }, (e: any) => { apply(e); })
       .on('postgres_changes', { event: '*', table: 'servicos_pintura', ...mine }, ({ new: r }: any) => { heard = Date.now(); if (r?.servico) setPaint((old) => ({ ...old, [r.servico]: { ...old[r.servico], [r.por]: signed(r.pintura, r.por) } })); });
     live = live.on('postgres_changes', { event: '*', table: 'servicos_ruas', ...mine }, ({ new: r }: any) => { if (r?.servico) { setFixes({ [r.servico]: { marcas: r.marcas, desvios: r.desvios } }); setFixed((n) => n + 1); } });
     if (boss) live = live.on('postgres_changes', { event: '*', table: 'servicos_posicao', ...mine }, ({ new: r, old: gone, eventType }: any) => { heard = Date.now(); setCrew((l) => [...l.filter((x) => x.por !== (r?.por ?? gone?.por)), ...(eventType === 'DELETE' ? [] : [r as Spot])]); });
-    live.subscribe((s) => { up = s === 'SUBSCRIBED'; if (up) load(); });
+    // ao conectar de novo, pergunta o que mudou enquanto estava fora
+    live.subscribe((s) => { up = s === 'SUBSCRIBED'; if (up) { if (before) check(); before = true; } });
     // o ao vivo não depende só da conexão permanente: se ela cair ou ficar muda com máquina ligada, pergunta
     const ask = setInterval(async () => {
       if (!boss || document.visibilityState !== 'visible') return;
-      if (!up) return load();
+      if (!up) return check();
       const doing = now.current.filter((s) => s.status === 'andando' && !s.bracal && Date.now() - Date.parse(s.mudou_em) < 18e5).map((s) => s.id);
       if (!doing.length || Date.now() - heard < 25000) return;
       const [p, c] = await Promise.all([cloud!.from('servicos_pintura').select('servico,por,pintura').in('servico', doing), cloud!.from('servicos_posicao').select('por,servico,nome,lng,lat,mudou_em,velocidade,media,metros,minutos')]);
@@ -218,11 +271,11 @@ export function useServices(user: User | null, /** Muda quando as linhas de algu
       if (p.data) setPaint((old) => { const map = { ...old }; for (const r of p.data as { servico: string; por: string; pintura: string }[]) map[r.servico] = { ...map[r.servico], [r.por]: signed(r.pintura, r.por) }; return map; });
       if (c.data) setCrew(c.data as Spot[]);
     }, 20000);
-    const wake = () => { if (document.visibilityState === 'visible') load(); }, every = setInterval(wake, 120000);
+    const wake = () => { if (document.visibilityState === 'visible') check(); }, every = setInterval(wake, 120000);
     addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
-    return () => { closed = true; cloud!.removeChannel(live); clearInterval(every); clearInterval(ask); clearTimeout(t); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
-  }, [on, boss, load]);
+    return () => { closed = true; cloud!.removeChannel(live); clearInterval(every); clearInterval(ask); clearTimeout(wait.current); wait.current = 0; removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
+  }, [on, boss, load, check, fetchThese]);
   /** A pintura guardada de um serviço, encerrado ou não, para rever no mapa. */
   const recall = useCallback(async (s: Service): Promise<Feature> => {
     await loadFixes([s.id]);

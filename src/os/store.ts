@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cloud } from '../cloud';
 import { hasPlugin } from '../pluginCatalog';
 import { canEdit, seesCosts } from '../roles';
 import type { User } from '../session';
-import { ordersKey, read, write } from '../storage';
+import { drop, ordersKey, read, write } from '../storage';
+import { chunks, merge, newest, oneByOne, since, spread } from '../fresh';
+import { putShelf, takeShelf } from '../shelf';
 import { plain } from '../find';
 import { pct } from '../servico/paint';
 import { handsOn } from '../servico/hands';
@@ -25,9 +27,10 @@ export type Order = {
   /** Vazio: para quem puder. */ funcionario: string | null; funcionario_nome: string; /** Da Lista: por dia, sem hora. */ por_dia?: boolean | null; /** Surgiu na hora, e o operador abriu. */ aberta_por_operador?: boolean | null; /** Terminou sem dizer quanto usou. */ falta_produto?: boolean | null; /** Ninguém conferiu em 2 dias úteis. */ sem_conferencia?: boolean | null; maquina: string | null; maquina_nome: string; implemento: string | null; implemento_nome: string;
   hor_inicial: number | null; hor_final: number | null; diesel_gasto: number | null; abastecido: number | null; tanque: string | null; diesel_preco: number | null;
   observacao: string; por_nome: string; /** Serviço braçal: sem máquina, com uma ou mais pessoas. */ bracal?: boolean | null; prioridade?: Level | null; /** Quem mais está nela, além do funcionário. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão: "Silo 2". */ local?: string | null;
+  /** Quando mudou pela última vez, para buscar só o que é novo. */ mudou_em?: string | null;
   /** O que vai para o celular. Sem `enviada_em`, está guardada no cronograma. */ missao?: object | null; enviada_em?: string | null; exclusao?: { nome: string; em: string; motivo: string; recusou?: string } | null; /** Trocas de dia. */ mudancas?: Moved[] | null; /** Quem finalizou. Vazio em uma fechada: encerrou sozinha, ou é de antes da 1.69. */ conferida_em?: string | null; conferida_por?: string | null; /** Quando o operador disse que terminou. */ terminou_em?: string | null; ordens_produtos: Used[]; /** Só a chefia recebe. */ ordens_custos: Cost | null;
 };
-const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,aberta,data_final,horas,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,bracal,prioridade,equipe,local,missao,enviada_em,exclusao,por_dia,aberta_por_operador,falta_produto,sem_conferencia,mudancas,conferida_em,conferida_por,terminou_em,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
+const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,aberta,data_final,horas,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,bracal,prioridade,equipe,local,missao,enviada_em,exclusao,por_dia,aberta_por_operador,falta_produto,sem_conferencia,mudancas,conferida_em,conferida_por,terminou_em,mudou_em,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
 
 export type Worker = { id: string; nome: string; cargo: string; ativo: boolean; tem_salario: boolean; /** Com que usuário entra no aplicativo. */ usuario: string | null; criado_em?: string };
 export type Wage = { funcionario: string; mensal: number; horas: number };
@@ -112,36 +115,110 @@ export function check(error: { message: string } | null) {
 /** Escreve e confere ordens. Na Lista de serviços, a chefia também. */
 export const canCare = (u: User | null) => !!u && hasPlugin(u, 'ordens') && (canEdit(u) || (u.papel === 'ADM' && u.jeito === 'lista'));
 
+/** Da mais nova para a mais velha, como o servidor manda. */
+export const byDate = (a: Order, b: Order) => (a.data !== b.data ? (a.data < b.data ? 1 : -1) : a.inicio !== b.inicio ? (a.inicio < b.inicio ? 1 : -1) : a.id < b.id ? -1 : 1);
+type Kept = { sig: string; full: number; mark: string; list: Order[] };
+const WEEK = 7 * 864e5;
 /** Ordens de serviço da empresa, da mais nova para a mais velha. O visitante não vê. */
 export function useOrders(user: User | null) {
-  const on = !!user && hasPlugin(user, 'ordens') && user.funcao !== 'VISITANTE' && user.papel !== 'SUPORTE', key = on ? ordersKey(user!.id) : '';
+  const on = !!user && hasPlugin(user, 'ordens') && user.funcao !== 'VISITANTE' && user.papel !== 'SUPORTE', key = on ? ordersKey(user!.id) : '', sees = !!user && seesCosts(user);
   // as versões 1.21 e 1.22 guardavam em outro formato
   const saved = (): Order[] => { const v = key ? read(key) : null; return Array.isArray(v) && v.every((o) => Array.isArray(o?.ordens_produtos)) ? v : []; };
   const [list, setList] = useState<Order[]>(saved);
-  const reload = useCallback(async () => {
-    if (!on || !cloud) return;
-    const all: Order[] = [];
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await cloud.from('ordens').select(COLUMNS).order('data', { ascending: false }).order('inicio', { ascending: false }).order('id').range(from, from + 999);
-      if (error) return;
-      all.push(...(data as unknown as Order[]));
-      if (data.length < 1000) break;
-    }
-    setList((old) => (JSON.stringify(old) === JSON.stringify(all) ? old : all));
-    write(key, all);
-  }, [on, key]);
+  /** O que a tela tem agora, até onde está em dia, e quando veio tudo pela última vez. */
+  const now = useRef<Order[]>(list), mark = useRef(''), full = useRef(0), reloadRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
-    if (!on || !cloud) { setList([]); return; }
-    setList(saved());
-    reload();
+    if (!on || !cloud) { now.current = []; setList([]); reloadRef.current = async () => {}; return; }
+    // com outro cargo, ou depois de uma versão que pede mais campos, o que está guardado não serve
+    const sig = `${COLUMNS}|${user!.papel}|${sees}`, db = cloud;
+    let alive = true, keep = 0, soon = 0;
+    const asked = new Set<string>();
+    now.current = saved(); mark.current = ''; full.current = 0; setList(now.current);
+    const show = (l: Order[]) => {
+      if (!alive) return;
+      if (l !== now.current) { now.current = l; setList(l); }
+      clearTimeout(keep);
+      keep = window.setTimeout(() => {
+        // a lista velha não pode ficar no lugar da que não coube
+        if (!write(key, now.current)) drop(key);
+        if (full.current) putShelf(key, { sig, full: full.current, mark: mark.current, list: now.current } satisfies Kept);
+      }, 1500);
+    };
+    const pick = async (ids: string[]): Promise<Order[] | null> => {
+      const out: Order[] = [];
+      for (const part of chunks(ids)) { const { data, error } = await db.from('ordens').select(COLUMNS).in('id', part); if (error) return null; out.push(...(data as unknown as Order[])); }
+      return out;
+    };
+    const everything = async () => {
+      const all: Order[] = [], at = Date.now();
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await db.from('ordens').select(COLUMNS).order('data', { ascending: false }).order('inicio', { ascending: false }).order('id').range(from, from + 999);
+        if (error || !alive) return;
+        all.push(...(data as unknown as Order[]));
+        if (data.length < 1000) break;
+      }
+      mark.current = newest(all); full.current = at;
+      show(merge(now.current, all, now.current.filter(((has) => (o: Order) => !has.has(o.id))(new Set(all.map((o) => o.id)))).map((o) => o.id), byDate));
+    };
+    /** Alguém excluiu com este aparelho fechado: confere só os códigos, que são leves. */
+    const sweep = async () => {
+      const ids = new Set<string>();
+      for (let from = 0; ; from += 1000) { const { data, error } = await db.from('ordens').select('id').order('id').range(from, from + 999); if (error || !alive) return; for (const r of data) ids.add(r.id as string); if (data.length < 1000) break; }
+      const have = new Set(now.current.map((o) => o.id)), miss = [...ids].filter((i) => !have.has(i));
+      if (miss.length > 500) return everything();
+      const more = miss.length ? await pick(miss) : [];
+      if (more && alive) show(merge(now.current, more, [...have].filter((i) => !ids.has(i)), byDate));
+    };
+    const reload = oneByOne(async () => {
+      if (!alive) return;
+      if (!full.current || Date.now() - full.current > WEEK) return everything();
+      const from = since(mark.current);
+      // o salário novo muda o custo de ordens antigas sem mexer na ordem
+      const [r, c, n] = await Promise.all([db.from('ordens').select(COLUMNS).gt('mudou_em', from).order('mudou_em').limit(1000), sees ? db.from('ordens_custos').select('ordem').gt('mudou_em', from).limit(1000) : { data: [], error: null }, db.from('ordens').select('id', { count: 'exact', head: true })]);
+      if (r.error || c.error || n.error || !alive) return;
+      const rows = r.data as unknown as Order[], costs = (c.data ?? []) as { ordem: string }[];
+      if (n.count === null || rows.length === 1000 || costs.length === 1000) return everything();
+      const got = new Set(rows.map((o) => o.id)), rest = [...new Set(costs.map((x) => x.ordem))].filter((i) => !got.has(i)), more = rest.length ? await pick(rest) : [];
+      if (!more || !alive) return;
+      mark.current = newest(rows, mark.current);
+      show(merge(now.current, [...rows, ...more], [], byDate));
+      if (n.count !== now.current.length) await sweep();
+    });
+    reloadRef.current = reload;
+    const boot = async () => {
+      const k = await takeShelf<Kept>(key);
+      if (!alive) return;
+      if (k && k.sig === sig && Array.isArray(k.list)) { mark.current = k.mark; full.current = k.full; now.current = k.list; setList(k.list); }
+      reload();
+    };
+    boot();
     const wake = () => { if (document.visibilityState === 'visible') reload(); };
-    const live = cloud.channel(`ordens:${user!.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'ordens', filter: `empresa=eq.${user!.empresa}` }, () => { reload(); })
-      // a exclusão não traz a empresa: com o filtro, ela não chegaria
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'ordens' }, () => { reload(); }).subscribe();
+    /** Mudou uma ordem: busca só ela. Várias seguidas vão no mesmo pedido. */
+    const changed = (id?: string) => {
+      if (!id) return void reload();
+      asked.add(id);
+      if (!soon) soon = window.setTimeout(async () => {
+        soon = 0;
+        const ids = [...asked]; asked.clear();
+        const rows = await pick(ids);
+        if (!alive) return;
+        if (!rows) return void reload();
+        // a marca só anda na conferência: se um aviso se perder, ela ainda o encontra
+        const got = new Set(rows.map((o) => o.id));
+        show(merge(now.current, rows, ids.filter((i) => !got.has(i)), byDate));
+      }, spread());
+    };
+    let up = false;
+    const live = db.channel(`ordens:${user!.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'ordens', filter: `empresa=eq.${user!.empresa}` }, (e: any) => { if (e.eventType !== 'DELETE') changed(e.new?.id); })
+      // a exclusão não traz a empresa, só o código: chega a de todas as fazendas, e aqui só vale a desta
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'ordens' }, ({ old }: any) => { if (old?.id && now.current.some((o) => o.id === old.id)) show(merge(now.current, [], [old.id], byDate)); })
+      // a conexão caiu e voltou: pergunta o que mudou enquanto isso
+      .subscribe((s) => { if (s === 'SUBSCRIBED') { if (up) reload(); up = true; } });
     addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
-    return () => { cloud!.removeChannel(live); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
-  }, [on, key, reload]);
+    return () => { alive = false; clearTimeout(keep); clearTimeout(soon); db.removeChannel(live); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
+  }, [on, key, sees, user?.papel]);
+  const reload = useCallback(() => reloadRef.current(), []);
   return useMemo(() => ({ on, list, reload }), [on, list, reload]);
 }
 

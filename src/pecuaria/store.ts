@@ -26,6 +26,8 @@ export function useHerd(user: User | null, /** Lançado neste celular e ainda n�
     if (a && l) setReady(true); else again();
   }, [able, boss, worker, user?.id]);
   loadRef.current = load;
+  const known = useRef(new Set<string>());
+  known.current = useMemo(() => new Set([...animals, ...lots].map((x) => x.id)), [animals, lots]);
   useEffect(() => {
     if (!able || (!boss && !worker)) { setDenied(able); setAnimals([]); setLots([]); return; }
     load();
@@ -33,7 +35,8 @@ export function useHerd(user: User | null, /** Lançado neste celular e ainda n�
     const soon = () => { clearTimeout(wait.current); wait.current = window.setTimeout(load, 500); }, mine = { schema: 'public', filter: `empresa=eq.${user!.empresa}` };
     const live = cloud!.channel(`pecuaria:${user!.id}`).on('postgres_changes', { event: '*', table: 'animais', ...mine }, soon).on('postgres_changes', { event: '*', table: 'lotes', ...mine }, soon)
       .on('postgres_changes', { event: 'INSERT', table: 'pecuaria_giros', ...mine }, (e) => { showTurn(e.new as Turn); soon(); })
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'animais' }, soon).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'lotes' }, soon).subscribe();
+      // a exclusão só traz o código, e chega a de todas as fazendas: aqui só vale a desta
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'animais' }, ({ old }: any) => { if (known.current.has(old?.id)) soon(); }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'lotes' }, ({ old }: any) => { if (known.current.has(old?.id)) soon(); }).subscribe();
     const wake = () => { if (document.visibilityState === 'visible') load(); }, tick = setInterval(wake, 120000);
     document.addEventListener('visibilitychange', wake);
     return () => { cloud!.removeChannel(live); clearTimeout(wait.current); clearInterval(tick); document.removeEventListener('visibilitychange', wake); };

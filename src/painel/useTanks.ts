@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cached, keptIn, type Kept } from '../pecuaria/outbox';
 import { cloud } from '../cloud';
 import { hasPlugin } from '../pluginCatalog';
@@ -10,6 +10,8 @@ export function useTanks(user: User | null, /** O que este celular ainda não en
   const boss = !!user && (user.papel === 'ADM' || user.papel === 'EDITOR'), /** O operador recebe só os que o Escritório liberou para ele. */ on = !!user && hasPlugin(user, 'toneis') && (boss || user.funcao === 'OPERADOR' || user.funcao === 'TECNICO'), [list, setList] = useState<Tank[]>([]), [stock, setStock] = useState<Stocked[]>([]), /** Saídas que os operadores pediram para excluir. */ [asked, setAsked] = useState<Move[]>([]);
   /** Não deu para carregar: sem isto, a tela dizia que não há nenhum. */
   const [failed, setFailed] = useState(false);
+  const seen = useRef<Tank[]>([]);
+  seen.current = list;
   const load = useCallback(async () => {
     if (!on || !cloud) return;
     const [t, s, a] = await Promise.all([cached<Tank[]>('tonel-lista', () => cloud!.from('toneis').select('id,nome,tipo,capacidade,origem,ref,entrou,saiu,minimo,liberados,criado_em,centro,entram,cultura,armazem,proprio').order('criado_em')), !boss ? { data: null } : cloud.from('estoque_itens').select('id,nome,categoria,unidade,saldo').eq('ativo', true).order('nome'), user!.papel !== 'EDITOR' ? { data: null } : cloud.from('tonel_movimentos').select('id,tonel,tipo,quantidade,data,observacao,por_nome,criado_em,exclusao,motivo').not('exclusao', 'is', null).order('criado_em')]);
@@ -23,8 +25,8 @@ export function useTanks(user: User | null, /** O que este celular ainda não en
     load();
     const live = cloud.channel(`toneis:${user!.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'toneis', filter: `empresa=eq.${user!.empresa}` }, () => { load(); })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tonel_movimentos', filter: `empresa=eq.${user!.empresa}` }, () => { load(); })
-      // a exclusão não traz a empresa: com o filtro, ela não chegaria
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'toneis' }, () => { load(); }).subscribe();
+      // a exclusão não traz a empresa, só o código: chega a de todas as fazendas, e aqui só vale a desta
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'toneis' }, ({ old }: any) => { if (seen.current.some((t) => t.id === old?.id)) load(); }).subscribe();
     // o estoque muda por outras telas: confere de minuto em minuto
     const wake = () => { if (document.visibilityState === 'visible') load(); }, every = setInterval(wake, 60000);
     document.addEventListener('visibilitychange', wake);

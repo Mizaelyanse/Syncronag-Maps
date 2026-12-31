@@ -1,3 +1,4 @@
+import { dropShelf } from './shelf';
 export const GUEST = 'syncronag-maps:v1';
 export const keyOf = (userId: string) => `syncronag-maps:u:${userId}`;
 
@@ -19,6 +20,8 @@ export const write = (key: string, v: unknown) => {
   try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; }
 };
 export const drop = (key: string) => { try { localStorage.removeItem(key); } catch { /* sem armazenamento */ } };
+/** As ordens ficam em dois lugares: o comum, que abre na hora, e o grande, para quando não cabem. */
+export const dropOrders = (userId: string) => { drop(ordersKey(userId)); dropShelf(ordersKey(userId)); };
 
 /** As últimas ações, do Desfazer. */
 export const trailKey = (userId = 'visita') => `syncronag-maps:acoes:${userId}`;

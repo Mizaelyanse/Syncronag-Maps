@@ -76,6 +76,7 @@ import { write as writeLines } from '../src/servico/stroke';
 import { lossBy, sizes } from '../src/painel/losses';
 import { draftsOf, parseDate, parseMoney, readSheet, twice } from '../src/contas/store';
 import { csvCell } from '../src/csv';
+import { chunks, merge as mix, newest, oneByOne, since as asked } from '../src/fresh';
 import type { Data } from '../src/types';
 
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
@@ -972,4 +973,16 @@ test('planilha: fórmula nunca é conta, nem ao digitar, nem ao importar, nem ao
   for (const f of ['=1+1', '=A1', '1+1', '=10']) assert.ok(Number.isNaN(parseMoney(f)), f);
   const r = readSheet('09/10/2026\t=SOMA(A:A) energia da bomba\tCPFL\t100,00\n10/10/2026\tEnergia da casa sede\tCPFL\t=50*2\n11/10/2026\tConta de agua do curral\tSaae\t20,00'), d = draftsOf(r.rows, r.cols, []);
   assert.equal(d[0].descricao, '=SOMA(A:A) energia da bomba'); assert.ok(d[1].bad, 'valor em fórmula não entra'); assert.equal(d[2].bad, '');
+});
+
+test('listas ao vivo: troca só o que mudou, e nada se perde', () => {
+  type R = { id: string; n: number; mudou_em?: string | null }; const by = (a: R, b: R) => b.n - a.n, a: R[] = [{ id: 'a', n: 3 }, { id: 'b', n: 2, mudou_em: '2027-01-01T10:00:00Z' }, { id: 'c', n: 1 }];
+  assert.equal(mix(a, [{ id: 'b', n: 2, mudou_em: '2027-01-01T10:00:00Z' }], [], by), a, 'igual não refaz a tela'); assert.equal(mix(a, [], ['zzz'], by), a, 'exclusão de outra fazenda não muda nada');
+  assert.deepEqual(mix(a, [{ id: 'd', n: 9 }, { id: 'c', n: 5 }], ['a'], by).map((x) => x.id), ['d', 'c', 'b']); assert.deepEqual(mix(a, [{ id: 'a', n: 3 }], ['a'], by).map((x) => x.id), ['b', 'c']);
+  assert.equal(newest(a), '2027-01-01T10:00:00Z'); assert.equal(newest([{ id: 'x' }]), ''); assert.equal(newest([{ id: 'x', mudou_em: '2027-01-01T07:30:00-03:00' }], '2027-01-01T10:00:00Z'), '2027-01-01T07:30:00-03:00'); assert.equal(asked('2027-01-01T10:00:00Z'), '2027-01-01T09:58:00.000Z'); assert.equal(asked(''), '1970-01-01T00:00:00.000Z');
+  assert.deepEqual(chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]); assert.deepEqual(chunks([]), []);
+});
+test('uma busca por vez: dez pedidos juntos viram duas buscas', async () => {
+  let n = 0; const go = oneByOne(async () => { n++; await new Promise((ok) => setTimeout(ok, 5)); }); await Promise.all(Array.from({ length: 10 }, go)); assert.equal(n, 2); await go(); assert.equal(n, 3);
+  let k = 0; const bad = oneByOne(async () => { k++; if (k === 1) throw new Error('x'); }); await bad().catch(() => {}); await bad(); assert.equal(k, 2, 'uma falha não trava a próxima');
 });
