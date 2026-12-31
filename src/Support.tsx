@@ -37,10 +37,11 @@ import { PhonesDialog, PhoneTip, usePhones } from './Phone';
 import { CompanyPlugins, type PluginRow } from './Plugins';
 import { KeyDialog, keyDue, KeyTip, useSatelliteKey } from './SatelliteKey';
 import { TermsDialog } from './Terms';
+import { zoneByState, ZONES } from './zone';
 
 type Company = {
   codigo: string; nome: string; responsavel: string; proprietario: string; telefone: string; email: string; cnpj: string; endereco: string; cidade: string; uf: string;
-  observacoes: string; ativa: boolean; excluida: boolean; excluir_em: string | null; criada_em: string; adm_edita: boolean; /** Por data, no cronograma, ou pela Lista de serviços. */ jeito?: 'cronograma' | 'lista'; /** Último dia do teste. Vazio é cliente. */ teste_ate: string | null;
+  observacoes: string; ativa: boolean; excluida: boolean; excluir_em: string | null; criada_em: string; adm_edita: boolean; /** Por data, no cronograma, ou pela Lista de serviços. */ jeito?: 'cronograma' | 'lista'; /** Vazio: pelo estado. */ fuso?: string | null; /** Último dia do teste. Vazio é cliente. */ teste_ate: string | null;
 };
 type Sent = { id: string; titulo: string; texto: string; para: string; categoria: string; por_nome: string; em: string; avisos_lidos: { usuario: string }[] };
 
@@ -234,7 +235,7 @@ function Folder({ ask, dev, card, sizes, tasks, team, stamp, onVisit, money, me,
     {tab === 'sistema' && <>
       {!c.excluida && <Trial dev={dev} company={c} reload={reload} />}
       {card && !c.excluida && <SetorSwitch company={c.codigo} card={card} reload={reload} />}
-      {!c.excluida && <WorkWay company={c} reload={reload} />}
+      {!c.excluida && <><WorkWay company={c} reload={reload} /><FarmClock company={c} reload={reload} /></>}
       {card && !c.excluida && <ClientLimits company={c.codigo} name={c.nome} card={card} sizes={sizes} dev={dev} used={used ? when(used) : 'ninguém usou ainda'} />}
       {card && <Usage company={c.codigo} card={card} sizes={sizes} reload={reload} />}
       {!c.excluida && <TvKey company={c.codigo} on={plugins.some((p) => p.plugin === 'tv' && p.status === 'ativo')} reload={reload}><TvsOf company={c.codigo} /></TvKey>}
@@ -295,6 +296,19 @@ function SentNotices({ company, people }: { company: Company; people: Profile[] 
     {error && <p className="warn" role="alert">{error}</p>}{!error && failed && <Failed onRetry={load} />}
     {list && (list.length ? <ul className="log">{list.map((n) => <li key={n.id}><time dateTime={n.em}>{when(n.em)}</time><div><b>{n.titulo}</b><p>{n.texto}</p><span>{CATEGORY[n.categoria]}. {n.para === 'ADM' ? 'Só Diretoria e Coordenadoria' : 'Todas as pessoas'}, lida por {n.avisos_lidos.length} de {Math.max(audience(n), n.avisos_lidos.length)}</span></div></li>)}</ul> : <p className="empty">Nenhuma notificação enviada.</p>)}
   </>;
+}
+
+/** A hora da fazenda. Sai do estado, e o suporte troca quando a fazenda fica na divisa. */
+function FarmClock({ company: c, reload }: { company: Company; reload: () => Promise<void> }) {
+  const own = zoneByState(c.uf), { busy, error, act } = useAction(reload), used = ZONES.find((z) => z.id === (c.fuso || own))!;
+  return (
+    <section className="work-way"><h3>Horário da fazenda</h3>
+      <label>Que horas são lá<select value={c.fuso ?? ''} disabled={busy} onChange={(e) => { const v = e.target.value; act(async () => { const { error: x } = await cloud!.rpc('definir_fuso', { p_empresa: c.codigo, p_fuso: v }); if (x) throw new Error('Não consegui trocar. Tente de novo.'); }, 'Horário da fazenda trocado.'); }}>
+        <option value="">Pelo estado{c.uf ? `, ${c.uf}` : ''}: {ZONES.find((z) => z.id === own)!.name.toLowerCase()}</option>{ZONES.map((z) => <option key={z.id} value={z.id}>{z.name}: {z.where}</option>)}</select></label>
+      <p className="hint">Vale para atraso, horário de trabalho e virada do dia.{used.id !== 'America/Sao_Paulo' && ` Em relação a Brasília: ${used.name}.`}{!c.uf && !c.fuso && ' A ficha está sem o estado: por enquanto vale o horário de Brasília.'}</p>
+      {error && <p className="warn" role="alert">{error}</p>}
+    </section>
+  );
 }
 
 /** Como o cliente trabalha. Na Lista o operador tem autonomia, e o dono precisa saber. */

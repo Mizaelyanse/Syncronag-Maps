@@ -26,6 +26,14 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     return page;
   };
 
+  /** Sem internet, o site abre inteiro: também as telas que ninguém abriu ainda, que agora ficam em arquivos próprios. */
+  const offline = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1324, height: 700 } }), p = await ctx.newPage(); p.setDefaultTimeout(20000); await p.goto(url); await p.evaluate(() => navigator.serviceWorker.ready);
+    const parts = await p.evaluate(() => fetch('./telas.json').then((r) => r.json())); check('a lista de telas saiu', parts.length > 15 && parts.some((x) => /MapView/.test(x)), String(parts.length));
+    let kept = 0; for (let i = 0; i < 40 && kept < parts.length; i++) { await new Promise((ok) => setTimeout(ok, 500)); kept = await p.evaluate(async (l) => { const c = await caches.open('app-v2'); let n = 0; for (const x of l) if (await c.match(new URL(x, location.href).href, { ignoreVary: true })) n++; return n; }, parts); }
+    check('todas as telas guardadas para usar sem internet', kept === parts.length, `${kept} de ${parts.length}`);
+    await ctx.setOffline(true); await p.reload(); await p.click('text=Ver demonstração'); await p.locator('.list:not(.spots) button').first().waitFor(); await p.locator('canvas.maplibregl-canvas').waitFor(); check('sem internet: o mapa abre', true); await ctx.close();
+  };
   const desktop = async () => {
     const p = await open({ viewport: { width: 1324, height: 700 }, acceptDownloads: true });
     await p.click('text=Ver demonstração');
@@ -187,7 +195,7 @@ const check = (name, ok, extra = '') => { if (!ok) { bad++; console.log('FALHOU'
     check('sem rolagem lateral ao editar', await p.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth));
   };
 
-  for (const r of await Promise.allSettled([desktop(), others(), touch()])) if (r.status === 'rejected') { bad++; console.log('FALHOU', r.reason.message.slice(0, 400)); }
+  for (const r of await Promise.allSettled([desktop(), others(), touch(), offline()])) if (r.status === 'rejected') { bad++; console.log('FALHOU', r.reason.message.slice(0, 400)); }
   check('nenhum erro de página', !errors.length, errors.slice(0, 3).join(' | '));
   await browser.close();
   server.close();

@@ -18,6 +18,7 @@ import { OpenOs, type Opening } from '../lista/OpenOs';
 import type { Routine, Support } from '../lista/store';
 import { SPRAY } from '../os/store';
 import './operator.css';
+import { farmDate } from '../zone';
 
 /** O dia da tarefa, junto do nome: "Hoje" ou "28/12". */
 const When = ({ s }: { s: Service }) => <i className="when">{s.dia === today() ? 'Hoje' : s.dia.split('-').reverse().slice(0, 2).join('/')}</i>;
@@ -198,8 +199,8 @@ export function OperatorHome({ counts, street, kit, trouble, on, list, fields, c
   );
 }
 
-const dayOfIso = (iso: string) => new Date(Date.parse(iso) - 3 * 36e5).toISOString().slice(0, 10);
-const dayAgo = (s: Service) => { const d = new Date(Date.parse(s.mudou_em) - 3 * 36e5).toISOString().slice(0, 10), y = new Date(Date.parse(`${today()}T12:00`) - 864e5).toISOString().slice(0, 10); return d === y ? 'Ontem' : `No dia ${d.slice(8)}/${d.slice(5, 7)}`; };
+const dayOfIso = (iso: string) => farmDate(iso);
+const dayAgo = (s: Service) => { const d = farmDate(s.mudou_em), y = new Date(Date.parse(`${today()}T12:00`) - 864e5).toISOString().slice(0, 10); return d === y ? 'Ontem' : `No dia ${d.slice(8)}/${d.slice(5, 7)}`; };
 /** Por que fica para depois. Um toque só, e dá para não dizer. */
 function Later({ title, onPick, onChanged, onClose }: { onChanged?: () => void; title: string; onPick: (why: string | null) => void; onClose: () => void }) {
   return <Modal title="Por que não terminou?" onClose={onClose}><p>{title}. O serviço continua na sua lista, com o que já foi feito.</p><div className="choices reasons">{REASONS.map((x) => <button key={x} onClick={() => onPick(x)}>{x}</button>)}{onChanged && <button onClick={onChanged}>Mudaram o meu serviço</button>}<button onClick={() => onPick(null)}>Outro motivo</button></div><div className="row"><button onClick={onClose}>Voltar</button></div></Modal>;

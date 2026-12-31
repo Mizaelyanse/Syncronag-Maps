@@ -9,6 +9,7 @@ import { covers, HAND_COLOR, handsOn, kindOf, pct, quietFor, quietText, type Ser
 import { Flags, useFuel } from './Fuel';
 import { UsedLines, usedOf } from '../lista/ProductsUsed';
 import { check, FUEL, jobName, MEDICINE, days, firsts, parseNum, span, teamOf, today, useSetup, type Order, type Setup } from './store';
+import { farmDate } from '../zone';
 
 type Props = { order: Order; /** Como se chama o talhão. */ field: string; /** A pintura desta ordem. */ work?: Service; /** Plantio de cultura perene: quantas mudas cabem no talhão, pelas linhas. Zero: o talhão não tem linhas. */ fits?: number; onDone: (text: string) => Promise<void>; onClose: () => void };
 
@@ -20,9 +21,9 @@ export function CloseOrder({ user, ...p }: Props & { user: User }) {
 
 function Body({ order: o, field, work, fits, setup, onDone, onClose }: Props & { setup: Setup }) {
   // o operador pode ter começado antes do dia programado
-  const began = work?.inicio_em ? new Date(Date.parse(work.inicio_em) - 3 * 36e5).toISOString().slice(0, 10) : '';
+  const began = work?.inicio_em ? farmDate(work.inicio_em) : '';
   // conta no dia em que o operador disse que terminou, e não no dia em que foi conferido
-  const ended = work?.terminou_em ? new Date(Date.parse(work.terminou_em) - 3 * 36e5).toISOString().slice(0, 10) : '';
+  const ended = work?.terminou_em ? farmDate(work.terminou_em) : '';
   const [end, setEnd] = useState(ended || (work?.bracal && began ? began : today())), [meter, setMeter] = useState(''), [worked, setWorked] = useState(''), [tried, setTried] = useState(false), [plants, setPlants] = useState(fits ? String(fits) : ''), many = parseNum(plants);
   /** Cronograma com horário: as horas já conferidas, sem o almoço. */
   const [timed, setTimed] = useState<number | null>(null);

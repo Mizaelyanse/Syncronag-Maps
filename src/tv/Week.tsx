@@ -4,6 +4,7 @@ import { Vessel } from '../painel/Vessel';
 import type { Data, Farm } from '../types';
 import { SITUATION, type Situation } from '../servico/situation';
 import type { Task, Week } from './api';
+import { farmDate } from '../zone';
 
 /** Agenda, resumo da semana e tonéis na TV. Nome de funcionário e custo nunca chegam aqui. */
 
@@ -11,7 +12,7 @@ export type Row = Task & { where: string; state: Situation; /** O dia marcado j�
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const plus = (day: string, n: number) => { const d = new Date(`${day}T12:00`); d.setDate(d.getDate() + n); return iso(d); };
 const br = (d: string) => d.split('-').slice(1).reverse().join('/');
-const today = () => new Date().toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
+const today = () => farmDate();
 
 /** O que é da fazenda da TV, ou fora dos talhões, com a situação de cada um. */
 export function weekList(week: Week, data: Data, now = today()): Row[] {

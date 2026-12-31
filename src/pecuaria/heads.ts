@@ -1,3 +1,5 @@
+import { farmDate } from '../zone';
+
 const br = (iso: string) => iso.split('-').reverse().join('/');
 
 export type Species = 'bovino' | 'bufalo' | 'equino' | 'ovino' | 'caprino' | 'suino' | 'ave' | 'outro';
@@ -22,7 +24,7 @@ type Share = { racao: number | null; remedio: number | null; kg: number };
 export type Costs = Record<'racao' | 'racao_kg' | 'sem_preco' | 'remedio' | 'diesel' | 'vendas' | 'tanque' | 'descarte', number> & { /** Leite que saiu para o laticínio. */ vendido?: { litros: number; valor: number; sem_preco: number }; lotes: (Share & { lote: string | null })[]; animais: (Share & { animal: string; litros: number | null })[] };
 
 /** O dia na fazenda: o aparelho pode estar em outro fuso, mas o servidor confere por este. */
-export const farmDay = (add = 0) => new Date(Date.now() + add * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
+export const farmDay = (add = 0) => farmDate(Date.now() + add * 864e5);
 /** Bovino e búfalo com menos de um ano são bezerros. */
 export const kindName = (a: Pick<Animal, 'especie' | 'sexo'> & { nascimento?: string | null }) => { if ((a.especie === 'bovino' || a.especie === 'bufalo') && a.nascimento && a.nascimento > farmDay(-365)) return a.sexo === 'F' ? 'Bezerra' : 'Bezerro'; const s = SPECIES.find((x) => x.id === a.especie) ?? SPECIES[7]; return a.sexo === 'F' ? s.female : s.male; };
 /** Os dois números, para a busca: o do brinco e o oficial. */

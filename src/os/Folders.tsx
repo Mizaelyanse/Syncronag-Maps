@@ -40,6 +40,7 @@ import { plain } from '../find';
 import { FolderSheet, type Row } from '../pasta/FolderSheet';
 import { plantingAt } from '../planting';
 import './os.css';
+import { farmDate } from '../zone';
 
 const times = (n: number) => `${n} ${n === 1 ? 'ordem' : 'ordens'}`;
 
@@ -116,7 +117,7 @@ export function OrdersPage({ data, user, orders, every, reload, costs = false, f
     const bills = accounts.list.filter((a) => (barn ? a.fazenda === barn.id : !!f && a.campo === f.id)), wrote = f && notes ? notes.list.filter((n) => n.campo === f.id) : [], title = barn ? (data.farms.length > 1 ? `Fazenda ${barn.name}` : 'Fazenda') : '', place = { campo: f?.id ?? null, fazenda: barn?.id ?? null };
     const firms = [...new Set(accounts.list.map((a) => a.quem).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const more: Row[] = [...(books ? bills.map((a): Row => ({ key: a.id, date: a.data, sort: 'conta', what: a.descricao, who: a.quem, os: '', gear: '', hours: 0, fuel: 0, detail: [a.nota && `Nota ${a.nota}`, !sums && money(a.valor)].filter(Boolean).join(', '), cost: sums ? a.valor : null })) : []),
-      ...wrote.map((n): Row => ({ key: n.id, date: new Date(Date.parse(n.criado_em) - 3 * 36e5).toISOString().slice(0, 10), sort: 'nota', what: 'Anotação', who: n.por_nome, os: '', gear: '', hours: 0, fuel: 0, detail: n.texto || (n.files.length ? 'Fotos ou PDF' : ''), cost: null, extra: <NoteCard note={n} canKeep={user.papel === 'EDITOR'} onDone={notes!.load} /> }))];
+      ...wrote.map((n): Row => ({ key: n.id, date: farmDate(n.criado_em), sort: 'nota', what: 'Anotação', who: n.por_nome, os: '', gear: '', hours: 0, fuel: 0, detail: n.texto || (n.files.length ? 'Fotos ou PDF' : ''), cost: null, extra: <NoteCard note={n} canKeep={user.papel === 'EDITOR'} onDone={notes!.load} /> }))];
     const crop = f && data.crops.find((c) => c.id === plantingAt(data, f.id, data.seasonId).cropId)?.name;
     return (
       <Page icon="file" title="Pasta" back={first ? 'Voltar' : 'Pastas'} onBack={() => (first ? onBack() : pick())}>

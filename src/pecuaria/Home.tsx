@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Modal, Reason, useAction } from '../Access';
 import { when } from '../auditLog';
 import { cloud } from '../cloud';
@@ -14,6 +14,7 @@ import { EventForm } from './Forms';
 import type { HerdTab } from './HerdPage';
 import { flush, type Outbox } from './outbox';
 import { animalTitle, areaOf, cleanOfficial, countHeads, freeOn, heads, HEALTH, held, herdFail, kindName, MILKS, type Animal, type Herd, type Lot, type Pen } from './store';
+import { type Check, type useChecks } from './checks';
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 /** "Tudo enviado", ou quantos esperam o sinal. */
@@ -21,14 +22,7 @@ export function Sending({ box, onOpen }: { box: Outbox; onOpen: () => void }) {
   const n = box.items.length;
   return <button className={n ? 'herd-sync wait' : 'herd-sync'} onClick={onOpen}><Icon name={n ? 'sync' : 'check'} />{n ? `${n} para enviar` : 'Tudo enviado'}</button>;
 }
-type Check = { id: string; nome: string; args: Record<string, any>; em: string; motivo: string; pessoa_nome: string };
 /** O que chegou do curral e não combinou. Fica aqui até o Escritório decidir. */
-export function useChecks(on: boolean) {
-  const [list, setList] = useState<Check[]>([]);
-  const load = useCallback(async () => { if (!on) return; const { data } = await cloud!.from('para_conferir').select('id,nome,args,em,motivo,pessoa_nome').is('resolvido_em', null).order('em'); if (data) setList(data as Check[]); }, [on]);
-  useEffect(() => { load(); const t = setInterval(load, 60000); addEventListener('syncronag:curral-chegou', load); return () => { clearInterval(t); removeEventListener('syncronag:curral-chegou', load); }; }, [load]);
-  return { list, load };
-}
 const why = (m: string) => { try { if (/duplicate|violates|null value/.test(m)) return 'O servidor não aceitou este lançamento.'; herdFail({ message: m }); return 'Não combinou.'; } catch (e: any) { return e.message as string; } };
 
 export type HomeProps = {

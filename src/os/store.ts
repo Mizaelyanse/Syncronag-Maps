@@ -12,6 +12,7 @@ import { handsOn } from '../servico/hands';
 import { SITUATION, situationOf, type Situation } from '../servico/situation';
 import { quietFor, quietText } from '../servico/quiet';
 import type { Kind, Service } from '../servico/store';
+import { zoneOf } from '../zone';
 
 export type Level = 1 | 2 | 3;
 export const LEVELS: { id: Level; name: string }[] = [{ id: 1, name: 'Urgente' }, { id: 2, name: 'Importante' }, { id: 3, name: 'Pode esperar' }];
@@ -287,7 +288,7 @@ export function stateOf(o: Order, work: Service | undefined): State {
   if ((o.mudancas?.length ?? 0) >= 3) notes.push(`mudou de dia ${o.mudancas!.length} vezes`);
   return { text: SITUATION[tone].name, tone, note: notes.filter(Boolean).join(', ') };
 }
-const shortDay = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: zoneOf() });
 
 /** Em que pasta do histórico a ordem fica: a do talhão, ou a do lugar. "Curral" e "curral" são a mesma. */
 export const folderOf = (o: Pick<Order, 'campo' | 'local'>) => (o.local ? `${LOCAL}:${plain(o.local)}` : o.campo);

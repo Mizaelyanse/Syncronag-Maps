@@ -6,6 +6,7 @@ import type { Field } from '../types';
 import { farmNow, notStarted, outside, pastEnd, reminders, short, type Hours } from './rules';
 import type { Change, HoursKit } from './store';
 import { setReminders } from '../servico/phone';
+import { farmAt, farmClock } from '../zone';
 
 type Later = (key: string, name: string, args: Record<string, unknown>) => Promise<unknown> | void;
 const SAID = (user: string) => `syncronag-maps:horario-dito:${user}`;
@@ -40,8 +41,8 @@ export function OperatorHours({ me, kit, mine, fields, working, starting, old, l
 
 /** Respondeu que terminou, ou que parou, em outro dia: a que horas? Vem sugerido pelo último movimento. */
 export function AskHour({ s, span, onSave, onSkip }: { s: Service; span: { dia: string; sistema_fim: string | null; comecou_em: string }; onSave: (iso: string) => void; onSkip: () => void }) {
-  const local = (iso: string) => new Date(Date.parse(iso) - 3 * 36e5).toISOString().slice(11, 16), [t, setT] = useState(local(span.sistema_fim ?? s.mudou_em));
-  return <Modal title="A que horas você parou?" onClose={onSkip}><p>{titleOf(s)}, {span.dia.split('-').reverse().slice(0, 2).join('/')}. O último movimento foi às {local(span.sistema_fim ?? s.mudou_em).replace(':', 'h')}.</p><label>Hora em que parou<input type="time" value={t} onChange={(e) => setT(e.target.value)} /></label><div className="choices"><button className="primary" disabled={!t} onClick={() => onSave(new Date(`${span.dia}T${t}:00-03:00`).toISOString())}>Confirmar</button><button onClick={onSkip}>Não lembro</button></div></Modal>;
+  const local = (iso: string) => farmClock(iso), [t, setT] = useState(local(span.sistema_fim ?? s.mudou_em));
+  return <Modal title="A que horas você parou?" onClose={onSkip}><p>{titleOf(s)}, {span.dia.split('-').reverse().slice(0, 2).join('/')}. O último movimento foi às {local(span.sistema_fim ?? s.mudou_em).replace(':', 'h')}.</p><label>Hora em que parou<input type="time" value={t} onChange={(e) => setT(e.target.value)} /></label><div className="choices"><button className="primary" disabled={!t} onClick={() => onSave(farmAt(span.dia, t).toISOString())}>Confirmar</button><button onClick={onSkip}>Não lembro</button></div></Modal>;
 }
 
 /** O operador avisa e já vai trabalhar. Não espera autorização. */

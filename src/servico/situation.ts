@@ -1,6 +1,7 @@
 import type { Order } from '../os/store';
 import { handsOn } from './hands';
 import type { Service } from './store';
+import { farmDate } from '../zone';
 
 /** A situação de um serviço: as mesmas cinco palavras no celular, no computador e na TV. A mesma conta está em supabase/062, servico_situacao. */
 export type Situation = 'esperando' | 'andando' | 'parado' | 'conferir' | 'feito';
@@ -19,7 +20,7 @@ export function situationOf(s: Work | undefined, o?: Pick<Order, 'aberta'>): Sit
 /** Por que um serviço ficou para depois. */
 export const REASONS = ['Chuva', 'Quebrou', 'Faltou produto', 'Faltou tempo', 'Outro serviço na frente'];
 
-const dayOf = (iso: string) => new Date(Date.parse(iso) - 3 * 36e5).toISOString().slice(0, 10);
+const dayOf = (iso: string) => farmDate(iso);
 /** Ficou aberto de um dia para o outro, e a pessoa não disse se terminou. */
 export function unanswered(s: Service, me: string, today: string): boolean {
   if (s.bracal) { const mine = handsOn(s).find((x) => x.id === me) as { em?: string } | undefined; return !!mine && dayOf(mine.em ?? s.mudou_em) < today; }

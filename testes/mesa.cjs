@@ -255,6 +255,7 @@ const paint = (w, h, step, upTo) => {
       const p = await open('adm');
       await menu(p, 'Ordens de serviço');
       const page = p.locator('dialog[open]');
+      await page.locator('.blue-folders button').first().waitFor();
       check('ordens: só pastas e busca', (await page.locator('.tabs').count()) === 0 && (await page.locator('#os-search').count()) === 1 && (await page.locator('.blue-folders button').count()) >= 4);
       await p.foto('ordens');
       await page.locator('#os-search').fill('246213');
@@ -711,7 +712,8 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       check('pagamento registrado na parcela certa', said(d, 'rpc/parcela_pagar')?.p_id === parts[1].id && said(d, 'rpc/parcela_pagar').p_valor === 500);
       await tab('Sistema'); await d.locator('.cl-pick').waitFor();
       await d.locator('.cl-limits', { hasText: '700 ha de 500 ha' }).waitFor(); const sys = await text(d, '.support main');
-      check('sistema: setor, jeito, porte, TV e principal na mesma aba', ['Setor', 'Jeito de trabalhar', 'Uso do contrato', 'TV da fazenda', 'Prazo de teste', 'Baixar cópia completa'].every((x) => sys.includes(x)) && /700 ha de 500 ha/.test(await text(d, '.cl-limits')), await text(d, '.support main'));
+      const clock = d.locator('.work-way', { hasText: 'Horário da fazenda' }); await clock.locator('select').selectOption('America/Cuiaba'); await sleep(500); check('suporte troca o horário da fazenda', d.db.calls.some((c) => c.at === 'rpc/definir_fuso' && c.body.p_fuso === 'America/Cuiaba'), JSON.stringify(d.db.calls.slice(-3)));
+      check('sistema: setor, jeito, porte, TV e principal na mesma aba', ['Setor', 'Jeito de trabalhar', 'Horário da fazenda', 'Uso do contrato', 'TV da fazenda', 'Prazo de teste', 'Baixar cópia completa'].every((x) => sys.includes(x)) && /700 ha de 500 ha/.test(await text(d, '.cl-limits')), await text(d, '.support main'));
       await d.foto('ficha-sistema');
       await d.locator('.cl-pick button', { hasText: 'Pecuária' }).click(); await d.getByRole('button', { name: 'Trocar para Pecuária' }).click(); await sleep(200);
       check('trocar o setor', said(d, 'rpc/setor_mudar')?.p_setor === 'pecuaria');

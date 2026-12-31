@@ -3,6 +3,7 @@ import { cloud } from '../cloud';
 import type { User } from '../session';
 import { read, write } from '../storage';
 import type { Animal, Lot } from './heads';
+import { farmDate } from '../zone';
 
 /** Um lançamento feito no curral. `em` é a hora de verdade; sem sinal, espera aqui e vai um por um. */
 export type Kept = { id: string; name: Name; args: Record<string, any>; em: string; /** "Ordenha, 48 litros". */ text: string };
@@ -80,7 +81,7 @@ export type Outbox = ReturnType<typeof useOutbox>;
 
 const plus = (day: string, n: number) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const later = (a: string | null, b: string | null) => (!a || (b && b > a) ? b : a);
-const dayOf = (iso: string) => new Date(iso).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
+const dayOf = (iso: string) => farmDate(iso);
 /** O rebanho como está neste celular, com o que ainda não foi enviado. A carência do remédio de agora já vale para a ordenha de logo mais. */
 export function withKept(animals: Animal[], lots: Lot[], queue: Kept[]): { animals: Animal[]; lots: Lot[] } {
   for (const k of queue) {

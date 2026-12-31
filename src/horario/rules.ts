@@ -1,13 +1,13 @@
 import type { Service } from '../servico/store';
 import { situationOf } from '../servico/situation';
+import { farmAt as at, farmNow } from '../zone';
 
 /** Horário de uma propriedade. Só no Cronograma; sem ele, nenhum aviso aparece. */
 export type Hours = { fazenda: string; /** 0 é domingo. */ dias: number[]; inicio: string; almoco: string | null; volta: string | null; saida: string; tolerancia: number; mudancas: boolean };
 export const minutes = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 export const short = (t: string | null) => (t ?? '').slice(0, 5);
 /** Hora e dia da fazenda, em qualquer fuso do aparelho. */
-export const farmNow = (d = new Date()) => { const x = new Date(d.getTime() - 3 * 36e5); return { day: x.toISOString().slice(0, 10), dow: x.getUTCDay(), min: x.getUTCHours() * 60 + x.getUTCMinutes() }; };
-export const at = (day: string, t: string) => new Date(`${day}T${short(t)}:00-03:00`);
+export { farmNow, farmAt as at } from '../zone';
 /** Começar agora é fora do horário? Avisa, e nunca impede. */
 export function outside(h: Hours | undefined, d = new Date()): boolean {
   if (!h) return false;
