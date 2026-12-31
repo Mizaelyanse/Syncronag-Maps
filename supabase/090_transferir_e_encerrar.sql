@@ -23,7 +23,7 @@ begin
     -- só a séria espera conferência. Na Lista, vai direto para o histórico
     conferida_em = case when gravidade <> 'seria' or v_chefe or public.minha_lista() then v_em end, conferida_por = case when v_chefe then u.nome end where id = p_id;
   perform public.solo_audita('acesso', format('Resolveu a ocorrência: %s, %s', lower(public.ocorrencia_nome(x.motivo)), coalesce(nullif(x.maquina_nome, ''), 'sem máquina')));
-  if x.gravidade = 'acidente' and u.papel = 'EDITOR' then perform public.avisar_adm(x.empresa, 'Acidente encerrado', format('%s encerrou a ocorrência de %s.%s', u.nome, x.pessoa_nome, coalesce(' ' || nullif(left(btrim(coalesce(p_nota, '')), 200), ''), '')), 'aviso', u.nome); end if;
+  if x.gravidade = 'acidente' and u.papel = 'EDITOR' then perform public.avisar_adm(x.empresa, 'Acidente encerrado', format('%s encerrou a ocorrência de %s.%s', u.nome, x.pessoa_nome, coalesce(' ' || nullif(left(btrim(coalesce(p_nota, '')), 200), ''), '')), 'geral', u.nome); end if;
   return 'ok';
 end $function$;
 

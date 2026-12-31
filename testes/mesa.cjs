@@ -881,7 +881,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       await line(d, 'Lia Sá').getByRole('button', { name: 'Abrir' }).click();
       check('Diretoria cuida do Escritório', /Nova senha/.test(await text(d, '.person-acts')) && (await d.locator('.person-role').count()) === 1);
       // cada Esc fecha uma janela: antes, fechar a pessoa levava junto a lista
-      await d.keyboard.press('Escape'); await sleep(200); check('Esc na pessoa volta para a lista de usuários', /Usuários da empresa/.test(await text(d, 'dialog[open]')) && !(await d.locator('.person-acts').count())); await d.keyboard.press('Escape');
+      await d.keyboard.press('Escape'); await d.locator('.person-acts').waitFor({ state: 'detached' }).catch(() => {}); check('Esc na pessoa volta para a lista de usuários', /Usuários da empresa/.test(await text(d, 'dialog[open]')) && !(await d.locator('.person-acts').count())); await d.keyboard.press('Escape');
       await menu(d, 'Ordens de serviço').catch(() => {});
       check('Diretoria tem as telas da chefia', /Ordens de serviço/.test(await text(d, 'dialog[open]')));
     },
@@ -964,7 +964,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       check('litros vezes preço', /4\.554,00/.test(await text(p, 'form')), await text(p, 'form'));
       await p.locator('form button.primary', { hasText: 'Dar saída' }).click(); await sleep(400);
       check('a venda leva o preço', p.db.calls.some((c) => c.at === 'rpc/tonel_vender' && c.body.p_preco === 2.3));
-      check('lançamentos do tonel em planilha', /Quantidade/i.test(await text(p, '.tank-sheet, .fs-list thead')) && (await p.locator('.fs-list tbody tr').count()) > 1); await p.foto('tonel-lancamentos'); await p.locator('.fs-list tbody tr', { hasText: 'Sítio do João' }).getByRole('button', { name: 'Corrigir de onde veio' }).click();
+      check('lançamentos do tonel em planilha', /Quantidade/i.test(await text(p, '.tank-sheet, .fs-list thead')) && (await p.locator('.fs-list tbody tr').count()) > 1); check('lançamentos: linha baixa, com os botões dentro da tela', await p.locator('.fs-list tbody tr').first().evaluate((r) => r.getBoundingClientRect().height < 50 && r.querySelector('.c-do').getBoundingClientRect().right <= innerWidth)); await p.locator('.fs-list').scrollIntoViewIfNeeded(); await p.foto('tonel-lancamentos'); await p.locator('.fs-list tbody tr', { hasText: 'Sítio do João' }).getByRole('button', { name: 'Corrigir de onde veio' }).click();
       await p.click('#fix-place'); await p.locator('#fix-place-list button').first().click();
       await p.locator('dialog[open] button.primary', { hasText: 'Corrigir' }).click(); await sleep(300);
       check('origem errada se corrige sem excluir', p.db.calls.some((c) => c.at === 'rpc/tonel_corrigir' && c.body.p_armazem === F));

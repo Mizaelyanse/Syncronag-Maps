@@ -695,7 +695,8 @@ async function main() {
   check('transferir: muda o dono, a equipe e o nome na ordem, com o motivo guardado', foi.s < 300 && (await dono()).operador === zeca && !(await dono()).equipe?.some((e) => e.id === oper) && (await os()).transferencias?.[0]?.motivo === 'Acidente' && (await os()).funcionario_nome.toLowerCase().includes('zeca'), [foi, await dono(), await os()]);
   check('transferir: quem recebeu vê', (await ve(zt, semana[0])) === 1);
   // com pintura: o que o primeiro pintou continua, e o celular dele sem sinal ainda entrega
-  const lugar = (await req('/rest/v1/servicos?select=campo&campo=neq.local&limit=1', { t: ed })).j[0]?.campo ?? (await sql(`select id from public.maps_items where empresa = '${A}' and kind = 'fields' and not deleted limit 1`))[0]?.id, pint = crypto.randomUUID();
+  const lugar = 'zz-passa', pint = crypto.randomUUID();
+  await req('/rest/v1/maps_items', { t: ed, method: 'POST', body: { empresa: A, kind: 'fields', id: lugar, data: { id: lugar, number: '98', geometry: { type: 'Polygon', coordinates: [[[-55, -12], [-55.002, -12], [-55.002, -12.002], [-55, -12]]] } } } });
   const monta = await call(ed, 'ordem_programar', { p_id: pint, p_editar: false, p_enviar: true, p_servico: { id: crypto.randomUUID(), tipo: 'preparo', largura: 3, operador: oper }, p: { etapa: 'aberta', campo: lugar, safra: 'zz-s1', tipo: 'Gradagem', data: dia, funcionario: quem, bracal: true, prioridade: 1, produtos: [] } }), sp = (await dono(pint))?.id;
   if (sp) {
     await sql(`update public.servicos set bracal = false, largura = 3 where id = '${sp}'; select 1`);
