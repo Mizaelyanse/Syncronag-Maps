@@ -64,6 +64,7 @@ const paint = (w, h, step, upTo) => {
     });
     await p.route(/arcgis|esri|versao\.json/i, (r) => r.abort());
     await p.addInitScript(({ ref, session, user }) => { if (localStorage.getItem('syncronag-maps:user')) return; localStorage.setItem('syncronag-maps:user', JSON.stringify(user)); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(session)); localStorage.setItem('syncronag-maps:avisos-depois', String(Date.now() + 9e9)); localStorage.setItem('syncronag-maps:fundo', '"branco"'); }, { ref: REF, session, user });
+    if (extra.before) await p.addInitScript(extra.before);
     await p.goto(url);
     if (map) await p.locator('.map-canvas canvas').first().waitFor();
     await sleep(500);
@@ -898,6 +899,14 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
     check('replantio: começa onde falta', /1 e 2|2 e 3/.test(await text(r, '.gc-pick')) && /faltam 5/.test(await text(r, '.gc header')), await text(r, '.gc')); await r.locator('.gc-go').click(); await sleep(400); check('replantio: Plantei no lugar do +1', /Plantei/.test(await text(r, '.gc-big')) && !/\+1/.test(await text(r, '.gc-big'))); await r.foto('replantio');
     await r.locator('.gc-big button', { hasText: 'Linha 2' }).click(); for (let i = 0; i < 30 && !all.some((x) => x.plantada_em); i++) await sleep(250); check('replantio: a falha certa fica verde', all.filter((x) => x.plantada_em).map((x) => x.id).join() === all[2].id, JSON.stringify(all.filter((x) => x.plantada_em))); check('replantio: faltam 2 na linha 2', /faltam 2/.test(await text(r, '.gc-big')), await text(r, '.gc-big'));
     await r.context().close();
+  };
+  tests.semvideo = async () => {
+    // o navegador sem aceleração de vídeo: o mapa explica, e o resto funciona
+    const p = await open('editor', { map: false, extra: { before: () => { const old = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : old.call(this, k, ...a); }; } } });
+    await p.locator('.no-map').waitFor(); check('sem vídeo: diz o que fazer', /aceleração/.test(await text(p, '.no-map')) && !(await p.locator('.login').count()), await text(p, 'body')); await p.foto('sem-video');
+    await menu(p, 'Histórico de OS'); await p.locator('.blue-folders button').first().waitFor(); check('sem vídeo: as ordens abrem', (await p.locator('.blue-folders button').count()) >= 4); await p.locator('dialog[open] button', { hasText: 'Mapa' }).first().click();
+    await p.locator('.search input').fill('CA20'); await p.keyboard.press('Enter'); await sleep(400); check('sem vídeo: a ficha abre', /CA20/.test(await text(p, 'aside'))); await p.locator('.tools button', { hasText: 'Enquadrar' }).click(); await p.locator('.tools button', { hasText: 'Linhas' }).click(); await p.locator('.rt-list li button').first().click(); await p.locator('.rt-list .primary').click(); await sleep(500); check('sem vídeo: nenhuma tela cai', await p.locator('.rt-bar').isVisible() && !(await p.locator('.login').count()));
+    await p.context().close();
   };
   const queue = Object.entries(tests).filter(([k]) => !SO || SO.split(',').includes(k)), next = async () => { for (let t; (t = queue.shift());) await t[1]().catch((e) => check(t[0], false, e.message.split('\n').slice(0, 9).join(' ').slice(0, 700))); };
   await Promise.all(Array.from({ length: 6 }, next));
