@@ -170,6 +170,9 @@ async function conferirSenha(p: Perfil, senha: unknown, agente: string, errado =
   throw new Recusa(trava ? travado : f?.espera_ate ? `${errado} ${espera(f.espera_ate)}` : errado);
 }
 
+/** O suporte abre os dados de todos os clientes: entra só pelo computador. A mesma regra está no banco, em `aparelho_de_mao`. */
+const SO_PC = 'A conta de suporte entra só pelo computador.';
+const deMao = (b: any, agente: string) => b?.mao === true || /android|iphone|ipad|ipod|mobile|tablet|silk|kindle|syncronagmapsapp|dalvik|okhttp|cfnetwork/i.test(agente);
 async function entrar(b: any, agente: string) {
   // o suporte pode entrar como "Syncronag" ou "Syncronag Maps". Mesma regra de src/session.ts
   const empresa = await acharEmpresa(codigo(b.empresa).replace(/^syncronag-?maps$/, 'syncronag')), login = codigo(b.usuario, '.');
@@ -179,6 +182,12 @@ async function entrar(b: any, agente: string) {
   if (!TRANSICAO && !email.endsWith('@u.syncronag.app')) {
     const { error } = await db.auth.admin.updateUserById(p.id, { email: emailInterno(), email_confirm: true });
     if (error) console.error(error);
+  }
+  // só depois da senha certa: quem erra não descobre que a conta é do suporte
+  if (p.papel === 'SUPORTE' && deMao(b, agente)) {
+    await db.auth.admin.signOut(sessao.access_token, 'local');
+    alertar('Suporte pelo celular, recusado', `${p.nome} digitou a senha certa em um celular ou tablet, e a entrada foi recusada. Se não foi essa pessoa, troque a senha.`);
+    throw new Recusa(SO_PC);
   }
   if (p.papel === 'SUPORTE') alertar('Entrada no suporte', `${p.nome} digitou a senha certa agora. Se não foi essa pessoa, troque a senha.`);
   return { access_token: sessao.access_token, refresh_token: sessao.refresh_token };
@@ -899,6 +908,7 @@ Deno.serve(async (req) => {
     if (!data?.user) return responde(401, { erro: 'Entre de novo na sua conta.' });
     const { data: eu } = await db.from('perfis').select(`${COLUNAS},ativo,vence_em,empresas(ativa,excluida)`).eq('id', data.user.id).maybeSingle<any>();
     if (!eu?.ativo || (eu.vence_em && Date.parse(eu.vence_em) <= Date.now()) || !eu.empresas?.ativa || eu.empresas.excluida) return responde(403, { erro: 'Acesso bloqueado.' });
+    if (eu.papel === 'SUPORTE' && deMao(b, agente)) return responde(403, { erro: SO_PC });
     if (nivel(token) !== 'aal2' && ((await celulares(eu.id)).length || certo(await db.rpc('codigo_exigido', { p_id: eu.id })))) {
       if (b?.acao === 'usar_codigo_reserva') return responde(200, await usarReserva(eu, b));
       return responde(403, { erro: 'Digite o código do celular.' });

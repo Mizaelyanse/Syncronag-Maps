@@ -317,6 +317,16 @@ async function main() {
     check('autorizar: só o Desenvolvedor, uma vez, e aí acontece', (await responde(aju, blo, true)).s >= 400 && (await responde(adm, blo, true)).s >= 400 && (await responde(sup, blo, true)).s === 200 && (await ativa()) === false && (await responde(sup, blo, true)).s >= 400 && (await responde(sup, ex, false)).s === 200 && (await sql(`select excluida from public.empresas where codigo = '${B}'`))[0].excluida === false);
     await fn(sup, { acao: 'ativar_empresa', empresa: B, ativa: true });
     check('ajudante: trocar senha e liberar cliente ele faz sozinho', (await fn(aju, { acao: 'liberar_acesso', id: id('tecnico') })).s === 200);
+    // suporte só pelo computador
+    {
+      const ANDROID = 'Mozilla/5.0 (Linux; Android 14; SM-A155M) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36', PC = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0 Safari/537.36';
+      const liga = async (ua, x = {}, t = KEY, corpo) => { const y = await fetch(`${URL_}/functions/v1/acessos`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json', 'User-Agent': ua }, body: JSON.stringify(corpo ?? { acao: 'entrar', empresa: 'syncronag', usuario: 'zzaju', senha, ...x }) }); return { s: y.status, j: await y.json().catch(() => null) }; };
+      const cel = await liga(ANDROID), app = await liga('okhttp', { aplicativo: true }), site = await liga(PC, { mao: true }), pc = await liga(PC), errada = await liga(ANDROID, { senha: 'Outra-senha-1' });
+      check('suporte: celular, aplicativo e site para computador são recusados', [cel, app, site].every((x) => x.s >= 400 && /só pelo computador/.test(x.j?.erro ?? '')), [cel, app, site].map((x) => x.s)); check('suporte: no computador entra', pc.s === 200 && !!pc.j.access_token, pc.s); check('suporte: senha errada não conta que a conta é do suporte', errada.s >= 400 && !/computador/.test(errada.j?.erro ?? ''), errada.j);
+      const pelo = async (ua, t) => (await req('/rest/v1/rpc/meu_perfil', { t, method: 'POST', body: {}, headers: { 'User-Agent': ua } })).j, t = pc.j.access_token;
+      check('suporte: a sessão do computador não serve em um celular', !!(await pelo(PC, t)) && (await pelo(ANDROID, t)) === null && (await liga(ANDROID, {}, t, { acao: 'liberar_acesso', id: id('tecnico') })).s === 403);
+      check('clientes continuam entrando pelo celular', !!(await pelo(ANDROID, adm)) && !!(await pelo(ANDROID, tec)));
+    }
     // código no celular: prazo, exigência no servidor e zerar
     const novo = (await fn(adm, { acao: 'criar_usuario', nome: 'Com Codigo', login: 'comcod', senha: S, funcao: 'EDITOR' })).j.id, t1 = await signIn(A, 'comcod', S), prazo = async (t) => (await rpc('codigo_prazo', t)).j;
     const p1 = await prazo(t1), dias = (Date.parse(p1.ate) - Date.now()) / 864e5;

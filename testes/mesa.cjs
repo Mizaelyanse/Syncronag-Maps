@@ -195,7 +195,7 @@ const paint = (w, h, step, upTo) => {
       await p.foto('importar');
       await p.locator('dialog[open] button.primary', { hasText: 'Importar' }).click();
       check('atualizou o contorno sem dobrar', /1 talhão novo e 2 contornos atualizados/.test(await text(p, '.toast')) && /em 5 talhões/.test(await text(p, 'aside')), await text(p, '.toast'));
-      await menu(p, 'Talhões e áreas'); check('o arquivado voltou com o número dele', !/Arquivados/.test(await text(p, '.map-lists')) && /CA20/.test(await text(p, '.map-lists'))); await p.keyboard.press('Escape');
+      await menu(p, 'Talhões e áreas'); check('o arquivado voltou com o número dele', !/Arquivados/.test(await text(p, '.map-lists')) && /CA20/.test(await text(p, '.map-lists'))); await p.keyboard.press('Escape'); await p.locator('.map-lists').waitFor({ state: 'detached' });
       if (!(await p.locator('.map-lists').count())) await menu(p, 'Talhões e áreas'); await p.locator('.map-lists .list button', { hasText: /^9/ }).first().click();
       await p.locator('aside button.danger', { hasText: /excluir/i }).click();
       check('sem histórico, pode excluir', /Excluir o talhão 9/.test(await text(p, 'dialog[open]')));
@@ -225,7 +225,7 @@ const paint = (w, h, step, upTo) => {
       await sleep(1500);
       await menu(p, 'Talhões e áreas');
       check('a divisa não vira talhão nem soma área', /34,7 ha em 4 talhões/.test(await text(p, 'aside')) && /Divisa da propriedade/.test(await text(p, '.spots')) && !/ha/.test(await text(p, '.spots')), await text(p, '.spots'));
-      await p.keyboard.press('Escape');
+      await p.keyboard.press('Escape'); await p.locator('.map-lists').waitFor({ state: 'detached' });
       await p.foto('divisa-mapa');
       const m = await p.locator('.map-canvas').boundingBox();
       await p.mouse.click(m.x + m.width * 0.42, m.y + m.height * 0.36);
@@ -565,7 +565,7 @@ for (let turn = 0; turn < 3 && !(await p.locator('.road-form').count()); turn++)
       await a.keyboard.press('Escape');
       await find(a, 'Fazenda Cliente').locator('.cl-name').click(); await a.locator('.support .tabs button', { hasText: 'Contrato' }).click();
       check('ajudante: sem valores, mas pode segurar', !/Dinheiro/.test(await text(a, '.support .tabs')) && !/R\$/.test(await text(a, '.support main')) && (await a.getByRole('button', { name: 'Segurar bloqueio' }).count()) === 1 && !(await a.getByRole('button', { name: 'Renovar' }).count()));
-      const m = await desk('DEV', uid(720), true); await m.foto('central-celular'); check('central no celular não passa da tela', await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      const m = await open('editor', { map: false, phone: true, extra: { route, user: { id: uid(720), empresa: 'syncronag', empresaNome: 'Syncronag', papel: 'SUPORTE', funcao: 'DEV', plugins: [], editaMapa: false, nome: 'Dono do Sistema' } } }); await m.locator('.login', { hasText: 'só pelo computador' }).waitFor(); check('suporte no celular: não abre, e diz por quê', !(await m.locator('.support').count()) && (await m.evaluate(() => localStorage.getItem('syncronag-maps:user'))) === null); await m.foto('suporte-celular');
     },
     consulta: async () => {
       const p = await open('editor', { extra: { user: { parada: 'consulta' } } }); await p.locator('.halt').waitFor();
