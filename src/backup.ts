@@ -1,4 +1,5 @@
 import { cloud } from './cloud';
+import { fetchKept, keep, typeOf } from './vault';
 import { hectares } from './geo';
 import { unzip, zip, type Entry } from './zip';
 import { xlsx, type Cell, type Sheet } from './xlsx';
@@ -9,7 +10,7 @@ import { xlsx, type Cell, type Sheet } from './xlsx';
  */
 type Row = Record<string, any>;
 export type Tables = Record<string, Row[]>;
-type FileMark = { tipo: 'laudo' | 'foto' | 'pdf'; id: string; nome: string; hash: string; anotacao?: string; ordem?: number };
+type FileMark = { tipo: 'laudo' | 'foto' | 'pdf'; id: string; nome: string; hash: string; anotacao?: string; ordem?: number; /** Está na área de arquivos. */ caminho?: string };
 export type Cover = { id: string; empresa: string; nome: string; feito_em: string; por: string; linhas: number; partes: Record<string, string>; arquivos: FileMark[] };
 export type Step = (done: number, all: number, what: string) => void;
 
@@ -31,6 +32,7 @@ async function call<T>(name: string, args: Row): Promise<T> {
   }
 }
 
+const patient = async <T>(f: () => Promise<T>): Promise<T | null> => { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i === 2) { if (navigator.onLine) return null; throw e; } await new Promise((ok) => setTimeout(ok, 800 * (i + 1))); } };
 const day = (v: unknown) => (typeof v === 'string' ? v.slice(0, 10) : null), num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(String(v).replace(',', '.')));
 const NUTRI: Record<string, string> = { ph: 'pH', v: 'V%', m: 'm%', t: 'CTC', sb: 'SB' };
 /** As planilhas que a pessoa abre no Excel. Aba vazia não entra. */
@@ -94,11 +96,11 @@ Como devolver ao sistema:
   Arquivo alterado não entra: o sistema confere cada parte.
 
 Não vão na cópia: senhas, acessos das pessoas, contrato com a Syncronag e o histórico de auditoria.
-Este arquivo tem dados da fazenda, como custos e salários. Guarde em lugar seguro.${missed ? `\n\nAtenção: ${missed} ${missed === 1 ? 'arquivo foi apagado' : 'arquivos foram apagados'} do sistema enquanto a cópia saía.` : ''}
+Este arquivo tem dados da fazenda, como custos e salários. Guarde em lugar seguro.${missed ? `\n\nAtenção: ${missed} ${missed === 1 ? 'PDF ou foto não veio' : 'PDFs ou fotos não vieram'} nesta cópia. Faça outra mais tarde.` : ''}
 `;
 
 /** Monta a cópia. `map` é o mapa para o Google Earth, quando quem pede está com ele aberto. */
-export async function makeBackup(company: string | null, step: Step, map?: string): Promise<{ name: string; bytes: Uint8Array; cover: Cover }> {
+export async function makeBackup(company: string | null, step: Step, map?: string): Promise<{ name: string; bytes: Uint8Array; cover: Cover; /** PDFs e fotos que não vieram. */ missed: number }> {
   for (let turn = 0; ; turn++) {
     const open = await call<{ id: string; nome: string; tabelas: string[] }>('backup_abrir', { p_empresa: company }), files: Entry[] = [], tables: Tables = {}, all = open.tabelas.length + 2;
     for (const [i, name] of open.tabelas.entries()) {
@@ -119,15 +121,15 @@ export async function makeBackup(company: string | null, step: Step, map?: strin
     let missed = 0;
     for (const [i, f] of cover.arquivos.entries()) {
       step(open.tabelas.length + i / cover.arquivos.length, all, `Juntando os PDFs e as fotos, ${i + 1} de ${cover.arquivos.length}`);
-      const text = await call<string | null>('backup_arquivo', { p_backup: cover.id, p_id: f.id });
-      if (!text) { missed++; continue; }
-      const bytes = fromB64(f.tipo === 'laudo' ? text : text.slice(text.indexOf(',') + 1)), ext = f.tipo === 'foto' ? (/^data:image\/(\w+)/.exec(text)?.[1] ?? 'jpeg').replace('jpeg', 'jpg') : 'pdf';
+      const text = f.caminho ? '' : await call<string | null>('backup_arquivo', { p_backup: cover.id, p_id: f.id }), kept = f.caminho ? await patient(() => fetchKept(f.caminho!)) : null;
+      if (!text && !kept) { missed++; continue; }
+      const bytes = kept ?? fromB64(f.tipo === 'laudo' ? text! : text!.slice(text!.indexOf(',') + 1)), ext = f.caminho ? f.caminho.split('.').pop()! : f.tipo === 'foto' ? (/^data:image\/(\w+)/.exec(text!)?.[1] ?? 'jpeg').replace('jpeg', 'jpg') : 'pdf';
       const base = `${f.tipo === 'laudo' ? 'Laudos' : 'Anotacoes'}/${fileName(f.tipo === 'foto' ? `foto ${f.anotacao?.slice(0, 8)} ${(f.ordem ?? 0) + 1}` : f.nome).replace(/\.pdf$/i, '')}`;
       let name = `${base}.${ext}`;
       for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base} ${k}.${ext}`;
       used.add(name.toLowerCase());
       files.push({ name, bytes });
-      where[f.id] = f.tipo === 'laudo' ? name : `${name}|${text.slice(0, text.indexOf(',') + 1)}`;
+      where[f.id] = f.tipo === 'laudo' || kept ? name : `${name}|${text!.slice(0, text!.indexOf(',') + 1)}`;
     }
     step(all - 1, all, 'Montando o arquivo');
     const sheets = sheetsOf(tables);
@@ -136,11 +138,11 @@ export async function makeBackup(company: string | null, step: Step, map?: strin
     const back = unzip(out);
     for (const [part, hash] of Object.entries(cover.partes)) if ((await sha256(await back.get(`sistema/dados/${part}.json`)!())) !== hash) throw new Error('A cópia não conferiu. Tente de novo.');
     step(all, all, 'Pronto');
-    return { name: `copia-${fileName(cover.nome).toLowerCase().replace(/ /g, '-')}-${cover.feito_em.slice(0, 10)}.zip`, bytes: out, cover };
+    return { name: `copia-${fileName(cover.nome).toLowerCase().replace(/ /g, '-')}-${cover.feito_em.slice(0, 10)}.zip`, bytes: out, cover, missed };
   }
 }
 
-export type Opened = { cover: Cover; parts: [string, () => Promise<Uint8Array>][]; files: { mark: FileMark; read: () => Promise<string> }[] };
+export type Opened = { cover: Cover; parts: [string, () => Promise<Uint8Array>][]; files: { mark: FileMark; /** O conteúdo cru, e na forma antiga, de texto. */ raw: () => Promise<Uint8Array>; read: () => Promise<string> }[] };
 const NOT_OURS = 'Este arquivo não é uma cópia completa do Syncronag Maps, ou está estragado.';
 /** Abre a cópia e confere cada parte aqui, antes de mandar. Quem decide é o servidor. */
 export async function openBackup(bytes: Uint8Array): Promise<Opened> {
@@ -150,7 +152,7 @@ export async function openBackup(bytes: Uint8Array): Promise<Opened> {
     if (!cover?.id || typeof cover.partes !== 'object') throw new Error('capa');
     return {
       cover, parts: Object.keys(cover.partes).map((p) => { const f = box.get(`sistema/dados/${p}.json`); if (!f) throw new Error(p); return [p, f]; }),
-      files: cover.arquivos.flatMap((mark) => { const [name, head] = (where[mark.id] ?? '').split('|'), f = box.get(name); return f ? [{ mark, read: async () => `${head ?? ''}${toB64(await f())}` }] : []; }),
+      files: cover.arquivos.flatMap((mark) => { const [name, head] = (where[mark.id] ?? '').split('|'), f = box.get(name); return f ? [{ mark, raw: f, read: async () => `${head ?? ''}${toB64(await f())}` }] : []; }),
     };
   } catch { throw new Error(NOT_OURS); }
 }
@@ -166,11 +168,19 @@ export async function rehearse(o: Opened, company: string, step: Step): Promise<
   step(o.parts.length, o.parts.length + 1, 'Vendo o que falta');
   return { id: r.id, result: await call<Result>('restaurar_aplicar', { p_restauracao: r.id, p_ensaio: true }) };
 }
-export async function restore(id: string, o: Opened, step: Step): Promise<{ result: Result; files: number }> {
+export async function restore(id: string, o: Opened, company: string, step: Step): Promise<{ result: Result; files: number }> {
   step(0, o.files.length + 1, 'Devolvendo os dados');
   const result = await call<Result>('restaurar_aplicar', { p_restauracao: id, p_ensaio: false });
   let files = 0;
-  for (const [i, f] of o.files.entries()) { step(i + 1, o.files.length + 1, `Devolvendo os PDFs e as fotos, ${i + 1} de ${o.files.length}`); if (await call<boolean>('restaurar_arquivo', { p_restauracao: id, p_id: f.mark.id, p_dados: await f.read() })) files++; }
+  for (const [i, f] of o.files.entries()) { step(i + 1, o.files.length + 1, `Devolvendo os PDFs e as fotos, ${i + 1} de ${o.files.length}`); 
+    const give = (p_dados: string) => call<boolean>('restaurar_arquivo', { p_restauracao: id, p_id: f.mark.id, p_dados });
+    if (!f.mark.caminho) { if (await give(await f.read())) files++; continue; }
+    // sobe só o que falta
+    if (!(await give(''))) continue;
+    const kept = await keep(f.mark.tipo === 'laudo' ? 'laudo' : 'nota', company, f.mark.id, await f.raw(), typeOf(f.mark.caminho));
+    if (!kept) throw new Error('Os dados voltaram, mas um PDF não subiu. Verifique a internet e restaure de novo: só entra o que falta.');
+    if (await give(kept)) files++;
+  }
   return { result, files };
 }
 const LABEL: [string, string[]][] = [['Mapa e safras', ['maps_items']], ['Locais e linhas de plantio', ['maps_plugin_items']], ['Ordens de serviço', ['ordens']], ['Serviços e pinturas', ['servicos', 'servicos_pintura', 'pinturas_originais', 'servicos_ruas', 'servicos_tempos', 'servicos_horas']], ['Falhas e mudas', ['falhas', 'falhas_linhas', 'mudas']], ['Estoque', ['estoque_itens', 'estoque_movimentos']], ['Funcionários e máquinas', ['ordens_funcionarios', 'ordens_equipamentos', 'ordens_salarios']], ['Análises e tratos do solo', ['solo_laudos', 'solo_amostras', 'solo_tratos']], ['Colheitas', ['colheitas']], ['Tonéis e vendas', ['toneis', 'tonel_movimentos', 'tonel_custos', 'tonel_precos', 'tonel_vendas']], ['Animais e lotes', ['animais', 'lotes', 'animais_eventos', 'animais_passagens', 'pecuaria_custos', 'pecuaria_giros', 'pecuaria_fotos']], ['Leite', ['ordenhas']], ['Contas e empresas', ['contas', 'armazens', 'armazens_fichas']], ['Rotinas, ocorrências e horário', ['rotinas', 'rotinas_feitas', 'ocorrencias', 'horarios']], ['Anotações', ['anotacoes']], ['Detalhes das ordens', ['ordens_custos', 'ordens_dias', 'ordens_produtos']], ['Logotipo', ['empresas_logo']]];

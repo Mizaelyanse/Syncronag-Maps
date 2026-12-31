@@ -51,6 +51,7 @@ import { OpenOccurrence } from './ocorrencia/Operator';
 import { isHalted } from './halted';
 import { NoteForm } from './anota/NoteForm';
 import { NotesPage } from './anota/NotesPage';
+import { splitSeasons } from './seasons';
 import { useNotes, when as whenNote } from './anota/store';
 import { BackupDialog } from './BackupDialog';
 import { AskAlerts, useArrival } from './servico/alerts';
@@ -704,6 +705,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       },
     });
   };
+  const { recent, old: oldSeasons } = splitSeasons(data.seasons);
   const newSeason = () => setDialog({
     title: 'Nova safra', label: 'Nome da safra', ok: 'Criar safra', bad: (v) => (data.seasons.some((x) => bare(x.name) === bare(v)) ? 'Já existe uma safra com este nome.' : ''),
     run: (name) => {
@@ -1183,7 +1185,8 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
         </label>
         {!isPen && <label className="pick"><span>Safra</span>
           <select aria-label="Safra" value={data.seasonId} onChange={(e) => (e.target.value === '+' ? newSeason() : store.view({ seasonId: e.target.value }))}>
-            {data.seasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {recent.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {oldSeasons.length > 0 && <optgroup label="Safras antigas">{oldSeasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>}
             {!reader && <option value="+">+ Nova safra</option>}
           </select>
         </label>}
@@ -1244,7 +1247,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
         {narrow && !drawing && (operator || !handy) && <button className="sun" aria-pressed={worker ? undefined : sun} aria-label={sun ? 'Tela escura' : 'Tela clara'} onClick={() => setSun(!sun)}><Icon name={sun ? 'moon' : 'sun'} /></button>}
         {tool !== 'pan' && tool !== 'rows' && (
           <div className="help" role="status">
-            <p>{wiring ? (tool === 'edit' ? HELP_WIRE[1] : `${narrow ? 'Toque' : 'Clique'} de poste em poste, seguindo a rede. Arraste um ponto para corrigir.`) : placing === EDGE && tool === 'zone' ? `${narrow ? 'Toque' : 'Clique'} em volta da fazenda, canto por canto. Fica só a linha.` : (narrow && HELP_TOUCH[tool]) || HELP[tool]}</p>
+            <p>{wiring ? (tool === 'edit' ? (narrow ? 'Arraste os pontos. Arraste um ponto branco para criar outro. Toque em um ponto para poder apagar.' : HELP_WIRE[1]) : `${narrow ? 'Toque' : 'Clique'} de poste em poste, seguindo a rede. Arraste um ponto para corrigir.`) : placing === EDGE && tool === 'zone' ? `${narrow ? 'Toque' : 'Clique'} em volta da fazenda, canto por canto. Fica só a linha.` : (narrow && HELP_TOUCH[tool]) || HELP[tool]}</p>
             <div className="row">
               {SAVE[tool] && <button className="primary" disabled={points.length < (wiring ? 2 : SAVE[tool][1])} onClick={saveSketch}>{wiring ? 'Salvar linha' : <>{placing === EDGE && tool === 'zone' ? 'Salvar divisa' : SAVE[tool][0]}</>}</button>}
               {picked && <button className="danger" onClick={() => map.current?.removePoint()}>Apagar ponto</button>}
@@ -1332,7 +1335,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {tool === 'rows' && <RowsTool key={rowsAt ?? data.farmId} map={map} farm={farm} list={rowPicks} start={rowsAt} onBusy={setRowing} onNotice={(text) => setToast({ text })} ask={(title, text, ok, run) => setDialog({ title, text, ok, run })}
         onSave={(set) => { change((d) => ({ ...d, rows: [...(d.rows ?? []).filter((r) => r.id !== set.id), set] })); setToast({ text: `Linhas do ${data.fields.find((f) => f.id === set.id)?.number} salvas.`, undo: true }); }}
         onClose={() => { const back = rowsAt; setRowsAt(null); setTool('pan'); if (back) setSelectedId(back); }} />}
-      <SaveState.Provider value={saving}><aside inert={busy || !sideOpen} className={sheet ? 'open' : ''}>
+      <SaveState.Provider value={saving}><aside inert={busy || !sideOpen} className={sheet && !(narrow && drawing) ? 'open' : ''}>
         {narrow && (
           <div className="sheet-bar">
             {roadLine ? <button onClick={() => setRoad(null)}><Icon name="back" />Voltar</button> : selected || place ? <button onClick={() => setSelectedId(null)}><Icon name="back" />{place ? 'Voltar' : 'Culturas'}</button> : <b>Informações</b>}
@@ -1345,7 +1348,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
           onAll={(m, thin) => { change((d) => ({ ...d, farms: d.farms.map((f) => (f.id === farm.id ? sameWidth(f, m, thin) : f)) })); setRoad(null); setSheet(false); setToast({ text: `Todos os trajetos com ${m.toLocaleString('pt-BR')} m${thin ? ', só a linha vermelha no mapa' : ''}.`, undo: true }); }} />
         : place ? (viewOnly
           ? <PlaceInfo extra={areaHerd} place={place} onEdit={reader ? undefined : () => setEditing(true)} onClose={narrow ? undefined : () => setSelectedId(null)} onNavigate={canNavigate && !isEdge(place) ? () => navigateTo(place.id) : undefined} />
-          : <PlaceForm pen={isPen} extra={areaHerd} key={place.id} place={place} onPatch={(p, tag) => patchPlace(place.id, p, tag)} onReshape={() => setTool(isArea(place) ? 'edit' : 'place')} onDelete={() => removePlace(place)} onNavigate={canNavigate && !isEdge(place) ? () => navigateTo(place.id) : undefined} onClose={() => setSelectedId(null)} />
+          : <PlaceForm pen={isPen} extra={areaHerd} key={place.id} place={place} onPatch={(p, tag) => patchPlace(place.id, p, tag)} onReshape={() => { setSheet(false); setTool(isArea(place) ? 'edit' : 'place'); }} onDelete={() => removePlace(place)} onNavigate={canNavigate && !isEdge(place) ? () => navigateTo(place.id) : undefined} onClose={() => setSelectedId(null)} />
         ) : selected && viewOnly ? (
           <FieldInfo extra={folders} edit={reader ? undefined : { form: () => setEditing(true), shape: () => { setSheet(false); setTool('edit'); }, split: () => { setSheet(false); setTool('split'); } }} field={selected} planting={plantingOf(selected)} crop={cropOf(selected)} season={season.name} history={history} onClose={narrow ? undefined : () => setSelectedId(null)} onPrint={onPrint} onNavigate={canNavigate ? () => navigateTo(selected.id) : undefined} />
         ) : selected ? (
@@ -1414,7 +1417,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {panel === 'backup' && <BackupDialog map={fields.length ? earth() : undefined} onClose={() => setPanel(null)} />}
       {panel === 'print' && <PrintMapDialog title={farm.name} season={season.name} legend={legend} fields={fields} logo={logo} plantingOf={plantingOf} cropOf={cropOf}
         snapshot={(w, h) => map.current!.snapshot(w, h, fields, showRoute ? route : NO_ROUTE, places.filter((p) => (isEdge(p) ? showEdge : showPlaces)))} onClose={() => setPanel(null)} />}
-      {edits && soil.on && panel === 'solo' && <SoilPage data={data} rows={soilRows} reload={soil.reload} first={soilField} onClose={() => setPanel(null)}
+      {edits && soil.on && panel === 'solo' && <SoilPage company={user!.empresa} data={data} rows={soilRows} reload={soil.reload} first={soilField} onClose={() => setPanel(null)}
         onShow={(id) => { const f = data.fields.find((x) => x.id === id)!; setPanel(null); setGoal(null); if (f.farmId !== data.farmId) store.view({ farmId: f.farmId }); setSelectedId(id); setSheet(narrow); setTimeout(() => map.current?.fit([f])); }} />}
       {edits && hasPlugin(user, 'tv') && panel === 'tv' && <TvDialog user={user!} data={{ ...data, farms: fieldFarms, farmId: isPen ? fieldFarms[0]?.id ?? data.farmId : data.farmId }} code={new URLSearchParams(location.search).get('ligartv') ?? undefined} onClose={() => { setPanel(null); if (LINK_TV) window.history.replaceState(null, '', location.pathname); }} />}
       {soil.on && !edits && panel === 'solo-ver' && soilField && <SoilFolder season={season.name} rows={soilRows} campo={soilField} title={`Talhão ${data.fields.find((f) => f.id === soilField)?.number ?? ''}`} onBack={() => setPanel(null)} />}

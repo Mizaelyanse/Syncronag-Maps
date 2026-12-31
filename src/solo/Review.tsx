@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAction } from '../Access';
 import { cloud } from '../cloud';
+import { keep } from '../vault';
 import { plantingAt } from '../planting';
 import type { Data } from '../types';
 import { INFO } from './interpret';
@@ -54,7 +55,7 @@ export function FieldSelect({ data, value, onChange, label }: { data: Data; valu
 }
 
 /** Dizer de qual talhão é o laudo e salvar. Os números já vêm lidos: só abre a tabela quem quiser conferir, ou se algo não bater. */
-export function Review({ data, report, file, first, onView, onSaved, onCancel }: { data: Data; report: Report; file: { name: string; bytes: Uint8Array }; /** Talhão de onde o envio partiu. */ first?: string; onView: () => void; onSaved: (campo: string) => Promise<void>; onCancel: () => void }) {
+export function Review({ company, data, report, file, first, onView, onSaved, onCancel }: { company: string; data: Data; report: Report; file: { name: string; bytes: Uint8Array }; /** Talhão de onde o envio partiu. */ first?: string; onView: () => void; onSaved: (campo: string) => Promise<void>; onCancel: () => void }) {
   const [head, setHead] = useState({ laboratorio: report.laboratorio, numero: report.numero, data: report.data });
   const cropFor = (said: string, campo: string) => data.crops.find((c) => said && plain(c.name) === plain(said))?.name ?? (said || (data.crops.find((c) => c.id === plantingAt(data, campo, data.seasonId).cropId)?.name ?? ''));
   const [list, setList] = useState<Group[]>(() => groups(report.amostras, first ?? '').map((g) => (g.campo ? { ...g, cultura: cropFor(g.cultura, g.campo) } : g)));
@@ -79,10 +80,11 @@ export function Review({ data, report, file, first, onView, onSaved, onCancel }:
     setTried(true);
     if (blocked) return;
     act(async () => {
+      const kept = await keep('laudo', company, crypto.randomUUID(), file.bytes, 'application/pdf');
       const { error } = await cloud!.rpc('solo_salvar', {
-        p_laudo: { ...head, arquivo: file.name.slice(0, 200), safra: data.seasonId },
+        p_laudo: { ...head, ...(kept && { caminho: kept.slice(9) }), arquivo: file.name.slice(0, 200), safra: data.seasonId },
         p_amostras: used.flatMap((g) => g.layers.map((d) => ({ campo: g.campo, descricao: [g.ponto, d.codigo && `amostra ${d.codigo}`].filter(Boolean).join(', ').slice(0, 120), de: parse(d.de), ate: parse(d.ate), cultura: g.cultura.slice(0, 60), valores: numbers(d), abaixo: d.abaixo.filter((k) => d.valores[k]) }))),
-        p_pdf: base64(file.bytes),
+        p_pdf: kept ? null : base64(file.bytes),
       });
       check(error);
       await onSaved(used[0].campo);

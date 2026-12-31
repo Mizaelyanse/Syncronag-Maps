@@ -49,10 +49,12 @@ const paint = (w, h, step, upTo) => {
       const q = r.request(), u = new URL(q.url()), head = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: head });
       const say = (v, status = 200) => r.fulfill({ status, headers: { ...head, 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify(v) }), at = u.pathname.replace(/.*\/v1\//, ''), one = /object\+json/.test(q.headers().accept ?? '');
-      if (q.method() !== 'GET') db.calls.push({ at, body: q.postDataJSON?.() });
+      if (q.method() !== 'GET') db.calls.push({ at, body: /^object\//.test(at) ? undefined : q.postDataJSON?.() });
       const answer = extra.route?.(at, q, u);
       if (answer === 'CAIU') return r.abort('internetdisconnected');
       if (answer !== undefined) return say(answer);
+      // a área de arquivos: sem ela, tudo tem de seguir pelo banco, como antes
+      if (/^object\//.test(at)) { const k = at.replace(/^object\/(authenticated\/)?arquivos\//, ''); if (!db.box) return say({ statusCode: '500', error: 'x', message: 'fora do ar' }, 500); if (q.method() === 'POST') { db.box.set(k, { type: q.headers()['content-type'], body: q.postDataBuffer() }); return say({ Key: `arquivos/${k}`, Id: uid(999) }); } const f = db.box.get(k); return f ? r.fulfill({ status: 200, headers: { ...head, 'content-type': f.type }, body: f.body }) : say({ statusCode: '404', error: 'not_found', message: 'Object not found' }, 400); }
       if (at === 'rpc/meu_perfil') return say(user);
       if (at === 'auth/v1/user' || at === 'user') return say(session.user);
       // a fazenda é gravada só se a versão ainda é a mesma, como no servidor de verdade
@@ -96,6 +98,39 @@ const paint = (w, h, step, upTo) => {
     return no('?');
   });
   const tests = {
+    antigas: async () => {
+      const ten = [2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034].map((y, i) => ({ kind: 'seasons', id: i === 1 ? 's1' : `v${i}`, data: { id: i === 1 ? 's1' : `v${i}`, name: `Safra ${y}/${String(y + 1).slice(2)}` }, deleted: false, created_at: now, updated_at: now })), all = [...items().filter((x) => x.kind !== 'seasons'), ...ten];
+      const p = await open('editor', { extra: { items: all } }), sel = p.getByLabel('Safra', { exact: true }).first();
+      check('safras: 8 no seletor, 2 em Safras antigas', (await sel.locator('> option').count()) === 9 && (await sel.locator('optgroup[label="Safras antigas"] option').allInnerTexts()).sort().join() === 'Safra 2025/26,Safra 2026/27', (await sel.innerText()).replace(/\n/g, ','));
+      await sel.selectOption({ label: 'Safra 2026/27' }); await sleep(300); check('safra antiga abre inteira', /34,7 ha/.test(await text(p, 'aside')), await text(p, 'aside')); await p.context().close();
+      const c = await open('visitante', { phone: true, extra: { items: all } }); await c.locator('.op-nav button', { hasText: 'Fazenda' }).click(); await c.locator('dialog[open]').waitFor(); if (!(await c.locator('.old-seasons').getAttribute('open') !== null)) await c.locator('.old-seasons summary').click(); await c.foto('safras-antigas');
+      check('safras antigas no celular', (await c.locator('.old-seasons button').allInnerTexts()).sort().join() === 'Safra 2025/26,Safra 2026/27'); await c.context().close();
+    },
+    caixa: async () => {
+      const box = new Map(), jpg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==', 'base64');
+      const v = await open('visitante', { phone: true, extra: { box, route: (at) => (at === 'rpc/anotacao_salvar' ? uid(600) : undefined) } });
+      await v.locator('.op-nav .op-go').click(); await v.locator('.note-form select').selectOption('t1'); await v.locator('#note-text').fill('Ferrugem'); await v.locator('.note-form input[accept="image/*"]').setInputFiles({ name: 'a.jpg', mimeType: 'image/jpeg', buffer: jpg }); await v.locator('.note-photos img').first().waitFor(); await v.getByRole('button', { name: 'Enviar para o Escritório' }).click();
+      let sent; for (let i = 0; i < 40 && !sent; i++) { sent = v.db.calls.find((c) => c.at === 'rpc/anotacao_arquivo')?.body; await sleep(150); }
+      check('foto vai para a área de arquivos, e o banco recebe só o endereço', sent?.p_dados === `guardado:nota/zz-mesa/${sent?.p_id}.jpg` && box.get(`nota/zz-mesa/${sent?.p_id}.jpg`)?.type === 'image/jpeg', JSON.stringify([sent?.p_dados?.slice(0, 90), [...box.keys()]])); await v.context().close();
+      const where = [...box.keys()][0], note = { id: uid(600), campo: 't1', texto: 'Ferrugem', por: uid(601), por_nome: 'Paulo Reis', criado_em: now, mudou_em: now, guardada_em: now, guardada_por: 'Marcos Lima', fotos_sairam_em: null };
+      const p = await open('editor', { extra: { box, route: (at, q) => (at === 'anotacoes' ? [note] : at === 'anotacoes_arquivos' ? (/dados/.test(q.url()) ? { dados: 'data:image/jpeg;base64,AVISO', caminho: where } : [{ id: uid(602), anotacao: uid(600), tipo: 'foto', ordem: 0, nome: 'a', paginas: null }]) : undefined) } });
+      await p.locator('.search input').fill('CA20'); await p.keyboard.press('Enter'); await sleep(400); await p.locator('aside button', { hasText: 'Anotações' }).first().click(); await p.locator('.note-photos img').first().waitFor(); const src = await p.locator('.note-photos img').first().getAttribute('src');
+      check('Escritório vê a foto da área, e não o aviso', src?.startsWith('data:image/jpeg;base64,/9j/'), src?.slice(0, 60)); check('foto guardada diz até quando fica', /A foto fica até \d\d\/\d\d\/\d{4}\. O texto fica para sempre/.test(await text(p, 'dialog[open]')), await text(p, 'dialog[open]')); await p.foto('caixa-anotacao'); await p.context().close();
+    },
+    fantasma: async () => {
+      // a ficha ficava apagada por cima do mapa enquanto se ajustava uma área especial no celular
+      const P = (i, type, geometry, more = {}) => ({ kind: 'places', id: i, data: { id: i, farmId: 'f1', type, name: `Lugar ${i}`, phone: '', notes: '', geometry, ...more }, deleted: false, created_at: now, updated_at: now }), special = [P('m1', 'mata', box(0.0066, 0)), P('s1', 'sede', { type: 'Point', coordinates: [X + 0.0075, Y - 0.004] }), P('e1', 'energia', { type: 'Polygon', coordinates: [[[X, Y - 0.0056], [X + 0.003, Y - 0.006], [X + 0.006, Y - 0.0056], [X + 0.003, Y - 0.006], [X, Y - 0.0056]]] }, { forma: 'linha' })];
+      const clear = (p) => p.evaluate(() => { const a = document.querySelector('.app aside'), r = a.getBoundingClientRect(), bar = document.querySelector('.help'), b = bar?.getBoundingClientRect(), go = [...document.querySelectorAll('.help button')].find((x) => /^Salvar/.test(x.innerText)), g = go?.getBoundingClientRect(), top = g && document.elementFromPoint(g.left + g.width / 2, g.top + g.height / 2); return { ficha: r.top < innerHeight - 1 && getComputedStyle(a).visibility !== 'hidden' && getComputedStyle(a).display !== 'none', barra: !!b, livre: !!top && (top === go || go.contains(top)) }; });
+      for (const [i, name, ok] of [['m1', 'Ajustar contorno', 'Salvar contorno'], ['s1', 'Mudar de lugar', 'Salvar'], ['e1', 'Ajustar a linha', 'Salvar']]) {
+        const p = await open('editor', { phone: true, extra: { route: (at, q) => (at === 'maps_plugin_items' && q.method() === 'GET' ? special : undefined) } });
+        await p.locator('nav button', { hasText: 'Mais' }).click(); await p.locator('button', { hasText: 'Talhões e áreas' }).click(); await p.locator('dialog[open] button', { hasText: `Lugar ${i}` }).first().click(); await sleep(500);
+        for (let k = 0; k < 3 && !(await p.getByRole('button', { name, exact: true }).isVisible().catch(() => false)); k++) { const e = p.locator('aside.open button', { hasText: 'Editar' }).first(); if (await e.isVisible().catch(() => false)) await e.click(); else await p.locator('button.info').click(); await sleep(400); }
+        await p.foto(`fantasma-${i}-ficha`); await p.getByRole('button', { name, exact: true }).click(); await sleep(600); await p.foto(`fantasma-${i}-ajuste`);
+        const c = await clear(p); check(`celular: ${name.toLowerCase()} deixa só o mapa e a barra`, !c.ficha && c.barra && c.livre, JSON.stringify(c));
+        check(`celular: ${name.toLowerCase()} tem como salvar`, new RegExp(ok).test(await text(p, '.help')), await text(p, '.help'));
+        await p.locator('.help button', { hasText: 'Cancelar' }).click(); await sleep(400); check('celular: cancelar volta ao mapa limpo', !(await clear(p)).ficha && !(await p.locator('.help').count())); await p.context().close();
+      }
+    },
     copia: async () => {
       const st = { calls: [], moved: true }, p = await open('editor'); await vault(p, st);
       await p.getByRole('button', { name: 'Arquivo' }).click(); await p.foto('copia-menu');
