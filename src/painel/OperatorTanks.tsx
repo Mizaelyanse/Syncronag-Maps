@@ -10,6 +10,7 @@ import { Reason, reasonProblem } from './Reason';
 import { launch } from '../pecuaria/outbox';
 import { tankFail } from './useTanks';
 import { Vessel } from './Vessel';
+import { farmDate } from '../zone';
 
 /** Este operador pode dar entrada em algum? */
 export const canEnter = (list: Tank[], me: string) => list.some((t) => takesIn(t.tipo) && t.entram?.includes(me));
@@ -44,7 +45,7 @@ function Out({ me, tank: t, places, load }: { me: string; tank: Tank; places: st
     setTried(true); setDone('');
     if (wrong) return;
     act(async () => {
-      const day = new Date().toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
+      const day = farmDate();
       let kept = false;
       if (enters) kept = await enter(t, from, origins, { id, kg: kg!, day, note: note.trim() });
       else {

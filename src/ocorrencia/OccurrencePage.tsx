@@ -5,10 +5,11 @@ import { Page } from '../os/Page';
 import type { Order } from '../os/store';
 import { MotiveArt } from './Operator';
 import { clock, lost, lostBy, motiveName, toCheck, type Occurrence, since, stoppedFor } from './store';
+import { farmDate } from '../zone';
 
 const at = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const month = (m: string) => { const t = new Date(+m.slice(0, 4), +m.slice(5) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
-const key = (iso: string) => new Date(Date.parse(iso) - 3 * 36e5).toISOString().slice(0, 7);
+const key = (iso: string) => farmDate(iso).slice(0, 7);
 
 /** O que parou o trabalho: agora, para conferir, e as horas perdidas no mês. Ninguém apaga; corrige-se com observação. */
 export function OccurrencePage({ list, orders, where, chief, reload, onNote, onBack }: { list: Occurrence[]; orders: Order[]; where: (o: Occurrence) => string; /** Diretoria e Coordenadoria: só elas encerram acidente. */ chief: boolean; reload: () => Promise<void>; onNote: (t: string) => void; onBack: () => void }) {

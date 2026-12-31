@@ -19,9 +19,9 @@ import { TagCode, TagDialog } from './TagDialog';
 import { countText } from './counts';
 import { AnimalForm, EventForm, goalName, LotForm, type Goal } from './Forms';
 import { bothNumbers, ageOf, animalTitle, areaOf, countHeads, groupsAt, looseAt, EVENT_COLUMNS, EVENTS, farmDay, freeOn, heads, HEALTH, held, heldIn, herdFail, kindName, MILKS, SPECIES, TURNS, type Animal, type Costs, type EventKind, type Herd, type HerdEvent, type HerdTank, type Lot, type Milking, type Pen } from './store';
+import { HERD_TABS, type HerdTab } from './tabs';
 
-export type HerdTab = 'animais' | 'lotes' | 'saude' | 'trato' | 'leite' | 'custos' | 'equipe';
-export const HERD_TABS: Record<HerdTab, string> = { animais: 'Animais', lotes: 'Lotes', saude: 'Saúde', trato: 'Alimentação', leite: 'Leite', custos: 'Custos', equipe: 'Quem lança' };
+export type { HerdTab } from './tabs';
 type Ctx = { herd: Herd; pen: Pen; pens: Pen[]; areas: Place[]; tanksOn: boolean; company: string; /** Há algo digitado e não salvo. */ dirty: { current: boolean }; queue: Kept[]; /** Abre o giro, saindo desta área. */ turn: (from?: string | null, who?: Animal) => void; note: (t: string) => void };
 
 /** Tudo da pecuária, um curral por vez. O mapa agrícola não entra aqui. */

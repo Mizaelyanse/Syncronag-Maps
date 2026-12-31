@@ -2,8 +2,9 @@ import { Icon } from '../Icon';
 import { jobName, monday, plus, stateOf, teamOf, firsts, today, type Order } from '../os/store';
 import type { Service } from '../servico/store';
 import { falls, WEEK, type Routines } from './store';
+import { farmDate } from '../zone';
 
-const short = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`, dayOf = (iso: string) => new Date(Date.parse(iso) - 3 * 36e5).toISOString().slice(0, 10), week = (d: string) => WEEK[new Date(`${d}T12:00`).getDay()];
+const short = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`, dayOf = (iso: string) => farmDate(iso), week = (d: string) => WEEK[new Date(`${d}T12:00`).getDay()];
 /** Dia em que o serviço terminou. Vazio: ainda não. */
 export const endedOn = (o: Order, s?: Service) => (o.terminou_em ? dayOf(o.terminou_em) : s?.terminou_em ? dayOf(s.terminou_em) : !o.aberta ? o.data_final ?? o.data : null);
 

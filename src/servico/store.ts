@@ -169,6 +169,17 @@ export function useOldWorks(list: Service[], campo: string | undefined, /** Sem 
   return useMemo(() => { if (!old.length) return list; const have = new Set(list.map((s) => s.id)); return [...list, ...old.filter((s) => !have.has(s.id))]; }, [list, old]);
 }
 
+const REST = 3 * 6e4;
+/** Falso depois de 3 minutos com a tela escondida. */
+function useAwake(): boolean {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    let t = 0; const look = () => { clearTimeout(t); if (document.visibilityState === 'visible') setOn(true); else t = window.setTimeout(() => setOn(false), REST); };
+    look(); document.addEventListener('visibilitychange', look);
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', look); };
+  }, []);
+  return on;
+}
 /** Os serviços da empresa e quanto cada um já foi pintado, ao vivo. */
 export function useServices(user: User | null, /** Muda quando as linhas de algum talhão mudam. */ stamp = '') {
   const on = !!user && user.papel !== 'SUPORTE' && hasPlugin(user, 'servico'), key = on ? servicesKey(user!.id) : '';
@@ -184,6 +195,8 @@ export function useServices(user: User | null, /** Muda quando as linhas de algu
   const boss = on && (user!.papel === 'ADM' || user!.papel === 'EDITOR');
   /** Programa, fecha e exclui. Quem só assiste vê tudo, mas não mexe. */
   const manage = boss && canEdit(user!);
+  /** Aba escondida há mais de 3 minutos para de ouvir. Ao voltar, pergunta o que mudou. */
+  const awake = useAwake();
   /** Quando veio tudo pela última vez, e quantos havia no servidor. */
   const full = useRef(0), total = useRef(0), /** Até onde a lista foi conferida: não anda com os avisos ao vivo, porque um deles pode se perder. */ mark = useRef(''), asking = useRef(new Set<string>()), wait = useRef(0);
   /** O contorno dos que vão ser pintados, e a lista na tela e no aparelho. */
@@ -233,8 +246,9 @@ export function useServices(user: User | null, /** Muda quando as linhas de algu
     const was = new Map(now.current.map((s) => [s.id, s.status]));
     await place(merge(now.current as Omit<Service, 'contorno'>[], rows, [], byBirth).slice(0, 1000));
     const begun = running(rows).filter((i) => was.get(i) !== 'andando' && was.get(i) !== 'parado');
-    if (begun.length) await paintsOf(begun, false);
-  }), [on, load, place, paintsOf]);
+    const see = boss ? begun : running(now.current);
+    if (see.length) await paintsOf(see, false);
+  }), [on, boss, load, place, paintsOf]);
   /** Mudou mais que o andamento: busca só este serviço, e a pintura dele. */
   const fetchThese = useCallback((id: string) => {
     asking.current.add(id);
@@ -253,7 +267,8 @@ export function useServices(user: User | null, /** Muda quando as linhas de algu
   }, [check, place, paintsOf]);
   useEffect(() => {
     if (!on || !cloud) { setList([]); return; }
-    load();
+    if (!awake) return;
+    if (full.current) check(); else load();
     let up = false, before = false, heard = 0, closed = false;
     const mine = { schema: 'public', filter: `empresa=eq.${user!.empresa}` } as const;
     // o aviso já traz a linha: aparece na hora, e a conferência com o servidor vem depois
@@ -267,8 +282,9 @@ export function useServices(user: User | null, /** Muda quando as linhas de algu
       if (!mine || Object.entries(known).some(([k, v]) => k !== 'feito' && !/(^|_)em$/.test(k) && JSON.stringify(v ?? null) !== JSON.stringify((mine as any)[k] ?? null)) || (!!known.fim_em !== !!mine.fim_em) || (!!known.terminou_em !== !!mine.terminou_em)) fetchThese(n.id);
       setList((l) => (l.some((s) => s.id === n.id) ? l.map((s) => (s.id === n.id ? { ...s, ...known } : s)) : (n.contorno || n.local) && known.campo ? [{ ...known, contorno: n.contorno } as Service, ...l] : l));
     };
-    let live = cloud.channel(`servicos:${user!.id}`).on('postgres_changes', { event: '*', table: 'servicos', ...mine }, (e: any) => { apply(e); })
-      .on('postgres_changes', { event: '*', table: 'servicos_pintura', ...mine }, ({ new: r }: any) => { heard = Date.now(); if (r?.servico) setPaint((old) => ({ ...old, [r.servico]: { ...old[r.servico], [r.por]: signed(r.pintura, r.por) } })); });
+    let live = cloud.channel(`servicos:${user!.id}`).on('postgres_changes', { event: '*', table: 'servicos', ...mine }, (e: any) => { apply(e); });
+    // a pintura de todos chega para quem acompanha. O operador recebe só a dos serviços dele, em outro canal
+    if (boss) live = live.on('postgres_changes', { event: '*', table: 'servicos_pintura', ...mine }, ({ new: r }: any) => { heard = Date.now(); if (r?.servico) setPaint((old) => ({ ...old, [r.servico]: { ...old[r.servico], [r.por]: signed(r.pintura, r.por) } })); });
     live = live.on('postgres_changes', { event: '*', table: 'servicos_ruas', ...mine }, ({ new: r }: any) => { if (r?.servico) { setFixes({ [r.servico]: { marcas: r.marcas, desvios: r.desvios } }); setFixed((n) => n + 1); } });
     if (boss) live = live.on('postgres_changes', { event: '*', table: 'servicos_posicao', ...mine }, ({ new: r, old: gone, eventType }: any) => { heard = Date.now(); setCrew((l) => [...l.filter((x) => x.por !== (r?.por ?? gone?.por)), ...(eventType === 'DELETE' ? [] : [r as Spot])]); });
     // ao conectar de novo, pergunta o que mudou enquanto estava fora
@@ -288,7 +304,14 @@ export function useServices(user: User | null, /** Muda quando as linhas de algu
     addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
     return () => { closed = true; cloud!.removeChannel(live); clearInterval(every); clearInterval(ask); clearTimeout(wait.current); wait.current = 0; removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
-  }, [on, boss, load, check, fetchThese]);
+  }, [on, boss, load, check, fetchThese, awake]);
+  /** Colega no mesmo serviço: a pintura dele aparece na hora. Dos outros serviços, de 2 em 2 minutos. */
+  const mineIds = !on || boss ? '' : list.filter((s) => isOpen(s) && !s.local && (s.operador === user!.id || s.equipe?.some((x) => x.id === user!.id))).map((s) => s.id).sort().slice(0, 90).join();
+  useEffect(() => {
+    if (!cloud || !mineIds || !awake) return;
+    const c = cloud.channel(`pintura:${user!.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'servicos_pintura', filter: `servico=in.(${mineIds})` }, ({ new: r }: any) => { if (r?.servico) setPaint((old) => ({ ...old, [r.servico]: { ...old[r.servico], [r.por]: signed(r.pintura, r.por) } })); }).subscribe();
+    return () => { cloud!.removeChannel(c); };
+  }, [mineIds, awake]);
   /** A pintura guardada de um serviço, encerrado ou não, para rever no mapa. */
   const recall = useCallback(async (s: Service): Promise<Feature> => {
     await loadFixes([s.id]);
@@ -395,7 +418,7 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
   const live = useRef<{ times: Span[]; pace: Pace; /** Quando a hora dos trechos foi enviada. */ timed: number; service: Service; paint: Paint; run: Run; folha: string; nativa: string; /** Hora do último ponto que entrou. */ heard: number; /** Quando ele entrou, no relógio. */ got: number; /** A página dormiu, e o Android enviou por ela. */ slept: boolean; /** Última posição boa. */ seen: number; /** Último envio que chegou. */ sent: number } | null>(null);
   const halt = useRef<(() => void) | null>(null), turn = useRef(0), others = useRef(services.paint);
   others.current = services.paint;
-  const line = useRef<Promise<unknown>>(Promise.resolve()), sending = useRef(false), last = useRef(0);
+  const line = useRef<Promise<unknown>>(Promise.resolve()), sending = useRef(false), last = useRef(0), paced = useRef(0);
   /** Um envio de cada vez: um "andando" atrasado não pode chegar depois do "parou". */
   const inTurn = (job: () => Promise<void>) => { const p = line.current.then(job); line.current = p.catch(() => {}); return line.current; };
   const tidy = (w: { service: Service; paint: Paint }) => { const slack = slackOf(kitOf(w.service).reach) / 2; w.paint.strokes = w.paint.strokes.map((s, i, all) => (i < all.length - 1 ? straighten(s, slack) : s.length > 40 ? [...straighten(s.slice(0, -12), slack), ...s.slice(-12)] : s)); return writePaint(w.paint); };
@@ -459,7 +482,8 @@ export function useWorking(user: User | null, services: Services, onNotice: (t: 
         const rh = rhythmOf(w.pace);
         painted(until, rh.m, w.pace.ms);
         registerHand(user!.id);
-        if (w.run.phase === 'on') call('servico_ritmo', { p_id: w.service.id, p_v: rh.v, p_media: rh.media, p_metros: rh.m, p_minutos: rh.min }).catch(() => {});
+        // o ritmo muda devagar: de meio em meio minuto basta, e cada envio é um aviso para quem acompanha
+        if (w.run.phase === 'on' && Date.now() - paced.current > 28000 && (paced.current = Date.now())) call('servico_ritmo', { p_id: w.service.id, p_v: rh.v, p_media: rh.media, p_metros: rh.m, p_minutos: rh.min }).catch(() => {});
         if (Date.now() - w.timed > 6e4 && w.times.length) { w.timed = Date.now(); call('servico_tempos_guardar', timesOf(w)).catch(() => {}); }
         if (live.current !== w) return;
         w.sent = Date.now();

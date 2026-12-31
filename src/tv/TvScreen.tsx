@@ -22,6 +22,7 @@ import { AgendaScene, alertsOf, ListScene, TanksScene, weekList, WeekScene } fro
 import { MotiveArt } from '../ocorrencia/Operator';
 import { clock, motiveName } from '../ocorrencia/store';
 import './tv.css';
+import { setZone } from '../zone';
 
 const COPY = 'syncronag-maps:tv-dados';
 const TOUR = 8;
@@ -111,6 +112,7 @@ function useWeek(key: Key | null, on: boolean) {
     const turn = async () => {
       try {
         const r = await call<WeekReply>('tv_semana', { p_segredo: key.segredo, p_versao: version });
+        if ('fuso' in r) setZone(r.fuso as string);
         if (!live) return;
         if (r.estado === 'ok') { version = r.versao; setWeek(r); } else if (r.estado === 'desligado') { version = ''; setWeek(null); }
       } catch { /* sem internet: fica a última */ }

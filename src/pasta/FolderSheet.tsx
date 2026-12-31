@@ -17,6 +17,7 @@ import { cents, isSoil } from '../contas/store';
 import type { PastActs } from '../os/OrderTable';
 import './pasta.css';
 import { csvCell } from '../csv';
+import { farmDate } from '../zone';
 
 /** Uma linha da história do talhão. */
 export type Row = { key: string; date: string; end?: string; sort: 'ordem' | 'servico' | 'solo' | 'conta' | 'nota'; what: string; who: string; os: string; gear: string; hours: number; fuel: number; detail: string; cost: number | null; work?: Service; order?: Order; open?: () => void; extra?: ReactNode };
@@ -24,7 +25,7 @@ const NAMES: Record<Row['sort'], string> = { ordem: 'Ordem', servico: 'Serviço'
 type Key = 'date' | 'what' | 'who' | 'os' | 'gear' | 'hours' | 'fuel' | 'detail' | 'cost' | 'map';
 
 
-const day = (iso: string) => new Date(Date.parse(iso) - 3 * 36e5).toISOString().slice(0, 10);
+const day = (iso: string) => farmDate(iso);
 const fuelOf = (o: Order) => o.diesel_gasto ?? o.abastecido ?? 0;
 export function rowsOf(orders: Order[], works: Service[], soil: SoilRow[], costs: boolean): Row[] {
   const byOrder = new Map(works.filter((s) => s.ordem).map((s) => [s.ordem!, s]));

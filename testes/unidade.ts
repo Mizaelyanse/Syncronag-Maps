@@ -76,6 +76,7 @@ import { write as writeLines } from '../src/servico/stroke';
 import { lossBy, sizes } from '../src/painel/losses';
 import { draftsOf, parseDate, parseMoney, readSheet, twice } from '../src/contas/store';
 import { csvCell } from '../src/csv';
+import { farmAt, farmClock, farmDate, farmNow, setZone, zoneByState, zoneOf } from '../src/zone';
 import { formOf, mixForms, takeTheirs } from '../src/os/clash';
 import { chunks, merge as mix, newest, oneByOne, since as asked } from '../src/fresh';
 import type { Data } from '../src/types';
@@ -995,4 +996,11 @@ test('duas pessoas na mesma OS: junta o que não bate de frente, e pergunta o re
   m = mixForms(base, me({ area: '5' }), formOf({ ...o, area: 6.5, funcionario: 'w2' }), n); assert.deepEqual(m.clash, [{ key: 'area', name: 'Área', mine: '5 ha', theirs: '6,5 ha' }]); assert.equal(m.form.v.area, '5', 'sem escolher, fica o meu'); assert.equal(m.form.v.funcionario, 'w2'); assert.deepEqual(m.joined, [{ name: 'Quem faz', to: 'Rui' }]); assert.equal(takeTheirs(m.form, formOf({ ...o, area: 6.5 }), ['area']).v.area, '6,5');
   m = mixForms(base, base, formOf({ ...o, ordens_produtos: [{ item: 'i1', nome: 'Ureia', unidade: 'kg', quantidade: 70 }] }), n); assert.deepEqual(m.joined, [{ name: 'Produtos', to: 'Ureia 70 kg' }]); assert.equal(m.form.lines[0].total, '70');
   m = mixForms(base, me({ area: '6' }), formOf({ ...o, area: 6, mudou_em: 'z', enviada_em: 'y' }), n); assert.deepEqual([m.joined, m.clash], [[], []], 'os dois puseram o mesmo, ou só o operador começou: não pergunta');
+});
+
+test('hora da fazenda: Mato Grosso e Acre não seguem Brasília', () => {
+  const t = Date.UTC(2027, 0, 6, 3, 30), h = { fazenda: 'f1', dias: [1, 2, 3, 4, 5], inicio: '07:00', almoco: null, volta: null, saida: '17:00', tolerancia: 0, mudancas: false } as any;
+  setZone(); assert.deepEqual([farmDate(t), farmClock(t)], ['2027-01-06', '00:30']); assert.equal(outside(h, new Date(Date.UTC(2027, 0, 5, 10, 0))), false, 'Brasília, 7h');
+  setZone('America/Cuiaba'); assert.deepEqual([farmDate(t), farmClock(t)], ['2027-01-05', '23:30']); assert.equal(outside(h, new Date(Date.UTC(2027, 0, 5, 10, 0))), true, '6h lá'); assert.equal(outside(h, new Date(Date.UTC(2027, 0, 5, 20, 55))), false, '16h55 lá'); assert.equal(farmAt('2027-01-05', '07:00').toISOString(), '2027-01-05T11:00:00.000Z'); assert.equal(farmNow(new Date(t)).day, '2027-01-05');
+  setZone('America/Rio_Branco'); assert.equal(farmClock(t), '22:30'); setZone('invalido'); assert.equal(zoneOf(), 'America/Sao_Paulo'); assert.deepEqual([zoneByState('MT'), zoneByState('AC'), zoneByState('SP'), zoneByState('')], ['America/Cuiaba', 'America/Rio_Branco', 'America/Sao_Paulo', 'America/Sao_Paulo']);
 });

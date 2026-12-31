@@ -11,8 +11,9 @@ import { titleOf, type Service } from '../servico/store';
 import type { Farm, Field } from '../types';
 import { farmNow, minutes, notStarted, short, type Hours } from './rules';
 import { hoursFail, type Change, type HoursKit, type Span } from './store';
+import { farmClock } from '../zone';
 
-const WEEK = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], br = (d: string) => d.split('-').reverse().slice(0, 2).join('/'), hour = (iso: string | null) => (iso ? new Date(Date.parse(iso) - 3 * 36e5).toISOString().slice(11, 16).replace(':', 'h') : 'sem registro');
+const WEEK = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], br = (d: string) => d.split('-').reverse().slice(0, 2).join('/'), hour = (iso: string | null) => (iso ? farmClock(iso).replace(':', 'h') : 'sem registro');
 const TABS = { conferir: 'Conferir', mudancas: 'Mudanças', semana: 'Planejado e feito', horario: 'Horário' };
 /** A semana em quatro números. O que a chefia mudou não conta contra o operador. */
 export function weekOf(orders: Order[], workOf: (o: Order) => Service | undefined, changes: Change[], troubles: Pick<Occurrence, 'motivo' | 'ordem' | 'inicio_em'>[], from: string) {
