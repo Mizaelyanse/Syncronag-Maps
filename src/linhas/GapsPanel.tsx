@@ -7,6 +7,7 @@ import type { RowField } from './book';
 import { gapReport, spot, type Gaps } from './gaps';
 import { near, plane } from './rows';
 import './linhas.css';
+import { csvCell } from '../csv';
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 /** O mapa das falhas, para o Escritório comprar as mudas e mandar replantar. */
@@ -22,7 +23,7 @@ export function GapsPanel({ row, number, gaps, map, onReplant, onClose, save }: 
   /** Linha por linha, na ordem de quem anda: metros desde o começo da linha. */
   const list = () => {
     const { to } = plane(row.set.o), at = (n: number, p: [number, number]) => { let s = 0, best = Infinity, m = 0; for (const l of row.rows.find((x) => x.n === n)?.parts ?? []) for (let i = 1; i < l.length; i++) { const z = near(p, l[i - 1], l[i]), d = Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); if (z.d < best) { best = z.d; m = s + z.t * d; } s += d; } return m; };
-    const lines = r.open.map((g) => ({ g, m: at(g.linha, to(spot(g))) })).sort((a, b) => a.g.linha - b.g.linha || a.m - b.m).map(({ g, m }) => [g.linha, m.toFixed(1).replace('.', ','), g.lat.toFixed(6).replace('.', ','), g.lng.toFixed(6).replace('.', ','), g.contada_nome, day(g.contada_em)].join(';'));
+    const lines = r.open.map((g) => ({ g, m: at(g.linha, to(spot(g))) })).sort((a, b) => a.g.linha - b.g.linha || a.m - b.m).map(({ g, m }) => [g.linha, m.toFixed(1).replace('.', ','), g.lat.toFixed(6).replace('.', ','), g.lng.toFixed(6).replace('.', ','), g.contada_nome, day(g.contada_em)].map(csvCell).join(';'));
     save(`falhas-${number.replace(/\W+/g, '-')}.csv`, 'text/csv;charset=utf-8', `\ufeffLinha;Metros do começo da linha;Latitude;Longitude;Contada por;Dia\r\n${lines.join('\r\n')}`);
   };
   return (

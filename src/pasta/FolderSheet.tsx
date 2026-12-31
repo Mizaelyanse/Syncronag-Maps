@@ -16,6 +16,7 @@ import { hours, jobName, money, span, stateOf, sumCosts, teamOf, type Order } fr
 import { cents, isSoil } from '../contas/store';
 import type { PastActs } from '../os/OrderTable';
 import './pasta.css';
+import { csvCell } from '../csv';
 
 /** Uma linha da história do talhão. */
 export type Row = { key: string; date: string; end?: string; sort: 'ordem' | 'servico' | 'solo' | 'conta' | 'nota'; what: string; who: string; os: string; gear: string; hours: number; fuel: number; detail: string; cost: number | null; work?: Service; order?: Order; open?: () => void; extra?: ReactNode };
@@ -44,8 +45,7 @@ const text = (r: Row, k: Key) => ({ date: br(r.date), what: r.what, who: r.who, 
 
 /** Planilha que o Excel abre direto, com o que está na tela. */
 export function toCsv(rows: Row[], cols = COLS): string {
-  const cell = (v: string) => `"${v.replace(/"/g, '""').replace(/^([=+@-])/, "'$1")}"`;
-  return '\ufeff' + [cols.map((c) => cell(c.name)), ...rows.map((r) => cols.map((c) => cell(text(r, c.key))))].map((l) => l.join(';')).join('\r\n');
+  return '\ufeff' + [cols.map((c) => csvCell(c.name)), ...rows.map((r) => cols.map((c) => csvCell(text(r, c.key))))].map((l) => l.join(';')).join('\r\n');
 }
 export const download = (name: string, type: string, body: BlobPart) => { const url = URL.createObjectURL(new Blob([body], { type })); Object.assign(document.createElement('a'), { href: url, download: name }).click(); setTimeout(() => URL.revokeObjectURL(url), 5000); };
 const useCompact = () => useSyncExternalStore((on) => { const q = matchMedia(COMPACT); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, () => matchMedia(COMPACT).matches);

@@ -6,6 +6,7 @@ import { COMPACT, isApp } from '../native';
 import { br } from '../solo/store';
 import { download } from './FolderSheet';
 import './pasta.css';
+import { csvCell } from '../csv';
 
 /** Uma coluna. `v` é o valor de verdade, que ordena, soma e vai para o Excel; `show`, o que aparece, quando é diferente. */
 export type Col<T> = { key: string; name: string; v: (r: T) => string | number | null | undefined; show?: (r: T) => ReactNode; text?: (r: T) => string; right?: boolean; /** Data no formato 2026-12-31. */ date?: boolean; /** Poucos valores que se repetem: ganha o funil. */ pick?: boolean; /** Soma no rodapé. */ sum?: (n: number) => string };
@@ -31,7 +32,7 @@ export function Grid<T>(p: Props<T>) {
   const cols = p.cols.filter((c, i) => i === 0 || all.some((r) => say(c, r))), rows = arrange(all, p.cols, { find, only, from, to, day: p.day, sort }), current = all.find((r) => id(r) === picked) ?? null, dirty = !!(find || from || to || Object.keys(only).length);
   const by = p.by && p.cols.find((c) => c.key === p.by![0]), values = (c: Col<T>) => [...new Set(all.map((r) => say(c, r)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true })), set = (k: string, v: string) => setOnly(({ [k]: _, ...o }) => (v ? { ...o, [k]: v } : o));
   useEffect(() => { if (!menu) return; const off = (e: Event) => { if (!(e.target as HTMLElement).closest('.fs-menu, .fs-funnel')) setMenu(null); }; addEventListener('pointerdown', off); return () => removeEventListener('pointerdown', off); }, [menu]);
-  const excel = () => { const cell = (v: string) => `"${v.replace(/"/g, '""').replace(/^([=+@-])/, "'$1")}"`; download(`${p.file}.csv`, 'text/csv;charset=utf-8', '\ufeff' + [cols.map((c) => cell(c.name)), ...rows.map((r) => cols.map((c) => cell(say(c, r))))].map((l) => l.join(';')).join('\r\n')); };
+  const excel = () => { download(`${p.file}.csv`, 'text/csv;charset=utf-8', '\ufeff' + [cols.map((c) => csvCell(c.name)), ...rows.map((r) => cols.map((c) => csvCell(say(c, r))))].map((l) => l.join(';')).join('\r\n')); };
   const close = () => setPicked(null), card = current && <><dl className="os-facts">{p.cols.slice(1).map((c) => [c, say(c, current)] as const).filter(([, v]) => v).map(([c, v]) => <div key={c.key}><dt>{c.name}</dt><dd>{v}</dd></div>)}</dl>{p.note?.(current)}{(p.acts || p.more) && <div className="fs-acts">{p.acts?.(current)}{p.more?.(current, close)}</div>}</>;
   return <div className={`fs fs-list${p.inline ? ' inline' : ''}`}>
     <div className="fs-head"><div><h2>{p.name}</h2>{p.about && <p>{p.about}</p>}</div><div className="fs-do">{p.actions}{rows.length > 0 && !isApp && <button className="excel" onClick={excel}><Icon name="down" />Baixar no Excel</button>}</div></div>

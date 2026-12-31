@@ -75,6 +75,7 @@ import { build, cut, without } from '../src/servico/workReport';
 import { write as writeLines } from '../src/servico/stroke';
 import { lossBy, sizes } from '../src/painel/losses';
 import { draftsOf, parseDate, parseMoney, readSheet, twice } from '../src/contas/store';
+import { csvCell } from '../src/csv';
 import type { Data } from '../src/types';
 
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
@@ -963,4 +964,12 @@ test('limites: reloginho, sugestão pelo porte e o que foge dele', () => {
   const part = (uso: number) => partOf({ item: 'gb', uso, teto: 2e9 });
   assert.deepEqual([level(part(1e9)), level(part(1.6e9)), level(part(2e9))], ['ok', 'perto', 'cheio']); assert.deepEqual([pctText(0), pctText(part(6e5)), pctText(part(1.999e9)), pctText(part(2e9)), pctText(part(2.5e9))], ['0%', '1%', '99%', '100%', '125%']);
   assert.deepEqual([bytes(0), bytes(640000), bytes(12.4e6), bytes(1.7e9)], ['0', '640 KB', '12,4 MB', '1,7 GB']);
+});
+
+test('planilha: fórmula nunca é conta, nem ao digitar, nem ao importar, nem ao baixar', () => {
+  for (const f of ['=1+1', '+SOMA(A1)', '-1+2', '@A1', ' =1+1', '\t=1+1', '\n=1+1', '=HYPERLINK("http://x";"y")']) assert.match(csvCell(f), /^"'[\s\S]*"$/, f);
+  assert.deepEqual([csvCell('Diesel S10'), csvCell('-5,00'), csvCell(12.5), csvCell(null), csvCell('João "Zé"')], ['"Diesel S10"', '"-5,00"', '"12.5"', '""', '"João ""Zé"""']);
+  for (const f of ['=1+1', '=A1', '1+1', '=10']) assert.ok(Number.isNaN(parseMoney(f)), f);
+  const r = readSheet('09/10/2026\t=SOMA(A:A) energia da bomba\tCPFL\t100,00\n10/10/2026\tEnergia da casa sede\tCPFL\t=50*2\n11/10/2026\tConta de agua do curral\tSaae\t20,00'), d = draftsOf(r.rows, r.cols, []);
+  assert.equal(d[0].descricao, '=SOMA(A:A) energia da bomba'); assert.ok(d[1].bad, 'valor em fórmula não entra'); assert.equal(d[2].bad, '');
 });
