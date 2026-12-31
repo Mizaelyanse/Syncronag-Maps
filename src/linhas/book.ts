@@ -2,7 +2,7 @@ import type { Feature, Polygon, Position } from 'geojson';
 import { widthOf } from '../width';
 import type { Data, Path } from '../types';
 import { finished, metersOf, plane, totals, type P, type Row, type RowSet } from './rows';
-import { LEAST, makeStreets, onStreets, type Fixes, type Lanes } from './streets';
+import { LEAST, makeStreets, onStreets, streetShape, type Fixes, type Lanes } from './streets';
 
 /** Um talhão com linhas, pronto para mostrar, contar e pintar. */
 export type RowField = { set: RowSet; geometry: Polygon; rows: Row[]; stamp: string; kit?: ReturnType<typeof makeStreets> };
@@ -42,6 +42,8 @@ export function lanesOf(b: RowField, folhas: { id: string; strokes: Position[][]
   const { to } = plane(b.set.o); b.kit ??= makeStreets(b.rows, b.set.dist);
   return onStreets(b.kit, b.set.dist, folhas.map((f) => ({ id: f.id, strokes: f.strokes.map((s) => s.map(to)) })), largura, fix);
 }
+/** Uma rua inteira em verde: a que o operador, ou o Escritório, está olhando. */
+export function greenOf(b: RowField, k: number): Feature { b.kit ??= makeStreets(b.rows, b.set.dist); return { type: 'Feature', properties: { color: '#1fae4b', rua: k }, geometry: { type: 'MultiPolygon', coordinates: streetShape(b.kit, b.set.dist, k).map((r) => [toMapRing(b, r)]) } }; }
 export const toMapRing = (b: RowField, r: P[]): Position[] => { const { back } = plane(b.set.o); return r.map(back); };
 
 /** O número das linhas só aparece no talhão aberto: em todos ao mesmo tempo, suja a beirada. */

@@ -42,3 +42,5 @@
 [data-sun] .fs-grid :is(thead th, tfoot td, tbody td.n) { background: var(--sheet-edge); color: #2b2b2b; border-color: #cfcfcf; } [data-sun] .fs-grid thead button { color: #2b2b2b; } [data-sun] .fs-grid tfoot td { border-top-color: #9a9a9a; }
 [data-sun] .fs-grid tbody tr:hover td:not(.n) { background: #f3f7f4; } [data-sun] .fs-grid tbody tr[aria-selected=true] td:not(.n) { background: #e2f1e6; } [data-sun] .fs-grid tbody tr[aria-selected=true] td.n { background: #1f7a3f; color: #fff; }
 [data-sun] .fs-grid td.c-do button { background: #fff; } [data-sun] .fs-list tr.off td:not(.n, .c-do) { color: #6f675e; } [data-sun] :is(.st-acabou, .st-acabando) { color: #b3240f; }
+/* lançamentos: linha baixa, com todos os botões lado a lado */
+.moves .c-do .row-acts { flex-wrap: nowrap; gap: 5px; } .moves .c-do button { padding: 3px 8px; font-size: 13px; white-space: nowrap; }

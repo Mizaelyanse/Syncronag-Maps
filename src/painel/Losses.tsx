@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAction } from '../Access';
 import { cloud } from '../cloud';
 import { Page } from '../os/Page';
-import { br } from '../solo/store';
+import { Grid, type Col } from '../pasta/Grid';
 import { lossBy, sizes, SOURCE, type Loss, type Sum } from './losses';
 import { reais } from './tanks';
 
+const columns: Col<Loss>[] = [{ key: 'data', name: 'Data', v: (x) => x.data, date: true }, { key: 'tipo', name: 'Tipo', v: (x) => SOURCE[x.fonte].split(':')[0], pick: true }, { key: 'lugar', name: 'Tonel ou produto', v: (x) => x.lugar, pick: true }, { key: 'qtd', name: 'Quantidade', right: true, v: (x) => Number(x.qtd), text: (x) => sizes({ [x.unidade]: Number(x.qtd) }) }, { key: 'motivo', name: 'Motivo', v: (x) => x.motivo, pick: true }, { key: 'valor', name: 'Valor', right: true, v: (x) => (x.valor === null ? null : Number(x.valor)), text: (x) => (x.valor === null ? (x.antiga ? '' : 'sem preço') : reais(Number(x.valor))), sum: (n) => (n ? reais(n) : '') }, { key: 'obs', name: 'Observação', v: (x) => x.observacao }, { key: 'por', name: 'Lançado por', v: (x) => x.por_nome, pick: true }];
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 /** O que se perdeu, em quantidade e dinheiro: por tonel, por motivo e por mês. */
 export function LossesPage({ onBack }: { onBack: () => void }) {
@@ -30,8 +31,8 @@ export function LossesPage({ onBack }: { onBack: () => void }) {
           <section><h3>Por tonel ou produto</h3><ul className="loss-list">{lossBy(real, (x) => x.lugar).map((s) => line(s))}</ul></section>
         </div>
         {!month && months.length > 0 && <section><h3>Mês a mês</h3><ul className="loss-list">{months.map((m) => line({ ...lossBy(m.of, () => m.name)[0] }))}</ul></section>}
-        <section><h3>Lançamentos</h3><ul className="os-list">{real.map((x) => <li key={x.id}><div><b>{sizes({ [x.unidade]: Number(x.qtd) })}, {x.lugar}</b><span>{[br(x.data), x.motivo, x.observacao, x.por_nome && `por ${x.por_nome}`].filter(Boolean).join(', ')}</span></div><span>{x.valor === null ? 'sem preço' : reais(Number(x.valor))}</span></li>)}</ul></section></>}
-      {old.length > 0 && <section><h3>Lançadas antes como "perda ou acerto"</h3><p className="solo-soft">Não dá para saber qual era perda e qual era acerto. Ficam aqui, fora da soma.</p><ul className="os-list">{old.map((x) => <li key={x.id}><div><b>{sizes({ [x.unidade]: Number(x.qtd) })}, {x.lugar}</b><span>{[br(x.data), x.observacao, x.por_nome].filter(Boolean).join(', ')}</span></div></li>)}</ul></section>}
+        <section><Grid inline newest name="Lançamentos" rows={real} id={(x) => x.id} day="data" by={['tipo', 'Todos os tipos']} find="Buscar por produto, motivo, pessoa" file={`perdas-${year}`} empty="Nenhuma perda." cols={columns} /></section></>}
+      {old.length > 0 && <section><h3>Lançadas antes como "perda ou acerto"</h3><p className="solo-soft">Não dá para saber qual era perda e qual era acerto. Ficam aqui, fora da soma.</p><Grid inline newest name="Sem separar perda de acerto" rows={old} id={(x) => x.id} day="data" find="Buscar" file={`perdas-antigas-${year}`} empty="" cols={columns} /></section>}
     </Page>
   );
 }

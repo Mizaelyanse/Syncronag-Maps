@@ -88,7 +88,7 @@ import { sameWidth, widthOf, withRoute, withWidth, thinOf } from './width';
 import { Notices } from './Notices';
 import { addPath, formatMeters, guideTo, mergeTracks, nearest, pathLength, removeSegment, routeLength } from './route';
 import { useRecorder } from './recorder';
-import { motiveName, toCheck as unseen, useChiefs, useOccurrences, type Occurrence, since } from './ocorrencia/store';
+import { motiveName, toCheck as unseen, useChiefs, useOccurrences, useSeen, type Occurrence, since } from './ocorrencia/store';
 import { OccurrencePage } from './ocorrencia/OccurrencePage';
 import { falls, isLista, mineRoutine, useRoutines, useSupport } from './lista/store';
 import { read, write } from './storage';
@@ -103,7 +103,7 @@ import { StreetsPanel } from './linhas/StreetsPanel';
 import { useSeedlings } from './linhas/seedlings';
 import { gapJob, useGaps } from './linhas/gaps';
 import { plantaInput } from './planta/input';
-import { setFixes, fixesOf } from './linhas/book';
+import { setFixes, fixesOf, greenOf } from './linhas/book';
 import { RowsCard, RowsFieldInfo } from './linhas/RowsInfo';
 import { NO_CROP, NO_CROP_COLOR, uid, type Data, type Field, type Path, type Place, type Planting, type Tool } from './types';
 import { setZone } from './zone';
@@ -869,7 +869,10 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   const fresher = watching ? nowWorking.filter((s) => !told.includes(s.id)) : [], workKey = nowWorking.map((s) => s.id).join();
   /** A pintura só aparece ao vivo, no histórico (`past`) e para quem está executando. No mapa parado, só a cor da cultura. */
   const showing = inView(working?.service.id, close ? (eyed ? [eyed.id] : nowWorking.map((s) => s.id)) : []).join();
-  const shown = useMemo(() => (streets && streetShape ? streetShape : past ? [past.shape] : showing ? workOf(services, working, data.seasonId, data.crops, showing.split(',')) : []), [past, showing, showing && services, working, data.seasonId, data.crops, streets, streetShape]);
+  const [greenStreet, setGreenStreet] = useState<number | null>(null);
+  const painted = useMemo(() => (streets && streetShape ? streetShape : past ? [past.shape] : showing ? workOf(services, working, data.seasonId, data.crops, showing.split(',')) : []), [past, showing, showing && services, working, data.seasonId, data.crops, streets, streetShape]);
+  /** A rua que o operador está escolhendo, em verde por cima da pintura. */
+  const shown = useMemo(() => (greenStreet && working?.row ? [...painted, greenOf(working.row, greenStreet)] : painted), [painted, greenStreet, working?.row]);
   const nearWork = () => { const f = data.fields.filter((x) => (eyed ? [eyed] : nowWorking).some((s) => s.campo === x.id)); if (f.length) map.current?.fit(f); };
   // vendo de perto: acompanha quem entra e quem sai, e volta à fazenda quando todos param
   useEffect(() => {
@@ -940,7 +943,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       onSwap: (o, m) => { const name = support.maquinas.find((x) => x.id === m)?.nome ?? 'outra máquina'; if (o.servico) work.later(`troca:${o.servico}`, 'servico_trocar_maquina', { p_servico: o.servico, p_maquina: m }).then(orders.reload); close(o, `Continuou com ${name}`); back(o); },
     };
   })() : undefined;
-  const boss = !operator && !visitor && occ.on, openOcc = boss ? occ.list.filter((o) => !o.fim_em) : [], checkOcc = boss ? occ.list.filter(unseen) : [];
+  const boss = !operator && !visitor && occ.on, openOcc = boss ? occ.list.filter((o) => !o.fim_em) : [], checkOcc = boss ? occ.list.filter(unseen) : [], wasSeen = useSeen(user?.id, panel === 'ocorrencias', [...openOcc, ...checkOcc].map((o) => o.id)), newOcc = openOcc.filter((o) => !wasSeen(o.id)), newCheck = checkOcc.filter((o) => !wasSeen(`${o.id}`));
   const occWhere = (o: Occurrence) => o.local ?? (data.fields.find((f) => f.id === o.campo) ? `talhão ${data.fields.find((f) => f.id === o.campo)!.number}` : '');
   useArrival(boss, occ.ready, openOcc.map((o) => o.id), (ids) => { const o = openOcc.find((x) => ids.includes(x.id)); if (o) setToast({ text: `Ocorrência: ${[o.maquina_nome, motiveName(o.motivo).toLowerCase(), occWhere(o)].filter(Boolean).join(', ')}.` }); });
   /** Serviço que ele abriu na barra. */
@@ -998,13 +1001,13 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
   }, [!!working, !!services.ready]);
   const fieldAll = selected ? services.list.filter((s) => s.campo === selected.id && s.safra === data.seasonId) : [];
   const fieldWork = selected ? services.list.filter((s) => s.campo === selected.id && isOpen(s)) : [];
-  /** Pergunta uma vez por serviço, na primeira rua: o celular pode errar uma rua inteira. */
+  /** O celular pinta sempre. Só quando ficou em dúvida entre duas ruas é que pergunta, com a rua em verde no mapa. */
   const [sureOf, setSureOf] = useState('');
   const streetNow = () => {
     if (!working?.lanes) return undefined;
-    const { lanes, folha, service: s } = working, key = `syncronag-maps:rua:${s.id}:${folha}`, k = lanes.went.filter((w) => w.who === folha).at(-1)?.k;
-    if (k === undefined || sureOf === key || read(key)) return undefined;
-    return { k, last: lanes.streets[lanes.streets.length - 1].k, onSay: (n: number) => { const old = fixesOf(s.id) ?? {}, shift = Math.round(((old.desvios?.[folha] ?? 0) + n - k) * 10) / 10; write(key, true); setSureOf(key); if (n !== k) { setFixes({ [s.id]: { ...old, desvios: { ...old.desvios, [folha]: shift } } }); work.later(`ruas:${s.id}:${folha}`, 'ruas_corrigir', { p_servico: s.id, p_desvios: { [folha]: shift } }); } } };
+    const { lanes, folha, service: s } = working, w = lanes.went.filter((x) => x.who === folha).at(-1), key = `${s.id}:${folha}@${w?.m}`;
+    if (!w?.doubt || w.long < 20 || sureOf === key || !lanes.streets.some((x) => x.k === w.k)) return undefined;
+    return { id: key, k: w.k, last: lanes.streets[lanes.streets.length - 1].k, onPick: setGreenStreet, onSay: (n: number) => { const old = fixesOf(s.id) ?? {}, at = `${folha}@${w.m}`, shift = Math.round((w.shift + n - w.k) * 10) / 10; setSureOf(key); setFixes({ [s.id]: { ...old, desvios: { ...old.desvios, [at]: shift } } }); work.later(`ruas:${s.id}:${at}`, 'ruas_corrigir', { p_servico: s.id, p_desvios: { [at]: shift } }); } };
   };
   const openWork = selected && fieldWork.length > 0 && <OpenWork list={fieldWork} services={linked} crops={data.crops} working={working} number={selected.number} />;
   async function recallWork(s: Service) {
@@ -1064,7 +1067,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
     ...(inHerd && canCare(user) ? [{ icon: 'box', label: 'Estoque', run: () => setPanel('estoque') } as const] : []),
     ...(cropMenu && canCare(user) ? ['line', { title: lista ? 'Serviços' : 'Ordem de serviço' }, { icon: 'tool', label: lista ? 'Novo serviço' : 'Registro de OS', count: orders.list.filter((o) => o.aberta).length, run: newOrder }, { icon: 'file', label: lista ? 'Histórico de trabalho' : 'Histórico de OS', run: () => { setOrderField(undefined); setPanel('os'); } }, ...(services.manage && joined ? [{ icon: 'eye', label: 'Serviços em aberto', run: () => { setPlanning(false); setPanel('servicos'); } } as const] : []), registerItem, { icon: 'box', label: 'Estoque', run: () => setPanel('estoque') }, ...(seesCosts(user!) ? [{ icon: 'money', label: 'Custos por talhão', run: () => { setOrderField(undefined); setPanel('os-custos'); } } as const] : []), 'line'] as const : []),
     ...(edits && hasPlugin(user, 'tv') ? [{ icon: 'tv', label: 'TV da fazenda', desk: true, run: () => setPanel('tv') } as const] : []),
-    ...(cropMenu && boss ? [{ icon: 'alert', label: 'Ocorrências', count: openOcc.length + checkOcc.length, run: () => setPanel('ocorrencias') } as const] : []),
+    ...(cropMenu && boss ? [{ icon: 'alert', label: 'Ocorrências', count: newOcc.length + newCheck.length, run: () => setPanel('ocorrencias') } as const] : []),
     ...(cropMenu && boss && hours.on ? [{ icon: 'hours', label: 'Horário e conferência', count: hourWait, run: () => setPanel('horario') } as const] : []),
     ...(use.on ? [{ icon: 'box', label: 'Uso do plano', count: use.usage?.excesso ? 1 : 0, run: () => setPanel('uso') } as const] : []),
     { icon: 'bell', label: 'Notificações', run: () => setPanel('notices') },
@@ -1325,8 +1328,8 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {narrow && !sheet && !drawing && <button className="info" aria-label={selected ? `Informações do talhão ${selected.number}` : place ? `Informações: ${placeTitle(place)}` : 'Informações da fazenda'} onClick={() => setSheet(true)}>{handy ? <Icon name="info" /> : 'i'}</button>}
       {handy && narrow && !plain && !sheet && !drawing && !other && <button className="layers" aria-label={ground === 'satelite' ? 'Mudar para o fundo branco' : 'Mudar para o satélite'} onClick={() => { const g = ground === 'satelite' ? 'branco' : 'satelite'; setGround(g); write(GROUND, g); }}><Icon name="layers" /></button>}
       {handy && !operator && !visitor && !sheet && !drawing && !goal && !rec && !past && !other && !close && (edits && !isPen ? services.on && <LiveButton n={nowWorking.length} onClick={() => goLive(null, 'menu')} /> : <TodayButton n={isPen ? sick : nowWorking.length + handsNow.length} onClick={() => setPanel(panel === 'hoje' ? null : 'hoje')} />)}
-      {(openOcc.length > 0 || checkOcc.length > 0) && !panel && !drawing && !sheet && !goal && !past && (() => { const o = openOcc[0] ?? checkOcc[0], more = openOcc.length + checkOcc.length - 1; return <button className={openOcc.length ? 'oc-alert' : 'oc-alert yellow'} onClick={() => setPanel('ocorrencias')}><Icon name="alert" /><span><b>{[o.maquina_nome, motiveName(o.motivo).toLowerCase()].filter(Boolean).join(', ')}</b>{[occWhere(o), openOcc.length ? since(o) : 'resolvida, falta conferir a máquina', more > 0 && `e mais ${more}`].filter(Boolean).join(', ')}</span></button>; })()}
-      {boss && panel === 'ocorrencias' && <OccurrencePage list={occ.list} orders={orders.list} where={occWhere} chief={user!.papel === 'ADM'} reload={occ.reload} onNote={said} onBack={() => setPanel(null)} />}
+      {(newOcc.length > 0 || newCheck.length > 0) && !panel && !drawing && !sheet && !goal && !past && (() => { const o = newOcc[0] ?? newCheck[0], more = newOcc.length + newCheck.length - 1; return <button className={newOcc.length ? 'oc-alert' : 'oc-alert yellow'} onClick={() => setPanel('ocorrencias')}><Icon name="alert" /><span><b>{[o.maquina_nome, motiveName(o.motivo).toLowerCase()].filter(Boolean).join(', ')}</b>{[occWhere(o), newOcc.length ? since(o) : 'resolvida, falta conferir a máquina', more > 0 && `e mais ${more}`].filter(Boolean).join(', ')}</span></button>; })()}
+      {boss && panel === 'ocorrencias' && <OccurrencePage list={occ.list} orders={orders.list} where={occWhere} reload={occ.reload} onNote={said} onBack={() => setPanel(null)} />}
       {fresher.length > 0 && !close && !past && !goal && !panel && <LiveCall list={fresher} data={data} crops={data.crops} services={services} onYes={() => { goLive(null, 'aviso'); setSheet(false); }} onNo={() => setTold([...told, ...fresher.map((s) => s.id)])} />}
       {services.boss && close && !past && !panel && !(narrow && sheet) && (!handy || edits || nowWorking.length > 1) && <LiveBar leave={!watching} list={nowWorking} on={eyed?.id ?? null} data={data} services={services} onPick={(id) => goLive(id, 'menu')} onExit={wholeFarm} />}
       {operator && services.on && !working && !goal && !past && <AskAlerts />}
@@ -1351,13 +1354,13 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
           : edits && !isPen && !fields.length && !panel && !sheet ? <div className="opbar visit hint"><span role="status">{store.first ? <><b>Baixando o mapa da fazenda</b><br />Com internet fraca pode demorar. Não precisa mexer.</> : 'Nenhum talhão ainda. Toque no botão laranja e em Desenhar talhão.'}</span></div> : null}
       </PhoneHome>}
       {desk && <DeskNotice label={desk.label} onOpen={desk.run} onClose={() => setDesk(null)} />}
-      {past && !drawing && <div className="recall" role="status"><KindArt kind={past.service.tipo} color={colorOf(past.service, data.crops)} /><span><b>Talhão {data.fields.find((f) => f.id === past.service.campo)?.number}{covers(past.service) && `, ${pct(past.service.feito)} feito`}</b><small>{titleOf(past.service)}, {daysOf(past.service)}{covers(past.service) && '. O que está claro ficou sem passar'}.</small></span>{past.shape.properties?.ruas && services.manage && !narrow && !streets && <button onClick={() => setStreets(past.service)}>Corrigir ruas</button>}<button onClick={() => { setPast(null); setStreets(null); }}>Fechar</button></div>}
+      {past && !drawing && !streets && <div className="recall" role="status"><KindArt kind={past.service.tipo} color={colorOf(past.service, data.crops)} /><span><b>Talhão {data.fields.find((f) => f.id === past.service.campo)?.number}{covers(past.service) && `, ${pct(past.shape.properties?.ruas ? past.shape.properties.percent : (services.list.find((x) => x.id === past.service.id) ?? past.service).feito)} feito`}</b><small>{titleOf(past.service)}, {daysOf(past.service)}{covers(past.service) && '. O que está claro ficou sem passar'}.</small></span>{past.shape.properties?.ruas && services.manage && !narrow && !streets && <button onClick={() => setStreets(past.service)}>Corrigir ruas</button>}<button onClick={() => { setPast(null); setStreets(null); }}>Fechar</button></div>}
       {services.manage && narrow && !handy && !sheet && !drawing && !goal && !past && openWork && <section className="opbar boss"><h3>Talhão {selected!.number}</h3>{openWork}</section>}
       {nowWorking.length > 0 && !handy && !close && (!watching || (narrow && !fresher.length)) && !past && !drawing && !goal && !(narrow && sheet) && <div className="now-working">{nowWorking.slice(0, 4).map((s) => <button key={s.id} onClick={() => goLive(s.id, 'menu')}><KindArt kind={s.tipo} color={colorOf(s, data.crops)} /><b>{data.fields.find((f) => f.id === s.campo)?.number ?? '?'}</b><span>{doneIn(s, s.feito)}</span></button>)}</div>}
       {!narrow && <button className="fold" disabled={busy} aria-expanded={sideOpen} aria-label={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} title={sideOpen ? 'Recolher o painel' : 'Abrir o painel'} onClick={() => fold(sideOpen)}><Icon name={sideOpen ? 'next' : 'back'} /></button>}
       {countJob && countRow && user && <Counter key={countJob.id} s={countJob} number={data.fields.find((f) => f.id === countJob.campo)?.number ?? ''} row={countRow} me={user} gaps={gaps} onClose={() => setCounting(null)} onPause={() => { work.mark(countJob, 'pausa'); setCounting(null); gaps.flush(); }} onDone={() => { work.mark(countJob, 'fim'); setCounting(null); gaps.flush(); }} />}
       {gapRow && tool === 'pan' && !streets && <GapsPanel key={gapRow.set.id} row={gapRow} number={data.fields.find((f) => f.id === gapsAt)?.number ?? ''} gaps={gaps} map={map} save={download} onClose={() => setGapsAt(null)} onReplant={orders.on && canCare(user) ? () => { setFromGaps(gapsAt); setGapsAt(null); setPanel('os-registro'); } : undefined} />}
-      {streets && tool === 'pan' && <StreetsPanel key={streets.id} s={streets} number={data.fields.find((f) => f.id === streets.campo)?.number ?? ''} color={streets.tipo === 'colheita' ? '#6f6b66' : colorOf(streets, data.crops)} map={map} live={services.paint[streets.id]} onShape={setStreetShape} onClose={() => setStreets(null)} onSaved={services.load} />}
+      {streets && tool === 'pan' && <StreetsPanel key={streets.id} s={streets} number={data.fields.find((f) => f.id === streets.campo)?.number ?? ''} color={streets.tipo === 'colheita' ? '#6f6b66' : colorOf(streets, data.crops)} map={map} live={services.paint[streets.id]} onShape={setStreetShape} onClose={() => { const w = streets; setStreets(null); if (past?.service.id === w.id) recallWork(services.list.find((x) => x.id === w.id) ?? w).catch(() => {}); }} onSaved={services.load} />}
       {tool === 'rows' && <RowsTool key={rowsAt ?? data.farmId} map={map} farm={farm} list={rowPicks} start={rowsAt} onBusy={setRowing} onNotice={(text) => setToast({ text })} ask={(title, text, ok, run) => setDialog({ title, text, ok, run })}
         onSave={(set) => { change((d) => ({ ...d, rows: [...(d.rows ?? []).filter((r) => r.id !== set.id), set] })); setToast({ text: `Linhas do ${data.fields.find((f) => f.id === set.id)?.number} salvas.`, undo: true }); }}
         onClose={() => { const back = rowsAt; setRowsAt(null); setTool('pan'); if (back) setSelectedId(back); }} />}

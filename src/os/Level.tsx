@@ -1,5 +1,8 @@
 import { LEVELS, type Level } from './store';
 
-/** Prioridade: 1 vermelho, 2 amarelo, 3 verde. O número diz o mesmo que a cor. */
-export const LevelTag = ({ n, name = false }: { n: Level; name?: boolean }) => <span className={`level l${n}`} title={LEVELS[n - 1].name}><b>{n}</b>{name && LEVELS[n - 1].name}</span>;
-export const LevelPick = ({ value, onChange }: { value: Level | null; onChange: (n: Level) => void }) => <div className="os-levels" role="group" aria-label="Prioridade">{LEVELS.map((l) => <button type="button" key={l.id} className={`l${l.id}`} aria-pressed={value === l.id} onClick={() => onChange(l.id)}><b>{l.id}</b>{l.name}</button>)}</div>;
+/** Urgente é o losango vermelho, importante a bandeira amarela, pode esperar o relógio verde: a forma diz o mesmo que a cor, para quem não distingue as cores. */
+export const LevelArt = ({ n }: { n: Level }) => <svg className="lv" viewBox="0 0 24 24" aria-hidden="true">{n === 1 ? <><path d="M12 1.800L22.200 12 12 22.200 1.800 12z" fill="#e0392b" stroke="#ff8b7d" strokeWidth="1.300" strokeLinejoin="round" /><path d="M12 7v5.600" stroke="#fff" strokeWidth="2.500" strokeLinecap="round" /><circle cx="12" cy="16.600" r="1.500" fill="#fff" /></>
+  : n === 2 ? <><path d="M5.500 3.200h15.700l-4.300 4.600 4.300 4.600H5.500z" fill="#f2b01e" stroke="#ffdf85" strokeWidth="1.100" strokeLinejoin="round" /><path d="M5.200 2.400v19 M2.200 21.500h7" fill="none" stroke="#f6cd5e" strokeWidth="2.200" strokeLinecap="round" /></>
+  : <><circle cx="12" cy="12" r="10.200" fill="#2f9147" stroke="#8fe6a3" strokeWidth="1.300" /><path d="M12 6.300V12l4.300 2.400" fill="none" stroke="#fff" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round" /></>}</svg>;
+export const LevelTag = ({ n, name = false }: { n: Level; name?: boolean }) => <span className={`level l${n}`} title={LEVELS[n - 1].name} {...(!name && { role: 'img', 'aria-label': LEVELS[n - 1].name })}><LevelArt n={n} />{name && LEVELS[n - 1].name}</span>;
+export const LevelPick = ({ value, onChange }: { value: Level | null; onChange: (n: Level) => void }) => <div className="os-levels" role="group" aria-label="Prioridade">{LEVELS.map((l) => <button type="button" key={l.id} className={`l${l.id}`} aria-pressed={value === l.id} onClick={() => onChange(l.id)}><LevelArt n={l.id} />{l.name}</button>)}</div>;

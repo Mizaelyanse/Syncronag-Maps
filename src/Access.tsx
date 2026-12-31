@@ -361,8 +361,8 @@ function HandOver({ name, list, people, onYes, onClose }: { name: string; list: 
   );
 }
 
-export function Confirm({ title, text, ok, onYes, onClose, children }: { title: string; text: string; ok: string; onYes: () => void; onClose: () => void; children?: ReactNode }) {
-  return <Modal title={title} onClose={onClose}><p>{text}</p>{children}<div className="row"><button className="danger" onClick={() => { onClose(); onYes(); }}>{ok}</button><button onClick={onClose}>Cancelar</button></div></Modal>;
+export function Confirm({ title, text, ok, onYes, onClose, calm, children }: { title: string; /** Não apaga nada: botão normal. */ calm?: boolean; text: string; ok: string; onYes: () => void; onClose: () => void; children?: ReactNode }) {
+  return <Modal title={title} onClose={onClose}><p>{text}</p>{children}<div className="row"><button className={calm ? 'primary' : 'danger'} onClick={() => { onClose(); onYes(); }}>{ok}</button><button onClick={onClose}>Cancelar</button></div></Modal>;
 }
 
 /** A mesma ficha de Usuários da empresa, aberta de Cadastros. */

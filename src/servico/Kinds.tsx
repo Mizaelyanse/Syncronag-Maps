@@ -1,23 +1,25 @@
 import type { Kind } from './store';
 
-/** Desenhos dos serviços, em linha, com a máquina de cada um: precisam ser entendidos por quem não lê. São fixos, a empresa não troca. */
+/** Desenhos dos serviços, escolhidos pelo dono: a máquina em claro, e em laranja o que ela faz na terra. Precisam ser entendidos por quem não lê. São fixos, a empresa não troca. */
 const wheel = (x: number, y: number, r: number) => `M${x} ${y - r}a${r} ${r} 0 1 0 0 ${2 * r}a${r} ${r} 0 1 0 0-${2 * r}z`;
-/** Trator de lado: cabine com teto, capô com escapamento, roda grande atrás. */
-const TRACTOR = `M26 31V14h17l3 13 M23 14h23 M34 14v13 M46 27h11a4 4 0 0 1 4 4v10 M50 27v-9 M46 42h2 ${wheel(35, 45, 11)} ${wheel(35, 45, 4)} ${wheel(56, 49, 7)} M56 49v0`;
-const LINE: Record<Kind, string> = {
-  outro: 'M43 9a13 13 0 0 0-16 17L9 44a7 7 0 0 0 11 11l18-18a13 13 0 0 0 17-16l-8 8-8-2-2-8z',
-  // grade de discos
-  preparo: `${TRACTOR} M4 31h20 M7 31v14 M18 31v13 ${wheel(7, 51, 5)} ${wheel(18, 51, 5)}`,
-  // plantadeira: as caixas de semente e os discos
-  plantio: `${TRACTOR} M2 22h8l-2 9H4z M13 22h8l-2 9h-4z M2 36h22 M6 31v13 M17 31v13 ${wheel(6, 50, 5)} ${wheel(17, 50, 5)}`,
-  // distribuidor de adubo
-  adubacao: `${TRACTOR} M2 20h20l-5 15H7z M12 35v5 M7 41h10 M4 47l-2 4 M12 47v5 M19 47l1 4 M7 56v0 M16 57v0`,
-  // pulverizador de frente, com a barra aberta
-  pulverizacao: 'M21 27l3-18h16l3 18z M26 21h12 M27 14h10 M19 27h26v9H19z M2 32h17 M45 32h17 M20 36v21 M44 36v21 M16 44v13h8V44 M40 44v13h8V44 M4 32v5 M12 32v5 M52 32v5 M60 32v5 M4 43v3 M12 43v3 M52 43v3 M60 43v3 M4 52v3 M12 52v3 M52 52v3 M60 52v3',
-  // colhedora: tanque de grãos, tubo de descarga, cabine e a plataforma na frente
-  colheita: `M6 40V20l4-5h20v25 M6 27h24 M30 15V9h12l6 19v12 M35 14h5l4 12h-9z M14 15v-5H3 M20 46h7 M48 34l5 6 ${wheel(37, 46, 10)} ${wheel(37, 46, 3.5)} ${wheel(13, 49, 7)} M13 49v0 ${wheel(57, 43, 6)} M57 37v12 M51 43h12 M50 55h12`,
+const dots = (l: [number, number][]) => l.map(([x, y]) => `M${x} ${y}v0`).join('');
+const spoke = (a: number) => { const c = Math.cos((a * Math.PI) / 180), s = Math.sin((a * Math.PI) / 180), n = (v: number) => v.toFixed(1); return `M${n(23.5 + 3 * c)} ${n(35.4 + 3 * s)}L${n(23.5 + 15.5 * c)} ${n(35.4 + 15.5 * s)}`; };
+const ear = (y: number) => `M49.1 ${y}c-5.600 0-7.900-3.500-7.900-9.100c5.300.6 7.900 3.600 7.900 9.100zM49.1 ${y}c5.600 0 7.900-3.500 7.900-9.100c-5.300.6-7.900 3.600-7.900 9.100z`;
+/** `body`: com fundo leve. `line`: só o traço. `go`: laranja. `dot`: os pontos laranja, mais grossos. */
+type Art = { body: string; line?: string; go: string; dot?: string };
+const LINE: Record<Kind | 'trator' | 'bracal', Art> = {
+  trator: { body: `${wheel(22, 42.4, 9.6)}${wheel(46.6, 45.7, 6.6)}`, line: `M18.6 32l2.200-12.200h13.400l2 12.200 M27.5 19.8V32 M18.6 32h30.600a2.800 2.800 0 0 1 2.800 2.800v5.200 M43.5 24v8 M32.5 42.4h6.900 ${wheel(22, 42.4, 3.6)} ${wheel(46.6, 45.7, 2)}`, go: 'M21.6 13.700q5.900-6.600 12.200 0 M24.3 16.700h6.700 M27.5 14.600v2' },
+  bracal: { body: 'M13.4 14.1Q25 14.5 30 24.5L23.2 29.8Q14 25 13.4 14.1z', line: 'M27.5 27L45.4 51 M15.6 51L39.4 19.7 M35.7 12.2L49.4 22L44.2 26.800Q40.500 25 39.4 19.7', go: 'M9 54.6h43' },
+  // discos virando a terra
+  preparo: { body: `${wheel(16.4, 35.4, 8.3)}${wheel(32.8, 35.4, 8.3)}${wheel(49.1, 35.4, 8.3)}`, line: `M27.8 10h10 M32.8 10v17 M10.7 16.8H55 M18.9 16.8v10.300 M46.9 16.8v10.300 ${wheel(16.4, 35.4, 2.4)} ${wheel(32.8, 35.4, 2.4)} ${wheel(49.1, 35.4, 2.4)}`, go: 'M8 49.700q4.200-6 8.300 0t8.300 0 8.300 0 8.300 0 8.300 0 8.300 0 M14 55.6h37.300' },
+  // a semente cai, e a muda nasce
+  plantio: { body: 'M12.6 10h23.100L31.500 25H16.800z', line: 'M14.5 16.800h19.300 M30.5 20.4h13.800 M24.1 25v13.700 M19 38.7h10.300L24.1 46.200z', go: 'M7.4 46.900h10.200 M30.8 46.900H57 M47.3 46.900V34 M47.3 38.7C40 38.700 37.500 35 37.500 29.300C44 29.300 47.300 32.500 47.300 38.700z M47.3 36C47.300 29.500 50.500 25.800 57.300 25.800C57.300 32.500 54 36 47.300 36z', dot: dots([[24.1, 53], [35.7, 53], [47.3, 53]]) },
+  adubacao: { body: 'M14.1 9.7h35.300L39.400 28.600H24.500z', line: 'M18 16.800h27.500 M31.7 28.600v6.700 M19.8 35.300h24.100L39.900 41.200H23.800z', go: 'M18.3 40Q9.500 42 7.2 51 M45.4 40Q54 42 56.300 51', dot: dots([[23.5, 46], [31.7, 46], [39.7, 46], [17.9, 50.7], [27.7, 51.6], [35.7, 51.6], [45.7, 50.7], [22.3, 56.5], [31.7, 57], [41, 56.5]]) },
+  pulverizacao: { body: 'M28.300 8.600h8a4.500 4.500 0 0 1 4.500 4.500v4.300a4.500 4.500 0 0 1-4.500 4.500h-8a4.500 4.500 0 0 1-4.500-4.500v-4.300a4.500 4.500 0 0 1 4.500-4.500z', line: 'M23.8 15.300h17 M32.3 21.900v3.900 M7.7 25.800h49.100v7.700H7.700z M7.7 33.5L16 25.800l8 7.700 8.300-7.700 8.200 7.700 8-7.700 8.300 7.700 M14.900 33.500v3.900 M32.3 33.5v3.900 M49.6 33.5v3.900', go: 'M8.700 53.600L14.900 40.200l6.200 13.400 M26.1 53.6l6.200-13.400 6.200 13.400 M43.400 53.600l6.200-13.400 6.200 13.400', dot: dots([[14.9, 47], [14.9, 52], [32.3, 47], [32.3, 52], [49.6, 47], [49.6, 52]]) },
+  // o molinete da colhedora e a espiga
+  colheita: { body: wheel(23.5, 35.4, 15.5), line: `${wheel(23.5, 35.4, 3)} ${[-105, -45, 15, 75, 135, 195].map(spoke).join('')} M8.100 55.500H39L44.300 50`, go: `M49.1 13v42.500 ${ear(21)}${ear(30.5)}${ear(39.9)}` },
+  outro: { body: 'M12.700 11.200h12.200a3 3 0 0 1 3 3v12.200a3 3 0 0 1-3 3H12.700a3 3 0 0 1-3-3V14.200a3 3 0 0 1 3-3z M36.900 11.200h12.200a3 3 0 0 1 3 3v12.200a3 3 0 0 1-3 3H36.900a3 3 0 0 1-3-3V14.200a3 3 0 0 1 3-3z M12.700 35.400h12.200a3 3 0 0 1 3 3v12.200a3 3 0 0 1-3 3H12.700a3 3 0 0 1-3-3V38.400a3 3 0 0 1 3-3z', line: 'M14.8 20.300h8 M38.700 23.400L43 17l4.300 6.400 M14.8 41.500h8 M14.8 47.200h4.600', go: 'M43 36.500v16 M35 44.500h16' },
 };
-const HAND_LINE = 'M25 7a6 6 0 1 0 0 12a6 6 0 1 0 0-12z M25 24v18 M25 42l-9 16 M25 42l9 16 M25 28l17 6 M50 8L38 57 M50 8l-14 2';
 /** A máquina em um círculo, para marcar no mapa onde ela está. */
-export const machineSvg = (kind: Kind, color: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56"><circle cx="28" cy="29" r="26" fill="#000" opacity=".28"/><circle cx="28" cy="28" r="26" fill="#fff"/><circle cx="28" cy="28" r="22.500" fill="${color}"/><svg x="11" y="11" width="34" height="34" viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="4" d="${LINE[kind]}"/></svg></svg>`;
-export const KindArt = ({ kind, color, hand }: { kind: Kind; color: string; /** Serviço braçal. */ hand?: boolean | null }) => <span className="kind line" style={{ borderColor: color }} aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d={hand ? HAND_LINE : LINE[kind]} /></svg></span>;
+export const machineSvg = (kind: Kind, color: string) => { const a = LINE[kind]; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56"><circle cx="28" cy="29" r="26" fill="#000" opacity=".28"/><circle cx="28" cy="28" r="26" fill="#fff"/><circle cx="28" cy="28" r="22.500" fill="${color}"/><svg x="10.500" y="10.500" width="35" height="35" viewBox="4 4 56 56" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.600"><path fill="#fff" fill-opacity=".25" d="${a.body}"/><path d="${a.line ?? ''} ${a.go}"/>${a.dot ? `<path stroke-width="4.200" d="${a.dot}"/>` : ''}</svg></svg>`; };
+export const KindArt = ({ kind, color, hand }: { kind: Kind | 'trator'; color: string; /** Serviço braçal. */ hand?: boolean | null }) => { const a = LINE[hand ? 'bracal' : kind]; return <span className="kind line" style={{ borderColor: color }} aria-hidden="true"><svg viewBox="4 4 56 56" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path className="k-body" d={a.body} />{a.line && <path d={a.line} />}<path className="k-go" d={a.go} />{a.dot && <path className="k-go k-dot" d={a.dot} />}</svg></span>; };

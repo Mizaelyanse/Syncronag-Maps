@@ -37,7 +37,7 @@ export type ListKit = { routines: { r: Routine; done: boolean; pending: boolean 
 export type TroubleKit = { mine: Occurrence | null; machines: { id: string; nome: string }[]; machineOf: (s?: Service) => string | null; phones: Phone[]; onOpen: (o: NewOccurrence, s?: Service) => void; onDone: (o: Occurrence, back: boolean) => void; onSwap: (o: Occurrence, machine: string) => void };
 export function OperatorHome({ counts, street, kit, trouble, on, list, fields, crops, working, selected, me, task, out, orderOf, onPick, onStart, onStop, onSay, onMark, onOut, onHerd, onAccount, onWhole, onRoute, onReport, onChanged, askHour }: {
   /** Contar falhas e Replantio abrem a tela das linhas. */ counts?: (s: Service) => { label: string; open: () => void } | undefined;
-  /** Talhão com linhas: a primeira rua, para ele confirmar. */ street?: { k: number; last: number; onSay: (k: number) => void };
+  /** Talhão com linhas: a rua em que o celular ficou em dúvida. */ street?: { id: string; k: number; last: number; onPick: (k: number | null) => void; onSay: (k: number) => void };
   /** Cronograma: a chefia mudou o serviço dele. Vazio quando a fazenda não usa. */ onChanged?: (s?: Service) => void; /** Respondeu sobre outro dia: pergunta a hora em que parou. */ askHour?: (s: Service) => void;
   /** O relatório do próprio serviço. */ onReport?: (s: Service) => void;
   /** Vazio no Cronograma. */ kit?: ListKit; trouble?: TroubleKit; /** Com o Acompanhamento ativo. */ on: boolean; list: Service[]; fields: Field[]; crops: Crop[]; working: Working | null; selected: string | null; me: string; /** Serviço aberto. */ task: string | null; /** Como se chama o lançamento de tonel. Vazio quando não há nenhum liberado. */ out: string;
@@ -89,7 +89,7 @@ export function OperatorHome({ counts, street, kit, trouble, on, list, fields, c
       <div className="op-now"><b>{titleOf(s)}, {where(s).replace(/^Talhão/, 'talhão')}</b>{covers(s) && <strong>{pct(working.percent)}</strong>}</div>
       {working.lanes && <p className="op-with">Rua feita: {streetText(working.lanes)}</p>}
       {line}{bar}
-      {street && <StreetAsk key={s.id + working.folha} k={street.k} last={street.last} onSay={street.onSay} />}
+      {street && <StreetAsk key={street.id} k={street.k} last={street.last} onPick={street.onPick} onSay={street.onSay} />}
     </div>;
   } else if (one) {
     const with_ = mates(one), f = fields.find((x) => x.id === one.campo), at = f && labelPoint(f.geometry);

@@ -29,7 +29,7 @@
 .op-days li + li { border-top: 1px solid var(--line); } .op-days li { display: flex; align-items: center; gap: 12px; } .op-days li > .job { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 70px; padding: 10px 0; border: 0; border-radius: 0; background: none; text-align: left; } .op-days li > .job:active { background: var(--raise); } .op-days li.over > .job { opacity: .65; }
 .folha .kind.line { width: 46px; height: 46px; border: 0; border-radius: 0; background: none; } .folha .kind.line svg { width: 100%; height: 100%; stroke-width: 2.400; }
 .op-days .what { flex: 1; } .what > * { display: block; overflow-wrap: anywhere; } .what b { font-size: 18px; line-height: 1.25; } .what span { color: var(--soft); font-size: 15.500px; } .what small { color: var(--link); font-size: 14px; font-weight: 600; } .what .returned { color: var(--danger); } .op-days em { max-width: 84px; font-style: normal; font-size: 15px; font-weight: 600; text-align: right; line-height: 1.2; }
-.folha .level b { width: 28px; height: 28px; border-radius: 5px; font-size: 17px; } .folha .level { gap: 8px; font-size: 16px; font-weight: 600; }
+.folha .lv { width: 28px; height: 28px; } .folha .level { gap: 8px; font-size: 16px; font-weight: 600; }
 
 /* um serviço */
 .op-one { display: flex; align-items: center; gap: 14px; } @media (max-width: 400px) { .op-one { flex-wrap: wrap; } .op-one > .level { margin-left: 68px; } .op-one > div { flex: 1 1 calc(100% - 72px); } } .op-one > div { flex: 1; } .op-one h2 { font-size: 25px; } .op-one p { color: var(--soft); font-size: 17px; } .folha .op-one .kind.line { width: 58px; height: 58px; } .op-one > strong { font-size: 30px; font-variant-numeric: tabular-nums; }

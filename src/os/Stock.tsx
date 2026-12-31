@@ -4,7 +4,7 @@ import { Confirm, Modal, useAction, values } from '../Access';
 import { cloud, upTo } from '../cloud';
 import { hasPlugin } from '../pluginCatalog';
 import type { User } from '../session';
-import { br, num } from '../solo/store';
+import { num } from '../solo/store';
 import { Grid, type Col } from '../pasta/Grid';
 import { Page } from './Page';
 import { Reason, reasonProblem } from '../painel/Reason';
@@ -137,10 +137,10 @@ function History({ item, orders, reload, onClose }: { item: Item; orders: Map<st
   const { busy, error, act } = useAction(async () => { await load(); await reload(); });
   useEffect(() => { act(async () => {}); }, []);
   return (
-    <Modal title={`Histórico de ${item.nome}`} onClose={onClose}>
-      {!list ? !error && <p>Carregando.</p> : !list.length ? <p>Nenhum movimento.</p> : <ul className="os-list os-moves">{list.map((m) => (
-        <li key={m.id}><div><b>{m.motivo ? 'Descarte' : NAME[m.tipo]}: {m.quantidade > 0 ? '+' : ''}{num(m.quantidade)} {item.unidade}</b><span>{[br(m.data), m.ordem && `OS ${orders.get(m.ordem) ?? ''}`, m.tipo === 'entrada' && `${money(m.valor)} por ${item.unidade}`, m.motivo, m.observacao, m.por_nome].filter(Boolean).join(', ')}</span></div>
-          {m.tipo === 'entrada' && <div className="acts"><button className="danger" disabled={busy} onClick={() => setUndoing(m)}>Desfazer</button></div>}</li>))}</ul>}
+    <Modal wide title={`Histórico de ${item.nome}`} onClose={onClose}>
+      {!list ? !error && <p>Carregando.</p> : !list.length ? <p>Nenhum movimento.</p> : <Grid inline newest name="Lançamentos" rows={list} id={(m) => m.id} day="data" by={['tipo', 'Entradas e saídas']} find="Buscar por OS, motivo, pessoa" file={`historico-${item.nome}`} empty="Nenhum movimento."
+        cols={[{ key: 'data', name: 'Data', v: (m) => m.data, date: true }, { key: 'tipo', name: 'Lançamento', v: (m) => (m.motivo ? 'Descarte' : NAME[m.tipo]), pick: true }, { key: 'qtd', name: 'Quantidade', right: true, v: (m) => m.quantidade, text: (m) => `${m.quantidade > 0 ? '+' : ''}${num(m.quantidade)} ${item.unidade}` }, { key: 'os', name: 'OS', v: (m) => (m.ordem ? orders.get(m.ordem) ?? '' : '') }, { key: 'valor', name: `Preço por ${item.unidade}`, right: true, v: (m) => (m.tipo === 'entrada' ? m.valor : null), text: (m) => (m.tipo === 'entrada' ? money(m.valor) : '') }, { key: 'motivo', name: 'Motivo', v: (m) => m.motivo }, { key: 'obs', name: 'Observação', v: (m) => m.observacao }, { key: 'por', name: 'Lançado por', v: (m) => m.por_nome, pick: true }] as Col<Move>[]}
+        acts={(m) => m.tipo === 'entrada' && <button className="danger" disabled={busy} onClick={() => setUndoing(m)}>Desfazer</button>} />}
       {list && <ShowMore shown={list.length} limit={limit} onMore={() => load(limit + STEP)} />}
       {error && <p className="warn" role="alert">{error}</p>}
       <div className="row"><button onClick={onClose}>Fechar</button></div>

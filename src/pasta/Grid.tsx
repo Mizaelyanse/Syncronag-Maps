@@ -12,7 +12,7 @@ import { csvCell } from '../csv';
 export type Col<T> = { key: string; name: string; v: (r: T) => string | number | null | undefined; show?: (r: T) => ReactNode; text?: (r: T) => string; right?: boolean; /** Data no formato 2026-12-31. */ date?: boolean; /** Poucos valores que se repetem: ganha o funil. */ pick?: boolean; /** Soma no rodapé. */ sum?: (n: number) => string };
 type Props<T> = {
   name: string; about?: ReactNode; rows: T[]; id: (r: T) => string; cols: Col<T>[]; find: string; file: string; empty: ReactNode; actions?: ReactNode;
-  /** Coluna do seletor da barra, com o texto de "todos". */ by?: [string, string]; /** Coluna da data, para o de/até. */ day?: string;
+  /** Coluna do seletor da barra, com o texto de "todos". */ by?: [string, string]; /** Coluna da data, para o de/até. */ day?: string; /** Lançamentos: começa pelo mais novo. */ newest?: boolean;
   /** Desativado: fica apagado. */ off?: (r: T) => boolean; /** Pede atenção: vermelho na primeira coluna. */ alert?: (r: T) => boolean;
   /** Botões do fim da linha. */ acts?: (r: T) => ReactNode; /** O que mais dá para fazer, na ficha do lado. */ more?: (r: T, close: () => void) => ReactNode; note?: (r: T) => ReactNode; /** Dentro de outra tela: altura pelo conteúdo. */ inline?: boolean; onOpen?: (r: T) => void;
 };
@@ -27,7 +27,7 @@ export function arrange<T>(rows: T[], cols: Col<T>[], f: { find: string; only: R
 }
 /** Lista grande em planilha, igual à do Histórico: busca, filtro por coluna, ordem, datas, Excel e a ficha do lado. */
 export function Grid<T>(p: Props<T>) {
-  const { rows: all, id } = p, small = useCompact(), [find, setFind] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''), [sort, setSort] = useState({ key: p.cols[0].key, down: false }), [only, setOnly] = useState<Record<string, string>>({}), [menu, setMenu] = useState<string | null>(null), [more, setMore] = useState(false), [picked, setPicked] = useState<string | null>(null);
+  const { rows: all, id } = p, small = useCompact(), [find, setFind] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''), [sort, setSort] = useState({ key: p.newest && p.day ? p.day : p.cols[0].key, down: !!p.newest }), [only, setOnly] = useState<Record<string, string>>({}), [menu, setMenu] = useState<string | null>(null), [more, setMore] = useState(false), [picked, setPicked] = useState<string | null>(null);
   // coluna que ninguém preencheu não ocupa lugar
   const cols = p.cols.filter((c, i) => i === 0 || all.some((r) => say(c, r))), rows = arrange(all, p.cols, { find, only, from, to, day: p.day, sort }), current = all.find((r) => id(r) === picked) ?? null, dirty = !!(find || from || to || Object.keys(only).length);
   const by = p.by && p.cols.find((c) => c.key === p.by![0]), values = (c: Col<T>) => [...new Set(all.map((r) => say(c, r)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true })), set = (k: string, v: string) => setOnly(({ [k]: _, ...o }) => (v ? { ...o, [k]: v } : o));

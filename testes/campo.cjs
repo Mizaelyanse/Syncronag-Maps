@@ -370,13 +370,16 @@ function android({ ref, session, user }) {
     const set = { id: 't1', o: [X, Y], em: '2026-01-01T00:00:00Z', dist: 4, pes: 0.7, angulo: 0, l: Array.from({ length: 40 }, (_, i) => ({ n: i + 1, p: put([[10 + i * 4, -H], [10 + i * 4, 0]]) })) };
     const { p, db, start } = await phone({ linhas: [{ kind: 'rows', id: 't1', data: set, deleted: false, created_at: now, updated_at: now }] });
     db.job.largura = 3; await p.reload(); await p.waitForSelector('.go.start'); await start();
-    // sobe pela rua 5, com o GPS a meio metro do meio
+    // sobe pela rua 5, com o GPS a meio metro do meio: não há dúvida, então pinta sem perguntar
     for (let i = 0; i < 26; i++) { await p.evaluate(([a, b]) => window.__gps(a, b), [X + (10 + 4 * 4 + 2.5) / mx, Y - (H - 10 - i * 5) / 110574]); await sleep(300); }
-    await p.locator('.rt-ask').waitFor();
-    check('rua certa: pergunta entre quais linhas ele está', /entre a linha 5 e a linha 6/.test((await p.locator('.rt-ask').innerText()).replace(/\s+/g, ' ')), await p.locator('.rt-ask').innerText()); if (process.env.FOTOS) await p.screenshot({ path: path.join(process.env.FOTOS, 'rua-certa.png') });
+    check('rua certa: sem dúvida, não pergunta', !(await p.locator('.rt-ask').count()));
+    // desce em cima da linha entre a 5 e a 6: aí sim pergunta
+    for (let i = 0; i < 26; i++) { await p.evaluate(([a, b]) => window.__gps(a, b), [X + (10 + 4 * 5 + 0.1) / mx, Y - (H - 135 + i * 5) / 110574]); await sleep(300); }
+    await p.locator('.rt-ask').waitFor({ timeout: 8000 });
+    const asked = +(/entre a linha (\d+)/.exec((await p.locator('.rt-ask').innerText()).replace(/\s+/g, ' ')) ?? [])[1]; check('rua certa: na dúvida, pergunta com a rua em verde', [5, 6].includes(asked) && /rua verde/.test((await p.locator('.rt-ask').innerText()).replace(/\s+/g, ' ')), await p.locator('.rt-ask').innerText()); if (process.env.FOTOS) await p.screenshot({ path: path.join(process.env.FOTOS, 'rua-certa.png') });
     check('rua certa: conta em ruas', /de 39 ruas/.test(await p.locator('.folha').innerText()), await p.locator('.folha').innerText());
     await p.locator('.rt-ask button', { hasText: '+' }).click(); await p.locator('.rt-ask .yes').click(); for (let i = 0; i < 20 && !db.ruas; i++) await sleep(300);
-    check('rua certa: disse que é a 6, e o servidor sabe', Object.values(db.ruas?.[0]?.p_desvios ?? {})[0] === 1, JSON.stringify(db.ruas ?? null)); check('rua certa: não pergunta de novo', !(await p.locator('.rt-ask').count()));
+    check('rua certa: disse que é a seguinte, e o servidor sabe só daquela passada', Object.entries(db.ruas?.[0]?.p_desvios ?? {}).some(([k, v]) => /@\d+$/.test(k) && v === 1), JSON.stringify(db.ruas ?? null)); check('rua certa: não pergunta de novo', !(await p.locator('.rt-ask').count()));
     check('rua certa: o caminho do GPS vai como veio', db.total > 60, String(db.total));
   };
   try { await Promise.all([sectors(), dark(), offline(), asleep(), plain(), yesterday(), list(), trouble()]); await streets(); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
