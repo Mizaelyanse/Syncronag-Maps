@@ -1,0 +1,1 @@
+function e(e){let t=String(e??``).replace(/"/g,`""`);return`"${/^\s*[=+\-@]/.test(t)&&!/^-?\d[\d.,]*$/.test(t)?`'${t}`:t}"`}export{e as t};
