@@ -3,7 +3,7 @@ import { Modal } from './Access';
 import { cloud } from './cloud';
 import { whats } from './contact';
 import { Failed } from './Failed';
-import { amount, bytes, ITEM, KIND, level, overText, percent, share, until, type Excess, type Kept, type Line, type Usage } from './limits';
+import { amount, ITEM, level, overText, percent, share, until, type Excess, type Line, type Usage } from './limits';
 import type { User } from './session';
 import { read, write } from './storage';
 
@@ -44,20 +44,15 @@ export function UsageRing({ usage, onClick, disabled }: { usage: Usage; onClick:
 export const UsageBars = ({ lines }: { lines: Line[] }) => <ul className="use-bars">{lines.filter((l) => l.teto || l.uso > 0).map((l) => <li key={l.item} className={l.teto ? level(share(l)) : 'free'}><b>{ITEM[l.item]}</b>{l.teto ? <i><u style={{ width: `${Math.min(100, Math.max(l.uso > 0 ? 1 : 0, share(l) * 100))}%` }} /></i> : <em>sem limite no contrato</em>}<span>{amount(l.item, l.uso)}{l.teto ? ` de ${amount(l.item, l.teto)}` : ''}</span></li>)}</ul>;
 export const ExcessNote = ({ x, chief }: { x: Excess; chief?: boolean }) => <div className="use-over" role="alert"><b>{x.travado ? 'O sistema está só para consulta' : 'A fazenda passou do contrato'}</b><p>{overText(x.itens)}. {x.travado ? 'Tire o que passou, e tudo volta sozinho.' : `Prazo para ajustar: ${until(x.prazo)}.`}{chief && x.segurado ? ` ${x.segurado}.` : ''}</p></div>;
 
-/** O que o Escritório e a chefia veem ao clicar no reloginho. */
-export function UsagePanel({ kit, fieldName, onClose }: { kit: UsageKit; fieldName: (id: string) => string; onClose: () => void }) {
-  const [all, setAll] = useState(false), u = kit.usage;
+/** O que o Escritório e a chefia veem ao clicar no reloginho: só as barras. */
+export function UsagePanel({ kit, onClose }: { kit: UsageKit; onClose: () => void }) {
+  const u = kit.usage;
   useEffect(() => { kit.load(); }, []);
-  const files = u?.arquivos ?? [], shown = all ? files : files.slice(0, 6), near = u?.itens.some((i) => i.teto && share(i) >= 0.8);
+  const near = u?.itens.some((i) => i.teto && share(i) >= 0.8);
   return <Modal wide title="Uso da fazenda" onClose={onClose}>
     {!u ? (kit.failed ? <Failed onRetry={kit.load} /> : <p className="empty">Contando.</p>) : <div className="use-panel">
       {u.excesso && <ExcessNote x={u.excesso} />}
       <UsageBars lines={u.itens} />
-      <h3>O que ocupa espaço</h3>
-      {u.tipos.length ? <p className="use-kinds">{[...u.tipos].sort((a, b) => b.bytes - a.bytes).map((t) => <span key={t.tipo}>{t.n} {KIND[t.tipo][t.n === 1 ? 0 : 1]}: <b>{bytes(t.bytes)}</b></span>)}</p> : <p className="empty">Nenhum PDF nem foto ainda. Talhões, ordens e estoque não contam.</p>}
-      {files.length > 0 && <><ul className="use-files">{shown.map((f: Kept) => <li key={`${f.tipo}${f.id}${f.bytes}`}><div><b>{f.nome || KIND[f.tipo][0]}</b><span>{[f.campo && fieldName(f.campo), f.em.slice(0, 10).split('-').reverse().join('/')].filter(Boolean).join(', ')}</span></div><em>{bytes(f.bytes)}</em></li>)}</ul>
-        {files.length > 6 && !all && <button className="link" onClick={() => setAll(true)}>Ver os {files.length} maiores</button>}</>}
-      <p className="hint">Para abrir espaço, exclua laudos antigos em Análise de solo. Fotos de anotação saem sozinhas depois de 6 meses. Talhões, ordens, estoque e pinturas não contam.</p>
       <div className="row"><a className={`button ${near || u.excesso ? 'primary' : ''}`} href={whats('Olá! Quero aumentar o limite do plano da nossa fazenda.')} target="_blank" rel="noreferrer">Pedir mais ao suporte</a><button onClick={onClose}>Fechar</button></div>
     </div>}
   </Modal>;

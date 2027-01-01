@@ -1459,7 +1459,7 @@ function MapApp({ user, role, onAct, onSignOut, onPassword, onAccount, onLogin }
       {review && <ImportReview same={review.same} fresh={review.fresh.length} onOk={review.go} onClose={() => setReview(null)} />}
       {stepList && <StepsDialog steps={store.steps} onBack={(n) => { setStepList(false); undo(n); }} onClose={() => setStepList(false)} />}
       {panel === 'summary' && <Summary farm={farm.name} season={season.name} legend={legend} fields={fields} plantingOf={plantingOf} herd={watching && herd.on ? { heads: pens.reduce((n, x) => n + countHeads(x.id, herd.animals, herd.lots).total, 0), sick, held: herd.animals.filter((a) => held(a)).length, pens: pens.length } : undefined} onClose={() => setPanel(null)} />}
-      {panel === 'uso' && <UsagePanel kit={use} fieldName={(id) => { const f = data.fields.find((x) => x.id === id); return f ? `Talhão ${f.number}` : ''; }} onClose={() => setPanel(null)} />}
+      {panel === 'uso' && <UsagePanel kit={use} onClose={() => setPanel(null)} />}
       {panel === 'backup' && <BackupDialog map={fields.length ? earth() : undefined} onClose={() => setPanel(null)} />}
       {panel === 'print' && <PrintMapDialog title={farm.name} season={season.name} legend={legend} fields={fields} logo={logo} plantingOf={plantingOf} cropOf={cropOf}
         snapshot={(w, h) => map.current!.snapshot(w, h, fields, showRoute ? route : NO_ROUTE, places.filter((p) => (isEdge(p) ? showEdge : showPlaces)))} onClose={() => setPanel(null)} />}

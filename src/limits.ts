@@ -4,11 +4,9 @@ import type { Size } from './suporte/store';
 export type Item = 'gb' | 'area' | 'pessoas' | 'cabecas';
 export type Line = { item: Item; uso: number; /** Vazio: sem limite. */ teto: number | null };
 export type Excess = { itens: Line[]; desde?: string; prazo: string; travado: boolean; segurado?: string };
-export type Kept = { tipo: 'laudo' | 'foto' | 'pdf'; id: string; nome: string; em: string; campo: string | null; bytes: number };
-export type Usage = { itens: Line[]; tipos: { tipo: Kept['tipo']; n: number; bytes: number }[]; excesso: Excess | null; arquivos?: Kept[] };
+export type Usage = { itens: Line[]; excesso: Excess | null };
 export type Limits = Partial<Record<Item, number>>;
 export const ITEM: Record<Item, string> = { gb: 'Armazenamento', area: 'Área', pessoas: 'Pessoas', cabecas: 'Cabeças' };
-export const KIND: Record<Kept['tipo'], [string, string]> = { laudo: ['laudo de solo', 'laudos de solo'], foto: ['foto de anotação', 'fotos de anotação'], pdf: ['PDF de anotação', 'PDFs de anotação'] };
 
 const n = (v: number, d = 0) => v.toLocaleString('pt-BR', { maximumFractionDigits: d });
 /** 640 KB, 12,4 MB, 1,7 GB. */
