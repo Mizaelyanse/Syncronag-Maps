@@ -16,9 +16,10 @@ const id = (s) => `"${s.replaceAll('"', '""')}"`, txt = (s) => `'${s.replaceAll(
 if (modo === 'copiar') {
   const { sql } = await import('./sql.mjs');
   const tabelas = (await sql("select c.relname t from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' order by 1")).map((r) => r.t);
-  // uma consulta só: tudo do mesmo instante
-  const [{ v }] = await sql(`select jsonb_build_object(${tabelas.slice(0, 45).map((t) => `${txt(t)}, (select coalesce(jsonb_agg(to_jsonb(x)), '[]') from public.${id(t)} x)`).join(', ')}) || jsonb_build_object('_', null${tabelas.slice(45).map((t) => `, ${txt(t)}, (select coalesce(jsonb_agg(to_jsonb(x)), '[]') from public.${id(t)} x)`).join('')}) v`);
-  delete v._;
+  // uma consulta só: tudo do mesmo instante. Em grupos, porque o banco aceita até 100 argumentos por função
+  const grupos = Array.from({ length: Math.ceil(tabelas.length / 40) }, (_, k) => tabelas.slice(k * 40, k * 40 + 40));
+  const [{ v }] = await sql(`select ${grupos.map((g) => `jsonb_build_object(${g.map((t) => `${txt(t)}, (select coalesce(jsonb_agg(to_jsonb(x)), '[]') from public.${id(t)} x)`).join(', ')})`).join(' || ')} v`);
+  if (Object.keys(v).length !== tabelas.length) throw new Error('faltou tabela na cópia');
   const colunas = await sql("select c.relname t, a.attname c, format_type(a.atttypid, a.atttypmod) y, a.attnotnull n, pg_get_expr(d.adbin, d.adrelid) p, a.attidentity i, a.attgenerated g from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where n.nspname = 'public' and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped order by 1, a.attnum");
   const estrutura = {
     colunas,
