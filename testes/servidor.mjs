@@ -581,6 +581,7 @@ async function main() {
   check('lote: só o Escritório dá entrada, e cada um vê só o da sua fazenda', (await entra(tec, compra)).s >= 400 && (await entra(admB, compra)).s >= 400 && (await entra(ed, compra)).s < 300 && (await ve(ed, 'estoque_lotes')).some((l) => l.id === compra && +l.saldo === 20 && l.nota === '148') && !(await ve(tec, 'estoque_lotes')).length && !(await ve(vis, 'estoque_lotes')).length && !(await ve(admB, 'estoque_lotes')).length);
   const conta = (q) => call(ed, 'estoque_mover', { p_id: crypto.randomUUID(), p_item: def, p_tipo: 'ajuste', p_quantidade: q, p_valor: null, p_data: '2026-02-01', p_observacao: 'contagem' }), sobe = await conta(25);
   check('lote: ninguém aumenta o defensivo na mão', /ESTOQUE_SOBE/.test(JSON.stringify(sobe.j)) && (await conta(18)).s < 300, sobe);
+  check('lote: diminuir à mão fica sinalizado, com o motivo', (await req(`/rest/v1/auditoria?empresa=eq.${A}&tipo=eq.sinalizado&select=alvo`, { t: adm })).j.some((x) => /Zz Fungicida diminuído à mão, de 20 para 18 L. Motivo: contagem/.test(x.alvo)));
   check('lote: completar a receita depois não muda a quantidade', (await call(ed, 'estoque_lote_editar', { p_id: compra, p_lote: { ...nota, receita: 'RA 5' } })).s < 300 && (await ve(ed, 'estoque_lotes')).some((l) => l.id === compra && l.receita === 'RA 5' && +l.quantidade === 20));
   check('talhão fechado: ninguém grava direto', (await req('/rest/v1/talhoes_fechados', { t: ed, method: 'POST', body: { id: crypto.randomUUID(), empresa: A, campo: 'zz-solo', desde: new Date().toISOString(), ate: new Date().toISOString() } })).s >= 400 && (await req('/rest/v1/talhoes_fechados?select=campo', { t: vis })).s === 200);
   }
@@ -588,7 +589,7 @@ async function main() {
   check('OS: Escritório informa o salário; operador não', (await informa(ed, 3131)).s < 300 && +(await ve(ed, 'ordens_salarios'))[0]?.mensal === 3131 && (await informa(tec, 1)).s >= 400);
   const trator = crypto.randomUUID(), os2 = crypto.randomUUID(), gradear = (extra, editar) => lanca(ed, os2, { tipo: 'Gradagem', produtos: [], maquina: trator, hor_inicial: 100, hor_final: 104, diesel_gasto: 40, abastecido: 40, diesel_preco: 6, ...extra }, editar);
   await req('/rest/v1/ordens_equipamentos', { t: ed, method: 'POST', body: { id: trator, classe: 'maquina', tipo: 'Trator', nome: 'Zz Trator', consumo: 10, horimetro: 100 } });
-  const sinais = async () => (await req(`/rest/v1/auditoria?empresa=eq.${A}&tipo=eq.sinalizado&select=alvo&order=id`, { t: adm })).j;
+  const sinais = async () => (await req(`/rest/v1/auditoria?empresa=eq.${A}&tipo=eq.sinalizado&alvo=like.Sinalizado:%20OS*&select=alvo&order=id`, { t: adm })).j;
   await gradear({}, false);
   const limpo = (await sinais()).length;
   await gradear({ abastecido: 15 }, true);
