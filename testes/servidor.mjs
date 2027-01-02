@@ -572,6 +572,7 @@ async function main() {
   check('OS: custo certo para o ADM', +custo?.mao_obra === 40 && +custo?.produtos === 600, custo);
   check('OS: operador vê a ordem sem o custo, e o Escritório com ele', (await ve(tec, 'ordens')).length === 1 && !(await ve(tec, 'ordens_custos')).length && (await ve(ed, 'ordens_custos')).length === 1);
   check('OS: visitante e outra empresa não veem nada', !(await ve(vis, 'ordens')).length && !(await ve(admB, 'ordens')).length && !(await ve(admB, 'estoque_itens')).length);
+  {
   const acha = async (t, x) => { const { j } = await call(t, 'defensivo_buscar', { p_texto: x }); return Array.isArray(j) ? j : []; }, lista = await acha(ed, 'glifosato nortox');
   check('defensivo: o Escritório acha na lista oficial, pelo nome e pelo registro', lista.length > 0 && lista.every((x) => /glifosato/i.test(x.ingrediente)) && (await acha(ed, lista[0].registro))[0]?.registro === lista[0].registro, lista.slice(0, 2));
   check('defensivo: operador e visitante não consultam, e ninguém baixa a lista inteira', !(await acha(tec, 'glifosato')).length && !(await acha(vis, 'glifosato')).length && (await req('/rest/v1/defensivos?select=registro', { t: ed })).s >= 400);
@@ -582,6 +583,7 @@ async function main() {
   check('lote: ninguém aumenta o defensivo na mão', /ESTOQUE_SOBE/.test(JSON.stringify(sobe.j)) && (await conta(18)).s < 300, sobe);
   check('lote: completar a receita depois não muda a quantidade', (await call(ed, 'estoque_lote_editar', { p_id: compra, p_lote: { ...nota, receita: 'RA 5' } })).s < 300 && (await ve(ed, 'estoque_lotes')).some((l) => l.id === compra && l.receita === 'RA 5' && +l.quantidade === 20));
   check('talhão fechado: ninguém grava direto', (await req('/rest/v1/talhoes_fechados', { t: ed, method: 'POST', body: { id: crypto.randomUUID(), empresa: A, campo: 'zz-solo', desde: new Date().toISOString(), ate: new Date().toISOString() } })).s >= 400 && (await req('/rest/v1/talhoes_fechados?select=campo', { t: vis })).s === 200);
+  }
   const informa = (t, valor) => call(t, 'salario_informar', { p_funcionario: quem, p_mensal: valor, p_horas: 220 });
   check('OS: Escritório informa o salário; operador não', (await informa(ed, 3131)).s < 300 && +(await ve(ed, 'ordens_salarios'))[0]?.mensal === 3131 && (await informa(tec, 1)).s >= 400);
   const trator = crypto.randomUUID(), os2 = crypto.randomUUID(), gradear = (extra, editar) => lanca(ed, os2, { tipo: 'Gradagem', produtos: [], maquina: trator, hor_inicial: 100, hor_final: 104, diesel_gasto: 40, abastecido: 40, diesel_preco: 6, ...extra }, editar);
