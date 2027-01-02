@@ -12,13 +12,14 @@ import { handsOn } from '../servico/hands';
 import { SITUATION, situationOf, type Situation } from '../servico/situation';
 import { quietFor, quietText } from '../servico/quiet';
 import type { Kind, Service } from '../servico/store';
+import { BATCH_COLUMNS, CHEM, type Batch, type Sheet } from './batch';
 import { zoneOf } from '../zone';
 
 export type Level = 1 | 2 | 3;
 export const LEVELS: { id: Level; name: string }[] = [{ id: 1, name: 'Urgente' }, { id: 2, name: 'Importante' }, { id: 3, name: 'Pode esperar' }];
 /** Campo das ordens que não são em talhão. */
 export const LOCAL = 'local';
-export type Used = { item: string; nome: string; unidade: string; quantidade: number };
+export type Used = { item: string; nome: string; unidade: string; quantidade: number; /** De que lotes saiu. */ lotes?: { id: string; q: number }[] | null };
 /** Vazio quer dizer que falta um valor para calcular, e não que custou zero. */
 export type Cost = { mao_obra: number | null; diesel: number | null; produtos: number };
 export type Moved = { de: string; para: string; motivo: string | null; por: string | null; em: string };
@@ -29,14 +30,14 @@ export type Order = {
   hor_inicial: number | null; hor_final: number | null; diesel_gasto: number | null; abastecido: number | null; tanque: string | null; diesel_preco: number | null;
   observacao: string; por_nome: string; /** Serviço braçal: sem máquina, com uma ou mais pessoas. */ bracal?: boolean | null; prioridade?: Level | null; /** Quem mais está nela, além do funcionário. */ equipe?: { id: string; nome: string }[] | null; /** Quando não é em talhão: "Silo 2". */ local?: string | null;
   /** Quando mudou pela última vez, para buscar só o que é novo. */ mudou_em?: string | null;
-  /** O que vai para o celular. Sem `enviada_em`, está guardada no cronograma. */ missao?: object | null; enviada_em?: string | null; exclusao?: { nome: string; em: string; motivo: string; recusou?: string } | null; /** Trocas de dia. */ mudancas?: Moved[] | null; /** Passou de um operador para outro. */ transferencias?: { de: string; para: string; por: string; em: string; motivo: string | null; feito: number | null }[] | null; /** Quem finalizou. Vazio em uma fechada: encerrou sozinha, ou é de antes da 1.69. */ conferida_em?: string | null; conferida_por?: string | null; /** Quando o operador disse que terminou. */ terminou_em?: string | null; ordens_produtos: Used[]; /** Só a chefia recebe. */ ordens_custos: Cost | null;
+  /** O que vai para o celular. Sem `enviada_em`, está guardada no cronograma. */ missao?: object | null; enviada_em?: string | null; exclusao?: { nome: string; em: string; motivo: string; recusou?: string } | null; /** Trocas de dia. */ mudancas?: Moved[] | null; /** Passou de um operador para outro. */ transferencias?: { de: string; para: string; por: string; em: string; motivo: string | null; feito: number | null }[] | null; /** Quem finalizou. Vazio em uma fechada: encerrou sozinha, ou é de antes da 1.69. */ conferida_em?: string | null; conferida_por?: string | null; /** Quando o operador disse que terminou. */ terminou_em?: string | null; ordens_produtos: Used[]; /** Enviada mesmo com aviso: o motivo, e quem decidiu. */ ciente?: { avisos: string[]; motivo: string; por: string; em: string } | null; /** Só a chefia recebe. */ ordens_custos: Cost | null;
 };
-export const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,aberta,data_final,horas,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,bracal,prioridade,equipe,local,missao,enviada_em,transferencias,exclusao,por_dia,aberta_por_operador,falta_produto,sem_conferencia,mudancas,conferida_em,conferida_por,terminou_em,mudou_em,ordens_produtos(item,nome,unidade,quantidade),ordens_custos(mao_obra,diesel,produtos)';
+export const COLUMNS = 'id,campo,safra,numero,tipo,data,inicio,fim,aberta,data_final,horas,area,funcionario,funcionario_nome,maquina,maquina_nome,implemento,implemento_nome,hor_inicial,hor_final,diesel_gasto,abastecido,tanque,diesel_preco,observacao,por_nome,bracal,prioridade,equipe,local,missao,enviada_em,transferencias,exclusao,por_dia,aberta_por_operador,falta_produto,sem_conferencia,mudancas,conferida_em,conferida_por,terminou_em,mudou_em,ciente,ordens_produtos(item,nome,unidade,quantidade,lotes),ordens_custos(mao_obra,diesel,produtos)';
 
 export type Worker = { id: string; nome: string; cargo: string; ativo: boolean; tem_salario: boolean; /** Com que usuário entra no aplicativo. */ usuario: string | null; criado_em?: string };
 export type Wage = { funcionario: string; mensal: number; horas: number };
 export type Machine = { id: string; classe: 'maquina' | 'implemento'; tipo: string; nome: string; identificacao: string; consumo: number | null; horimetro: number | null; /** Largura de trabalho, em metros. */ largura: number | null; ativo: boolean; criado_em?: string };
-export type Item = { id: string; nome: string; categoria: string; unidade: string; minimo: number | null; saldo: number; custo: number; ativo: boolean; criado_em?: string };
+export type Item = { id: string; nome: string; categoria: string; unidade: string; minimo: number | null; saldo: number; custo: number; ativo: boolean; criado_em?: string; /** Só os defensivos. */ ficha?: Sheet | null };
 export type Move = { /** Descarte. */ motivo?: string | null; id: string; tipo: 'entrada' | 'saida' | 'ajuste'; quantidade: number; valor: number; data: string; ordem: string | null; observacao: string; por_nome: string };
 
 /** Os serviços da ordem, juntos pelo mesmo desenho do acompanhamento. "Outro" não tem pintura. */
@@ -70,7 +71,7 @@ export const WITH_PRODUCT = [...SPRAY, 'Controle de formiga', 'Calagem', 'Gessag
 export const MACHINES = ['Trator', 'Pulverizador', 'Colhedora', 'Caminhão', 'Veículo', 'Drone', 'Outra máquina'];
 export const TOOLS = ['Grade', 'Arado', 'Subsolador', 'Plantadeira', 'Adubadeira', 'Pulverizador de arrasto', 'Roçadeira', 'Carreta', 'Outro implemento'];
 export const FUEL = 'Combustível';
-export const CATEGORIES = ['Herbicida', 'Inseticida', 'Fungicida', 'Adjuvante', 'Adubo', 'Adubo foliar', 'Calcário e gesso', 'Semente', FUEL, 'Medicação', 'Outro'];
+export const CATEGORIES = [...CHEM, 'Adjuvante', 'Adubo', 'Adubo foliar', 'Calcário e gesso', 'Semente', FUEL, 'Medicação', 'Outro'];
 /** Da Pecuária: não vai para o talhão. */
 export const MEDICINE = 'Medicação';
 export const UNITS = ['L', 'mL', 'kg', 'g', 't', 'un', 'saco'];
@@ -105,6 +106,7 @@ export function sumCosts(list: Order[]): Sum {
 const FAIL: Record<string, string> = {
   OS_MESMO: 'Este serviço já está com este operador.', OS_FECHADA: 'Outra pessoa já finalizou esta ordem. Confira no histórico.', LISTA_OQUE: 'Escreva o que precisa ser feito.', LISTA_DIAS: 'Escolha pelo menos um dia.', SOLO_TALHAO: 'Este talhão não existe mais. Escolha outro.', OS_DATA: 'A data não pode ser no futuro.', OS_FINAL: 'Confira a data final: ela não pode ser antes do início nem no futuro.', OS_HORAS: 'Confira o horímetro final e as horas.', OS_ACESSO: 'Só o Escritório e a chefia, com o plugin ativo, podem fazer isto.',
   OS_CADASTRO: 'Um dos itens escolhidos não está mais no cadastro. Escolha de novo.', OS_AUTORIZAR: 'Esta ordem já está no histórico. Peça a exclusão, e a Diretoria ou Coordenadoria autoriza.', OS_SUMIU: 'Esta ordem foi excluída por outra pessoa.', OS_PRODUTO: 'Informe pelo menos um produto do estoque para este serviço.',
+  ESTOQUE_SOBE: 'Defensivo só aumenta com uma entrada, que tem a nota e o lote. Comprou mais? Use Entrada.', ESTOQUE_LOTE_USADO: 'Este lote já foi usado em uma ordem, e por isso a entrada não pode ser desfeita.',
   ESTOQUE_VALOR: 'Confira a quantidade e o valor.', SERVICO_OPERADOR: 'Este operador não tem mais acesso. Escolha outro.', SERVICO_ACESSO: 'O Acompanhamento de serviço não está ativo nesta empresa.', SERVICO_REPETIDO: 'Este talhão já tem este serviço em aberto. Encerre antes de programar outro.', ordens_funcionarios_nome: 'Já existe um funcionário com este nome.', ordens_equipamentos_nome: 'Já existe um cadastro com este nome e esta identificação.', estoque_itens_nome: 'Este produto já está cadastrado nesta unidade.',
   'violates foreign key': 'Já foi usado em uma ordem de serviço e faz parte do histórico. Desative em vez de excluir.',
 };
@@ -225,7 +227,7 @@ export function useOrders(user: User | null) {
   return useMemo(() => ({ on, list, reload }), [on, list, reload]);
 }
 
-export type Setup = { workers: Worker[]; wages: Wage[]; machines: Machine[]; items: Item[]; /** Tonéis de diesel com preço: o litro entra no custo da ordem por ele. */ barrels: Barrel[] };
+export type Setup = { workers: Worker[]; wages: Wage[]; machines: Machine[]; items: Item[]; /** Lotes de defensivo que ainda têm saldo. */ batches: Batch[]; /** Tonéis de diesel com preço: o litro entra no custo da ordem por ele. */ barrels: Barrel[] };
 export type Barrel = { id: string; nome: string; custo: number };
 /** Funcionários, máquinas e estoque. Busca ao abrir a tela: é dado de quem lança, não de toda a empresa. */
 export function useSetup(user: User) {
@@ -233,16 +235,17 @@ export function useSetup(user: User) {
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     // o servidor manda no máximo 1.000 por vez: aqui vêm todos
-    const [w, s, m, i, b] = await Promise.all([
+    const [w, s, m, i, b, l] = await Promise.all([
       every<Worker>((x, y) => cloud!.from('ordens_funcionarios').select('id,nome,cargo,ativo,tem_salario,usuario,criado_em').order('nome').order('id').range(x, y)),
       seesCosts(user) ? every<Wage>((x, y) => cloud!.from('ordens_salarios').select('funcionario,mensal,horas').order('funcionario').range(x, y)) : [],
       every<Machine>((x, y) => cloud!.from('ordens_equipamentos').select('id,classe,tipo,nome,identificacao,consumo,horimetro,largura,ativo,criado_em').order('nome').order('id').range(x, y)),
-      every<Item>((x, y) => cloud!.from('estoque_itens').select('id,nome,categoria,unidade,minimo,saldo,custo,ativo,criado_em').order('nome').order('id').range(x, y)),
+      every<Item>((x, y) => cloud!.from('estoque_itens').select('id,nome,categoria,unidade,minimo,saldo,custo,ativo,criado_em,ficha').order('nome').order('id').range(x, y)),
       cloud!.from('tonel_precos').select('custo,toneis!inner(id,nome,tipo)').eq('toneis.tipo', 'combustivel'),
+      every<Batch>((x, y) => cloud!.from('estoque_lotes').select(BATCH_COLUMNS).gt('saldo', 0).order('criado_em').order('id').range(x, y)),
     ]);
-    const bad = !w || !s || !m || !i;
+    const bad = !w || !s || !m || !i || !l;
     setFailed(bad);
-    if (!bad) setSetup({ workers: w, wages: s, machines: m, items: i, barrels: ((b.data ?? []) as unknown as { custo: number; toneis: { id: string; nome: string } }[]).map((x) => ({ id: x.toneis.id, nome: x.toneis.nome, custo: Number(x.custo) })) });
+    if (!bad) setSetup({ workers: w, wages: s, machines: m, items: i, batches: l, barrels: ((b.data ?? []) as unknown as { custo: number; toneis: { id: string; nome: string } }[]).map((x) => ({ id: x.toneis.id, nome: x.toneis.nome, custo: Number(x.custo) })) });
   }, [user.id]);
   useEffect(() => { load(); }, [load]);
   return { setup, failed, load };

@@ -28,9 +28,9 @@ export function FieldInfo({ field, planting: p, crop, season, history, onClose, 
         <h2>Talhão {field.number}</h2>
         <p>{field.name ? `${field.name} · ` : ''}{formatHa(ha)} · {season}</p>
         <div className="row">
-          {onNavigate && <button className="primary" onClick={onNavigate}>Navegar pelo trajeto</button>}
+          {onNavigate && <button className="primary visit-go" onClick={onNavigate}>Navegar pelo trajeto</button>}
           {onPrint && <button onClick={onPrint}><Icon name="print" />Imprimir</button>}
-          <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Abrir no Google Maps</a>
+          <a className={onNavigate ? undefined : 'visit-go'} href={`https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`} target="_blank" rel="noreferrer">Abrir no Google Maps</a>
         </div>
       </div>
       {edit && <div className="row edit-row"><button onClick={edit.form}>Editar ficha</button><button onClick={edit.shape}>Contorno</button><button onClick={edit.split}>Dividir</button></div>}

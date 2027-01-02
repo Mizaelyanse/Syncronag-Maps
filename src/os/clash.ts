@@ -6,7 +6,7 @@ import { fuelOf, type Fuel } from './fuelOf';
 /** O que está escrito no formulário da ordem. */
 export type Form = {
   v: { campo: string; tipo: string; data: string; inicio: string; fim: string; area: string; funcionario: string; maquina: string; implemento: string; h1: string; h2: string; final: string; horas: string; observacao: string; local: string };
-  hand: boolean; level: Level | null; team: string[]; lines: { item: string; total: string }[]; fuel: Fuel;
+  hand: boolean; level: Level | null; team: string[]; lines: { item: string; total: string; /** De que lote tirar primeiro. */ lote?: string }[]; fuel: Fuel;
 };
 export const formOf = (o: Order): Form => ({
   v: { campo: o.campo, tipo: o.tipo, data: o.data, inicio: o.inicio.slice(0, 5), fim: o.fim.slice(0, 5), area: typed(o.area), funcionario: o.funcionario ?? '', maquina: o.maquina ?? '', implemento: o.implemento ?? '', h1: typed(o.hor_inicial), h2: o.aberta ? '' : typed(o.hor_final), final: o.data_final ?? '', horas: typed(o.horas), observacao: o.observacao ?? '', local: o.local ?? '' },

@@ -85,7 +85,7 @@ export function Tools({ tools, undo, redo, steps, onClose, onDesk }: { tools: Ed
 }
 
 /** Em qual fazenda, curral e safra a pessoa está. */
-export function Where({ farms, farmId, sum, seasons, seasonId, onFarm, onSeason, onNewFarm, onNewSeason, onClose }: { farms: Farm[]; farmId: string; sum: (f: Farm) => string; /** Vazio no curral, que não tem safra. */ seasons: Season[]; seasonId: string; onFarm: (id: string) => void; onSeason: (id: string) => void; onNewFarm?: () => void; onNewSeason?: () => void; onClose: () => void }) {
+export function Where({ farms, farmId, sum, seasons, seasonId, onFarm, onSeason, onNewFarm, onNewSeason, onTour, onClose }: { /** Visitante: o tutorial de novo. */ onTour?: () => void;  farms: Farm[]; farmId: string; sum: (f: Farm) => string; /** Vazio no curral, que não tem safra. */ seasons: Season[]; seasonId: string; onFarm: (id: string) => void; onSeason: (id: string) => void; onNewFarm?: () => void; onNewSeason?: () => void; onClose: () => void }) {
   const pick = (s: Season) => <button key={s.id} aria-pressed={s.id === seasonId} onClick={() => { onClose(); onSeason(s.id); }}>{s.name}</button>, split = splitSeasons(seasons);
   return (
     <Modal title="Onde você está" onClose={onClose}><div className="where-list">
@@ -93,7 +93,7 @@ export function Where({ farms, farmId, sum, seasons, seasonId, onFarm, onSeason,
       <ul className="sheet-lines">{farms.map((f) => <li key={f.id}><button aria-current={f.id === farmId || undefined} onClick={() => { onClose(); if (f.id !== farmId) onFarm(f.id); }}><span className="art"><Icon name={f.tipo === 'curral' ? 'cow' : 'map'} /></span><span className="what"><b>{f.name}</b><span>{sum(f)}</span></span>{f.id === farmId && <Icon name="check" />}</button></li>)}</ul>
       {seasons.length > 0 && <><h3>Safra</h3><div className="season-pick">{split.recent.map(pick)}</div>{split.old.length > 0 && <details className="old-seasons" open={split.old.some((s) => s.id === seasonId)}><summary>Safras antigas, {split.old.length}</summary><div className="season-pick">{split.old.map(pick)}</div></details>}</>}
       {(onNewFarm || onNewSeason) && <div className="op-links">{onNewFarm && <button onClick={() => { onClose(); onNewFarm(); }}>{farms.some((f) => f.tipo === 'curral') ? 'Nova fazenda ou curral' : 'Nova fazenda'}</button>}{onNewSeason && <button onClick={() => { onClose(); onNewSeason(); }}>Nova safra</button>}</div>}
-    </div><div className="row"><button onClick={onClose}>Fechar</button></div></Modal>
+    </div><div className="row"><button onClick={onClose}>Fechar</button>{onTour && <button onClick={() => { onClose(); onTour(); }}>Ver o tutorial</button>}</div></Modal>
   );
 }
 

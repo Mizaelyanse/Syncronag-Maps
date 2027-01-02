@@ -25,8 +25,8 @@ const ROLES = {
   const rows = [['farms', 'f1', { id: 'f1', name: 'Fazenda Teste' }], ['farms', 'f2', { id: 'f2', name: 'Sítio Novo' }], ['seasons', 's1', { id: 's1', name: 'Safra 1' }], ['crops', 'c1', { id: 'c1', name: 'Soja', color: '#7a9a3a', unit: 'sc/ha' }], ['fields', 't1', { id: 't1', farmId: 'f1', number: '1', name: '', soil: '', geometry: area }]].map(([kind, i, data]) => ({ kind, id: i, data, deleted: false, created_at: now, updated_at: now }));
   const session = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated', aal: 'aal1', session_id: id })}.x`, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id, aud: 'authenticated', email: 'teste@zz', app_metadata: {}, user_metadata: {}, created_at: now } };
 
-  const open = async (role, big, plugins = PLUGINS) => {
-    const user = { id, empresa: 'zz-celular', empresaNome: 'Fazenda Teste', login: role, trocarSenha: false, aceitarTermos: false, plugins, ...ROLES[role] };
+  const open = async (role, big, plugins = PLUGINS, more = {}) => {
+    const user = { ...more, id, empresa: 'zz-celular', empresaNome: 'Fazenda Teste', login: role, trocarSenha: false, aceitarTermos: false, plugins, ...ROLES[role] };
     const ctx = await browser.newContext({ ...(big ? { viewport: { width: 1366, height: 768 } } : { ...devices['Pixel 7'], deviceScaleFactor: 1 }), locale: 'pt-BR', serviceWorkers: 'block' }), p = await ctx.newPage();
     p.setDefaultTimeout(12000);
     p.on('pageerror', (e) => check(`${role} sem erro na página`, false, e.message));
@@ -38,7 +38,7 @@ const ROLES = {
       return say(u.pathname.endsWith('/rpc/meu_perfil') ? user : u.pathname.endsWith('/auth/v1/user') ? session.user : u.pathname.endsWith('/maps_items') ? rows : []);
     });
     await p.route(/arcgis|esri|versao\.json/i, (r) => r.abort());
-    await p.addInitScript(({ ref, session, user }) => { localStorage.setItem('syncronag-maps:user', JSON.stringify(user)); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(session)); localStorage.setItem('syncronag-maps:avisos-depois', String(Date.now() + 9e9)); }, { ref: REF, session, user });
+    await p.addInitScript(({ ref, session, user }) => { localStorage.setItem('syncronag-maps:user', JSON.stringify(user)); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(session)); localStorage.setItem('syncronag-maps:avisos-depois', String(Date.now() + 9e9)); if (!user.novato) localStorage.setItem(`syncronag-maps:tutorial:${user.id}`, 'true'); }, { ref: REF, session, user });
     await p.goto(url);
     await p.locator('.map-canvas canvas').first().waitFor();
     return p;
@@ -118,6 +118,18 @@ const ROLES = {
       check('auditoria abre pela aba do olho', /Auditoria/.test(await text(p, 'dialog[open]')));
     },
     dono: async () => { const p = await same('dono', PLUGINS, 'Chefia sem Escritório'); check('sem Escritório, a chefia desenha', (await p.locator('.op-go.edit').count()) === 1); },
+    tutorial: async () => {
+      const shot = async (p, n) => { if (process.env.FOTOS) { await p.waitForTimeout(450); await p.screenshot({ path: path.join(process.env.FOTOS, `${n}.png`) }); } }, p = await open('visitante', false, PLUGINS, { novato: true }), say = () => text(p, '.tour-say'), next = async () => { await p.locator('.tour-say .primary').click(); await p.waitForTimeout(600); };
+      await p.locator('dialog[open]', { hasText: 'Quer um tutorial rápido?' }).waitFor(); await shot(p, 'tour-0'); await p.locator('dialog[open] button', { hasText: 'Sim, quero ver' }).click(); await p.waitForTimeout(400);
+      const near = (q) => p.evaluate((sel) => { const h = document.querySelector('.tour-hole')?.getBoundingClientRect(), b = [...document.querySelectorAll(sel)].map((x) => x.getBoundingClientRect())[0], s = document.querySelector('.tour-say').getBoundingClientRect(); return !!h && !!b && Math.abs(h.x + h.width / 2 - b.x - b.width / 2) < 3 && Math.abs(h.y + h.height / 2 - b.y - b.height / 2) < 3 && (s.bottom <= h.top + 1 || s.top >= h.bottom - 1) && s.top >= 0 && s.bottom <= innerHeight; }, q);
+      check('tutorial: aponta a localização', /Onde você está/.test(await say()) && (await near('.maplibregl-ctrl-geolocate')), await say()); await shot(p, 'tour-1'); await next();
+      check('tutorial: abre um talhão e aponta o caminho', /Ir até um talhão/.test(await say()) && (await near('.visit-go')), await say()); await shot(p, 'tour-2'); await next();
+      check('tutorial: aponta a anotação', /Anotar o que você viu/.test(await say()) && (await near('.op-nav .op-go')), await say()); await shot(p, 'tour-3'); await next();
+      check('tutorial: termina no mapa limpo', !(await p.locator('.tour, dialog[open], .sheet.open').count()) && (await p.locator('.op-go[aria-label="Escrever anotação"]').isVisible()));
+      await p.reload(); await p.locator('.map-canvas canvas').first().waitFor(); await p.waitForTimeout(700); check('tutorial: pergunta uma vez só', !(await p.locator('.tour-ask').count()));
+      await tab(p, 'Fazenda'); await p.locator('dialog[open] button', { hasText: 'Ver o tutorial' }).click(); await p.locator('.tour-say').waitFor(); check('tutorial: dá para ver de novo', /1 de 3/.test(await say())); await p.locator('.tour-say .quit').click(); check('tutorial: sai quando quiser', !(await p.locator('.tour').count()));
+      const no = await open('visitante', false, PLUGINS, { novato: true }); await no.locator('button', { hasText: 'Não, obrigado' }).click(); await no.waitForTimeout(300); check('tutorial: quem não quer segue direto', !(await no.locator('.tour, .tour-ask').count())); await no.context().close(); await p.context().close();
+    },
     visitante: async () => {
       const p = await open('visitante');
       await p.locator('.opbar.visit').waitFor();

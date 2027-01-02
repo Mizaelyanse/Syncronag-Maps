@@ -21,7 +21,7 @@ import { Sketch } from './sketch';
 
 maplibregl.setWorkerUrl(workerUrl);
 
-export type MapField = { field: Field; color: string; title: string; dim: boolean };
+export type MapField = { field: Field; color: string; title: string; dim: boolean; /** Talhão fechado depois de pulverizar: "Fechado até 04/01, 10:20". */ shut?: string };
 /** O que fica embaixo dos talhões. */
 export type Ground = 'satelite' | 'branco';
 const PAINT = {
@@ -139,8 +139,10 @@ const BASE: maplibregl.StyleSpecification = {
     { id: 'bg', type: 'background', paint: { 'background-color': '#10130f' } },
     ...areaLayers(false),
     { id: 'fill', type: 'fill', source: 'fields', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.8 } },
+    { id: 'shut', type: 'fill', source: 'fields', filter: ['has', 'shut'], paint: { 'fill-color': '#d3261c', 'fill-opacity': 0.7 } },
     { id: 'work', type: 'fill', source: 'work', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['case', ['has', 'faint'], 0.45, 1] } },
     { id: 'line', type: 'line', source: 'fields', layout: round, paint: { 'line-color': '#fffdf7', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 15, 2.2], 'line-opacity': ['case', ['get', 'dim'], 0.35, 0.95] } },
+    { id: 'shut-line', type: 'line', source: 'fields', filter: ['has', 'shut'], layout: round, paint: { 'line-color': '#d3261c', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 15, 4.5] } },
     // linhas de plantio: de longe, o risco; de perto, a planta na largura dela
     { id: 'rows', type: 'line', source: 'rows', minzoom: 14, layout: round, paint: { 'line-color': '#2f6b2a', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0.45, 16, 0.95], 'line-width': rowWidth(-20) } },
     { id: 'plants', type: 'circle', source: 'plants', minzoom: 18, paint: { 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 18, 1.6, 21, 12.8], 'circle-color': ['match', ['get', 'c'], 0, '#2f7a2c', 1, '#3b8d35', '#27692a'], 'circle-stroke-color': '#1f5a22', 'circle-stroke-width': 0.5 } },
@@ -183,6 +185,7 @@ const BASE: maplibregl.StyleSpecification = {
       layout: { 'text-field': ['get', 'number'], 'text-font': ['Arial Bold'], 'text-size': numberSize(12, 24), 'text-allow-overlap': true },
       paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(25,18,12,.85)', 'text-halo-width': 1.8, 'text-opacity': ['case', ['get', 'dim'], 0.4, 1] },
     },
+    { id: 'shut-label', type: 'symbol', source: 'labels', filter: ['has', 'shut'], minzoom: 14, layout: { 'text-field': ['get', 'shut'], 'text-font': ['Arial Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10.5, 17, 14], 'text-anchor': 'top', 'text-offset': [0, 1.3], 'text-max-width': 9 }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#9d1a12', 'text-halo-width': 1.8 } },
     // área especial: só o nome, e só quando cabe nela. O desenho e a textura já dizem o que é
     { id: 'icon-area', type: 'symbol', source: 'icons', minzoom: 12, filter: ['all', ['==', ['get', 'area'], true], ['>=', ['zoom'], ['get', 'room']]],
       layout: { 'text-field': ['get', 'name'], 'text-font': ['Arial Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 11, 17, 15], 'text-max-width': 6 },
@@ -416,7 +419,7 @@ export function MapView(props: Props) {
     // ao criar um talhão ou uma área, os talhões que já existem viram sombra, para ver a divisa sem cobrir a foto; ao ajustar, some só o que está em edição
     const alone = tool === 'draw' || tool === 'zone';
     const shown = items.filter((i) => !(tool === 'edit' && i.field.id === selectedId));
-    const p = (i: MapField) => ({ id: i.field.id, number: i.field.number, color: i.color, dim: i.dim });
+    const p = (i: MapField) => ({ id: i.field.id, number: i.field.number, color: i.color, dim: i.dim, ...(i.shut && { shut: i.shut }) });
     const around = alone ? [] : places.filter((p) => !((tool === 'edit' || tool === 'place') && p.id === selectedId)), wood = woodOf(around), seen = (i: MapField) => wood.cut(i.field.geometry) ?? i.field.geometry;
     setData('fields', shown.map((i) => ({ type: 'Feature', properties: p(i), geometry: seen(i) })));
     const tag = (i: MapField) => { const l = fitLabel(seen(i), i.field.number); return { type: 'Feature' as const, properties: { ...p(i), fit: l.fit }, geometry: { type: 'Point' as const, coordinates: l.at } }; };

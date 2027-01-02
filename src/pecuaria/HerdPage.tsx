@@ -87,21 +87,51 @@ function useHistory(goal: Goal) {
   useEffect(() => { load(); }, [load]);
   return { list, load };
 }
-function History({ c, goal, list, reload }: { c: Ctx; goal: Goal; list: HerdEvent[] | null; reload: () => Promise<void> }) {
+/** O que o sistema já sabia e não é um registro: nascimento, filhos e mudanças de lugar. */
+type Fact = { id: string; data: string; title: string; text?: string; open?: Animal };
+type Family = { mom?: Animal; dad?: Animal; gran?: Animal; kids: Animal[]; moves: { curral: string; lote: string | null; desde: string }[] };
+/** Pais, avó, filhos e por onde passou, contando quem já saiu do rebanho. */
+function useFamily(a: Animal, all: Animal[]): Family {
+  const [gone, setGone] = useState<Animal[]>([]), [moves, setMoves] = useState<Family['moves']>([]), pool = useMemo(() => [...all, ...gone.filter((x) => !all.some((y) => y.id === x.id))], [all, gone]), by = (id?: string | null) => (id ? pool.find((x) => x.id === id) : undefined), mom = by(a.mae);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const ids = [a.mae, a.pai].filter(Boolean), { data } = await cloud!.from('animais').select('*').neq('situacao', 'ativo').or([...(ids.length ? [`id.in.(${ids.join()})`] : []), `mae.eq.${a.id}`, `pai.eq.${a.id}`].join()).limit(300), got = Array.isArray(data) ? (data as Animal[]) : [];
+      const gran = (all.find((x) => x.id === a.mae) ?? got.find((x) => x.id === a.mae))?.mae;
+      if (gran && !all.some((x) => x.id === gran)) { const { data: g } = await cloud!.from('animais').select('*').eq('id', gran).limit(1); if (Array.isArray(g)) got.push(...(g as Animal[])); }
+      if (live) setGone(got);
+    })().catch(() => {});
+    cloud!.from('animais_passagens').select('curral,lote,desde').eq('animal', a.id).order('desde').limit(200).then(({ data }) => { if (live && Array.isArray(data)) setMoves(data as Family['moves']); });
+    return () => { live = false; };
+  }, [a.id, a.mae, a.pai, a.lote, a.curral]);
+  return { mom, dad: by(a.pai), gran: by(mom?.mae), kids: pool.filter((x) => x.mae === a.id || x.pai === a.id).sort((x, y) => (y.nascimento ?? '').localeCompare(x.nascimento ?? '')), moves };
+}
+function factsOf(a: Animal, f: Family, c: Ctx): Fact[] {
+  const place = (m: Family['moves'][number]) => [c.herd.lots.find((l) => l.id === m.lote)?.nome, c.pens.length > 1 && c.pens.find((p) => p.id === m.curral)?.name].filter(Boolean).join(', ');
+  return [
+    ...(a.nascimento ? [{ id: 'nasceu', data: a.nascimento, title: 'Nasceu' }] : []),
+    ...f.kids.filter((k) => k.nascimento).map((k) => ({ id: k.id, data: k.nascimento!, title: a.sexo === 'F' ? `Pariu ${k.sexo === 'F' ? 'uma fêmea' : 'um macho'}` : `Nasceu ${k.sexo === 'F' ? 'uma filha' : 'um filho'}`, open: k })),
+    // a primeira passagem é o próprio cadastro
+    ...f.moves.slice(1).filter((m, i) => m.lote !== f.moves[i].lote || m.curral !== f.moves[i].curral).map((m, i) => ({ id: `foi${i}`, data: m.desde, title: m.lote ? 'Mudou de lote' : 'Saiu do lote', text: place(m) })),
+  ];
+}
+const shortDay = (d: string) => (d.slice(0, 4) === farmDay().slice(0, 4) ? br(d).slice(0, 5) : `${br(d).slice(0, 6)}${d.slice(2, 4)}`);
+function History({ c, goal, list, facts = [], onOpen, reload }: { facts?: Fact[]; onOpen?: (id: string, a: Animal) => void; c: Ctx; goal: Goal; list: HerdEvent[] | null; reload: () => Promise<void> }) {
   const [undo, setUndo] = useState<HerdEvent | null>(null), { busy, error, act } = useAction(async () => { await Promise.all([reload(), c.herd.load()]); });
   if (!list) return <p className="solo-soft">Carregando.</p>;
   const ask = undo && <Confirm title={`Excluir ${EVENTS[undo.tipo].toLowerCase()}?`} text={`Registro de ${br(undo.data)}${undo.lote && 'animal' in goal ? ', feito para o lote inteiro' : ''}. ${['medicacao', 'vacina'].includes(undo.tipo) ? 'O que foi usado volta para o Estoque, e a carência é refeita.' : undo.tipo === 'baixa' ? 'O animal volta para o rebanho.' : ['saude', 'prenhez', 'parto'].includes(undo.tipo) ? 'Ele volta a ficar como estava antes deste registro.' : 'Isso fica na auditoria.'}`} ok="Excluir" onYes={() => act(async () => herdFail((await cloud!.rpc('pecuaria_desfazer', { p_id: undo.id })).error), 'Registro excluído. As contas foram refeitas.')} onClose={() => setUndo(null)} />;
+  const rows = [...list.map((e) => ({ data: e.data, e, f: null })), ...facts.map((f) => ({ data: f.data, e: null, f }))].sort((a, b) => b.data.localeCompare(a.data));
   return <section><h3>Histórico</h3>{error && <p className="warn" role="alert">{error}</p>}
-    {list.length ? <ul className="beast-log">{list.map((e) => { const m = e.pecuaria_custos, money_ = m?.valor ?? m?.venda; return <li key={e.id}><time dateTime={e.data} title={br(e.data)}>{e.data.slice(0, 4) === farmDay().slice(0, 4) ? br(e.data).slice(0, 5) : `${br(e.data).slice(0, 6)}${e.data.slice(2, 4)}`}</time><div><b>{EVENTS[e.tipo]}{e.tipo === 'peso' && `, ${num(e.quantidade ?? 0)} kg`}{e.lote && 'animal' in goal && ' do lote'}</b>{e.texto && <span className="ev-text">{e.texto}</span>}
+    {rows.length ? <ul className="beast-log">{rows.map(({ e, f }) => { if (!e) return <li key={f!.id}><time dateTime={f!.data} title={br(f!.data)}>{shortDay(f!.data)}</time><div><b>{f!.title}</b>{f!.text && <span className="ev-text">{f!.text}</span>}{f!.open && onOpen && <button className="os-link" onClick={() => onOpen(f!.open!.id, f!.open!)}>{animalTitle(f!.open)}</button>}</div></li>; const m = e.pecuaria_custos, money_ = m?.valor ?? m?.venda ?? m?.compra; return <li key={e.id}><time dateTime={e.data} title={br(e.data)}>{shortDay(e.data)}</time><div><b>{EVENTS[e.tipo]}{e.tipo === 'peso' && `, ${num(e.quantidade ?? 0)} kg`}{e.lote && 'animal' in goal && ' do lote'}</b>{e.texto && <span className="ev-text">{e.texto}</span>}
       <span>{[e.quantidade !== null && e.tipo !== 'peso' && (e.tipo !== 'baixa' || e.lote) && `${num(e.quantidade, 3)} ${e.unidade === 'cabeça' && e.quantidade !== 1 ? 'cabeças' : e.unidade}`, e.veterinario && `${e.veterinario}${e.crmv && `, CRMV ${e.crmv}`}`, e.ate && `até ${br(e.ate)}`, e.carencia_ate && `leite liberado em ${freeOn(e.carencia_ate)}`, e.carne_ate && `carne liberada em ${freeOn(e.carne_ate)}`, e.proxima && `próxima dose em ${br(e.proxima)}`, e.por_nome && `por ${e.por_nome}`].filter(Boolean).join(', ')}</span></div>
-      <span>{money_ != null && `${m?.venda != null ? 'Venda ' : ''}${money(Number(money_))}`}</span>{c.herd.manage && <More of={`${EVENTS[e.tipo]} de ${br(e.data)}`} disabled={busy} items={[{ label: 'Excluir', danger: true, run: () => setUndo(e) }]} />}</li>; })}</ul> : <p className="solo-soft">Nada registrado ainda.</p>}{ask}
+      <span>{money_ != null && `${m?.venda != null ? 'Venda ' : m?.compra != null ? 'Compra ' : ''}${money(Number(money_))}`}</span>{c.herd.manage && <More of={`${EVENTS[e.tipo]} de ${br(e.data)}`} disabled={busy} items={[{ label: 'Excluir', danger: true, run: () => setUndo(e) }]} />}</li>; })}</ul> : <p className="solo-soft">Nada registrado ainda.</p>}{ask}
   </section>;
 }
 
-function AnimalCard({ c, animal: a, onOpen }: { c: Ctx; animal: Animal; onOpen: (id: string | null) => void }) {
+function AnimalCard({ c, animal: a, onOpen }: { c: Ctx; animal: Animal; onOpen: (id: string | null, gone?: Animal) => void }) {
   const here = a.situacao === 'ativo', goal = useMemo<Goal>(() => ({ animal: a }), [a]), h = useHistory(goal), [kind, setKind] = useState<EventKind | null>(null), [form, setForm] = useState(false), [gone, setGone] = useState(false), [tag, setTag] = useState(false), { error, act } = useAction(c.herd.load);
-  const lot = c.herd.lots.find((l) => l.id === a.lote), mom = c.herd.animals.find((x) => x.id === a.mae), kids = c.herd.animals.filter((x) => x.mae === a.id), weights = (h.list ?? []).filter((e) => e.tipo === 'peso' && e.animal === a.id), gain = weights.length > 1 ? Number(weights[0].quantidade) - Number(weights[1].quantidade) : null;
-  const kinds: EventKind[] = !here ? [] : c.herd.manage ? ['medicacao', 'vacina', 'receita', 'saude', 'peso', ...(a.sexo === 'F' ? ['prenhez', ...(a.prenhe ? ['parto'] : [])] as EventKind[] : []), 'nota', 'baixa'] : c.herd.launch ? ['medicacao', 'vacina', 'saude', 'peso', 'nota'] : [];
+  const lot = c.herd.lots.find((l) => l.id === a.lote), fam = useFamily(a, c.herd.animals), { mom, dad, gran, kids } = fam, came = h.list?.find((e) => e.tipo === 'chegada'), link = (x: Animal) => <button key={x.id} onClick={() => onOpen(x.id, x.situacao === 'ativo' ? undefined : x)}>{animalTitle(x)}</button>, weights = (h.list ?? []).filter((e) => e.tipo === 'peso' && e.animal === a.id), gain = weights.length > 1 ? Number(weights[0].quantidade) - Number(weights[1].quantidade) : null;
+  const kinds: EventKind[] = !here ? [] : c.herd.manage ? ['medicacao', 'vacina', 'receita', 'saude', 'peso', ...(a.sexo === 'F' ? ['cobertura', 'prenhez', ...(a.prenhe ? ['parto'] : [])] as EventKind[] : []), 'nota', ...(came ? [] : ['chegada'] as EventKind[]), 'baixa'] : c.herd.launch ? ['medicacao', 'vacina', 'saude', 'peso', 'nota'] : [];
   const qr = tag && <TagDialog list={[a]} company={c.company} onClose={() => setTag(false)} />, spot = c.areas.find((x) => x.id === areaOf(a, c.herd.lots)), name = (k: EventKind) => (k === 'peso' ? 'Pesar' : k === 'saude' ? 'Mudar saúde' : k === 'nota' ? 'Anotar' : k === 'baixa' ? 'Dar baixa' : k === 'medicacao' ? 'Medicar' : EVENTS[k]);
   const forms = <>
     {kind && <EventForm key={kind} kind={kind} goal={goal} manage={c.herd.manage} onSaved={async (t) => { await Promise.all([h.load(), c.herd.load()]); c.note(t); }} onClose={() => setKind(null)} />}
@@ -113,12 +143,12 @@ function AnimalCard({ c, animal: a, onOpen }: { c: Ctx; animal: Animal; onOpen: 
     <div className="beast"><button type="button" className="qr" title="Baixar e imprimir" aria-label={`QR Code de ${animalTitle(a)}: baixar e imprimir`} onClick={() => setTag(true)}><TagCode id={a.id} /></button>
       <div><h2>{a.nome || kindName(a)} <span>{a.numero}</span></h2><p>{[[a.nome ? kindName(a) : '', a.raca].filter(Boolean).join(' '), a.nascimento && ageOf(a.nascimento), a.prenhe && `prenhe${a.parto_previsto ? `, parto em ${br(a.parto_previsto)}` : ''}`].filter(Boolean).join(', ')}</p></div>
       <div className="beast-acts">{here && c.herd.launch && <><button className="primary" onClick={() => setKind('medicacao')}>Medicar</button><button onClick={() => setKind('peso')}>Pesar</button><button onClick={() => c.turn(areaOf(a, c.herd.lots), a)}>Girar</button></>}
-        <More of={animalTitle(a)} label="Mais" items={[...kinds.filter((k) => k !== 'medicacao' && k !== 'peso' && k !== 'baixa').map((k): MoreItem => ({ label: name(k), run: () => setKind(k) })), { label: 'Imprimir QR Code', run: () => setTag(true) }, here && c.herd.manage && { label: 'Editar, trocar de lote ou de lugar', run: () => setForm(true) }, here && c.herd.manage && { label: 'Dar baixa', danger: true, run: () => setKind('baixa') }, here && c.herd.manage && h.list?.length === 0 && { label: 'Excluir', danger: true, run: () => setGone(true) }]} /></div></div>
+        <More of={animalTitle(a)} label="Mais" items={[...kinds.filter((k) => k !== 'medicacao' && k !== 'peso' && k !== 'baixa').map((k): MoreItem => ({ label: name(k), run: () => setKind(k) })), { label: 'Imprimir QR Code', run: () => setTag(true) }, here && c.herd.manage && { label: 'Editar, trocar de lote ou de lugar', run: () => setForm(true) }, here && c.herd.manage && { label: 'Dar baixa', danger: true, run: () => setKind('baixa') }, here && c.herd.manage && h.list?.every((e) => e.tipo === 'chegada') && { label: 'Excluir', danger: true, run: () => setGone(true) }]} /></div></div>
     {!here && <p className="herd-stop"><b>{leftText(a)}.</b>{c.herd.manage && ' Foi engano? Exclua o registro de baixa no histórico, e ele volta para o rebanho.'}</p>}
     {here && (alert || state) && <p className="herd-stop" role="alert">{alert && <b>{alert}</b>} {state}</p>}
     {error && <p className="warn" role="alert">{error}</p>}
-    <div className="beast-body"><History c={c} goal={goal} list={h.list} reload={h.load} />
-      <section><h3>Ficha</h3><dl>{([['Número do brinco', a.numero], ['Número oficial', a.oficial || ((a.especie === 'bovino' || a.especie === 'bufalo') && 'a preencher')], ['Peso', a.peso && `${num(a.peso)} kg${gain !== null ? `, ${gain >= 0 ? '+' : ''}${num(gain, 1)}` : ''}`], ['Lote', lot && <button onClick={() => onOpen(lot.id)}>{lot.nome}</button>], ['Lugar', spot && placeTitle(spot)], ['Leite', a.leite && 'Em lactação'], ['Nascimento', a.nascimento && br(a.nascimento)], ['Mãe', mom && <button onClick={() => onOpen(mom.id)}>{animalTitle(mom)}</button>], ['Filhotes', kids.length > 0 && kids.map((k) => <button key={k.id} onClick={() => onOpen(k.id)}>{animalTitle(k)}</button>)], ['Observação', a.observacao]] as [string, ReactNode][]).map(([k, v]) => (v ? <div key={k}><dt>{k}</dt><dd>{v}</dd></div> : null))}</dl></section></div>
+    <div className="beast-body"><History c={c} goal={goal} list={h.list} facts={factsOf(a, fam, c)} onOpen={(id, x) => onOpen(id, x.situacao === 'ativo' ? undefined : x)} reload={h.load} />
+      <section><h3>Ficha</h3><dl>{([['Número do brinco', a.numero], ['Número oficial', a.oficial || ((a.especie === 'bovino' || a.especie === 'bufalo') && 'a preencher')], ['Peso', a.peso && `${num(a.peso)} kg${gain !== null ? `, ${gain >= 0 ? '+' : ''}${num(gain, 1)}` : ''}`], ['Lote', lot && <button onClick={() => onOpen(lot.id)}>{lot.nome}</button>], ['Lugar', spot && placeTitle(spot)], ['Leite', a.leite && 'Em lactação'], ['Nascimento', a.nascimento && br(a.nascimento)], ['Mãe', mom && link(mom)], ['Pai', dad ? link(dad) : a.pai_nome], ['Avó materna', gran && link(gran)], ['Filhos', kids.length > 0 && kids.map(link)], ['Veio de', came && `${came.texto}, em ${br(came.data)}`], ['Observação', a.observacao]] as [string, ReactNode][]).map(([k, v]) => (v ? <div key={k}><dt>{k}</dt><dd>{v}</dd></div> : null))}</dl></section></div>
     {forms}
   </>;
 }

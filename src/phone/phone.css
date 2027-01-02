@@ -80,3 +80,7 @@
 .app.phone-ui .tasks.live-tv { background: var(--go); color: #fff; } .op-herd .dot-n { position: absolute; right: -3px; top: -4px; }
 /* a barra do ao vivo no tema escuro: sem a sombra que virava risco e cantos cinza em volta dos botões */
 [data-campo]:not([data-sun]) .app.phone-ui .live-bar > div button, [data-campo]:not([data-sun]) .app.phone-ui .live-bar > .primary { box-shadow: none; border: 0; }
+/* tutorial do visitante: a tela escurece, menos o botão de que se fala */
+.tour { position: fixed; inset: 0; z-index: 60; } .tour-hole { position: fixed; border-radius: 16px; box-shadow: 0 0 0 3px #fff, 0 0 0 200vmax #0009; pointer-events: none; } .tour-dark { position: fixed; inset: 0; background: #0009; }
+.tour-say { position: fixed; left: 14px; right: 14px; max-width: 440px; margin: 0 auto; padding: 16px 18px 18px; border-radius: 16px; background: var(--bg); color: var(--ink); } .tour-say small { color: var(--soft); } .tour-say h2 { margin: 2px 0 6px; font-size: 21px; } .tour-say p { margin: 0 0 14px; font-size: 17px; line-height: 1.4; } .tour-say div { display: flex; gap: 10px; } .tour-say button { min-height: 48px; } .tour-say .primary { flex: 1; justify-content: center; } .tour-say .quit { border: 0; background: none; color: var(--soft); }
+.tour-ask { display: grid; gap: 10px; margin-top: 16px; } .tour-ask button { min-height: 52px; justify-content: center; font-size: 17px; }

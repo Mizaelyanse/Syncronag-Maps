@@ -6,6 +6,8 @@ import { colorOf, covers, fetchSketch, pct, type Service, type Sketch } from '..
 import { br } from '../solo/store';
 import type { Crop } from '../types';
 import { num } from '../solo/store';
+import { batchRows, useBatchesOf } from './batch';
+import { defenseRows } from './orderRows';
 import { beforeOf, hours, money, span, sumCosts, teamOf, type Order } from './store';
 
 type P = [number, number];
@@ -37,9 +39,10 @@ export function OrderView({ troubles, order: o, work, place, crops, costs, onSee
     fetchSketch(drawn).then((s) => { if (live) setSketch(s); }, (e) => { if (live) setError((e as Error).message); });
     return () => { live = false; };
   }, [drawn?.id]);
+  const lots = useBatchesOf(o.ordens_produtos);
   const fuel = o.diesel_gasto ?? o.abastecido, gear = [o.maquina_nome, o.implemento_nome].filter(Boolean).join(', '), last = o.data_final && o.data_final !== o.data ? o.data_final : null;
   const facts = ([['Data', `${br(o.data)}${last ? ` até ${br(last)}` : ''}`], ['Funcionário', teamOf(o).join(', ')], ['Operador anterior', beforeOf(o).length > 0 && <Before key="b" order={o} />], ['Ocorrência', !!troubles?.length && <Troubles key="t" list={troubles} />], ['Máquina', o.bracal ? 'Braçal' : gear], ['Feito', drawn && covers(drawn) && pct(drawn.feito)], ['Horas', hours(o) > 0 && span(hours(o))],
-    ['Horímetro', o.hor_inicial !== null && `${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)}`], ['Diesel', fuel && `${num(fuel, 1)} L`], ['Produtos', o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}`).join(', ')],
+    ['Horímetro', o.hor_inicial !== null && `${num(o.hor_inicial, 1)} a ${num(o.hor_final!, 1)}`], ['Diesel', fuel && `${num(fuel, 1)} L`], ['Produtos', o.ordens_produtos.map((p) => `${p.nome}: ${num(p.quantidade)} ${p.unidade}`).join(', ')], ...batchRows(o.ordens_produtos, lots).map(([k, v]): [string, ReactNode] => [`Lote de ${k}`, v]), ...defenseRows(o, work),
     ['Custo', costs && o.ordens_custos && money(sumCosts([o]).total)], ['Recado', work?.recado], ['Observação', o.observacao]] as [string, ReactNode][]).filter((x) => !!x[1]);
   return (
     <Modal title={`OS ${o.numero}, ${o.tipo}`} onClose={onClose}>

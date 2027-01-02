@@ -107,6 +107,7 @@ function android({ ref, session, user }) {
       if (u.pathname.endsWith('/servicos')) return say([/contorno/.test(u.search) ? { id: sv, contorno: area } : db.job]);
       if (u.pathname.endsWith('/servicos_pintura')) return say(Object.entries(db.sheets).map(([por, pintura]) => ({ servico: sv, por, pintura })));
       if (u.pathname.endsWith('/rpc/servico_dizer')) { const b = q.postDataJSON(); (db.said ??= []).push({ ...b, at: Date.now() }); db.job = { ...db.job, ...(b.p_terminou ? { terminou_em: b.p_em, terminou_por: 'João' } : { parou_motivo: b.p_motivo, terminou_em: null, paradas: [{ em: b.p_em, motivo: b.p_motivo, por: 'João' }] }) }; return say('ok'); }
+      if (u.pathname.endsWith('/rpc/servico_epi')) { (db.epi ??= []).push(q.postDataJSON()); return say('ok'); }
       if (u.pathname.endsWith('/rpc/servico_chave')) { db.key.push(q.postDataJSON().p_chave); return say(null); }
       if (u.pathname.endsWith('/rpc/servico_entregar')) { const b = q.postDataJSON(); db.handed = b; db.sheets[b.p_folha] = b.p_pintura; return say('ok'); }
       if (over.meuSetor && u.pathname.endsWith('/pecuaria_equipe')) return say([{ usuario: id }]);
@@ -116,6 +117,8 @@ function android({ ref, session, user }) {
       return say([]);
     });
     await p.route(/arcgis|esri|versao\.json/i, (r) => r.abort());
+    // o EPI tem a prova dele: nas outras, já foi confirmado hoje
+    if (!over.epi) await p.addInitScript((k) => localStorage.setItem('syncronag-maps:epi', JSON.stringify([k])), `${sv}:${new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10)}`);
     await p.addInitScript(android, { ref: REF, session, user: { ...user, ...over } });
     await p.goto(url);
     await p.waitForSelector('.go.start');
@@ -127,6 +130,19 @@ function android({ ref, session, user }) {
     const bar = async () => (await p.locator('.folha').innerText()).replace(/\s+/g, ' '), start = async () => { await p.locator('.go.start').first().click(); await p.waitForSelector('.op-going'); };
     const net = (v) => p.evaluate((x) => { window.__net = x; sessionStorage.setItem('net', x); if (x === 'ok') dispatchEvent(new Event('online')); }, v);
     return { p, db, walk, bar, start, net, halt };
+  };
+
+  /** Antes de pulverizar, o EPI: falta avisa e não começa; completo começa, mesmo sem internet. */
+  const gear = async () => {
+    const { p, db, net, halt } = await phone({ epi: true }), shot = async (n) => { if (process.env.FOTOS) { await sleep(300); await p.screenshot({ path: path.join(process.env.FOTOS, `${n}.png`) }); } }, box = p.locator('dialog[open]', { hasText: 'Você está com o EPI?' }), ok = box.locator('button', { hasText: 'Estou com tudo' });
+    await p.locator('.go.start').first().click(); await box.waitFor(); await sleep(1200);
+    check('EPI: pergunta antes de pulverizar, sem nada marcado', (await box.locator('input:checked').count()) === 0 && (await box.locator('input').count()) === 6 && (await ok.isDisabled()) && !(await p.locator('.op-going').count())); await shot('epi');
+    await box.locator('label', { hasText: 'Luvas' }).click(); await box.locator('button', { hasText: 'Falta alguma coisa' }).click(); for (let i = 0; i < 40 && !db.epi; i++) await sleep(150);
+    check('EPI: faltou, o Escritório sabe o quê e o serviço não começa', /Macacão e avental, Botas/.test(db.epi?.[0].p_falta) && !/Luvas/.test(db.epi[0].p_falta) && db.epi[0].p_itens.join() === 'Luvas' && !(await p.locator('.op-going').count()), JSON.stringify(db.epi)); await shot('epi-falta');
+    await net('off'); await p.locator('.go.start').first().click(); for (const l of await box.locator('label').all()) await l.click(); await ok.click(); await p.waitForSelector('.op-going'); check('EPI: sem internet, começa do mesmo jeito', db.epi.length === 1);
+    await net('ok'); for (let i = 0; i < 60 && db.epi.length < 2; i++) await sleep(200); check('EPI: a confirmação chega quando o sinal volta', db.epi[1]?.p_itens.length === 6 && !db.epi[1].p_falta, JSON.stringify(db.epi));
+    await sleep(800); await halt(); await p.locator('.go.start').first().click(); await p.waitForSelector('.op-going'); check('EPI: no mesmo dia não pergunta de novo', !(await box.count()));
+    await p.context().close();
   };
 
   const dark = async () => {
@@ -393,7 +409,7 @@ function android({ ref, session, user }) {
     await p.locator('.pdf-acts button', { hasText: 'Compartilhar' }).click(); await sleep(400); await p.locator('.pdf-acts button', { hasText: 'Salvar' }).click(); await p.locator('.done', { hasText: 'Salvo em Downloads' }).waitFor(); const sent = await p.evaluate(() => window.__papeis); check('PDF: compartilhar e salvar mandam o arquivo inteiro, com o nome da OS', sent.length === 2 && sent.map((x) => x.name).join() === 'compartilhar,salvar' && sent.every((x) => x.pdf && x.fim && x.nome === 'os-246777.pdf' && x.n > 20000), JSON.stringify(sent)); check('PDF: diz onde ficou', /os-246777\.pdf/.test(await p.locator('.done').last().innerText()));
     await p.evaluate(() => { window.__semPasta = true; }); await p.locator('.pdf-acts button', { hasText: 'Salvar' }).click(); await p.locator('.warn', { hasText: 'Não consegui' }).waitFor(); check('PDF: se não conseguir, avisa, e os botões continuam', await p.locator('.pdf-acts button', { hasText: 'Salvar' }).isEnabled()); await p.locator('.pdf-acts button', { hasText: 'Fechar' }).click(); check('PDF: fechar volta para a ordem', !(await p.locator('.solo-pdf').count()) && (await p.locator('.print-win').count()) === 1);
   };
-  try { await Promise.all([sectors(), dark(), offline(), asleep(), plain(), yesterday(), list(), trouble()]); await papers(); await streets(); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
+  try { await Promise.all([sectors(), dark(), offline(), asleep(), plain(), yesterday(), list(), trouble(), gear()]); await papers(); await streets(); } catch (e) { check('rodar até o fim', false, e.message.split('\n').slice(0, 3).join(' ').slice(0, 300)); }
   await browser.close();
   server.close();
   console.log(bad ? `campo: ${bad} de ${n} falharam` : `campo: ${n} verificações, tudo certo`);

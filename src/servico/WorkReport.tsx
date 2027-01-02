@@ -1,3 +1,4 @@
+import { useBatchesOf } from '../os/batch';
 import { orderParts } from '../os/orderRows';
 import { PartsView } from '../os/OrderPaper';
 import { seesCosts } from '../session';
@@ -59,7 +60,8 @@ export function WorkReportView({ user, service: s, order: o, place, crops, ready
   const painted = !!d && (d.sketch.shape.length > 0 || !!d.sketch.faint?.length), walked = !!r && r.m > 0;
   const bad = d?.troubles ?? [], lostMin = bad.reduce((n, x) => n + lost(x), 0), moved = o?.mudancas ?? [], timed = !!r?.trips.length;
   /** A folha da ordem: só Escritório e chefia, e nunca na folha que vai para o comprador. */
-  const near = [...bad, ...(troubles ?? []).filter((x) => !bad.some((y) => y.id === x.id))], costs = seesCosts(user), full = office || !!own, parts = full && !ready && o ? orderParts(o, place, s, near, costs) : [];
+  const lots = useBatchesOf(office || own ? o?.ordens_produtos : undefined);
+  const near = [...bad, ...(troubles ?? []).filter((x) => !bad.some((y) => y.id === x.id))], costs = seesCosts(user), full = office || !!own, parts = full && !ready && o ? orderParts(o, place, s, near, costs, lots) : [];
   /** O que pode sair, e o que ele escolheu: cada mapa uma vez só. */
   /* braçal não pinta: sai só a planta */ const can = { ordem: parts.length > 0, mapa: (!o?.bracal && (painted || walked)) || !plan, trajeto: full && walked, planta: !!plan }, on = { ordem: can.ordem && want.ordem, mapa: can.mapa && want.mapa, trajeto: can.trajeto && want.mapa && want.trajeto, planta: can.planta && want.planta }, sheets = [on.ordem && 'ordem', on.mapa && 'mapa', on.planta && 'planta'].filter(Boolean), no = (k: string) => `folha ${sheets.indexOf(k) + 1} de ${sheets.length}`;
   const info: [string, string][] = !r ? [] : ([['Onde', place], ['Serviço', titleOf(s)], ['Quando', daysOf(s)], !parts.length && !!o && beforeOf(o).length > 0 && ['Operador anterior', beforeOf(o).join(', ')], covers(s) && ['Feito', painted ? pct(feito) : 'Sem pintura gravada'], covers(s) && (r.ha > 0.05 ? ['Área feita', formatHa(r.ha)] : d && ['Área do talhão', formatHa(hectares(d.area))]), r.m > 0 && ['Distância', km(r.m)], r.min > 0 && ['Tempo andando', clock(r.min)], r.speed > 0 && ['Velocidade média', `${r.speed.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km/h`], o && !o.aberta && hours(o) > 0 && ['Horas da OS', span(hours(o))], lostMin > 0 && ['Tempo parado', clock(lostMin)]] as ([string, string] | false | undefined)[]).filter((x): x is [string, string] => !!x);

@@ -1,6 +1,9 @@
 import { PAPER_BRAND } from '../src/paperBrand';
 import { placesFor } from '../src/lista/Where';
 import './navegador';
+import { batchRows, categoryOf, monthEnd, plan, review, type Batch } from '../src/os/batch';
+import { limitsOf as coffeeLimits } from '../src/os/restrict';
+import { closedNow, leftText } from '../src/os/shut';
 import { whereabouts } from '../src/servico/run';
 import { bytes, custom, level, limitsOf, percent as pctText, share as partOf, suggest } from '../src/limits';
 import { splitSeasons } from '../src/seasons';
@@ -1014,4 +1017,38 @@ test('hora da fazenda: Mato Grosso e Acre não seguem Brasília', () => {
 test('onde foi: acha o talhão escrevendo, e o que não existe vale como outro lugar', () => {
   const g = { type: 'Polygon' as const, coordinates: [[[-47, -22], [-46.999, -22], [-46.999, -22.001], [-47, -22]]] }, f = ['1', '126', 'CA20', '26', '2'].map((number, i) => ({ id: `t${i}`, number, name: number === '2' ? 'Baixada' : '', geometry: g })), go = (t: string) => placesFor(t, f, ['Curral', 'Sede']).map((h) => h.name);
   assert.deepEqual(go('26'), ['Talhão 26', 'Talhão 126']); assert.deepEqual(go('talhão 26')[0], 'Talhão 26'); assert.deepEqual(go('ca'), ['Talhão CA20']); assert.deepEqual(go('baix'), ['Talhão 2']); assert.deepEqual(go('cur'), ['Curral']); assert.deepEqual(go(''), []); assert.deepEqual(go('ponte'), []); assert.equal(go('talhão').length, 7);
+});
+
+const batch = (id: string, saldo: number, validade: string | null, o: Partial<Batch> = {}): Batch => ({ id, item: 'i', lote: id, validade, nota: '1', fornecedor: 'F', receita: 'R1', agronomo: '', receita_em: null, quantidade: saldo, saldo, criado_em: '2026-01-01', ...o });
+test('lote: a mesma ordem de saída do servidor', () => {
+  const b = [batch('novo', 10, '2028-10-31'), batch('antes', 10, '2027-03-31'), batch('vencido', 10, '2026-01-31')], ids = (q: number, saldo: number, first?: string[]) => plan(q, 'i', saldo, b, '2027-01-01', first).map((s) => `${s.batch?.id ?? 'solto'}:${s.q}`).join();
+  assert.equal(ids(5, 30), 'antes:5');
+  assert.equal(ids(15, 30), 'antes:10,novo:5');
+  assert.equal(ids(25, 30), 'antes:10,novo:10,vencido:5', 'o vencido por último');
+  assert.equal(ids(8, 33), 'solto:3,antes:5', 'o que entrou sem lote sai primeiro');
+  assert.equal(ids(12, 30, ['novo']), 'novo:10,antes:2', 'o escolhido na frente');
+});
+test('validade: só mês e ano, e vale até o último dia', () => {
+  for (const [t, d] of [['10/2028', '2028-10-31'], ['2/28', '2028-02-29'], ['02/2027', '2027-02-28'], ['13/2028', ''], ['2028', ''], ['', ''], ['1/1999', '']]) assert.equal(monthEnd(t), d, t);
+});
+test('lista do café: proibido, reduzir, e nada de confundir um nome com outro', () => {
+  const l = (t: string) => coffeeLimits(t).map((x) => `${x.level}:${x.name}`).join();
+  assert.equal(l('clorotalonil 720 g/L'), 'nunca:clorotalonil'); assert.equal(l('tebuconazol 200 g/L'), 'menos:tebuconazol'); assert.equal(l('Flutriafol 200 g/L + Imidacloprido 250 g/L'), 'menos:Imidacloprido');
+  assert.equal(l('beta-ciflutrina 50 g/L'), 'nunca:beta-ciflutrina'); assert.equal(l('glifosato-sal de potássio 588 g/L'), 'menos:glifosato-sal de potássio'); assert.equal(l('2,4-D-dimetilamina 806 g/L'), 'menos:2,4-D-dimetilamina');
+  assert.equal(l('azoxistrobina 250 g/L'), ''); assert.equal(l('óleo mineral 756 g/L'), ''); assert.equal(l('cipermetrina 250 g/L'), 'menos:cipermetrina'); assert.equal(l('fosfeto de alumínio 560 g/kg'), 'nunca:fosfeto de alumínio');
+});
+test('classe do Ministério vira a categoria do Estoque', () => {
+  for (const [c, n] of [['Herbicida', 'Herbicida'], ['Acaricida/Inseticida', 'Acaricida'], ['Inseticida Microbiológico', 'Biológico'], ['Cupinicida/Formicida/Inseticida', 'Inseticida'], ['Regulador de Crescimento', 'Regulador de crescimento'], ['Moluscicida', 'Outro']]) assert.equal(categoryOf(c), n, c);
+});
+test('antes de enviar: certo é uma linha, grave pede motivo, e fora do café a lista não vale', () => {
+  const item = (o = {}) => ({ id: 'i', nome: 'Produto', categoria: 'Fungicida', unidade: 'L', minimo: null, saldo: 20, custo: 1, ativo: true, ficha: { registro: '1', ingrediente: 'clorotalonil 720 g/L', fecha: 48 }, ...o }), at = { lines: [{ item: 'i', q: 5 }], day: '2027-01-01' };
+  const cane = review({ ...at, items: [item()], batches: [batch('A', 20, '2028-10-31')], coffee: false }); assert.equal(cane.notes.length, 0); assert.equal(cane.used, 'Lote A, receita R1');
+  assert.deepEqual(review({ ...at, items: [item()], batches: [batch('A', 20, '2026-10-31', { receita: '' })], coffee: true, closed: '04/01, 10:20' }).notes.map((n) => n.level), ['para', 'para', 'falta', 'falta']);
+  assert.deepEqual(review({ ...at, items: [item({ ficha: null })], batches: [], coffee: false }).notes.map((n) => n.title), ['Produto está sem a ficha', 'Produto sem nota e sem lote']);
+  assert.equal(review({ ...at, items: [item({ categoria: 'Adubo', ficha: null })], batches: [], coffee: true }).notes.length, 0, 'adubo não entra');
+  assert.match(batchRows([{ item: 'i', nome: 'Produto', unidade: 'L', quantidade: 5, lotes: [{ id: 'A', q: 5 }] }], [batch('A', 15, '2028-10-31')])[0][1], /^5 L, lote A, vale até 10\/2028, nota 1, F, receita R1$/);
+});
+test('talhão fechado: vale o que abre por último, e abre sozinho', () => {
+  const c = (campo: string, ate: string) => ({ campo, desde: '2027-01-01T10:00:00Z', ate }), l = [c('a', '2027-01-02T10:00:00Z'), c('a', '2027-01-03T10:00:00Z'), c('b', '2027-01-01T11:00:00Z')], m = closedNow(l, Date.parse('2027-01-01T12:00:00Z'));
+  assert.equal(m.size, 1); assert.equal(m.get('a')!.ate, '2027-01-03T10:00:00Z'); assert.equal(leftText('2027-01-03T10:00:00Z', Date.parse('2027-01-01T17:00:00Z')), 'Faltam 41 horas.');
 });

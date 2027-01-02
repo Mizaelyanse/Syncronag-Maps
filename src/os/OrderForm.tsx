@@ -18,9 +18,11 @@ import { LevelPick } from './Level';
 import { PlacePick } from './PlacePick';
 import { badYear, check, firsts, FUEL, MEDICINE, HAND, isDraft, kindOfService, LOCAL, tidy, hours, parseNum, SERVICES, span, SPRAY, today, typed, WITH_PRODUCT, COLUMNS as ORDER_COLUMNS, type Folder, type Level, type Machine, type Order, type Setup } from './store';
 
+import { isChem, monthText, review, useBatchesOf } from './batch';
+import { closedText, useClosed } from './shut';
 import { formOf, mixForms, takeTheirs, type Form, type Mix } from './clash';
 
-type Line = { item: string; total: string };
+type Line = Form['lines'][number];
 const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const label = (m: Machine) => `${m.nome}${m.identificacao ? ` (${m.identificacao})` : ''}`;
 
@@ -84,6 +86,14 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit: opene
   const [paint, setPaint] = useState<{ largura: string | null; cultura: string | null; recado: string }>({ recado: linked?.recado ?? '', largura: linked ? typed(linked.largura) : null, cultura: linked?.cultura ?? null });
   const width = tool?.largura ?? machine?.largura ?? null, largura = hand ? '3' : paint.largura ?? typed(width ?? (kind ? kindOf(kind).width : null)), cultura = paint.cultura ?? (v.campo ? plantingAt(data, v.campo, data.seasonId).cropId : '') ?? '';
 
+  /** Lotes que esta ordem já usou: ao corrigir, voltam antes de sair de novo. */
+  const shares = useMemo(() => (edit?.ordens_produtos ?? []).flatMap((p) => p.lotes ?? []), [edit]), usedLots = useBatchesOf(edit?.ordens_produtos), shut = useClosed();
+  const lots = useMemo(() => [...setup.batches.filter((b) => !usedLots.some((u) => u.id === b.id)), ...usedLots].map((b) => ({ ...b, saldo: b.saldo + shares.filter((s) => s.id === b.id).reduce((n, s) => n + Number(s.q), 0) })), [setup, usedLots, shares]);
+  const crop = v.campo && !outside ? data.crops.find((c) => c.id === plantingAt(data, v.campo, data.seasonId).cropId) : undefined, closedAt = stage === 'aberta' && !outside ? shut.get(v.campo) : undefined;
+  /** O que dizer antes de enviar. Nada impede: o que é grave pede um motivo. */
+  const sure = review({ lines: lines.filter((l) => l.item).map((l) => ({ item: l.item, q: parseNum(l.total) ?? 0, first: l.lote ? [l.lote] : shares.map((s) => s.id) })), items: setup.items.map((i) => ({ ...i, saldo: stock(i.id) })), batches: lots, day: v.data || today(), coffee: plain(crop?.name ?? '').includes('cafe'), closed: closedAt && closedText(closedAt.ate) });
+  const grave = sure.notes.filter((n) => n.level === 'para'), lacks = sure.notes.filter((n) => n.level === 'falta'), know = sure.notes.filter((n) => n.level === 'saiba'), [why, setWhy] = useState(edit?.ciente?.motivo ?? ''), [more, setMore] = useState(false);
+
   function problem(): string {
     if (!v.campo) return hand ? 'Escolha onde vai ser o serviço.' : 'Escolha o talhão.';
     if (outside && !v.local.trim()) return 'Escreva o lugar, como Silo 2 ou Curral.';
@@ -113,6 +123,7 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit: opene
     if (spray && !lista && !lines.length) return 'Informe pelo menos um produto aplicado.';
     if (lines.some((l) => !l.item || !((parseNum(l.total) ?? 0) > 0))) return 'Escolha cada produto e a quantidade usada.';
     if (new Set(lines.map((l) => l.item)).size < lines.length) return 'O mesmo produto está em duas linhas. Junte em uma só.';
+    if (grave.length && why.trim().length < 3) return 'Escreva o motivo para enviar assim.';
     if (v.tipo === 'Outro serviço' && !v.observacao.trim()) return lista ? 'Escreva qual é o serviço.' : 'Na observação, diga qual foi o serviço.';
     return '';
   }
@@ -137,7 +148,7 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit: opene
       const put = (seen: string | null) => cloud!.rpc(program ? 'ordem_programar' : 'ordem_salvar', { p_id: id, p_editar: !!edit, ...(program && { p_servico: { id: paintId, tipo: kind, largura: parseNum(largura), operador: crew[0]?.operator!.id ?? null, equipe: hand ? crew.map((c) => c.operator!.id) : [], recado: paint.recado.trim() || null, cultura: kind === 'plantio' ? cultura : null, ...(again !== null && { feito: again }) }, p_enviar: sending }), p: {
         ...(edit && { visto: seen }), campo: v.campo, safra: data.seasonId, tipo: v.tipo, data: v.data, ...(stage === 'antiga' ? { inicio: v.inicio, fim: v.fim } : { etapa: stage }), ...(stage === 'fechada' && { data_final: v.final, horas: parseNum(v.horas) }), area: hand ? null : area, ...(lista && { por_dia: true }), funcionario: ids[0] ?? null, equipe: ids.slice(1), bracal: hand || null, prioridade: level, local: place?.name ?? null, maquina: (!hand && v.maquina) || null, implemento: (!hand && v.implemento) || null,
         hor_inicial: engine ? h1 : null, hor_final: engine && stage !== 'aberta' ? h2 : null, ...fuel.send,
-        observacao: v.observacao.trim(), produtos: lines.map((l) => ({ item: l.item, quantidade: parseNum(l.total) })),
+        observacao: v.observacao.trim(), produtos: lines.map((l) => ({ item: l.item, quantidade: parseNum(l.total), ...(l.lote && { lote: l.lote }) })), ...(grave.length > 0 && { ciente: { avisos: [...grave, ...lacks].map((n) => `${n.title}. ${n.text}`.slice(0, 200)).slice(0, 20), motivo: why.trim() } }),
       } });
       let { data: numero, error } = await put(edit?.mudou_em ?? null);
       // a ordem mudou enquanto estava aberta: às vezes foi só o operador que começou, e nada do que está aqui
@@ -216,10 +227,11 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit: opene
         {!products.length ? <div className="pair"><Icon name="lock" /><div><p>{spray ? 'Este serviço depende do Estoque.' : 'O Estoque ainda está vazio.'} Cadastre primeiro os produtos que a fazenda tem, para a ordem descontar a quantidade certa.</p><button type="button" onClick={onStock}>Abrir o Estoque</button></div></div> : <>
           {lines.map((l, i) => { const item = products.find((p) => p.id === l.item), total = parseNum(l.total), have = item ? stock(item.id) : 0; return (
             <div className="os-product" key={i}>
-              <Pick key={lines.length} id={`os-item-${i}`} label="Produto" placeholder="Escreva o nome do produto" eager none="Nenhum produto com este nome no Estoque." list={products.map((p) => ({ id: p.id, name: p.nome, hint: `tem ${num(stock(p.id))} ${p.unidade}`, also: p.categoria }))} value={l.item} onChange={(item) => line(i, { item })} />
+              <Pick key={lines.length} id={`os-item-${i}`} label="Produto" placeholder="Escreva o nome do produto" eager none="Nenhum produto com este nome no Estoque." list={products.map((p) => ({ id: p.id, name: p.nome, hint: `tem ${num(stock(p.id))} ${p.unidade}`, also: p.categoria }))} value={l.item} onChange={(item) => line(i, { item, lote: undefined })} />
               <label>{item?.unidade ?? 'Dose'} por ha<Dose total={total} area={area} onTotal={(t) => line(i, { total: t })} /></label>
               <label>Total{item && ` (${item.unidade})`}<input inputMode="decimal" maxLength={12} value={l.total} onChange={(e) => line(i, { total: e.target.value })} /></label>
               <button type="button" aria-label="Tirar este produto" onClick={() => setLines((x) => x.filter((_, k) => k !== i))}><Icon name="close" /></button>
+              {item && isChem(item) && lots.filter((b) => b.item === item.id && b.saldo > 0).length > 1 && <label className="os-batch">Lote<select value={l.lote ?? ''} onChange={(e) => line(i, { lote: e.target.value || undefined })}><option value="">O que vence antes</option>{lots.filter((b) => b.item === item.id && b.saldo > 0).map((b) => <option key={b.id} value={b.id}>{[b.lote || 'Sem número', b.validade && `vale até ${monthText(b.validade)}`, `tem ${num(b.saldo, 3)} ${item.unidade}`].filter(Boolean).join(', ')}</option>)}</select></label>}
               {item && (total ?? 0) > have && <p className="warn">O estoque tem só {num(have)} {item.unidade}. Registre a entrada no Estoque ou corrija a quantidade.</p>}
             </div>); })}
           <div className="row"><button type="button" onClick={() => setLines([...lines, { item: '', total: '' }])}>{lines.length ? 'Outro produto' : 'Adicionar produto'}</button><button type="button" className="os-link" onClick={onStock}>Abrir o Estoque</button></div>
@@ -235,11 +247,17 @@ export function OrderForm({ seed, lista = false, data, setup, field, edit: opene
         {!lista && <p className="os-wide"><b>Enviar agora</b> manda na hora para {goesTo ?? 'quem você escolher'}. <b>Guardar no cronograma</b> deixa pronta para você enviar tudo de uma vez depois. {hand ? 'No celular, a pessoa vê no cronograma e, no fim, pede para finalizar. Quem fecha é você.' : kind === 'outro' ? 'Este tipo não tem porcentagem: o mapa mostra por onde ele passou.' : width === null ? 'Com a largura no cadastro do implemento ou da máquina, ela já vem preenchida.' : ''}</p>}
         {list && !list.length && <p className="warn os-wide">Nenhum operador cadastrado. Cadastre em Usuários da empresa.</p>}
       </fieldset>}
+      {(grave.length > 0 || lacks.length > 0 || sure.used || know.length > 0) && <div className="os-review" role="group" aria-label="Antes de enviar">
+        {[...grave, ...lacks].map((n) => <div key={n.title + n.text} className={n.level}><p><b>{n.title}</b><span>{n.text}</span></p></div>)}
+        {!grave.length && !lacks.length && <div className="ok"><p><b>Tudo certo para enviar</b>{sure.used && <span>{sure.used}</span>}</p>{know.length > 0 && <button type="button" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Fechar' : 'Ver'}</button>}</div>}
+        {(more || grave.length + lacks.length > 0) && know.map((n) => <div key={n.title + n.text}><p><b>{n.title}</b><span>{n.text}</span></p></div>)}
+        {grave.length > 0 && <label>Motivo para enviar assim<input maxLength={200} value={why} onChange={(e) => setWhy(e.target.value)} /><small className="solo-soft">Fica gravado com o seu nome, e a Diretoria é avisada.</small></label>}
+      </div>}
       <Flags list={flagged} />
       {tried && wrong && <p className="warn" role="alert">{wrong}</p>}
       {error && <p className="warn" role="alert">{error}</p>}
       {note && !error && <p className="done" role="status">{note}</p>}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : planning ? 'Guardar no cronograma' : begun || (lista && edit) ? 'Salvar correção' : lista ? 'Colocar na lista' : program || (painting && !edit) ? `Enviar agora para ${goesTo ?? 'o operador'}` : edit ? 'Salvar correção' : 'Registrar ordem'}</button>{!lista && (program || (painting && !edit)) && !linked && <button type="button" disabled={busy} onClick={() => send(planning)}>{planning ? 'Enviar agora' : 'Guardar no cronograma'}</button>}<button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>{edit && !lista && <span className="solo-soft">Lançada para {br(edit.data)}</span>}</div>
+      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Salvando' : grave.length && !planning ? (stage === 'aberta' && program ? 'Enviar mesmo assim' : 'Salvar mesmo assim') : planning ? 'Guardar no cronograma' : begun || (lista && edit) ? 'Salvar correção' : lista ? 'Colocar na lista' : program || (painting && !edit) ? `Enviar agora para ${goesTo ?? 'o operador'}` : edit ? 'Salvar correção' : 'Registrar ordem'}</button>{!lista && (program || (painting && !edit)) && !linked && <button type="button" disabled={busy} onClick={() => send(planning)}>{planning ? 'Enviar agora' : 'Guardar no cronograma'}</button>}<button type="button" disabled={busy} onClick={onCancel}>Cancelar</button>{edit && !lista && <span className="solo-soft">Lançada para {br(edit.data)}</span>}</div>
       {asking && <Confirm title="Gravar mesmo assim?" text={`Esta ordem ficará sinalizada na auditoria, com o seu nome e a hora. ${flagged.join(' ')} Se foi engano, volte e corrija.`} ok="Gravar e sinalizar" onYes={() => save(!planning)} onClose={() => setAsking(false)} />}
       {mix && <Modal title="Outra pessoa mudou esta OS" onClose={() => setMix(null)}>
         <p>Enquanto ela estava aberta aqui, outra pessoa gravou uma mudança. Nada foi perdido.</p>
